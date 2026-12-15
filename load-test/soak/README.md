@@ -1,7 +1,7 @@
 # Soak scaffolding (task 263, Part A)
 
 What is here, and what is not. Running the soaks is the owner's job on a dedicated host (Part B of
-`docs/plan/tasks/263-*.md`); nothing here is evidence by itself.
+`docs/plan/tasks/retired/263-*.md`); nothing here is evidence by itself.
 
 | File | What it is |
 |---|---|
