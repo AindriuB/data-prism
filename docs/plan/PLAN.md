@@ -98,7 +98,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 14b | 314 (0.8 migration notes and changelog, PR #262, `703528ae`): done 2026-11-12 (`tasks/retired/314-*.md`) |
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
-| 15 (0.9) | 273, 274 (0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings-and-derive-from-spring.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
+| 15 (0.9) | 273, 274 (0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 (0.9) | 275, 277 |
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
 | 18 (0.9) | 278 (after 276, on `freeze/codes.txt`) |

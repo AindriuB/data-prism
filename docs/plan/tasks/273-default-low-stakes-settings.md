@@ -29,7 +29,8 @@
 - data-prism-spring-boot-autoconfigure/src/main/resources/META-INF/additional-spring-configuration-metadata.json
 - data-prism-spring-boot-autoconfigure/src/test/resources/io/github/aindriub/dataprism/spring/boot/frozen-property-names.txt *(only as OD-273-2 decides)*
 - data-prism-spring-boot-autoconfigure/src/test/resources/configuration-metadata-gaps.txt
-- data-prism-spring-boot-autoconfigure/src/test/resources/bean-inventory/*.txt, bean-methods.txt *(regenerated; only lines for beans this task adds)*
+- data-prism-spring-boot-autoconfigure/src/test/resources/bean-inventory/*.txt *(regenerated; only lines for beans this task adds)*
+- data-prism-spring-boot-autoconfigure/src/test/resources/bean-methods.txt *(regenerated; only lines for beans this task adds)*
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/DefaultedSettingsConfigurationTest.java *(new)*
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/SpringDerivedSettingsTest.java *(new)*
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/*.java *(existing tests: the property sets that start a context only)*
@@ -40,12 +41,20 @@
 - data-prism-integration-tests/src/main/java/io/github/aindriub/dataprism/example/http/SecurityConfig.java *(the Javadoc's property names only)*
 - data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/http/*.java *(existing files: configuration only)*
 - data-prism-quickstart-extension/src/test/java/io/github/aindriub/dataprism/quickstart/extension/QuickstartSmokeIT.java *(configuration only)*
-- data-prism-quickstart-issuer/src/main/java/io/github/aindriub/dataprism/quickstart/issuer/JwksController.java, IssuerProperties.java *(comments and printed property names only)*
+- data-prism-quickstart-issuer/src/main/java/io/github/aindriub/dataprism/quickstart/issuer/JwksController.java *(comments and printed property names only)*
+- data-prism-quickstart-issuer/src/main/java/io/github/aindriub/dataprism/quickstart/issuer/IssuerProperties.java *(comments and printed property names only)*
 - load-test/src/main/java/io/github/aindriub/dataprism/loadtest/ServerProcess.java *(configuration arguments only)*
-- docker/server/application.yaml, compose.yaml, docker/multi-instance/compose.yaml, docker/multi-instance/kubernetes.yaml *(the JWT settings only, and only under OD-273-2 (a))*
-- .env.example, docker/distribution/Dockerfile *(the JWT setting names only; added 2026-12-15, both use the old keys)*
+- docker/server/application.yaml *(the JWT settings only, and only under OD-273-2 (a))*
+- compose.yaml *(the JWT settings only, and only under OD-273-2 (a))*
+- docker/multi-instance/compose.yaml *(the JWT settings only, and only under OD-273-2 (a))*
+- docker/multi-instance/kubernetes.yaml *(the JWT settings only, and only under OD-273-2 (a))*
+- .env.example *(the JWT setting names only; added 2026-12-15, both use the old keys)*
+- docker/distribution/Dockerfile *(the JWT setting names only; added 2026-12-15, both use the old keys)*
 - server.json *(the JWT environment-variable names only, and only under OD-273-2 (a))*
-- examples/agent-config/remote-http/claude-code-add-remote.sh, docs/agents/remote-http.md, docs/reidentification.md, docs/protect-your-own-api.md *(the JWT property names only, and only under OD-273-2 (a))*
+- examples/agent-config/remote-http/claude-code-add-remote.sh *(the JWT property names only, and only under OD-273-2 (a))*
+- docs/agents/remote-http.md *(the JWT property names only, and only under OD-273-2 (a))*
+- docs/reidentification.md *(the JWT property names only, and only under OD-273-2 (a))*
+- docs/protect-your-own-api.md *(the JWT property names only, and only under OD-273-2 (a))*
 - docs/configuration.md *(the rows and group-table cells for the keys this task defaults or derives, every mention of `dataprism.security.jwt.*` (for example :58, :705 and :802) as OD-273-2 decides, and a new "Defaults and derived settings" section)*
 - data-prism-architecture/src/test/resources/freeze/codes.txt *(only the codes this task adds or removes)*
 - docs/plan/design/contract-register.md *(insertions only: rows for codes this task adds; the `dataprism.security.jwt` property rows as OD-273-2 decides)*
@@ -118,9 +127,9 @@ A pass-through resolver uses the requested subject id as every source's key. Wit
 - **(c):** keep `dataprism.security.jwt.*` as deprecated aliases until 1.0. Not recommended: a deprecation that outlives the freeze is still frozen surface.
 
 ## Acceptance
-- [ ] Tests are written first and fail on the base commit; the Outcome names them.
-- [ ] `DefaultedSettingsConfigurationTest`: a context with one source, none of the six defaulted keys set, and every still-required key set, starts. The effective values are `DEFAULT`, the OD-273-1 value, `pass-through`, `single-node` and `http`. Setting each key explicitly overrides its default.
-- [ ] For each still-required setting, removing it alone still refuses with its existing code. One parameterised test, one row each:
+- [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them.
+- [ ] AC2 `DefaultedSettingsConfigurationTest`: a context with one source, none of the six defaulted keys set, and every still-required key set, starts. The effective values are `DEFAULT`, the OD-273-1 value, `pass-through`, `single-node` and `http`. Setting each key explicitly overrides its default.
+- [ ] AC3 For each still-required setting, removing it alone still refuses with its existing code. One parameterised test, one row each:
   - the HMAC key reference;
   - the caller-claim mappings;
   - the security policy;
@@ -130,7 +139,7 @@ A pass-through resolver uses the requested subject id as every source's key. Wit
   - the JWT audience (Spring's `audiences`, `MISSING_JWT_AUDIENCE`);
   - the writer id, with both `dataprism.audit.writer-id` and `spring.application.name` unset (`MISSING_AUDIT_WRITER`).
   281 maps its mandatory rows to these.
-- [ ] OD-273-3 (a), in `IdentityResolverGuardTest` unless noted. Every row that starts fails on the base commit, where a missing resolver always refuses. Every refusal row is pinned by a mutant below. Each refusal row asserts the message gives the source count and no source name or value.
+- [ ] AC4 OD-273-3 (a), in `IdentityResolverGuardTest` unless noted. Every row that starts fails on the base commit, where a missing resolver always refuses. Every refusal row is pinned by a mutant below. Each refusal row asserts the message gives the source count and no source name or value.
   - **Refuse with a defaulted resolver, two sources, one row per registration style:**
     - two configured JSON sources, registered as singletons by `ConfiguredJsonSourcesInitializer`;
     - one configured JSON source plus one Java `@Bean` adapter;
@@ -170,24 +179,24 @@ A pass-through resolver uses the requested subject id as every source's key. Wit
     - removing `final` from `sourceCount()` or from `DefaultContextOrchestrator`, or computing the count lazily from a mutable list: `DefaultContextOrchestratorSourceCountTest` asserts by reflection that the class, the method and the backing field are `final`, and that the count does not change after the caller mutates the list it passed in;
     - using `getBean` (a single orchestrator) instead of `getBeansOfType`, or the first count instead of the maximum (the B2 rows);
     - treating zero orchestrators as zero sources (the B2 zero row).
-- [ ] Topology (coordinator decision 2026-10-24):
+- [ ] AC5 Topology (coordinator decision 2026-10-24):
   - With no `dataprism.hazelcast` setting, the context starts single-node, and the startup report shows `dataprism.hazelcast.topology=single-node (default)` once.
   - One row per setting family, each with the topology unset and again with an explicit `single-node`, refuses `CLUSTER_SETTINGS_IGNORED` naming that property: `join.mode`, `join.members`, `member.interface`, `cluster-name`, the cluster key, the name key, `trusted-network` (284), `approval-minimum-members`, `lock-timeout` and `approval-sweep-interval`.
   - `dataprism.reidentification.enabled: true` with the topology unset refuses as today.
   - Each of those settings with an explicit `embedded` topology passes this check.
   - The WARN: logged once with the topology unset and `KUBERNETES_SERVICE_HOST=10.0.0.1` in the environment (set through the context runner's properties); absent with an explicit `single-node`; absent with `KUBERNETES_SERVICE_HOST` set explicitly to an empty value through the runner's properties, which overrides any real value, so CI running inside a pod cannot break the row; absent with a blank value (`" "`). A captured-log test pins every row. Mutant killed: firing on any non-null value instead of a non-blank one. Mutant killed: reading the variable with `System.getenv`, which the runner-property row catches, because the test process has no such variable.
   - `git grep -n MISSING_CLUSTER_TOPOLOGY` outside `docs/plan/`, `CHANGELOG.md` and `docs/migration-*.md` returns nothing.
-- [ ] `SpringDerivedSettingsTest`: with only `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `jwk-set-uri` and `audiences` set, the context's single `JwtDecoder` accepts a token signed by the fixture key with a listed audience, and rejects one with an unlisted audience and one from another issuer. With `jwk-set-uri` unset it uses issuer discovery. A plain-HTTP non-local `issuer-uri` refuses with the existing location code.
-- [ ] `spring.application.name: library-loans` with no `dataprism.audit.writer-id` gives writer id `library-loans`. An explicit `writer-id` wins. Neither set refuses `MISSING_AUDIT_WRITER`. `spring.application.name: a/b` refuses `INVALID_AUDIT_WRITER`.
-- [ ] OD-273-2 is implemented as decided. Under (a): any `dataprism.security.jwt.*` key refuses `JWT_SETTINGS_MOVED`, and the message names the Spring key and no configured value; `frozen-property-names.txt` loses the removed names; the register and `freeze/codes.txt` change in the same commit; `git grep -n 'dataprism.security.jwt\|DATAPRISM_SECURITY_JWT'` outside `docs/plan/` and `CHANGELOG.md` returns nothing. Under (b): the conflict refusal is tested both ways and both names are documented.
-- [ ] The startup report is logged once, at INFO, and lists every defaulted and derived property with its origin. A test captures it. A test with a sentinel value in the HMAC key environment variable shows that the sentinel never appears in the log.
-- [ ] `docs/configuration.md` gives each defaulted key its default in the `Default` column and states each derivation, in a new section "Defaults and derived settings" that lists exactly what the startup report lists. `ConfigurationMetadataDocumentedTest` passes.
-- [ ] The standalone server's no-configuration refusal still names a `MISSING_*` code, so `.github/workflows/publish-image.yml:167-190` needs no change. Shown by `ServerStartupTest` or `ConfigurationRefusalMessageIT`.
-- [ ] Every existing test passes, with only configuration arguments changed in the owned test files.
-- [ ] `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests -am verify` passes, then `./mvnw -B verify`.
-- [ ] The Outcome lists, for 281's migration notes and CHANGELOG, each new default, each derivation, OD-273-2's outcome, the retired `MISSING_CLUSTER_TOPOLOGY` code, the new topology rule, the custom-orchestrator rule of OD-273-3 (B1), and the new public API `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`).
-- [ ] The Outcome notes, under "Public API added in 0.9", that `sourceCount()` is `final` on a `final` class, backed by a `private final` field, and why (G3: a subclass must not be able to under-report the sources the guard counts).
-- [ ] API freeze note (B3). No 0.9 brief owns a freeze list. 260 (0.8) owns `data-prism-architecture/src/test/resources/freeze/**`, and its `spi-signatures.txt` pins `core.spi`, `validation`, `security` and the `audit` contract, not `orchestration`. So `sourceCount()` is recorded in this Outcome under "Public API added in 0.9", carried by 281 into the CHANGELOG and the migration page, and is part of the 0.9.0 freeze review. It stays on `DefaultContextOrchestrator` only. `ContextOrchestrator` gains no method, because B1 refuses custom orchestrators instead of asking them for a count.
+- [ ] AC6 `SpringDerivedSettingsTest`: with only `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `jwk-set-uri` and `audiences` set, the context's single `JwtDecoder` accepts a token signed by the fixture key with a listed audience, and rejects one with an unlisted audience and one from another issuer. With `jwk-set-uri` unset it uses issuer discovery. A plain-HTTP non-local `issuer-uri` refuses with the existing location code.
+- [ ] AC7 `spring.application.name: library-loans` with no `dataprism.audit.writer-id` gives writer id `library-loans`. An explicit `writer-id` wins. Neither set refuses `MISSING_AUDIT_WRITER`. `spring.application.name: a/b` refuses `INVALID_AUDIT_WRITER`.
+- [ ] AC8 OD-273-2 is implemented as decided. Under (a): any `dataprism.security.jwt.*` key refuses `JWT_SETTINGS_MOVED`, and the message names the Spring key and no configured value; `frozen-property-names.txt` loses the removed names; the register and `freeze/codes.txt` change in the same commit; `git grep -n 'dataprism.security.jwt\|DATAPRISM_SECURITY_JWT'` outside `docs/plan/` and `CHANGELOG.md` returns only the refusal check itself, its tests and the sentence in `docs/configuration.md` that documents the refusal (corrected 2026-12-15: the check has to name the keys it refuses).
+- [ ] AC9 The startup report is logged once, at INFO, and lists every defaulted and derived property with its origin. A test captures it. A test with a sentinel value in the HMAC key environment variable shows that the sentinel never appears in the log.
+- [ ] AC10 `docs/configuration.md` gives each defaulted key its default in the `Default` column and states each derivation, in a new section "Defaults and derived settings" that lists exactly what the startup report lists. `ConfigurationMetadataDocumentedTest` passes.
+- [ ] AC11 The standalone server's no-configuration refusal still names a `MISSING_*` code, so `.github/workflows/publish-image.yml:167-190` needs no change. Shown by `ServerStartupTest` or `ConfigurationRefusalMessageIT`.
+- [ ] AC12 Every existing test passes, with only configuration arguments changed in the owned test files.
+- [ ] AC13 `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests -am verify` passes, then `./mvnw -B verify`.
+- [ ] AC14 The Outcome lists, for 281's migration notes and CHANGELOG, each new default, each derivation, OD-273-2's outcome, the retired `MISSING_CLUSTER_TOPOLOGY` code, the new topology rule, the custom-orchestrator rule of OD-273-3 (B1), and the new public API `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`).
+- [ ] AC15 The Outcome notes, under "Public API added in 0.9", that `sourceCount()` is `final` on a `final` class, backed by a `private final` field, and why (G3: a subclass must not be able to under-report the sources the guard counts).
+- [ ] AC16 API freeze note (B3). No 0.9 brief owns a freeze list. 260 (0.8) owns `data-prism-architecture/src/test/resources/freeze/**`, and its `spi-signatures.txt` pins `core.spi`, `validation`, `security` and the `audit` contract, not `orchestration`. So `sourceCount()` is recorded in this Outcome under "Public API added in 0.9", carried by 281 into the CHANGELOG and the migration page, and is part of the 0.9.0 freeze review. It stays on `DefaultContextOrchestrator` only. `ContextOrchestrator` gains no method, because B1 refuses custom orchestrators instead of asking them for a count.
 
 ## Out of scope
 - `dataprism.metrics.sink` and the `PrivacyMetrics` bean, and the `SecurityFilterChain` (276).
