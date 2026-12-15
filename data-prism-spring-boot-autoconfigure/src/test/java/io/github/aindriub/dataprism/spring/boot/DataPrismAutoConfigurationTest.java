@@ -172,7 +172,9 @@ class DataPrismAutoConfigurationTest {
     }
     @Test void refuses_an_unresolved_identity_resolver() {
         new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
-                .withUserConfiguration(IntegrationsWithoutIdentity.class).withPropertyValues(valid()).run(result -> {
+                .withUserConfiguration(IntegrationsWithoutIdentityTwoSources.class).withPropertyValues(valid())
+                .withPropertyValues("dataprism.sources.second.base-url=https://second.example",
+                        "dataprism.sources.second.timeout=2s").run(result -> {
                     assertThat(result).hasFailed(); assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_IDENTITY_RESOLVER");
                 });
     }
@@ -310,6 +312,11 @@ class DataPrismAutoConfigurationTest {
         @Bean AuditSink audit() { return new ReviewedIntegrations().audit(); }
         @Bean PrivacyMetrics metrics() { return PrivacyMetrics.none(); }
         @Bean McpTransportContextExtractor<HttpServletRequest> callerExtractor() { return request -> McpTransportContext.EMPTY; }
+    }
+    /** Two sources and no identity resolver: the default pass-through is refused. */
+    @Configuration(proxyBeanMethods = false)
+    static class IntegrationsWithoutIdentityTwoSources extends IntegrationsWithoutIdentity {
+        @Bean DataSourceAdapter<TestPayload> secondAdapter() { return new DataSourceAdapter<>() { public String sourceName(){return "second";} public Class<TestPayload> responseType(){return TestPayload.class;} public TestPayload fetch(DataRequest request){return null;} }; }
     }
     @Configuration(proxyBeanMethods = false)
     static class IntegrationsWithoutAdapter {

@@ -60,18 +60,18 @@ class ConfiguredIdentityResolverTest {
      * finds a definition where it must find none.
      */
     @Test
-    void property_absent_still_refuses_startup_and_defines_no_identity_resolver_bean() {
-        IdentityResolverBeanNamesCapture.captured = null;
+    void property_absent_with_two_sources_refuses_startup_and_with_one_source_defaults_to_pass_through() {
+        context.withUserConfiguration(IntegrationsWithoutIdentityTwoSources.class)
+                .withPropertyValues("dataprism.sources.second.base-url=https://second.example",
+                        "dataprism.sources.second.timeout=2s")
+                .run(result -> {
+                    assertThat(result).hasFailed();
+                    assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_IDENTITY_RESOLVER");
+                });
         context.withUserConfiguration(IntegrationsWithoutIdentity.class).run(result -> {
-            assertThat(result).hasFailed();
-            assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_IDENTITY_RESOLVER");
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBean(IdentityResolver.class)).isInstanceOf(DefaultedPassThroughIdentityResolver.class);
         });
-        // Captured by a PriorityOrdered BeanFactoryPostProcessor that runs before the
-        // preflight above throws, since the failed context itself cannot be inspected
-        // once refresh() has aborted.
-        assertThat(IdentityResolverBeanNamesCapture.captured)
-                .as("no IdentityResolver bean definition should exist when the property is absent")
-                .isEmpty();
     }
 
     @Test
@@ -125,6 +125,17 @@ class ConfiguredIdentityResolverTest {
                 "dataprism.hazelcast.topology=single-node",
                 "dataprism.sources.customer.base-url=https://customer.example",
                 "dataprism.sources.customer.timeout=2s"};
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class IntegrationsWithoutIdentityTwoSources extends IntegrationsWithoutIdentity {
+        @Bean DataSourceAdapter<TestPayload> secondAdapter() {
+            return new DataSourceAdapter<>() {
+                public String sourceName() { return "second"; }
+                public Class<TestPayload> responseType() { return TestPayload.class; }
+                public TestPayload fetch(DataRequest request) { return null; }
+            };
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

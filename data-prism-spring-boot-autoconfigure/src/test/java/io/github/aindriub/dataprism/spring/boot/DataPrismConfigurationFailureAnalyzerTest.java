@@ -41,10 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DataPrismConfigurationFailureAnalyzerTest {
 
     @Test
-    void missingIdentityResolverPrintsAnOperatorFacingBlockWithNoStackFrame(CapturedOutput output) {
+    void aMissingKeyProviderPrintsAnOperatorFacingBlockWithNoStackFrame(CapturedOutput output) {
         assertThrows(Throwable.class, () -> run(NoIdentityResolver.class));
 
-        assertOperatorFacingBlock(output.getOut(), "MISSING_IDENTITY_RESOLVER");
+        assertOperatorFacingBlock(output.getOut(), "MISSING_KEY_PROVIDER");
     }
 
     @Test

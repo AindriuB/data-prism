@@ -192,7 +192,8 @@ class DefaultedSettingsConfigurationTest {
     @Test
     void re_identification_without_an_explicit_embedded_topology_still_refuses() {
         runner(required()).withPropertyValues("dataprism.reidentification.enabled=true",
-                "dataprism.hazelcast.reidentification-enabled=true").run(result -> {
+                "dataprism.hazelcast.reidentification-enabled=true",
+                "dataprism.hazelcast.reidentification-controls-reference=reviewed-controls").run(result -> {
                     assertThat(result).hasFailed();
                     assertThat(root(result.getStartupFailure()).getMessage())
                             .startsWith("REIDENTIFICATION_REQUIRES_CLUSTER");

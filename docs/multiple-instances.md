@@ -25,7 +25,7 @@ to join the instances, and what Data Prism does not do for you.
 
 ## When you need it
 
-`dataprism.hazelcast.topology` is `single-node` or `embedded`, never a default.
+`dataprism.hazelcast.topology` is `single-node` (the default) or `embedded`.
 With `single-node` each process keeps its own state. With N instances that means:
 
 - The per-subject read budget is enforced per process, so a configured budget

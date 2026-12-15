@@ -322,7 +322,8 @@ public final class DataPrismPropertiesValidator {
     public void validateCluster(boolean clusterSupplied, Integer serverPort, Integer managementPort) {
         if ("single-node".equals(hazelcast.getTopology()) && hazelcast.securitySet()) {
             refuse("CLUSTER_SETTINGS_IGNORED", hazelcast.firstSecurityPropertySet()
-                    + " has no effect with topology single-node, which runs no cluster member");
+                    + " has no effect with topology single-node, which runs no cluster member; set "
+                    + "dataprism.hazelcast.topology: embedded or remove it");
         }
         if (!"embedded".equals(hazelcast.getTopology())) {
             return;
