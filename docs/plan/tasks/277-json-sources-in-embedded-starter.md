@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 273 has merged
 **Depends on:** 273 (whose configuration sweep owns the existing `data-prism-integration-tests` files, and whose JWT and default changes this task's new tests must use), 249, 246 and 247 (0.8: the last editors of `ConfiguredJsonSourcesAutoConfiguration` and `ConfiguredJsonSourcesInitializer`), 271 (PR #161: 249 depends on it). If the owner chooses to merge modules or make the starter pom-only (PLAN.md, "merge small modules"), and that brief lands in 0.8, this task depends on it too: both edit `data-prism-spring-boot-starter/pom.xml`.
 **Wave:** 16 (0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
-**Decisions:** OD-277-1 is open (below). "The configured JSON source mode must work inside the embedded starter as well as in the standalone server" is an owner decision already made in the spec, section 2.
+**Decisions:** OD-277-1 was decided (a) by the owner, 2026-12-15 (below). "The configured JSON source mode must work inside the embedded starter as well as in the standalone server" is an owner decision already made in the spec, section 2.
 **Owns:**
 - data-prism-spring-boot-starter/pom.xml *(as OD-277-1 decides)*
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSourcesAutoConfiguration.java
@@ -30,8 +30,8 @@ A developer who embeds the starter should be able to describe an API in a `json-
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 - From the 2026-10-27 re-plan of 210 (owner decision 2; the client-allowlist part reverses the 2026-10-24 decision): from 0.8 a context with the starter refuses to start unless case authorisation and the client allowlist are each decided. That means a `CaseAuthorizer` bean or `dataprism.security-policy.case-authorisation: token-trusted` (else `MISSING_CASE_AUTHORIZER`), and a `ClientAllowlist` bean, `dataprism.security-policy.allowed-clients`, or `dataprism.security-policy.client-allowlist: unrestricted` (else `MISSING_CLIENT_ALLOWLIST`). Every context this task starts, test or example, decides both, with a comment that a real deployment supplies the beans or a list of clients.
 
-## OD-277-1 (open, owner): does the starter bring `data-prism-connectors-rest`?
-- **(a), recommended:** `data-prism-spring-boot-starter` depends on `data-prism-connectors-rest`. The connector stays inert unless `dataprism.json-sources.config-location` is set, as it is today. One dependency gives both the YAML route and 278's `@DataPrismSource`, which also lives in the connector. No new artifact is published. The standalone server keeps its `-Dloader.path` opt-in.
+## OD-277-1: decided (a) by the owner, 2026-12-15: does the starter bring `data-prism-connectors-rest`?
+- **(a), decided:** `data-prism-spring-boot-starter` depends on `data-prism-connectors-rest`. The connector stays inert unless `dataprism.json-sources.config-location` is set, as it is today. One dependency gives both the YAML route and 278's `@DataPrismSource`, which also lives in the connector. No new artifact is published. The standalone server keeps its `-Dloader.path` opt-in.
   - Cost: every starter user gets the connector jar on the classpath, and its auto-configuration is evaluated.
   - This is compatible with every module-merge option at PLAN.md:62, including a pom-only starter.
 - **(b):** the developer adds `data-prism-connectors-rest` explicitly. The starter stays as it is, the getting-started guide carries a second dependency, and 278's annotation needs the same second dependency.

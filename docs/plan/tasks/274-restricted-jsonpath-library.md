@@ -31,14 +31,14 @@ Configured JSON sources will key their fields by restricted JSONPath instead of 
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
 ## Acceptance
-- [ ] Tests are written first. The Outcome names them.
-- [ ] Parser, table-driven: each allowed form parses to the expected steps (`$`, `$.a`, `$['a b']`, `$.a[*].b`, `$[*]`, `$.a[*][*]`, `$['it\'s']`). Each refused form gives its own reason: `$..a`, `$.a[?(@.b)]`, `$['a','b']`, `$.a[0]`, `$.a[0:2]`, `$.a[-1]`, `a.b` (no `$`), `$.`, `$.a.`, `$['a`, `$.a b`, `$.length()`.
-- [ ] Path set: equal-after-normalisation pairs and strict-prefix (leaf crossing) pairs are each refused, naming the two paths. `[*]` applied to an object member is reported as uncovered by the walker, not matched. `$.a.b` with `$.a.c`, and `$.items[*].id` with `$.items[*].name`, are accepted.
-- [ ] Walker: over a fixture tree with nested objects, arrays of objects, arrays of arrays and nulls, every scalar and null is reported exactly once, with its covering path or as uncovered. Shape mismatches are reported, not thrown. A property-based or exhaustive test over generated small trees shows that no value is reported twice or skipped.
-- [ ] No reported location or failure message contains a value from the tree. A test uses sentinel values and asserts that none of them appears in any output string.
-- [ ] Mutation: PIT over `connectors.rest.jsonpath` kills every mutant, or the Outcome lists each survivor with the reason it is equivalent.
-- [ ] No file outside `jsonpath/**` changes.
-- [ ] `./mvnw -B -pl data-prism-connectors-rest -am verify` passes.
+- [ ] AC1 Tests are written first. The Outcome names them.
+- [ ] AC2 Parser, table-driven: each allowed form parses to the expected steps (`$`, `$.a`, `$['a b']`, `$.a[*].b`, `$[*]`, `$.a[*][*]`, `$['it\'s']`). Each refused form gives its own reason: `$..a`, `$.a[?(@.b)]`, `$['a','b']`, `$.a[0]`, `$.a[0:2]`, `$.a[-1]`, `a.b` (no `$`), `$.`, `$.a.`, `$['a`, `$.a b`, `$.length()`.
+- [ ] AC3 Path set: equal-after-normalisation pairs and strict-prefix (leaf crossing) pairs are each refused, naming the two paths. `[*]` applied to an object member is reported as uncovered by the walker, not matched. `$.a.b` with `$.a.c`, and `$.items[*].id` with `$.items[*].name`, are accepted.
+- [ ] AC4 Walker: over a fixture tree with nested objects, arrays of objects, arrays of arrays and nulls, every scalar and null is reported exactly once, with its covering path or as uncovered. Shape mismatches are reported, not thrown. A property-based or exhaustive test over generated small trees shows that no value is reported twice or skipped.
+- [ ] AC5 No reported location or failure message contains a value from the tree. A test uses sentinel values and asserts that none of them appears in any output string.
+- [ ] AC6 Mutation: PIT over `connectors.rest.jsonpath` kills every mutant, or the Outcome lists each survivor with the reason it is equivalent.
+- [ ] AC7 No file outside `jsonpath/**` changes.
+- [ ] AC8 `./mvnw -B -pl data-prism-connectors-rest -am verify` passes.
 
 ## Out of scope
 - Wiring the library into `ConfiguredJsonSources`, the scrubbing engine, `subject-json-path` or chainable fields, the refusal codes, and the migration of existing catalogues (275).

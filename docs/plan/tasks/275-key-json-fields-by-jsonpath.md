@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 273 and 274 have merged
 **Depends on:** 274 (the parser, path set and walker), 273 (both edit `freeze/codes.txt` and the contract register), 249 (configured-source descriptions, chainable fields and several files), 251 (link issuance from chainable fields), 290 and 271 (PR #161: the source-model rule and the descriptor map; 249 depends on 271. 290 replaces the retired 270 on 2026-10-27 and depends on 288; configured JSON trees pass through 288's walker unchanged, so this is an ordering edge only)
 **Wave:** 16 (0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
-**Decisions:** OD-275-1 is open (below). The grammar itself, and "JSONPath only, no nested-YAML alternative", are owner decisions already made in the spec, section 2.
+**Decisions:** OD-275-1 was decided (a) by the owner, 2026-12-15 (below). The grammar itself, and "JSONPath only, no nested-YAML alternative", are owner decisions already made in the spec, section 2.
 **Owns:**
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSources.java
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSource.java
@@ -48,9 +48,9 @@ Replace the flat and one-level field names of a `json-sources:` catalogue with r
 - `ConfiguredJsonSourcesAutoConfigurationTest.java`, `ConfiguredJsonSourcesAutoConfiguration.java` and `ConfiguredJsonSourcesInitializer.java` belong to 277, which runs in the same wave. If the grammar change breaks one of them, stop and report it rather than editing it.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
-## OD-275-1 (open, owner): what happens to existing catalogues
+## OD-275-1: decided (a) by the owner, 2026-12-15: what happens to existing catalogues
 The spec allows either "existing flat catalogues keep working" or "a migration note".
-- **(a), recommended:**
+- **(a), decided:**
   - A key that matches today's bare-name grammar (`^[A-Za-z_][A-Za-z0-9_]*$`) is read as `$.<name>`, so every flat catalogue keeps working unchanged. That form cannot be confused with a path, because it has no `$`, `.` or `[`.
   - `nested:` and `nested-catalogues:` are removed. A catalogue that uses them refuses at startup with a new code (proposed: `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`), naming the source and pointing to the migration note. The note shows the same catalogue in path form.
   - Why: the common case needs no migration, and two grammars for nesting would both be frozen at 0.9.

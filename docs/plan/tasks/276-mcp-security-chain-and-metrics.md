@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 273 and 275 have merged
 **Depends on:** 275 (both edit `freeze/codes.txt` and the contract register, since this task adds `MISSING_MCP_SECURITY`; added 2026-10-24), 273 (both edit `DataPrismPropertiesValidator.java`, `PrivacyExtensionPoints.java`, the bean inventories, the metadata file, `docs/configuration.md` and 273's startup report; this task builds on 273's derived `JwtDecoder`), 210 (0.8; the last editor of `SecurityWiring`)
 **Wave:** 17 (moved from 16 on 2026-10-24, after the third external review of PR #162 gave it a refusal code; 0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
-**Decisions:** OD-276-1 is open (below). "Auto-configured, back-off on user bean" for the chain and the metrics bean, and "`dataprism.metrics.sink` defaults to Micrometer when it is on the classpath", are owner decisions already made in the spec, section 1.
+**Decisions:** OD-276-1 was decided (a) by the owner, 2026-12-15 (below). "Auto-configured, back-off on user bean" for the chain and the metrics bean, and "`dataprism.metrics.sink` defaults to Micrometer when it is on the classpath", are owner decisions already made in the spec, section 1.
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/McpSecurityWiring.java *(new; name may differ: the `SecurityFilterChain` and the `JwtCallerContextExtractor` beans)*
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/MetricsWiring.java *(new; name may differ: the Micrometer `PrivacyMetrics` bean)*
@@ -59,9 +59,9 @@ Today every embedding application writes the same three beans by hand: a `Securi
 - docs/conventions.md: `ApplicationContextRunner` and `WebApplicationContextRunner`, latches, no sleeps.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
-## OD-276-1 (open, owner): what the auto-configured chain protects
+## OD-276-1: decided (a) by the owner, 2026-12-15: what the auto-configured chain protects
 When the application defines no `SecurityFilterChain`, Spring Boot's default chain backs off as soon as ours exists. So the scope of our chain decides how the rest of the host application is protected.
-- **(a), recommended:** every request needs a valid bearer JWT, except the health probe. That is the server's `/health` and, when Actuator is present, only the Actuator health status (`/actuator/health`) and its `liveness` and `readiness` groups (`/actuator/health/liveness`, `/actuator/health/readiness`). Any other Actuator endpoint and any other health group or component path, such as `/actuator/health/db`, needs the JWT. Fail closed for the whole host application. An application that wants anything else defines its own chain, and ours backs off.
+- **(a), decided:** every request needs a valid bearer JWT, except the health probe. That is the server's `/health` and, when Actuator is present, only the Actuator health status (`/actuator/health`) and its `liveness` and `readiness` groups (`/actuator/health/liveness`, `/actuator/health/readiness`). Any other Actuator endpoint and any other health group or component path, such as `/actuator/health/db`, needs the JWT. Fail closed for the whole host application. An application that wants anything else defines its own chain, and ours backs off.
 - **(b):** only the MCP path (`dataprism.transport.http.path`) is matched. Every other path of the host application is left with no chain, so it is open. This fails open for the host application.
 - **(c):** the MCP path needs the JWT, and every other path is denied. This is safe, but it breaks any host endpoint the developer already has.
 
