@@ -95,6 +95,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultContextOrchestrator.class);
 
     private final List<DataSourceAdapter<?>> adapters;
+    private final int sourceCount;
     private final ScrubbingEngine scrubber;
     private final FieldMetadataResolver resolver;
     private final List<LlmResponseValidator> validators;
@@ -155,6 +156,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                       SourceAliasing aliasing, PrivacyMetrics metrics,
                                       OrchestrationOptions options) {
         this.adapters = List.copyOf(adapters);
+        this.sourceCount = this.adapters.size();
         this.scrubber = Objects.requireNonNull(scrubber, "scrubber");
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.validators = List.copyOf(validators);
@@ -182,6 +184,17 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         if (this.validators.isEmpty()) {
             throw new IllegalArgumentException("at least one response validator is required");
         }
+    }
+
+    /**
+     * How many sources this orchestrator serves, fixed at construction; calls no adapter method. {@code final}
+     * on a {@code final} class over a {@code private final} field so that no subclass can under-report the
+     * sources the identity-resolver startup guard counts.
+     *
+     * @since 0.9
+     */
+    public final int sourceCount() {
+        return sourceCount;
     }
 
     @Override
