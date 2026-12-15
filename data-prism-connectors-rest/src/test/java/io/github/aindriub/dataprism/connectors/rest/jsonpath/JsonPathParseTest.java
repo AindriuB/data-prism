@@ -32,6 +32,7 @@ class JsonPathParseTest {
         cases.put("$._x9", List.of(key("_x9")));
         cases.put("$['*']", List.of(key("*")));
         cases.put("$['a.b']['0']", List.of(key("a.b"), key("0")));
+        cases.put("$.az.AZ.a09.z9.Z0._", List.of(key("az"), key("AZ"), key("a09"), key("z9"), key("Z0"), key("_")));
 
         cases.forEach((text, steps) -> {
             var result = JsonPath.parse(text);
@@ -45,6 +46,7 @@ class JsonPathParseTest {
         JsonPath dot = parsed("$.items[*].id");
         JsonPath bracket = parsed("$.items[*]['id']");
         assertThat(dot).isEqualTo(bracket).hasSameHashCodeAs(bracket);
+        assertThat(parsed("$.a").hashCode()).isNotEqualTo(parsed("$.b").hashCode());
         assertThat(dot.canonical()).isEqualTo("$.items[*].id").isEqualTo(dot.toString());
         assertThat(parsed("$['a b'].c").canonical()).isEqualTo("$['a b'].c");
         assertThat(parsed("$['it\\'s\\\\']").canonical()).isEqualTo("$['it\\'s\\\\']");
@@ -103,6 +105,27 @@ class JsonPathParseTest {
                 new Refusal("$[\"a\"]", JsonPath.Reason.UNEXPECTED_CHARACTER, 2),
                 new Refusal("$a", JsonPath.Reason.UNEXPECTED_CHARACTER, 1),
                 new Refusal("$.a ", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$.@", JsonPath.Reason.INVALID_NAME_CHARACTER, 2),
+                new Refusal("$.`", JsonPath.Reason.INVALID_NAME_CHARACTER, 2),
+                new Refusal("$.{", JsonPath.Reason.INVALID_NAME_CHARACTER, 2),
+                new Refusal("$.a@", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$.a`", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$.a{", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$.a/", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$.a:", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
+                new Refusal("$[0]", JsonPath.Reason.INDEX, 2),
+                new Refusal("$[9]", JsonPath.Reason.INDEX, 2),
+                new Refusal("$[/]", JsonPath.Reason.UNEXPECTED_CHARACTER, 2),
+                new Refusal("$[00,1]", JsonPath.Reason.UNION, 4),
+                new Refusal("$[99,1]", JsonPath.Reason.UNION, 4),
+                new Refusal("$[09:1]", JsonPath.Reason.SLICE, 4),
+                new Refusal("$[90:1]", JsonPath.Reason.SLICE, 4),
+                new Refusal("$[1/,2]", JsonPath.Reason.INDEX, 2),
+                new Refusal("$[1:,2]", JsonPath.Reason.SLICE, 3),
+                new Refusal("$[.a]", JsonPath.Reason.UNEXPECTED_CHARACTER, 2),
+                new Refusal("$[*.a]", JsonPath.Reason.UNEXPECTED_CHARACTER, 3),
+                new Refusal("$['a'.b]", JsonPath.Reason.UNEXPECTED_CHARACTER, 5),
+                new Refusal("$[*[*]", JsonPath.Reason.UNEXPECTED_CHARACTER, 3),
                 new Refusal("$ .a", JsonPath.Reason.UNEXPECTED_CHARACTER, 1));
 
         for (Refusal expected : cases) {
