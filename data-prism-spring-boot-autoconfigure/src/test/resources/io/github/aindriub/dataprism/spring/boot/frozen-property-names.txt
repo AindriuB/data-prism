@@ -85,7 +85,7 @@ dataprism.hazelcast.security.name-key.provider-reference | java.lang.String | rw
 dataprism.hazelcast.security.name-key.value | java.lang.String | rw | null
 dataprism.hazelcast.tls-key-reference | java.lang.String | rw | null
 dataprism.hazelcast.tls-trust-reference | java.lang.String | rw | null
-dataprism.hazelcast.topology | java.lang.String | rw | null
+dataprism.hazelcast.topology | java.lang.String | rw | single-node
 dataprism.hazelcast.trusted-network | boolean | rw | false
 dataprism.identity | bean | rw
 dataprism.identity.resolver | java.lang.String | rw | null
@@ -144,8 +144,8 @@ dataprism.privacy.hmac-key.key-id | java.lang.String | rw | null
 dataprism.privacy.hmac-key.provider-reference | java.lang.String | rw | null
 dataprism.privacy.hmac-key.value | java.lang.String | rw | null
 dataprism.privacy.locale | java.lang.String | rw | neutral
-dataprism.privacy.profile | java.lang.String | rw | null
-dataprism.privacy.scope-lifetime | java.time.Duration | rw | null
+dataprism.privacy.profile | java.lang.String | rw | DEFAULT
+dataprism.privacy.scope-lifetime | java.time.Duration | rw | PT8H
 dataprism.reidentification | bean | rw
 dataprism.reidentification.approval-ttl | java.time.Duration | rw | PT15M
 dataprism.reidentification.enabled | boolean | rw | false
@@ -158,11 +158,7 @@ dataprism.security.caller-claims | bean | rw
 dataprism.security.caller-claims.investigation | java.lang.String | rw | null
 dataprism.security.caller-claims.principal | java.lang.String | rw | null
 dataprism.security.caller-claims.roles | java.lang.String | rw | null
-dataprism.security.jwt | bean | rw
-dataprism.security.jwt.audience | java.lang.String | rw | null
-dataprism.security.jwt.issuer | java.lang.String | rw | null
-dataprism.security.jwt.issuer-discovery-uri | java.lang.String | rw | null
-dataprism.security.jwt.jwk-set-uri | java.lang.String | rw | null
+dataprism.security.jwt | java.util.Map<java.lang.String,java.lang.String> | rw | {}
 dataprism.security-policy | bean | rw
 dataprism.security-policy.allowed-clients | java.util.List<java.lang.String> | rw | null
 dataprism.security-policy.case-authorisation | java.lang.String | rw | null

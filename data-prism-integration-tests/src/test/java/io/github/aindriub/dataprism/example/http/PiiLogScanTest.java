@@ -1512,7 +1512,7 @@ class PiiLogScanTest {
                         c.getBeanFactory().registerSingleton("linkScanKeyResolver", resolver);
                     })
                     .run("--server.port=0",
-                            "--dataprism.security.jwt.jwk-set-uri=https://127.0.0.1:" + jwksServer.getAddress().getPort()
+                            "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:" + jwksServer.getAddress().getPort()
                                     + "/jwks",
                             "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
                             "--dataprism.security-policy.roles.investigator[1]=COMPARE_ENTITY_SOURCES",

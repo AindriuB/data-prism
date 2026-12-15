@@ -49,12 +49,12 @@ public final class JwtDecoderSupport {
 
     /**
      * Resolves the JWKS location — either configured directly or discovered
-     * from {@code dataprism.security.jwt.issuer-discovery-uri} — and returns a
+     * from the issuer ({@code spring.security.oauth2.resourceserver.jwt.issuer-uri}) — and returns a
      * {@link NimbusJwtDecoder} validating signature, timestamp, issuer and
      * audience.
      */
     public static JwtDecoder buildJwtDecoder(DataPrismProperties properties) {
-        SecurityProperties.Jwt jwt = properties.getSecurity().getJwt();
+        SecurityProperties.Jwt jwt = properties.getSecurity().effectiveJwt();
         String jwkSetUri = jwt.getJwkSetUri() == null || jwt.getJwkSetUri().isBlank()
                 ? discoverJwkSetUri(jwt)
                 : jwt.getJwkSetUri();
@@ -62,7 +62,7 @@ public final class JwtDecoderSupport {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(),
                 new JwtIssuerValidator(jwt.getIssuer()),
-                audienceValidator(jwt.getAudience())));
+                audienceValidator(jwt.getAudiences())));
         return decoder;
     }
 
@@ -88,7 +88,7 @@ public final class JwtDecoderSupport {
                 }
                 DiscoveryMetadata metadata = parseDiscoveryMetadata(bytes);
                 if (!jwt.getIssuer().equals(metadata.issuer())) {
-                    throw discoveryFailure("metadata issuer does not match dataprism.security.jwt.issuer");
+                    throw discoveryFailure("metadata issuer does not match spring.security.oauth2.resourceserver.jwt.issuer-uri");
                 }
                 validateDiscoveredJwkSetUri(metadata.jwkSetUri());
                 return metadata.jwkSetUri();
@@ -162,15 +162,19 @@ public final class JwtDecoderSupport {
     private record DiscoveryMetadata(String issuer, String jwkSetUri) {
     }
 
-    /** Audience is an application contract independent of the decoder's key-discovery mechanism. */
-    private static OAuth2TokenValidator<Jwt> audienceValidator(String requiredAudience) {
+    /**
+     * Audience is an application contract independent of the decoder's key-discovery mechanism. As in Spring,
+     * a token must carry at least one listed audience.
+     */
+    private static OAuth2TokenValidator<Jwt> audienceValidator(List<String> requiredAudiences) {
+        List<String> accepted = List.copyOf(requiredAudiences);
         return token -> {
             List<String> audience = token.getAudience();
-            if (audience != null && audience.contains(requiredAudience)) {
+            if (audience != null && audience.stream().anyMatch(accepted::contains)) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(
-                    new OAuth2Error("invalid_token", "the token's audience does not include the required value",
+                    new OAuth2Error("invalid_token", "the token's audience does not include a required value",
                             null));
         };
     }

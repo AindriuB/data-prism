@@ -248,8 +248,8 @@ class ServerSecurityBoundaryTest {
         exactMetadataRequests.set(0);
         exactJwksRequests.set(0);
         DataPrismProperties properties = securityProperties();
-        properties.getSecurity().getJwt().setJwkSetUri(null);
-        properties.getSecurity().getJwt().setIssuerDiscoveryUri(identityBase + "/discovery-exact");
+        properties.getSecurity().effectiveJwt().setJwkSetUri(null);
+        properties.getSecurity().effectiveJwt().setIssuerDiscoveryUri(identityBase + "/discovery-exact");
 
         JwtDecoder decoder = new ServerSecurityConfiguration().jwtDecoder(properties);
         decoder.decode(validToken());
@@ -257,7 +257,7 @@ class ServerSecurityBoundaryTest {
         assertThat(exactMetadataRequests).hasValue(1);
         assertThat(exactJwksRequests).hasValue(1);
 
-        properties.getSecurity().getJwt().setIssuerDiscoveryUri(identityBase + "/wrong-issuer-metadata");
+        properties.getSecurity().effectiveJwt().setIssuerDiscoveryUri(identityBase + "/wrong-issuer-metadata");
         assertThatThrownBy(() -> new ServerSecurityConfiguration().jwtDecoder(properties))
                 .isInstanceOf(DataPrismConfigurationException.class)
                 .hasMessageStartingWith("JWT_DISCOVERY_FAILED:");
@@ -335,9 +335,9 @@ class ServerSecurityBoundaryTest {
 
     private static DataPrismProperties securityProperties() {
         DataPrismProperties properties = new DataPrismProperties();
-        properties.getSecurity().getJwt().setIssuer(ISSUER);
-        properties.getSecurity().getJwt().setAudience(AUDIENCE);
-        properties.getSecurity().getJwt().setJwkSetUri(identityBase + "/jwks");
+        properties.getSecurity().effectiveJwt().setIssuer(ISSUER);
+        properties.getSecurity().effectiveJwt().setAudiences(java.util.List.of(AUDIENCE));
+        properties.getSecurity().effectiveJwt().setJwkSetUri(identityBase + "/jwks");
         properties.getSecurity().getCallerClaims().setPrincipal("operator_id");
         properties.getSecurity().getCallerClaims().setRoles("operator_roles");
         properties.getSecurity().getCallerClaims().setInvestigation("investigation_ref");
@@ -412,9 +412,9 @@ class ServerSecurityBoundaryTest {
         return new String[] {
                 "--server.port=0", "--spring.main.banner-mode=off",
                 "--dataprism.transport.http.path=" + CUSTOM_MCP_PATH,
-                "--dataprism.security.jwt.issuer=" + ISSUER,
-                "--dataprism.security.jwt.audience=" + AUDIENCE,
-                "--dataprism.security.jwt.jwk-set-uri=" + identityBase + "/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + ISSUER,
+                "--spring.security.oauth2.resourceserver.jwt.audiences=" + AUDIENCE,
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=" + identityBase + "/jwks",
                 "--dataprism.security.caller-claims.principal=operator_id",
                 "--dataprism.security.caller-claims.roles=operator_roles",
                 "--dataprism.security.caller-claims.investigation=investigation_ref",

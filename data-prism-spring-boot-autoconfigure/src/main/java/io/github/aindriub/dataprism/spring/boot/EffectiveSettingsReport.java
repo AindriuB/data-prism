@@ -1,0 +1,180 @@
+package io.github.aindriub.dataprism.spring.boot;
+
+import io.github.aindriub.dataprism.core.spi.IdentityResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.core.Ordered;
+import org.springframework.core.PriorityOrdered;
+import org.springframework.core.env.Environment;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Derives the settings that come from Spring's own properties, and says once at startup which values were
+ * defaulted or derived, so that nothing is silent. A setting the developer set is not listed, except the
+ * topology. Never prints a secret, a key reference or a location: only names, effective non-secret values and
+ * origins.
+ */
+final class EffectiveSettingsReport implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware {
+    private static final Logger LOG = LoggerFactory.getLogger(EffectiveSettingsReport.class);
+
+    static final String ISSUER_URI = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
+    static final String JWK_SET_URI = "spring.security.oauth2.resourceserver.jwt.jwk-set-uri";
+    static final String AUDIENCES = "spring.security.oauth2.resourceserver.jwt.audiences";
+    static final String APPLICATION_NAME = "spring.application.name";
+    static final String TOPOLOGY = "dataprism.hazelcast.topology";
+    private static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
+
+    private final Environment environment;
+    private ApplicationContext context;
+    private boolean logged;
+
+    EffectiveSettingsReport(Environment environment) {
+        this.environment = environment;
+    }
+
+    @Override
+    public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
+        this.context = applicationContext;
+    }
+
+    @Override
+    public void onApplicationEvent(ContextRefreshedEvent event) {
+        if (event.getApplicationContext() != context || logged) {
+            return;
+        }
+        logged = true;
+        DataPrismProperties properties = context.getBeanProvider(DataPrismProperties.class).getIfAvailable();
+        if (properties == null) {
+            return;
+        }
+        boolean defaultedResolver = false;
+        IdentityResolver resolver = context.getBeanProvider(IdentityResolver.class).getIfUnique();
+        if (resolver != null) {
+            defaultedResolver = IdentityResolverGuard.unwrap(resolver) instanceof DefaultedPassThroughIdentityResolver;
+        }
+        List<String> lines = lines(properties, defaultedResolver);
+        LOG.info("data-prism effective settings that were defaulted or derived (a setting you set yourself is "
+                + "not listed, except the topology):\n  {}", String.join("\n  ", lines));
+        if (!isSet(TOPOLOGY) && "single-node".equals(properties.getHazelcast().getTopology())) {
+            String kubernetes = environment.getProperty("KUBERNETES_SERVICE_HOST");
+            if (kubernetes != null && !kubernetes.isBlank()) {
+                LOG.warn("This looks like a Kubernetes pod and dataprism.hazelcast.topology defaults to single-node, "
+                        + "so replicas will not share state. Set dataprism.hazelcast.topology: embedded to share it.");
+            }
+        }
+    }
+
+    /** One line per defaulted or derived property: {@code name=value (origin)}. */
+    List<String> lines(DataPrismProperties properties, boolean defaultedResolver) {
+        List<String> lines = new ArrayList<>();
+        if (!isSet("dataprism.privacy.profile")) {
+            lines.add("dataprism.privacy.profile=" + properties.getPrivacy().getProfile() + " (default)");
+        }
+        if (!isSet("dataprism.privacy.scope-lifetime")) {
+            lines.add("dataprism.privacy.scope-lifetime=" + properties.getPrivacy().getScopeLifetime() + " (default)");
+        }
+        if (defaultedResolver) {
+            lines.add("dataprism.identity.resolver=pass-through (default: one source served)");
+        }
+        String topology = properties.getHazelcast().getTopology();
+        lines.add(TOPOLOGY + "=" + topology + (isSet(TOPOLOGY) ? " (set)"
+                : " (default; each replica runs alone, so budgets and limits are per replica)"));
+        if (!isSet("dataprism.transport.mode")) {
+            lines.add("dataprism.transport.mode=http (default)");
+        }
+        if (!isSet("dataprism.audit.writer-id") && !blank(properties.getAudit().getWriterId())) {
+            lines.add("dataprism.audit.writer-id=" + properties.getAudit().getWriterId()
+                    + " (derived from " + APPLICATION_NAME + ")");
+        }
+        SecurityProperties.Jwt jwt = properties.getSecurity().effectiveJwt();
+        if (!blank(jwt.getIssuer())) {
+            lines.add("JWT issuer=" + jwt.getIssuer() + " (derived from " + ISSUER_URI + ")");
+            lines.add("JWT audiences=" + jwt.getAudiences() + " (derived from " + AUDIENCES + ")");
+            lines.add(blank(jwt.getJwkSetUri())
+                    ? "JWT keys=issuer discovery (derived: " + JWK_SET_URI + " is unset, so keys are found "
+                            + "through " + ISSUER_URI + ")"
+                    : "JWT keys=JWKS location, no discovery (derived from " + JWK_SET_URI + ")");
+        }
+        return lines;
+    }
+
+    private boolean isSet(String name) {
+        return Binder.get(environment).bind(name, Bindable.of(String.class)).isBound();
+    }
+
+    private static boolean blank(String v) {
+        return v == null || v.isBlank();
+    }
+
+    /**
+     * Fills the values that come from Spring's properties into the bound {@link DataPrismProperties}, before its
+     * {@code @PostConstruct} validation runs: after binding, before initialisation.
+     */
+    static final class Derivation implements BeanPostProcessor, PriorityOrdered {
+        private final Environment environment;
+
+        Derivation(Environment environment) {
+            this.environment = environment;
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.LOWEST_PRECEDENCE - 10;
+        }
+
+        @Override
+        public Object postProcessBeforeInitialization(Object bean, String beanName) throws BeansException {
+            if (bean instanceof DataPrismProperties properties) {
+                derive(properties);
+            }
+            return bean;
+        }
+
+        void derive(DataPrismProperties properties) {
+            Binder binder = Binder.get(environment);
+            SecurityProperties.Jwt jwt = properties.getSecurity().effectiveJwt();
+            String issuer = binder.bind(ISSUER_URI, Bindable.of(String.class)).orElse(null);
+            String jwkSetUri = binder.bind(JWK_SET_URI, Bindable.of(String.class)).orElse(null);
+            jwt.setIssuer(issuer);
+            jwt.setAudiences(binder.bind(AUDIENCES, Bindable.listOf(String.class)).orElse(List.of()));
+            jwt.setJwkSetUri(jwkSetUri);
+            jwt.setIssuerDiscoveryUri(blank(jwkSetUri) && !blank(issuer) ? discoveryUri(issuer) : null);
+            if (blank(properties.getAudit().getWriterId())) {
+                String name = environment.getProperty(APPLICATION_NAME);
+                if (!blank(name)) {
+                    properties.getAudit().setWriterId(name);
+                }
+            }
+        }
+
+        private static String discoveryUri(String issuer) {
+            String base = issuer.strip();
+            return (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + DISCOVERY_PATH;
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class Wiring {
+        @Bean
+        static Derivation dataPrismDerivedSettings(Environment environment) {
+            return new Derivation(environment);
+        }
+
+        @Bean
+        static EffectiveSettingsReport dataPrismEffectiveSettingsReport(Environment environment) {
+            return new EffectiveSettingsReport(environment);
+        }
+    }
+}

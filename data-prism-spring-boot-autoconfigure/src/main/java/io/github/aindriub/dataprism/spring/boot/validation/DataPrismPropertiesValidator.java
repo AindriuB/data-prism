@@ -79,6 +79,12 @@ public final class DataPrismPropertiesValidator {
     }
 
     public void validate() {
+        if (!security.getJwt().isEmpty()) {
+            // Keys only, never a value: the retired setting could carry a location or an audience name.
+            refuse("JWT_SETTINGS_MOVED", "dataprism.security.jwt.* is no longer read; set "
+                    + "spring.security.oauth2.resourceserver.jwt.issuer-uri, jwk-set-uri (optional) and audiences "
+                    + "instead");
+        }
         boolean fixture = transport.isFixtureDevelopment();
         // STDIO_DEVELOPMENT_ONLY is one of four codes meaning "this deployment has
         // no usable MCP transport"; see the Javadoc on Preflights
@@ -601,9 +607,9 @@ public final class DataPrismPropertiesValidator {
                     "dataprism.operator.enabled requires port, required-audience and required-scope");
         }
         if (operator.isEnabled() && !blank(operator.getRequiredAudience())
-                && operator.getRequiredAudience().equals(security.getJwt().getAudience())) {
-            refuse("OPERATOR_AUDIENCE_SHARED",
-                    "dataprism.operator.required-audience must differ from dataprism.security.jwt.audience");
+                && security.effectiveJwt().getAudiences().contains(operator.getRequiredAudience())) {
+            refuse("OPERATOR_AUDIENCE_SHARED", "dataprism.operator.required-audience must differ from every entry of "
+                    + "spring.security.oauth2.resourceserver.jwt.audiences");
         }
         if (operator.isEnabled() && !blank(operator.getAddress())) {
             try {
@@ -629,13 +635,16 @@ public final class DataPrismPropertiesValidator {
     }
 
     private void protectedDeployment() {
-        required(security.getJwt().getIssuer(), "MISSING_JWT_ISSUER", "dataprism.security.jwt.issuer");
-        required(security.getJwt().getAudience(), "MISSING_JWT_AUDIENCE", "dataprism.security.jwt.audience");
-        if (blank(security.getJwt().getJwkSetUri()) == blank(security.getJwt().getIssuerDiscoveryUri())) {
+        SecurityProperties.Jwt jwt = security.effectiveJwt();
+        required(jwt.getIssuer(), "MISSING_JWT_ISSUER", "spring.security.oauth2.resourceserver.jwt.issuer-uri");
+        if (jwt.getAudiences().isEmpty() || jwt.getAudiences().stream().anyMatch(a -> blank(a))) {
+            refuse("MISSING_JWT_AUDIENCE", "spring.security.oauth2.resourceserver.jwt.audiences must list at least "
+                    + "one non-blank audience");
+        }
+        if (blank(jwt.getJwkSetUri()) == blank(jwt.getIssuerDiscoveryUri())) {
             refuse("INVALID_JWT_LOCATION", "configure exactly one JWT JWKS or issuer-discovery URI");
         }
-        trustedUri(
-                blank(security.getJwt().getJwkSetUri()) ? security.getJwt().getIssuerDiscoveryUri() : security.getJwt().getJwkSetUri(),
+        trustedUri(blank(jwt.getJwkSetUri()) ? jwt.getIssuerDiscoveryUri() : jwt.getJwkSetUri(),
                 "INVALID_JWT_LOCATION",
                 false);
         required(security.getCallerClaims().getPrincipal(), "MISSING_CALLER_CLAIM", "dataprism.security.caller-claims.principal");
@@ -742,8 +751,7 @@ public final class DataPrismPropertiesValidator {
         if (metrics.getRegistryReference() != null && metrics.getRegistryReference().isBlank()) {
             refuse("INVALID_METRICS_REFERENCE", "dataprism.metrics.registry-reference");
         }
-        required(hazelcast.getTopology(), "MISSING_CLUSTER_TOPOLOGY", "dataprism.hazelcast.topology");
-        if (!blank(hazelcast.getTopology()) && !Set.of("embedded", "single-node").contains(hazelcast.getTopology())) {
+        if (hazelcast.getTopology() == null || !Set.of("embedded", "single-node").contains(hazelcast.getTopology())) {
             refuse("UNSUPPORTED_HAZELCAST_TOPOLOGY", "topology must be embedded or single-node");
         }
         if (hazelcast.getIdentityCacheTtl() != null
@@ -773,15 +781,34 @@ public final class DataPrismPropertiesValidator {
         if ("single-node".equals(hazelcast.getTopology())
                 && (hazelcast.clusterSettingsSet() || hazelcast.lockTimeoutSet()
                 || hazelcast.approvalSweepIntervalSet())) {
-            refuse("CLUSTER_SETTINGS_IGNORED", "dataprism.hazelcast.cluster-name, join.*, member.*, "
-                    + "trusted-network, approval-minimum-members, lock-timeout and approval-sweep-interval have no effect with "
-                    + "topology single-node; "
-                    + "remove them or use topology embedded");
+            refuse("CLUSTER_SETTINGS_IGNORED", firstClusterSettingSet() + " has no effect with topology single-node "
+                    + "(the default); set dataprism.hazelcast.topology: embedded or remove it");
         }
         if (hazelcast.isReidentificationEnabled() && blank(hazelcast.getReidentificationControlsReference())) {
             refuse("MISSING_REIDENTIFICATION_CONTROLS",
                     "enabled re-identification requires reviewed controls reference");
         }
+    }
+
+    /** The first cluster-only setting that is set, by name, never a value. */
+    private String firstClusterSettingSet() {
+        HazelcastProperties h = hazelcast;
+        HazelcastProperties.Join join = h.getJoin();
+        HazelcastProperties.Kubernetes k = join.getKubernetes();
+        if (!blank(join.getMode())) return "dataprism.hazelcast.join.mode";
+        if (!join.getMembers().isEmpty()) return "dataprism.hazelcast.join.members";
+        if (!blank(k.getNamespace()) || !blank(k.getServiceName()) || !blank(k.getServiceDns())) {
+            return "dataprism.hazelcast.join.kubernetes.*";
+        }
+        if (h.getMember().getPort() != null) return "dataprism.hazelcast.member.port";
+        if (!blank(h.getMember().getInterface())) return "dataprism.hazelcast.member.interface";
+        if (!h.getMember().getTrustedRanges().isEmpty()) return "dataprism.hazelcast.member.trusted-ranges";
+        if (!blank(h.getClusterName())) return "dataprism.hazelcast.cluster-name";
+        if (h.trustedNetworkSet()) return "dataprism.hazelcast.trusted-network";
+        if (h.getApprovalMinimumMembers() != null) return "dataprism.hazelcast.approval-minimum-members";
+        if (h.lockTimeoutSet()) return "dataprism.hazelcast.lock-timeout";
+        if (h.approvalSweepIntervalSet()) return "dataprism.hazelcast.approval-sweep-interval";
+        return "a dataprism.hazelcast cluster setting";
     }
 
     private void validatePolicy() {

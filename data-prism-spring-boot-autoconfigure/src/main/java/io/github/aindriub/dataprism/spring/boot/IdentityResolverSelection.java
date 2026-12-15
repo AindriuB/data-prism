@@ -2,36 +2,41 @@ package io.github.aindriub.dataprism.spring.boot;
 
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
-
-
+import org.springframework.context.annotation.Lazy;
+import org.springframework.core.env.Environment;
 
 /**
- * Selects the built-in {@link PassThroughIdentityResolver} for an operator
- * with no Java to write, opt-in only. {@code @ConditionalOnMissingBean} is the
- * deliberate choice for acceptance item 4: an application-supplied
- * {@link IdentityResolver} always wins over this one, never producing two.
- * Its own {@code @Bean} method is declared on this nested, imported class —
- * rather than directly on {@link DataPrismAutoConfiguration} — purely for
- * bean-definition ordering: imported ahead of it (see the class-level
- * {@code @Import} above), its conditional bean definition, when the property
- * selects it, is registered before {@code DataPrismAutoConfiguration}'s own
- * {@code @Bean} methods run, so {@code @ConditionalOnMissingBean} here and
- * {@code @ConditionalOnBean(IdentityResolver.class)} on beans declared below
- * it both see the correct, final state rather than racing bean processing
- * order.
+ * Supplies the built-in {@link PassThroughIdentityResolver} when the application supplies none.
+ * {@code @ConditionalOnMissingBean} means an application {@link IdentityResolver} always wins, never producing
+ * two. With {@code dataprism.identity.resolver} unset the bean is a {@link DefaultedPassThroughIdentityResolver},
+ * which {@link IdentityResolverGuard} accepts only while one source is served; an explicit {@code pass-through}
+ * is a plain resolver and is never refused.
+ *
+ * <p>Declared on this nested, imported class rather than on {@link DataPrismAutoConfiguration} purely for
+ * bean-definition ordering: imported ahead of it, its conditional bean definition is registered before
+ * {@code DataPrismAutoConfiguration}'s own {@code @Bean} methods run, so {@code @ConditionalOnMissingBean} here
+ * and {@code @ConditionalOnBean(IdentityResolver.class)} on beans declared below it see the final state.
  */
 @Configuration(proxyBeanMethods = false)
 class IdentityResolverSelection {
     @Bean
     @ConditionalOnMissingBean(IdentityResolver.class)
-    @ConditionalOnProperty(prefix = "dataprism.identity", name = "resolver", havingValue = "pass-through")
-    IdentityResolver dataPrismPassThroughIdentityResolver() {
-        return new PassThroughIdentityResolver();
+    @ConditionalOnProperty(prefix = "dataprism.identity", name = "resolver", havingValue = "pass-through",
+            matchIfMissing = true)
+    IdentityResolver dataPrismPassThroughIdentityResolver(Environment environment) {
+        return environment.getProperty("dataprism.identity.resolver") == null
+                ? new DefaultedPassThroughIdentityResolver()
+                : new PassThroughIdentityResolver();
+    }
+
+    @Lazy(false)
+    @Bean
+    static IdentityResolverGuard dataPrismIdentityResolverGuard(ConfigurableListableBeanFactory beanFactory) {
+        return new IdentityResolverGuard(beanFactory);
     }
 }

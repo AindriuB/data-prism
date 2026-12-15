@@ -34,7 +34,7 @@ import org.springframework.context.annotation.Import;
  */
 @AutoConfiguration(afterName = "org.springframework.boot.health.autoconfigure.actuate.endpoint.AvailabilityProbesAutoConfiguration")
 @EnableConfigurationProperties(DataPrismProperties.class)
-@Import({IdentityResolverSelection.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
+@Import({IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
         ClusterBackedState.class, ReidentificationWiring.class, Preflights.class, PropertiesValidation.class,
         PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class, ScopeBudgetWiring.class,
         OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})

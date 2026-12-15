@@ -145,13 +145,13 @@ class ServerSecurityConfiguration {
 
     /** The MCP token settings with the operator audience: same issuer and keys, different audience. */
     private static DataPrismProperties operatorTokenProperties(DataPrismProperties properties) {
-        SecurityProperties.Jwt from = properties.getSecurity().getJwt();
+        SecurityProperties.Jwt from = properties.getSecurity().effectiveJwt();
         DataPrismProperties view = new DataPrismProperties();
-        SecurityProperties.Jwt to = view.getSecurity().getJwt();
+        SecurityProperties.Jwt to = view.getSecurity().effectiveJwt();
         to.setIssuer(from.getIssuer());
         to.setJwkSetUri(from.getJwkSetUri());
         to.setIssuerDiscoveryUri(from.getIssuerDiscoveryUri());
-        to.setAudience(properties.getOperator().getRequiredAudience());
+        to.setAudiences(java.util.List.of(properties.getOperator().getRequiredAudience()));
         return view;
     }
 

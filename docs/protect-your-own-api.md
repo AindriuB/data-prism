@@ -336,9 +336,9 @@ java \
   -jar data-prism-server/target/data-prism-server-0.8.0.jar \
   --server.port=8080 \
   --dataprism.identity.resolver=pass-through \
-  --dataprism.security.jwt.issuer=https://issuer.walkthrough.invalid \
-  --dataprism.security.jwt.audience=data-prism-walkthrough \
-  --dataprism.security.jwt.jwk-set-uri=https://127.0.0.1:8544/jwks \
+  --spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.walkthrough.invalid \
+  --spring.security.oauth2.resourceserver.jwt.audiences=data-prism-walkthrough \
+  --spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:8544/jwks \
   --dataprism.security.caller-claims.principal=sub \
   --dataprism.security.caller-claims.roles=roles \
   --dataprism.security.caller-claims.investigation=case_id \

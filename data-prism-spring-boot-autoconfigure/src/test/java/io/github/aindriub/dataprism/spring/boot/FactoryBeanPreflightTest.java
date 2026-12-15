@@ -181,8 +181,8 @@ class FactoryBeanPreflightTest {
 
     private static String[] valid() {
         return new String[] {
-                "dataprism.security.jwt.issuer=https://issuer.example", "dataprism.security.jwt.audience=mcp",
-                "dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example", "spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "dataprism.security.caller-claims.principal=sub", "dataprism.security.caller-claims.roles=roles",
                 "dataprism.security.caller-claims.investigation=case_id",
                 "dataprism.security-policy.case-authorisation=token-trusted",

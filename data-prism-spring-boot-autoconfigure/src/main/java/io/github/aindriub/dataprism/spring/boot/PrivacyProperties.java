@@ -3,12 +3,12 @@ package io.github.aindriub.dataprism.spring.boot;
 import java.time.Duration;
 
 public class PrivacyProperties {
-    /** Privacy profile to apply. Required. */
-    private String profile;
+    /** Privacy profile to apply. */
+    private String profile = "DEFAULT";
     /** Vocabulary locale; neutral selects the locale-neutral vocabulary. */
     private String locale = "neutral";
-    /** Lifetime of a privacy scope. Required in production; must be positive. */
-    private Duration scopeLifetime;
+    /** Lifetime of a privacy scope; must be positive. */
+    private Duration scopeLifetime = Duration.ofHours(8);
     private HmacKey hmacKey = new HmacKey();
     /** Optional model descriptor file. When unset no descriptor file is read and classification comes from annotations alone. */
     private String descriptorFile;

@@ -62,23 +62,18 @@
           "default": "/app/adapters"
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_ISSUER",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI",
           "description": "OAuth2/OIDC issuer that mints the caller's JWT; required for every protected deployment",
           "isRequired": true
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_AUDIENCE",
-          "description": "Expected JWT audience claim for this deployment; required for every protected deployment",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES",
+          "description": "Accepted JWT audience claim values for this deployment (comma-separated); a token must carry at least one; required for every protected deployment",
           "isRequired": true
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_JWK_SET_URI",
-          "description": "HTTPS JWKS location used to verify caller JWTs; exactly one of this or DATAPRISM_SECURITY_JWT_ISSUER_DISCOVERY_URI is required, never both",
-          "isRequired": true
-        },
-        {
-          "name": "DATAPRISM_SECURITY_JWT_ISSUER_DISCOVERY_URI",
-          "description": "Alternative HTTPS OIDC issuer-discovery location; set this instead of DATAPRISM_SECURITY_JWT_JWK_SET_URI, never both",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI",
+          "description": "HTTPS JWKS location used to verify caller JWTs; when unset, keys are found through OIDC discovery on the issuer",
           "isRequired": false
         },
         {

@@ -261,7 +261,7 @@ class DataPrismAutoConfigurationTest {
     private static String rootMessage(Throwable failure) { return rootCause(failure).getMessage(); }
     private static Throwable rootCause(Throwable failure) { Throwable current=failure; while(current.getCause()!=null) current=current.getCause(); return current; }
     private static String[] valid() { return new String[] {
-            "dataprism.security.jwt.issuer=https://issuer.example", "dataprism.security.jwt.audience=mcp", "dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+            "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example", "spring.security.oauth2.resourceserver.jwt.audiences=mcp", "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
             "dataprism.security.caller-claims.principal=sub", "dataprism.security.caller-claims.roles=roles", "dataprism.security.caller-claims.investigation=case_id",
             // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
             "dataprism.security-policy.case-authorisation=token-trusted",

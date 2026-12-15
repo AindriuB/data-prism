@@ -326,7 +326,7 @@ class ServerStartupTest {
 
     private static String[] validConfigurationWithoutIssuer() {
         return java.util.Arrays.stream(validConfiguration())
-                .filter(value -> !value.startsWith("--dataprism.security.jwt.issuer="))
+                .filter(value -> !value.startsWith("--spring.security.oauth2.resourceserver.jwt.issuer-uri="))
                 .toArray(String[]::new);
     }
 
@@ -336,9 +336,9 @@ class ServerStartupTest {
                 // Bind the address the test then calls, so a process already holding
                 // 127.0.0.1:<port> makes startup fail instead of answering for us (task 122).
                 "--server.address=127.0.0.1", "--spring.main.banner-mode=off",
-                "--dataprism.security.jwt.issuer=https://issuer.example",
-                "--dataprism.security.jwt.audience=mcp",
-                "--dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
+                "--spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",
