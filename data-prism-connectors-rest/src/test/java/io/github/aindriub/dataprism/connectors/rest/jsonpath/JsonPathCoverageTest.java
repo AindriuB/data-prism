@@ -89,7 +89,9 @@ class JsonPathCoverageTest {
                 .containsExactly("mismatch $.a ARRAY_WHERE_SCALAR", "uncovered $.a[*]", "uncovered $.a[*][*]");
         assertThat(described(walk("{\"a\":5}", "$.a.b"))).containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":null,\"b\":[null]}", "$.a[*]", "$.b[*].c")))
-                .containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER", "mismatch $.b[*] SCALAR_WHERE_CONTAINER");
+                .containsExactly("mismatch $.a NULL_WHERE_CONTAINER", "mismatch $.b[*] NULL_WHERE_CONTAINER");
+        assertThat(described(walk("{\"a\":null}", "$.a.b"))).containsExactly("mismatch $.a NULL_WHERE_CONTAINER");
+        assertThat(described(walk("{\"a\":5}", "$.a[*]"))).containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":[1]}", "$.a[*][*]"))).containsExactly("mismatch $.a[*] SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":{\"b\":[1]}}", "$.a.b", "$.c[*]")))
                 .containsExactly("mismatch $.a.b ARRAY_WHERE_SCALAR", "uncovered $.a.b[*]");
@@ -102,6 +104,7 @@ class JsonPathCoverageTest {
         assertThat(described(walk("{\"a\":1}", "$"))).containsExactly("mismatch $ OBJECT_WHERE_SCALAR", "uncovered $.<undeclared>");
         assertThat(described(walk("[1,2]", "$[*]"))).containsExactly("covered $[*] by $[*]", "covered $[*] by $[*]");
         assertThat(described(walk("7", "$[*]"))).containsExactly("mismatch $ SCALAR_WHERE_CONTAINER");
+        assertThat(described(walk("null", "$[*]"))).containsExactly("mismatch $ NULL_WHERE_CONTAINER");
     }
 
     @Test
@@ -187,6 +190,8 @@ class JsonPathCoverageTest {
         }
         assertThat(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.OBJECT_WHERE_SCALAR).message())
                 .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.ARRAY_WHERE_SCALAR).message())
+                .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).message());
+        assertThat(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.NULL_WHERE_CONTAINER).message())
                 .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).message());
     }
 
@@ -297,7 +302,8 @@ class JsonPathCoverageTest {
                 // A container reported as a mismatch is not a value; a scalar reported as one is.
                 List<JsonPathCoverage.Finding> values = findings.stream()
                         .filter(f -> !(f instanceof JsonPathCoverage.Finding.ShapeMismatch m)
-                                || m.shape() == JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).toList();
+                                || m.shape() == JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER
+                                || m.shape() == JsonPathCoverage.Shape.NULL_WHERE_CONTAINER).toList();
                 String context = String.join(",", paths) + " over " + text;
                 assertThat(values).as(context).hasSize(scalars(tree)).hasSize(positions.size());
                 for (int i = 0; i < positions.size(); i++) {

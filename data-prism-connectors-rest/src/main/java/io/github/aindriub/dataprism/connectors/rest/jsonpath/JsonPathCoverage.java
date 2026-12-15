@@ -24,7 +24,9 @@ public final class JsonPathCoverage {
         /** An array where a declared leaf expects a scalar. */
         ARRAY_WHERE_SCALAR("an array where a scalar is declared"),
         /** A scalar where a declared path needs to descend. */
-        SCALAR_WHERE_CONTAINER("a scalar where a declared path descends");
+        SCALAR_WHERE_CONTAINER("a scalar where a declared path descends"),
+        /** A null where a declared path needs to descend; kept apart so a caller can accept it. */
+        NULL_WHERE_CONTAINER("a null where a declared path descends");
 
         private final String text;
 
@@ -102,7 +104,8 @@ public final class JsonPathCoverage {
         } else if (declared.leaf != null) {
             out.add(new Finding.Covered(location.toString(), declared.leaf));
         } else {
-            out.add(new Finding.ShapeMismatch(location.toString(), Shape.SCALAR_WHERE_CONTAINER));
+            out.add(new Finding.ShapeMismatch(location.toString(),
+                    node.isNull() ? Shape.NULL_WHERE_CONTAINER : Shape.SCALAR_WHERE_CONTAINER));
         }
     }
 }
