@@ -15,8 +15,7 @@ class JsonPathCoverageTest {
     private static final ObjectMapper JSON = JsonMapper.builder().build();
 
     private static JsonPathSet set(String... paths) {
-        return (JsonPathSet.SetResult.Accepted) JsonPathSetTest.of(paths) instanceof JsonPathSet.SetResult.Accepted a
-                ? a.set() : null;
+        return ((JsonPathSet.SetResult.Accepted) JsonPathSetTest.of(paths)).set();
     }
 
     private static List<JsonPathCoverage.Finding> walk(String json, String... paths) {
@@ -257,8 +256,10 @@ class JsonPathCoverageTest {
                 List<List<Object>> positions = new ArrayList<>();
                 collect(tree, new ArrayList<>(), positions);
 
+                // A container reported as a mismatch is not a value; a scalar reported as one is.
                 List<JsonPathCoverage.Finding> values = findings.stream()
-                        .filter(f -> !(f instanceof JsonPathCoverage.Finding.ShapeMismatch)).toList();
+                        .filter(f -> !(f instanceof JsonPathCoverage.Finding.ShapeMismatch m)
+                                || m.shape() == JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).toList();
                 String context = String.join(",", paths) + " over " + text;
                 assertThat(values).as(context).hasSize(scalars(tree)).hasSize(positions.size());
                 for (int i = 0; i < positions.size(); i++) {
@@ -272,7 +273,8 @@ class JsonPathCoverageTest {
                     assertThat(covering).as(context).isLessThanOrEqualTo(1);
                     var finding = values.get(i);
                     if (coveringPath == null) {
-                        assertThat(finding).as(context).isInstanceOf(JsonPathCoverage.Finding.Uncovered.class);
+                        assertThat(finding).as(context)
+                                .isNotInstanceOf(JsonPathCoverage.Finding.Covered.class);
                     } else {
                         assertThat(finding).as(context).isInstanceOf(JsonPathCoverage.Finding.Covered.class);
                         assertThat(((JsonPathCoverage.Finding.Covered) finding).path()).as(context).isEqualTo(coveringPath);

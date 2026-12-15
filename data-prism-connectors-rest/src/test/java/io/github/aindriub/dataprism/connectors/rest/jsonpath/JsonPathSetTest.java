@@ -50,8 +50,9 @@ class JsonPathSetTest {
                 {"$.a.b", "$.c", "$.a"}, {"$.a.b.c", "$.a.d", "$.a.b"}}) {
             var conflict = (JsonPathSet.SetResult.Conflict) of(pair);
             assertThat(conflict.kind()).isEqualTo(JsonPathSet.Kind.LEAF_CROSSED);
-            assertThat(conflict.second().steps()).startsWith(conflict.first().steps().toArray(JsonPath.Step[]::new));
-            assertThat(conflict.second().steps().size()).isGreaterThan(conflict.first().steps().size());
+            int n = conflict.first().steps().size();
+            assertThat(conflict.second().steps().size()).isGreaterThan(n);
+            assertThat(conflict.second().steps().subList(0, n)).isEqualTo(conflict.first().steps());
             assertThat(conflict.message()).contains(conflict.first().canonical()).contains(conflict.second().canonical());
         }
     }
