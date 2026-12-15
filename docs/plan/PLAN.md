@@ -39,15 +39,26 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 
 
-### Open work and execution state (updated 2026-10-21)
+### Open work and execution state (updated 2026-12-15)
 
-0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8 is planned (task 215 and the core briefs); see "0.8 plan" below. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
+0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
-##### Open: Sonatype Central File Count limit (decided at the 0.8.0 release cut)
+##### Open: 0.9 features with no brief yet (added 2026-12-15)
 
-Central warned on 2026-10-22 that the organisation reached its monthly File Count publishing limit; the grace period ends 2026-11-08. On 2026-11-04 the owner moved the choice (check the plan or limit in the portal, publish fewer modules, or release at most once a month) to the 0.8.0 release cut. The owner does not expect wave 8 to finish before 2026-11-08 and can defer the release, so the cut, not an earlier task, decides.
+These `roadmap.md` 0.9 features have no task brief. They must be finished before the 0.9.0 freeze, because the surface freezes at 0.9.0 and 0.9.x takes fixes only:
 
-Decided 2026-11-13 (D1): before task 321 publishes, check the Central File Count; release at most once a month. The owner checks the count on 2026-11-13, and 321 is gated on the result.
+- `get_entity_contexts` batch.
+- Paged collections and status-only bulk follow (D-RM-15 (b)).
+- Per-source authorisation (D-RM-11 (a)).
+- Per-source truncation, size caps and audit-entry size handling (D-RM-12 (a)).
+- The reference example on an invented neutral domain, with its end-to-end test.
+- `describe_entity_model`.
+
+Tasks 273, 275, 276 and 277 wait on owner decisions: OD-273-1 and OD-273-2 (273), OD-275-1 (275), OD-276-1 (276) and OD-277-1 (277). Their recommendations are under "0.9 starter onboarding plan" below.
+
+##### Standing: Central File Count limit (D1, 2026-11-13)
+
+Central limits the organisation to 1,000 files a month; the portal showed 0 of 1,000 for November before 0.8.0, which was November's release. Release at most once a month, and check the portal count before each dispatch. 0.7.1 published about 400 files (an estimate). The module-merge item below is still undecided. The 2026-11-04 deferral and the pre-cut wording are in `archive/PLAN-2026-12-15-0.8.0-released.md`.
 
 ##### Open (owner, deferred 2026-10-23): merge small modules to cut published artifacts
 
@@ -82,11 +93,11 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 |---|---|
 | 1 to 11 | landed 2026-10-21 to 2026-11-09 (268, 218, 219, 238, 239, 243, 258, 259, 220, 221, 240, 222, 242, 265, 244, 257, 203, 206, 223, 241, 248, 269, 245, 267, 207, 210, 225, 271, 285, 288, 208, 227, 246, 262, 284, 289, 290, 211, 228, 247, 256, 292, 294, 249, 250, 251, 272, 287, 291, 296, 297, 298, 293, 299, 252, 254, 300, 253, 286, 301, 302). 295 was deferred past 0.8.0 (`tasks/deferred/295-ack-gated-tombstone-gc-for-the-pause-document.md`) and must be reissued against F1 to F5 of the 228 contract before pickup. Per-wave detail: `archive/PLAN-2026-11-10.md:141-151` and `HISTORY-INDEX.md` |
 | 12 | 255 (landed 2026-11-10, PR #236), 304 (landed 2026-11-10, PR #237) (253, 286 and 301 landed earlier. 304: client content out of the MCP SDK's inbound parse-error logs; filed 2026-11-09) |
-| 13 | 260 (landed 2026-11-10, PR #240), 261 (landed 2026-11-10, PR #239), 263 Part A (landed 2026-11-11, PR #243, `95cfee34`; Part B, the owner-run soak, stays open as a 0.8.0 release-cut obligation below and `tasks/263-*.md` is now its contract). Filed 2026-11-10: 306 (links-enabled capture fixture for `follow` and `_links`, unscheduled; `tasks/306-links-enabled-capture-fixture.md`). Filed 2026-11-11 from PR #243: 307 (soak provenance; landed 2026-11-12, PR #254, `64af8265`; follow-ups under "307 follow-ups"), 308 (HazelcastOversightTest grace-race test fix), 309 (stdio leak-test teardown; landed 2026-11-11, PR #249, `8c41a1f1`; its review follow-ups are under "309 follow-ups"), 309-F1 (stdio reader end-of-stream and child-exit checks; landed 2026-11-12, PR #252, `4059d4bd`; follow-ups under "309-F1 follow-ups") |
+| 13 | 260 (landed 2026-11-10, PR #240), 261 (landed 2026-11-10, PR #239), 263 Part A (landed 2026-11-11, PR #243, `95cfee34`; Part B, the owner-run soak, was recorded 2026-11-15 in `perf/soak-0.8.md` and accepted by the owner (D8; `tasks/retired/263-*.md`); its successors are still to be filed, see "Open after the 0.8.0 release" below). Filed 2026-11-10: 306 (links-enabled capture fixture for `follow` and `_links`, unscheduled; `tasks/306-links-enabled-capture-fixture.md`). Filed 2026-11-11 from PR #243: 307 (soak provenance; landed 2026-11-12, PR #254, `64af8265`; follow-ups under "307 follow-ups"), 308 (HazelcastOversightTest grace-race test fix), 309 (stdio leak-test teardown; landed 2026-11-11, PR #249, `8c41a1f1`; its review follow-ups are under "309 follow-ups"), 309-F1 (stdio reader end-of-stream and child-exit checks; landed 2026-11-12, PR #252, `4059d4bd`; follow-ups under "309-F1 follow-ups") |
 | 14a | 310 (key-rotation guide, PR #260, `1036a6c0`), 311 (audit and architecture, PR #259, `4001d053`), 312 (multiple-instances, eu-ai-act, cluster-security, PR #258, `3a4ea595`), 313 (extending, tools, faq, PR #257, `52781007`): done 2026-11-12. 213 was split into these and 314 (`tasks/retired/213-*.md`) |
 | 14b | 314 (0.8 migration notes and changelog, PR #262, `703528ae`): done 2026-11-12 (`tasks/retired/314-*.md`) |
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
-| 0.8.0 wave 2 | 321 (cut 0.8.0; no brief filed). **Gated on D1 and D2** (`DECISIONS.md`, 2026-11-13): the owner checks the Maven Central File Count first, and runs the soak on the release PR's merge commit before the tag. Release at most once a month |
+| 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
 | 15 (0.9) | 273, 274 (0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings-and-derive-from-spring.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 (0.9) | 275, 277 |
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
@@ -98,16 +109,10 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
 | deferred past 1.0 | 224, 226, 229, 230, 231, 264 (`tasks/deferred/`; see "After 1.0: untrusted-network clusters") |
 
-Obligations for the 0.8.0 release cut (no brief filed yet; whoever files it copies these into its Acceptance):
+Open after the 0.8.0 release (the met obligations of the cut are in `archive/PLAN-2026-12-15-0.8.0-released.md`):
 
-- The obligations marked done on 2026-10-27, 11-06, 11-07 and 11-09 (tasks 210, 299, 300, 301, 302) were met and moved verbatim to `archive/PLAN-2026-11-10-wave-13a.md`. Still live from them: the 0.8.0 CHANGELOG and 213's docs must say that startup refuses with `MISSING_CASE_AUTHORIZER` or `MISSING_CLIENT_ALLOWLIST` unless configured.
-- Re-run 262's clean-checkout `docker compose up` against the published 0.8.0 images, not the local build overlay (coordinator decision 2026-10-23). 262 has merged (PR #182); the cut also reruns the `docs/quickstart.md` walkthrough capture and `docker/smoke/reidentification-smoke.sh` with `SMOKE_IMAGES=published`.
-- Decide the Sonatype Central File Count choice (owner decision 2026-11-04; see the open item near the top). The grace period ends 2026-11-08; the release can be deferred. **D1 (2026-11-13): check the count before 321 publishes; release at most once a month; 321 is gated on the owner's check.**
-- 263 Part B, the owner-run soak: run the 0.8 core on one node (8 hours) and on a three-member trusted-network cluster (4 hours), with the faults, startup probes, captures and `LinkTimingSoakTest`, and record the evidence in `docs/plan/perf/soak-0.8.md`. Part A (the scaffolding) landed in PR #243; `tasks/263-*.md` is the Part B contract and 263 is not retired until Part B is recorded. It must run from a clean committed snapshot: `build-images.sh` refuses a dirty tree without `SOAK_ALLOW_DIRTY`, and evidence runs never set it. The hostile-member run needs `TAMPER_FLOOD_CMD`, `HEALTH_PATH` and `HEALTH_BEARER`, and the clock-skew run needs `FAKETIME_LIB`. `load-test/pom.xml` no longer needs a manual `dataprism.version` bump (`run.sh` passes it). **D2 (2026-11-13): run it on the release PR's merge commit, before the tag.**
-- Publish the 0.7.x security advisory with the release (draft GHSA-hcfg-rxg3-mgw6, not published; owner decision 2026-11-06: no 0.7.2). Publish it alongside the GHSA-f94h-6mxv-c957 update below.
-- Keep `compose.yaml` and `docker/multi-instance/kubernetes.yaml` on the version-literal list, and confirm that no image reference is older than the released version.
-- 0.9 follow-up: File the soak-0.8 successors listed in docs/plan/perf/soak-0.8.md (owner decision D8, 2026-11-15).
-- Update the GitHub security advisory GHSA-f94h-6mxv-c957 with the patched version 0.8.0, and with the affected range and workaround as OD-290-2 (b) records (OD-290-2 (b), decided 2026-10-27: every release through 0.7.1 is affected, there is no workaround, and the fix is 0.8.0; 270 and its Outcome no longer exist, so there is no per-tag proof to cite). The advisory was drafted on 2026-10-23, ahead of the release (owner decision H1 (a)). The 0.8.0 release-cut brief owns this, when it is filed; 261 does not. Owner decision OD-270-2 (a), 2026-10-23, stands. Owner decision 4 below: the name-swap leak is a known-gap note in the 0.8.0 CHANGELOG only.
+- Not recorded, with no evidence found in the repository (2026-12-15): the step 7 reruns of `tasks/retired/321-cut-0-8-0.md` against the published 0.8.0 images, which are a clean-checkout `docker compose up` (262), the `docs/quickstart.md` walkthrough capture and `SMOKE_IMAGES=published docker/smoke/reidentification-smoke.sh`; and the step 6 checks per `docs/verifying-releases.md`. Run them or record why not.
+- File the nine soak-0.8 successors listed at the end of `docs/plan/perf/soak-0.8.md` (owner decision D8, 2026-11-15; target 0.9).
 
 Owner decisions that change behaviour and belong in `docs/migration-0.8.md`: the cutover is non-rolling and refuses `UNSEALED_CLUSTER_STATE` when no other verified 0.8 member is present (cached state is fetched again, pending approvals must be requested again); every serving 0.8 member fences 0.7 members by keeping key `all` = TRUE in `dataprism.oversight` (residuals: anyone on the network can delete the fence until it is re-asserted, and plain-Java embedders using `ToolAdmission.none()` are not fenced); `dataprism.limits.scope-read-budget` stays 100 but now counts source reads; the new defaults are `request-timeout` `PT10S` and `scope-total-read-budget` 50,000; `SKIPPED_OVER_LIMIT` is removed before the 0.9 freeze (Breaking in `CHANGELOG.md` when built); a missing shared link limiter refuses with `MISSING_SHARED_LINK_LIMITER`, which in 1.0 refuses links and page links on every `tcp-ip` or `kubernetes` member (264 deferred). Per-instance weakening of the link limiter is excluded. Added 2026-10-23 (owner decision (b)): a `tcp-ip` or `kubernetes` member needs `dataprism.hazelcast.trusted-network: true` and a private `member.interface` (284), and a plain-Java joining member needs the same declaration (287).
 
@@ -126,9 +131,8 @@ Follow-ups from wave 6, each belonging to the task named (Lows unless said other
 - 254: `SKIPPED_OVER_LIMIT` is still referenced in `load-test/` (README, `SourceStatuses.java`, `ResultAggregatorTest`, `FailureScenarioTest`, `ResponseClassifierTest`, baselines JSON), `docs/plan/perf/baseline-0.7.md` and design docs. 261 corrected the user pages (`docs/architecture.md` and `docs/migration-0.7.md` in the 13a record). `docs/migration-0.8.md` still says "eight status codes"; see 239-12.
 - 262:
   - `examples/quickstart-demo/run.sh` is broken on the new stack (it reads `structuredContent.entity`, which sits under `sources`);
-  - `README.md` line 105 still says `QUICKSTART_IMAGE_TAG=0.7.0`;
   - `docs/reidentification.md` ends with a stale line, "Using the operator surface end to end in the Compose quickstart is not yet done." (213/261);
-  - the 0.8.0 cut must rerun the walkthrough capture and `reidentification-smoke.sh` against the published images, not the build overlay (this joins the release-cut obligations below);
+  - the reruns of the walkthrough capture and `reidentification-smoke.sh` against the published 0.8.0 images, not the build overlay, are not recorded (see "Open after the 0.8.0 release" above);
   - `operatorScope` is tied to the server's required scope only by default.
 - 227:
   - `PendingSweeper` writes to the approval maps without the gate while the member is not serving;
@@ -296,7 +300,6 @@ Open items from the external reviews, none blocking. The review text is not on G
 Lows and Notes from the reviews of 310 to 313 that the owner did not fix in the round. Docs items belong to whoever next edits the named page; 314 owns only `docs/migration-0.8.md` and `CHANGELOG.md`.
 
 - Docs, from 310 (`docs/key-rotation.md`): the wording of the id clash; the "change both keys" route; which of the oldest and newest segment is meant; the audit id check; the collision-counter signal; "two phases" against "three phases".
-- Docs, from 311 (`docs/audit.md`, `docs/architecture.md`): "since 0.8" should read "in 0.8.0", because 0.8.0 is unreleased.
 - Docs, from 312: `docs/multiple-instances.md` near :510 still has the stale `endScope` sentence; the `docs/plan/design/cluster-security.md` fence and Write rows; Hazelcast clients against "members are verified"; "the map exists" should read "is configured".
 - Docs, from 313: `docs/faq.md:52` names the per-source refusal and the blank strings imprecisely; `docs/faq.md:41` is one very long line; the recogniser page needs a note that a recogniser sees a scalar; the allowlist-by-value note.
 - Docs: `docs/eu-ai-act.md:47` still calls the audit chain unkeyed.
@@ -304,7 +307,7 @@ Lows and Notes from the reviews of 310 to 313 that the owner did not fix in the 
 
 ##### Wave 14b follow-ups (PR #262 review, 2026-11-12)
 
-Docs, P3. None blocks 0.8.0; whoever next edits the page takes them.
+Docs, P3. None blocked 0.8.0; whoever next edits the page takes them.
 
 - (a) `docs/migration-0.8.md:403`: the `SensitivePatternValidator(SensitiveDataScanner)` removal note sits under "## Added: free-text recognisers". Give it its own `## Breaking:` heading, as the `DefaultContextOrchestrator` constructor has at :264.
 - (b) The migration page omits that `DataClassification.FREE_TEXT`, a new constant in an enum released in 0.7.1, breaks integrators' exhaustive `switch` statements that have no default.
@@ -500,7 +503,7 @@ Landed 2026-11-13 (PRs #266, #267, #265; records in `HISTORY-INDEX.md`). Open it
 
 ### 0.8.0 wave 1 follow-ups (315 to 320, PRs #270 to #275, 2026-11-13)
 
-All Lows and Nits; none blocks 321. Task ids refer to `tasks/retired/`.
+All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 
 - 315: add a `FREE_TEXT` Breaking line to the CHANGELOG; the `FREE_TEXT` example and the runtime-failure note.
 - 316: the `:142-149` citation on the page; T4 omits the cold-start gate.
@@ -510,7 +513,7 @@ All Lows and Nits; none blocks 321. Task ids refer to `tasks/retired/`.
 - 320: Pillow 13 needs Python 3.11 or later, but the Outcome says 3.10; the #244/#245 row wording; the generator READMEs.
 - Integration tests: make `PiiLogScanTest` and `McpHttpEndToEndTest` robust under `-Dtest=`, which overrides the surefire default-test and link-scans split at `data-prism-integration-tests/pom.xml:113-149`. Local only; CI is unaffected.
 - PR #269 Lows: stale #268 references; the 321 nothing-published check; the `test -z` greps; 315's "stack" check.
-- Dependabot #276 (docs-site/requirements.txt: mkdocs-material 9.8.1, mkdocs-include-markdown-plugin 7.3.1, mkdocs-llmstxt 0.5.1, pymdown-extensions 13.0) supersedes the closed #245 and is deferred to 0.9 under D3, with #244, #247 and #229. When taken up, update the "Material 9.7.7" allowlist comment in .github/workflows/pages.yml and check_site.py's check_no_third_party_scripts.
+- Dependabot #276 (docs-site/requirements.txt: mkdocs-material 9.8.1, mkdocs-include-markdown-plugin 7.3.1, mkdocs-llmstxt 0.5.1, pymdown-extensions 13.0) supersedes the closed #245 and is deferred to 0.9 under D3, with #244 and #247 (#229 is no longer open; on 2026-12-15 the open Dependabot PRs are #283, #276, #247 and #244). When taken up, update the "Material 9.7.7" allowlist comment in .github/workflows/pages.yml and check_site.py's check_no_third_party_scripts.
 
 ### Contract register successor tasks (0.8 and 0.9 follow-ups, from task 200)
 

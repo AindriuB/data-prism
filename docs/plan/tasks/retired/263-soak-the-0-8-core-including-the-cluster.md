@@ -44,3 +44,6 @@ Notes for reading results: G1 "heap after GC" can look flat below the initiating
 
 ## Out of scope
 Rotation under load (deferred with 229); sealed-entry cost (deferred with 224 to 226); 100, 300 and 500-source scale evidence for 1.0 (0.9); fixing defects the soak finds.
+
+## Outcome
+Part B is recorded in `docs/plan/perf/soak-0.8.md` (runs on `78f326f1`, 2026-11-14 and 2026-11-15; not passed as written). The owner accepted it on 2026-11-15 with AC2.5 amended (D8, `DECISIONS.md`). The successor tasks are still to be filed; they are listed at the end of `docs/plan/perf/soak-0.8.md`.
