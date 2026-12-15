@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Tasks 273, 275, 276 and 277 wait on owner decisions: OD-273-1 and OD-273-2 (273), OD-275-1 (275), OD-276-1 (276) and OD-277-1 (277). Their recommendations are under "0.9 starter onboarding plan" below.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 (273, 274) has no open decision.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -406,18 +406,18 @@ Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spe
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
 
-Open owner decisions (each brief carries options and a recommendation):
+Owner decisions (each brief carries the options; only OD-283-1 is open):
 
-- OD-273-1: the default `dataprism.privacy.scope-lifetime`. Recommended: `PT8H`.
+- OD-273-1: **decided by the owner, 2026-12-15.** `dataprism.privacy.scope-lifetime` defaults to `PT8H`.
 - OD-273-3: **decided (a) by the owner, 2026-10-24.** `dataprism.identity.resolver` defaults to pass-through only when exactly one source is configured. With two or more sources and no resolver configured, startup refuses `MISSING_IDENTITY_RESOLVER`, as today. Found in the external review of PR #162. Mechanism (rewritten 2026-10-26, for a robust fix): a marked default bean, plus a startup guard over the orchestrator's served sources. The earlier definition-time count is removed.
 - Topology default (coordinator decision 2026-10-24, second external review of PR #162): `single-node` stays the default.
   - Any `dataprism.hazelcast` member, join, security or trusted-network setting without an explicit `topology: embedded` refuses `CLUSTER_SETTINGS_IGNORED`.
   - `MISSING_CLUSTER_TOPOLOGY` is retired, with a migration line and a CHANGELOG entry (281).
   - The effective topology is logged once at INFO. 273 carries the rows.
-- OD-273-2: what happens to `dataprism.security.jwt.*` now that Spring's keys are read. Recommended (a): Spring's keys only, with a coded migration refusal. This is breaking for server operators and touches `server.json`, docker, compose and the quickstart. (b) accepts both and refuses on conflict.
-- OD-275-1: existing catalogues. Recommended (a): bare names keep working as `$.<name>`, and `nested-catalogues:` is retired with a coded refusal and a migration note.
-- OD-276-1: what the auto-configured chain protects when the host application has none. Recommended (a): every request needs a JWT except the health probe, so the host application fails closed.
-- OD-277-1: whether the starter depends on `data-prism-connectors-rest`. Recommended (a): yes. It stays inert until configured, and no artifact is added.
+- OD-273-2: **decided (a) by the owner, 2026-12-15.** Spring's JWT keys only; a `dataprism.security.jwt.*` key refuses with a coded migration refusal. This is breaking for server operators and touches `server.json`, docker, compose and the quickstart.
+- OD-275-1: **decided (a) by the owner, 2026-12-15.** Bare names keep working as `$.<name>`, and `nested-catalogues:` is retired with a coded refusal and a migration note.
+- OD-276-1: **decided (a) by the owner, 2026-12-15.** When the host application has no chain of its own, every request needs a JWT except the health probe, so the host application fails closed.
+- OD-277-1: **decided (a) by the owner, 2026-12-15.** The starter depends on `data-prism-connectors-rest`. It stays inert until configured, and no artifact is added.
 - OD-283-1: when to create the template repository, its name and visibility. Recommended: after 0.9.0 is on Central (the spec said after 0.8.0, but the example needs 0.9 features), named `data-prism-starter-template`, public. Creating it needs the owner's own go.
 
 #### 0.8 backlog (carried from 0.7)

@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once every 0.8 brief has merged
 **Depends on:** 260 (creates `freeze/codes.txt`, which this task may edit), 203 (`SecurityWiring.BypassCheck`, the guard pattern to copy), 246 and 247 (the last 0.8 editors of `DefaultContextOrchestrator.java`), 210 (case authorisation stays required; 210 also owns `validatePolicy`), 211, 254, 255, 284 and 286 (PR #164; 284 and 286 replace the deferred 230; these are the last 0.8 editors of `DataPrismPropertiesValidator.java`, `frozen-property-names.txt`, `additional-spring-configuration-metadata.json`, the bean inventories and `docs/configuration.md`)
 **Wave:** 15 (0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
-**Decisions:** OD-273-1 and OD-273-2 are open (below). OD-273-3 was decided (a) by the owner on 2026-10-24 (below). The settings to default and derive, and the ones that stay required, are owner decisions already made in the spec, section 1.
+**Decisions:** OD-273-1 (`PT8H`) and OD-273-2 (a) were decided by the owner on 2026-12-15 (below). OD-273-3 was decided (a) by the owner on 2026-10-24 (below). The settings to default and derive, and the ones that stay required, are owner decisions already made in the spec, section 1.
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/PrivacyProperties.java *(the `profile` and `scope-lifetime` defaults only)*
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/IdentityProperties.java *(the `resolver` default only)*
@@ -43,6 +43,7 @@
 - data-prism-quickstart-issuer/src/main/java/io/github/aindriub/dataprism/quickstart/issuer/JwksController.java, IssuerProperties.java *(comments and printed property names only)*
 - load-test/src/main/java/io/github/aindriub/dataprism/loadtest/ServerProcess.java *(configuration arguments only)*
 - docker/server/application.yaml, compose.yaml, docker/multi-instance/compose.yaml, docker/multi-instance/kubernetes.yaml *(the JWT settings only, and only under OD-273-2 (a))*
+- .env.example, docker/distribution/Dockerfile *(the JWT setting names only; added 2026-12-15, both use the old keys)*
 - server.json *(the JWT environment-variable names only, and only under OD-273-2 (a))*
 - examples/agent-config/remote-http/claude-code-add-remote.sh, docs/agents/remote-http.md, docs/reidentification.md, docs/protect-your-own-api.md *(the JWT property names only, and only under OD-273-2 (a))*
 - docs/configuration.md *(the rows and group-table cells for the keys this task defaults or derives, every mention of `dataprism.security.jwt.*` (for example :58, :705 and :802) as OD-273-2 decides, and a new "Defaults and derived settings" section)*
@@ -78,10 +79,11 @@ A Spring Boot developer should set only what is a security decision. Default the
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 - From the 2026-10-27 re-plan of 210 (owner decision 2; the client-allowlist part reverses the 2026-10-24 decision): from 0.8 a context with the starter refuses to start unless case authorisation and the client allowlist are each decided. That means a `CaseAuthorizer` bean or `dataprism.security-policy.case-authorisation: token-trusted` (else `MISSING_CASE_AUTHORIZER`), and a `ClientAllowlist` bean, `dataprism.security-policy.allowed-clients`, or `dataprism.security-policy.client-allowlist: unrestricted` (else `MISSING_CLIENT_ALLOWLIST`). Neither is a low-stakes setting: do not default either. Every context this task's tests start decides both.
 
-## OD-273-1 (open, owner): the default `scope-lifetime`
-- **Recommended: `PT8H`.** It is one working session, and it is the value every shipped configuration already uses (`docker/server/application.yaml:32`, `docs/configuration.md:254`, `data-prism-integration-tests/src/main/resources/application.yaml:42`, `docs/protect-your-own-api.md:348`).
-- Note: `ScopeResolver` extends a scope on each request (PLAN.md, 263's follow-ups), so this is an idle limit in practice. The docs must say so.
-- Alternatives: a shorter `PT1H`, which rotates pseudonyms more often within a working day; or keep it required.
+## OD-273-1: decided `PT8H` by the owner, 2026-12-15: the default `scope-lifetime`
+- **Decided: `PT8H`.** It is one working session, and it is the value every shipped configuration already uses (`docker/server/application.yaml:32`, `docs/configuration.md:254`, `data-prism-integration-tests/src/main/resources/application.yaml:42`, `docs/protect-your-own-api.md:348`).
+- Note: `ScopeResolver` extends a scope on each request (PLAN.md, 263's follow-ups), so this is an idle limit in practice. The caller's token expiry also caps it (`ScopeResolver.java:92-95`). The docs must say both.
+- Corrected 2026-12-15: the lifetime does not rotate pseudonyms. The scope id is the case id (`ScopeResolver.java:127`) and the pseudonym is derived from it (`HmacSyntheticGenerator.java:72`), with no expiry in either. The lifetime caps how long cached identities, re-identification entries and scope-length links are kept. The docs must not claim rotation.
+- Rejected: `PT1H`, which keeps identity data for less time but makes a later re-identification more likely to find no entry; and keeping it required.
 
 ## OD-273-3: decided (a) by the owner, 2026-10-24: when the identity resolver defaults to pass-through
 A pass-through resolver uses the requested subject id as every source's key. With one source that is harmless. With two or more, a default would silently join records from sources that key the same person differently, which today's `MISSING_IDENTITY_RESOLVER` refusal stops. Found in the external review of PR #162.
@@ -110,8 +112,8 @@ A pass-through resolver uses the requested subject id as every source's key. Wit
 - The startup report lists the defaulted resolver with the origin "default: one source served".
 - **Rejected:** (b) default to pass-through regardless of the source count, as the spec's list reads; this removes a refusal that prevents silent joins. (c) no default; the resolver stays required.
 
-## OD-273-2 (open, owner): what happens to `dataprism.security.jwt.*`
-- **(a), recommended: Spring's keys become the only source.** If any `dataprism.security.jwt.*` key is set, startup refuses with a new code, `JWT_SETTINGS_MOVED`, naming the Spring key to use instead. Why: one name for a security setting before the freeze, and 0.9 is the last window for breaking changes. Cost: breaking for every standalone-server operator. The sweep covers the docker and compose files, `server.json` (the MCP registry's environment-variable names), the quickstart, the load test and four doc pages, all listed under Owns with "only under OD-273-2 (a)".
+## OD-273-2: decided (a) by the owner, 2026-12-15: what happens to `dataprism.security.jwt.*`
+- **(a), decided: Spring's keys become the only source.** If any `dataprism.security.jwt.*` key is set, startup refuses with a new code, `JWT_SETTINGS_MOVED`, naming the Spring key to use instead. Why: one name for a security setting before the freeze, and 0.9 is the last window for breaking changes. Cost: breaking for every standalone-server operator. The sweep covers the docker and compose files, `server.json` (the MCP registry's environment-variable names), the quickstart, the load test and four doc pages, all listed under Owns with "only under OD-273-2 (a)".
 - **(b):** both are accepted. Startup refuses with a new code, `JWT_SETTINGS_CONFLICT`, when both are set and differ. There is no sweep and no break, but two names for one setting are frozen into 1.x.
 - **(c):** keep `dataprism.security.jwt.*` as deprecated aliases until 1.0. Not recommended: a deprecation that outlives the freeze is still frozen surface.
 
