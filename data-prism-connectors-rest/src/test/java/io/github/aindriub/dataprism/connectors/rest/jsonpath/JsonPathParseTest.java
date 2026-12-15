@@ -114,6 +114,7 @@ class JsonPathParseTest {
                 new Refusal("$.a/", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
                 new Refusal("$.a:", JsonPath.Reason.INVALID_NAME_CHARACTER, 3),
                 new Refusal("$[0]", JsonPath.Reason.INDEX, 2),
+                new Refusal("$[12", JsonPath.Reason.INDEX, 2),
                 new Refusal("$[9]", JsonPath.Reason.INDEX, 2),
                 new Refusal("$[/]", JsonPath.Reason.UNEXPECTED_CHARACTER, 2),
                 new Refusal("$[00,1]", JsonPath.Reason.UNION, 4),
