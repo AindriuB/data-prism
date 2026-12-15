@@ -48,6 +48,11 @@ Replace the flat and one-level field names of a `json-sources:` catalogue with r
 - `ConfiguredJsonSourcesAutoConfigurationTest.java`, `ConfiguredJsonSourcesAutoConfiguration.java` and `ConfiguredJsonSourcesInitializer.java` belong to 277, which runs in the same wave. If the grammar change breaks one of them, stop and report it rather than editing it.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
+- From 274's review (2026-12-15):
+  - 274 renders an undeclared key as `<undeclared>` in every location. Do not add the raw name back to a refusal, log or audit record.
+  - `JsonPath.parse(null)` throws a `NullPointerException`. A YAML key written `null` or `~` reaches it, so refuse a null key with a coded refusal before parsing.
+  - The result records' `toString()` prints the reason enum's name. Log `message()`, never the record.
+
 ## OD-275-1: decided (a) by the owner, 2026-12-15: what happens to existing catalogues
 The spec allows either "existing flat catalogues keep working" or "a migration note".
 - **(a), decided:**

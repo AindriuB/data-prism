@@ -30,12 +30,20 @@ Configured JSON sources will key their fields by restricted JSONPath instead of 
 - Fixture values are invented (`example.invalid`, invented names). Repository rule 3.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
+## Amendment 1 (owner, 2026-12-15): undeclared key names are not reported
+Found in review (f-h41z). `docs/architecture.md`, "2026-10-08 — Map keys and dynamic property names are undeclared data", applies here: a key no path declares can be personal data, so it never appears in a report.
+- A location names a key only where the walk reached it through a declared step at that position. The first key that is not declared there, and every key below it, is rendered as the segment `<undeclared>`: `$.customer.<undeclared>`, `$.items[*].<undeclared>[*]`. A key declared somewhere else in the set is still undeclared here. Below a container found where a leaf is declared, every key is undeclared.
+- `[*]` is rendered as before.
+- A declared key whose text is literally `<undeclared>` is rendered quoted (`$['<undeclared>']`), so the two cannot be confused.
+- Each uncovered scalar or null is still reported once, so several reports can share one location.
+- This replaces "built from keys and `[*]` only" in Context for undeclared keys. Declared keys are unchanged.
+
 ## Acceptance
 - [ ] AC1 Tests are written first. The Outcome names them.
 - [ ] AC2 Parser, table-driven: each allowed form parses to the expected steps (`$`, `$.a`, `$['a b']`, `$.a[*].b`, `$[*]`, `$.a[*][*]`, `$['it\'s']`). Each refused form gives its own reason: `$..a`, `$.a[?(@.b)]`, `$['a','b']`, `$.a[0]`, `$.a[0:2]`, `$.a[-1]`, `a.b` (no `$`), `$.`, `$.a.`, `$['a`, `$.a b`, `$.length()`.
 - [ ] AC3 Path set: equal-after-normalisation pairs and strict-prefix (leaf crossing) pairs are each refused, naming the two paths. `[*]` applied to an object member is reported as uncovered by the walker, not matched. `$.a.b` with `$.a.c`, and `$.items[*].id` with `$.items[*].name`, are accepted.
 - [ ] AC4 Walker: over a fixture tree with nested objects, arrays of objects, arrays of arrays and nulls, every scalar and null is reported exactly once, with its covering path or as uncovered. Shape mismatches are reported, not thrown. A property-based or exhaustive test over generated small trees shows that no value is reported twice or skipped.
-- [ ] AC5 No reported location or failure message contains a value from the tree. A test uses sentinel values and asserts that none of them appears in any output string.
+- [ ] AC5 No reported location or failure message contains a value or an undeclared key from the tree (amendment 1). A test uses sentinel values and sentinel keys, the keys at the root, below a declared object, inside an array element, below another undeclared key, and below a container found where a leaf is declared. It asserts that none of them appears in any output string, `toString()` of every result included, and that each location has the exact `<undeclared>` form. A key declared elsewhere in the set is hidden where it is not declared.
 - [ ] AC6 Mutation: PIT over `connectors.rest.jsonpath` kills every mutant, or the Outcome lists each survivor with the reason it is equivalent.
 - [ ] AC7 No file outside `jsonpath/**` changes.
 - [ ] AC8 `./mvnw -B -pl data-prism-connectors-rest -am verify` passes.
