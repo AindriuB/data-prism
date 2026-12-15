@@ -110,6 +110,14 @@ class PrivacyExtensionPointsTest {
         });
     }
 
+    @Test
+    void an_application_bean_cannot_take_the_name_of_the_identity_resolver_guard() {
+        context.withUserConfiguration(IntegrationsWithShadowedGuard.class).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(result.getStartupFailure().getMessage()).contains("dataPrismIdentityResolverGuard");
+        });
+    }
+
     private static String rootMessage(Throwable failure) {
         Throwable current = failure;
         while (current.getCause() != null) {
@@ -170,6 +178,14 @@ class PrivacyExtensionPointsTest {
         @Bean
         LlmResponseValidator extraValidator() {
             return (response, prohibited, emitted, ctx) -> ValidationResult.ok();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class IntegrationsWithShadowedGuard extends ReviewedIntegrations {
+        @Bean("dataPrismIdentityResolverGuard")
+        Object shadow() {
+            return new Object();
         }
     }
 }

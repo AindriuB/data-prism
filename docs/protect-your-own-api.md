@@ -60,8 +60,8 @@ destination, without writing code.
   about the steps changes.
 - A JWT issuer your own deployment trusts. This walkthrough mints tokens from
   `data-prism-quickstart-issuer`, a local fixture issuer this repository also
-  ships. A real deployment points `dataprism.security.jwt.issuer` and
-  `dataprism.security.jwt.jwk-set-uri` at its own identity provider instead —
+  ships. A real deployment points `spring.security.oauth2.resourceserver.jwt.issuer-uri` and
+  `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` at its own identity provider instead —
   see `docs/configuration.md`; nothing about the JSON REST connector changes
   that.
 

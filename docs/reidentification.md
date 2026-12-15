@@ -125,7 +125,7 @@ separate application. Set `dataprism.operator.enabled=true` with `port`, `requir
   `X-Forwarded-Host`, `Forwarded`) never change which surface a port serves.
 - **Its own token rules.** A token must carry the operator audience (`required-audience`) and scope
   (`required-scope`). An MCP token fails the audience check with 401, and a token with the right
-  audience and no scope gets 403. The same issuer and keys as `dataprism.security.jwt` are used.
+  audience and no scope gets 403. The same issuer and keys as `spring.security.oauth2.resourceserver.jwt` are used.
   Do not issue one token with both audiences.
 - **The caller.** The operator is identified from the same claims as an MCP caller
   (`dataprism.security.caller-claims.*`, `azp` or `client_id`, `purpose`), so an operator token
@@ -199,7 +199,7 @@ by the principal who made the MCP call is refused with 409 `SELF_APPROVAL`.
 | Code | Condition |
 |---|---|
 | `OPERATOR_PORT_SHARED` | `dataprism.operator.port` equals `server.port` or `management.server.port` |
-| `OPERATOR_AUDIENCE_SHARED` | `dataprism.operator.required-audience` equals `dataprism.security.jwt.audience`: one token would then serve both surfaces |
+| `OPERATOR_AUDIENCE_SHARED` | `dataprism.operator.required-audience` equals any entry of `spring.security.oauth2.resourceserver.jwt.audiences`: one token would then serve both surfaces |
 | `INVALID_OPERATOR_ADDRESS` | `dataprism.operator.address` is set and is not a usable address |
 | `REIDENTIFICATION_MODULE_MISSING` | `dataprism.reidentification.enabled=true` with `data-prism-reidentification` absent from the classpath. The standalone server carries it; an embedded application using the starter must add it |
 

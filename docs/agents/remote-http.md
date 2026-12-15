@@ -14,7 +14,7 @@ quickstart's own fixture-only token, minted by
 stack — labelled as such everywhere it appears. Everything else — where the
 `/mcp` endpoint actually is, and how you get a token for it — is something
 only your deployment can tell you: see
-[`docs/configuration.md`](../configuration.md) for the `dataprism.security.jwt`
+[`docs/configuration.md`](../configuration.md) for the `spring.security.oauth2.resourceserver.jwt`
 contract a real deployment's issuer must satisfy, and
 [`docs/quickstart.md`](../quickstart.md) for the worked local instance of it.
 

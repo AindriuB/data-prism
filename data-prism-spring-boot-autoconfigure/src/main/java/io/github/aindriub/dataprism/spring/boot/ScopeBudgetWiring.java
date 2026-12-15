@@ -28,8 +28,7 @@ class ScopeBudgetWiring {
      * where {@link DataPrismProperties#validate()} never requires one): the budget
      * is enforced once per process. {@code matchIfMissing} covers only the
      * unvalidated dev case — a protected deployment with no topology configured
-     * never reaches bean creation, because {@link PropertiesValidation#dataPrismPropertiesValidated}
-     * refuses it first with {@code MISSING_CLUSTER_TOPOLOGY}.
+     * runs {@code single-node}, which is the {@code dataprism.hazelcast.topology} default.
      */
     @Bean @ConditionalOnMissingBean
     @ConditionalOnBean({IdentityResolver.class, SecretKeyProvider.class, AuditSink.class, PrivacyMetrics.class, DataSourceAdapter.class})

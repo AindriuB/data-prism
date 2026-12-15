@@ -462,6 +462,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `INVALID_SOURCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:607 | no |  |
 | `INVALID_TRANSPORT` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:68 | no |  |
 | `JWT_DISCOVERY_FAILED` | shipped | 0.1.0 | spring-boot-autoconfigure:JwtDecoderSupport.java:159 | no |  |
+| `JWT_SETTINGS_MOVED` | shipped | 0.9.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java | no | any `dataprism.security.jwt.*` key; the JWT settings are Spring's `spring.security.oauth2.resourceserver.jwt.*` (task 273, OD-273-2 (a)) |
 | `LEADING_ZERO_CONFIG_NUMBER` | shipped | 0.6.0 | core:StrictYaml.java:57 | yes |  |
 | `LITERAL_SECRET_FORBIDDEN` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:469 | no |  |
 | `MCP_TRANSPORT_UNAVAILABLE` | shipped | 0.1.0 | spring-boot-autoconfigure:Preflights.java:148 | yes |  |
@@ -473,7 +474,6 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | shipped | 0.1.0 | spring-boot-autoconfigure:McpTransportWiring.java:66 | no |  |
 | `MISSING_CLUSTER_JOIN` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:245 | yes |  |
 | `MISSING_CLUSTER_NAME` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:241 | yes |  |
-| `MISSING_CLUSTER_TOPOLOGY` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:546 | yes |  |
 | `MISSING_HMAC_KEY_REFERENCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:463 | no |  |
 | `MISSING_IDENTITY_RESOLVER` | shipped | 0.1.0 | spring-boot-autoconfigure:Preflights.java:43 | yes |  |
 | `MISSING_JWT_AUDIENCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:434 | no |  |
