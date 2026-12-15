@@ -8,8 +8,9 @@ import java.util.Objects;
 
 /**
  * Walks a JSON tree against a {@link JsonPathSet} and reports, for every scalar and null, the one
- * path that covers it or that it is uncovered. A location is built from keys and {@code [*]}
- * only, never from a value. Shape mismatches are reported, not thrown.
+ * path that covers it or that it is uncovered. A location names a key only where a declared step
+ * reaches it; any other key is rendered as {@code <undeclared>}, since it can be personal data.
+ * A location never contains a value. Shape mismatches are reported, not thrown.
  */
 public final class JsonPathCoverage {
 
@@ -34,7 +35,7 @@ public final class JsonPathCoverage {
 
     /** One report. */
     public sealed interface Finding {
-        /** A path-like string of keys and {@code [*]}, for example {@code $.items[*].id}. */
+        /** A path-like string of declared keys, {@code <undeclared>} and {@code [*]}, such as {@code $.items[*].id}. */
         String location();
 
         /** A scalar or null covered by exactly one path. */
@@ -76,8 +77,13 @@ public final class JsonPathCoverage {
             }
             for (String name : node.propertyNames()) {
                 int mark = location.length();
-                JsonPath.appendKey(location, name);
-                walk(node.get(name), declared == null ? null : declared.keys.get(name), location, out);
+                JsonPathSet.Node next = declared == null ? null : declared.keys.get(name);
+                if (next == null) {
+                    location.append(".<undeclared>");
+                } else {
+                    JsonPath.appendKey(location, name);
+                }
+                walk(node.get(name), next, location, out);
                 location.setLength(mark);
             }
         } else if (node.isArray()) {

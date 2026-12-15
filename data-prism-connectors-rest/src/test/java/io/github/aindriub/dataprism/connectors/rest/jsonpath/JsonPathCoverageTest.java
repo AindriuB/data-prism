@@ -51,7 +51,7 @@ class JsonPathCoverageTest {
                 "covered $.name by $.name",
                 "covered $.note by $.note",
                 "covered $.address.city by $.address.city",
-                "uncovered $.address.geo.lat",
+                "uncovered $.address.<undeclared>.<undeclared>",
                 "covered $.orders[*].id by $.orders[*].id",
                 "covered $.orders[*].sku by $.orders[*].sku",
                 "covered $.orders[*].id by $.orders[*].id",
@@ -59,16 +59,16 @@ class JsonPathCoverageTest {
                 "covered $.grid[*][*] by $.grid[*][*]",
                 "covered $.grid[*][*] by $.grid[*][*]",
                 "covered $.grid[*][*] by $.grid[*][*]",
-                "uncovered $.tags[*]",
-                "uncovered $.tags[*]",
-                "uncovered $.extra",
+                "uncovered $.<undeclared>[*]",
+                "uncovered $.<undeclared>[*]",
+                "uncovered $.<undeclared>",
                 "covered $['it\\'s'] by $['it\\'s']");
     }
 
     @Test
     void wildcardNeverMatchesObjectMembers() {
         assertThat(described(walk("{\"m\":{\"a\":1,\"b\":2}}", "$.m[*]")))
-                .containsExactly("uncovered $.m.a", "uncovered $.m.b");
+                .containsExactly("uncovered $.m.<undeclared>", "uncovered $.m.<undeclared>");
     }
 
     @Test
@@ -78,13 +78,13 @@ class JsonPathCoverageTest {
 
     @Test
     void keysAreMatchedExactly() {
-        assertThat(described(walk("{\"Name\":1}", "$.name"))).containsExactly("uncovered $.Name");
+        assertThat(described(walk("{\"Name\":1}", "$.name"))).containsExactly("uncovered $.<undeclared>");
     }
 
     @Test
     void shapeMismatchesAreReportedNotThrown() {
         assertThat(described(walk("{\"a\":{\"x\":1}}", "$.a")))
-                .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR", "uncovered $.a.x");
+                .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR", "uncovered $.a.<undeclared>");
         assertThat(described(walk("{\"a\":[1,[2]]}", "$.a")))
                 .containsExactly("mismatch $.a ARRAY_WHERE_SCALAR", "uncovered $.a[*]", "uncovered $.a[*][*]");
         assertThat(described(walk("{\"a\":5}", "$.a.b"))).containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER");
@@ -99,7 +99,7 @@ class JsonPathCoverageTest {
     void rootCases() {
         assertThat(described(walk("5", "$"))).containsExactly("covered $ by $");
         assertThat(described(walk("null"))).containsExactly("uncovered $");
-        assertThat(described(walk("{\"a\":1}", "$"))).containsExactly("mismatch $ OBJECT_WHERE_SCALAR", "uncovered $.a");
+        assertThat(described(walk("{\"a\":1}", "$"))).containsExactly("mismatch $ OBJECT_WHERE_SCALAR", "uncovered $.<undeclared>");
         assertThat(described(walk("[1,2]", "$[*]"))).containsExactly("covered $[*] by $[*]", "covered $[*] by $[*]");
         assertThat(described(walk("7", "$[*]"))).containsExactly("mismatch $ SCALAR_WHERE_CONTAINER");
     }
@@ -113,9 +113,47 @@ class JsonPathCoverageTest {
     }
 
     @Test
-    void locationsEscapeOddKeys() {
-        assertThat(described(walk("{\"a b\":1,\"x\\\\y\":2,\"1\":3,\"\":4}")))
-                .containsExactly("uncovered $['a b']", "uncovered $['x\\\\y']", "uncovered $['1']", "uncovered $['']");
+    void declaredOddKeysAreEscapedAndUndeclaredKeysAreHidden() {
+        assertThat(described(walk("{\"a b\":1,\"x\\\\y\":2,\"1\":3,\"<undeclared>\":4,\"other\":5}",
+                "$['a b']", "$['x\\\\y']", "$['1']", "$['<undeclared>']")))
+                .containsExactly("covered $['a b'] by $['a b']", "covered $['x\\\\y'] by $['x\\\\y']",
+                        "covered $['1'] by $['1']", "covered $['<undeclared>'] by $['<undeclared>']",
+                        "uncovered $.<undeclared>");
+    }
+
+    @Test
+    void undeclaredKeysNeverAppearInAnyOutput() {
+        String json = """
+                {"KEYROOT":1,
+                 "cust":{"KEYBELOW":{"KEYDEEP":2},"id":3},
+                 "items":[{"KEYELEM":[4],"id":5}],
+                 "leaf":{"KEYUNDERLEAF":{"KEYUNDERLEAF2":6}},
+                 "elsewhere":7}
+                """;
+        var findings = walk(json, "$.cust.id", "$.items[*].id", "$.leaf", "$.other.elsewhere", "$.cust.KEYROOT");
+        List<String> locations = findings.stream().map(JsonPathCoverage.Finding::location).toList();
+        assertThat(locations).containsExactly(
+                "$.<undeclared>",
+                "$.cust.<undeclared>.<undeclared>",
+                "$.cust.id",
+                "$.items[*].<undeclared>[*]",
+                "$.items[*].id",
+                "$.leaf",
+                "$.leaf.<undeclared>.<undeclared>",
+                "$.<undeclared>");
+        List<String> output = new ArrayList<>();
+        for (var f : findings) {
+            output.add(f.toString());
+            output.add(f.location());
+            output.add(describe(f));
+            if (f instanceof JsonPathCoverage.Finding.ShapeMismatch m) {
+                output.add(m.message());
+            }
+        }
+        assertThat(findings).anyMatch(f -> f instanceof JsonPathCoverage.Finding.ShapeMismatch);
+        for (String s : output) {
+            assertThat(s).doesNotContain("KEY").doesNotContain("elsewhere");
+        }
     }
 
     @Test
