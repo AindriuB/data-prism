@@ -712,7 +712,7 @@ all of these is in `design-review.md` under the section named.
 - **2026-10-23 — An optional keyed audit chain: D-1.0-4 partly reverses the
   2026-09-23 rejection of keying (206, 207, 211).** D-1.0-4 was imported on
   2026-10-15 and kept by the 2026-10-19 reconciliation; it was built for 0.8.0 by task 206 (2026-10-23),
-  task 207 (2026-10-28) and task 211 (2026-11-04), and 0.8.0 is unreleased. The chain can now be
+  task 207 (2026-10-28) and task 211 (2026-11-04), and released in 0.8.0 (2026-11-15). The chain can now be
   HMAC-SHA256 under a key of the operator's choosing, off by default. What
   reverses is only the rejection of offering a keyed chain at all: a keyed chain
   does resist a writer who lacks the key, which the unkeyed SHA-256 chain never

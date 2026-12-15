@@ -300,7 +300,6 @@ Open items from the external reviews, none blocking. The review text is not on G
 Lows and Notes from the reviews of 310 to 313 that the owner did not fix in the round. Docs items belong to whoever next edits the named page; 314 owns only `docs/migration-0.8.md` and `CHANGELOG.md`.
 
 - Docs, from 310 (`docs/key-rotation.md`): the wording of the id clash; the "change both keys" route; which of the oldest and newest segment is meant; the audit id check; the collision-counter signal; "two phases" against "three phases".
-- Docs, from 311: `docs/audit.md` and `docs/architecture.md` no longer say "since 0.8", but `docs/architecture.md:715` says "0.8.0 is unreleased", which is now false; correct it.
 - Docs, from 312: `docs/multiple-instances.md` near :510 still has the stale `endScope` sentence; the `docs/plan/design/cluster-security.md` fence and Write rows; Hazelcast clients against "members are verified"; "the map exists" should read "is configured".
 - Docs, from 313: `docs/faq.md:52` names the per-source refusal and the blank strings imprecisely; `docs/faq.md:41` is one very long line; the recogniser page needs a note that a recogniser sees a scalar; the allowlist-by-value note.
 - Docs: `docs/eu-ai-act.md:47` still calls the audit chain unkeyed.
