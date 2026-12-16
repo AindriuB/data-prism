@@ -48,6 +48,11 @@ Replace the flat and one-level field names of a `json-sources:` catalogue with r
 - `ConfiguredJsonSourcesAutoConfigurationTest.java`, `ConfiguredJsonSourcesAutoConfiguration.java` and `ConfiguredJsonSourcesInitializer.java` belong to 277, which runs in the same wave. If the grammar change breaks one of them, stop and report it rather than editing it.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
+- From 274's review (2026-12-15):
+  - 274 renders an undeclared key as `<undeclared>` in every location. Do not add the raw name back to a refusal, log or audit record.
+  - `JsonPath.parse(null)` throws a `NullPointerException`. A YAML key written `null` or `~` reaches it, so refuse a null key with a coded refusal before parsing.
+  - The result records' `toString()` prints the reason enum's name. Log `message()`, never the record.
+
 ## OD-275-1: decided (a) by the owner, 2026-12-15: what happens to existing catalogues
 The spec allows either "existing flat catalogues keep working" or "a migration note".
 - **(a), decided:**
@@ -61,7 +66,7 @@ The spec allows either "existing flat catalogues keep working" or "a migration n
 ## Acceptance
 - [ ] Tests are written first and fail on the base commit; the Outcome names them.
 - [ ] A catalogue keyed by paths scrubs a response with a two-level nested object, an array of objects, an array of arrays and a null, and every value takes the policy of its one covering path. One test per shape, under the bundled `DEFAULT` profile.
-- [ ] An uncovered value refuses the source with `UNKNOWN_FIELD`, as today. A declared leaf that receives an object or array, or a declared container that receives a scalar, refuses with the shape code. Neither the message nor the path in either refusal contains a value; a sentinel test shows this.
+- [ ] An uncovered value refuses the source with `UNKNOWN_FIELD`, as today. A declared leaf that receives an object, or an array holding an object at any depth, refuses with the shape code, and so does a declared container that receives a scalar. A declared leaf that receives an array of scalars is accepted, and each element takes the leaf's policy, as today (owner, 2026-12-16; 274's amendment 3). A null where a container is declared is accepted, as today. `ConfiguredJsonRootLeafShapeTest` passes unchanged. Neither the message nor the path in either refusal contains a value; a sentinel test shows this.
 - [ ] Each refused path form (recursive descent, filter, union, index, slice) and each refused path set (duplicate after normalisation, leaf crossing) refuses at startup with its own stable code. The message names the source and the key, never a configured value other than the key itself. The codes are in the register and `freeze/codes.txt`.
 - [ ] Every raw `IllegalArgumentException` in `ConfiguredJsonSources`, the missing-timeout one at `:158` included, is now a coded refusal. `git grep -n 'new IllegalArgumentException(' -- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJson*.java` returns only sites whose message starts with a registered code. 279 later changes the exception type and adds the hint; this task fixes the codes.
 - [ ] `subject-json-path` accepts a path such as `$.customer.id` and refuses one with `[*]`, one not declared in `fields:` and one not marked `identifier: true`, each with a coded refusal.
