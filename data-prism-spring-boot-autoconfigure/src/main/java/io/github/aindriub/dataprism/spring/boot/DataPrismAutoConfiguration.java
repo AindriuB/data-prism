@@ -30,7 +30,7 @@ import org.springframework.core.Ordered;
  *       built-in identity resolver and audit sinks ahead of everything that is conditional
  *       on one existing, so the property value that selects them is already reflected.
  *   <li>{@link EffectiveSettingsReport.Wiring} registers the startup report of defaulted and derived settings.
- *   <li>{@link AuditIntegrityHealth},{@link ClusterBackedState} and
+ *   <li>{@link AuditIntegrityHealth}, {@link ClusterBackedState} and
  *       {@link ReidentificationWiring} are the optional-dependency groups (Actuator,
  *       Hazelcast, the re-identification module), registered ahead of the in-memory
  *       fall-backs that yield to them.
