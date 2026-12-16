@@ -63,14 +63,60 @@ public final class JsonPathCoverage {
         }
     }
 
+    /**
+     * Receives what a walk finds, in document order. Each method returns true to stop the walk. The
+     * location is a reused buffer, valid only during the call: copy it to keep it, and a visitor that
+     * ignores a kind costs no string for it.
+     */
+    public interface Visitor {
+        /** A scalar or null covered by exactly one path. */
+        default boolean covered(CharSequence location, JsonPath path) {
+            return false;
+        }
+
+        /** A scalar, null or empty container no path covers. */
+        default boolean uncovered(CharSequence location) {
+            return false;
+        }
+
+        /** A shape that disagrees with a declared path. */
+        default boolean mismatch(CharSequence location, Shape shape) {
+            return false;
+        }
+    }
+
     /** Reports every scalar, null and undeclared empty container once, in document order. */
     public static List<Finding> walk(JsonNode root, JsonPathSet set) {
-        Objects.requireNonNull(root, "root");
         List<Finding> out = new ArrayList<>();
+        walk(root, set, new Visitor() {
+            @Override
+            public boolean covered(CharSequence location, JsonPath path) {
+                out.add(new Finding.Covered(location.toString(), path));
+                return false;
+            }
+
+            @Override
+            public boolean uncovered(CharSequence location) {
+                out.add(new Finding.Uncovered(location.toString()));
+                return false;
+            }
+
+            @Override
+            public boolean mismatch(CharSequence location, Shape shape) {
+                out.add(new Finding.ShapeMismatch(location.toString(), shape));
+                return false;
+            }
+        });
+        return out;
+    }
+
+    /** Walks the tree and hands each finding to the visitor until it asks to stop. */
+    public static void walk(JsonNode root, JsonPathSet set, Visitor visitor) {
+        Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(visitor, "visitor");
         JsonPathSet.Node top = set.root();
         // An empty set declares nothing, so the root is uncovered rather than a shape mismatch.
-        walk(root, top.leaf != null || top.through != null ? top : null, new StringBuilder("$"), out);
-        return out;
+        walk(root, top.leaf != null || top.through != null ? top : null, new StringBuilder("$"), visitor, false);
     }
 
     private static boolean holdsObject(JsonNode array) {
@@ -82,13 +128,21 @@ public final class JsonPathCoverage {
         return false;
     }
 
-    private static void walk(JsonNode node, JsonPathSet.Node declared, StringBuilder location, List<Finding> out) {
+    /**
+     * @param leafChecked an enclosing array under a declared leaf is already known to hold no object, so a
+     *                    nested array need not be scanned again
+     * @return true when the visitor asked to stop
+     */
+    private static boolean walk(JsonNode node, JsonPathSet.Node declared, StringBuilder location, Visitor visitor,
+                                boolean leafChecked) {
         if (declared == null && node.isContainer() && node.isEmpty()) {
             // An empty container at an undeclared position is a value the caller must refuse.
-            out.add(new Finding.Uncovered(location.toString()));
+            return visitor.uncovered(location);
         } else if (node.isObject()) {
             if (declared != null && declared.leaf != null) {
-                out.add(new Finding.ShapeMismatch(location.toString(), Shape.OBJECT_WHERE_SCALAR));
+                if (visitor.mismatch(location, Shape.OBJECT_WHERE_SCALAR)) {
+                    return true;
+                }
                 declared = null;
             }
             for (String name : node.propertyNames()) {
@@ -99,29 +153,45 @@ public final class JsonPathCoverage {
                 } else {
                     JsonPath.appendKey(location, name);
                 }
-                walk(node.get(name), next, location, out);
+                boolean stop = walk(node.get(name), next, location, visitor, false);
                 location.setLength(mark);
+                if (stop) {
+                    return true;
+                }
             }
         } else if (node.isArray()) {
             // A leaf accepts an array with no object at any array depth; its scalars are covered.
-            if (declared != null && declared.leaf != null && holdsObject(node)) {
-                out.add(new Finding.ShapeMismatch(location.toString(), Shape.ARRAY_HOLDING_OBJECT));
-                declared = null;
+            boolean checked = leafChecked;
+            if (declared != null && declared.leaf != null && !checked) {
+                if (holdsObject(node)) {
+                    if (visitor.mismatch(location, Shape.ARRAY_HOLDING_OBJECT)) {
+                        return true;
+                    }
+                    declared = null;
+                } else {
+                    checked = true;
+                }
             }
             int mark = location.length();
             JsonPath.appendWildcard(location);
+            boolean stop = false;
             for (JsonNode element : node) {
                 JsonPathSet.Node next = declared == null ? null : declared.leaf != null ? declared : declared.wildcard;
-                walk(element, next, location, out);
+                if (walk(element, next, location, visitor, checked)) {
+                    stop = true;
+                    break;
+                }
             }
             location.setLength(mark);
+            return stop;
         } else if (declared == null) {
-            out.add(new Finding.Uncovered(location.toString()));
+            return visitor.uncovered(location);
         } else if (declared.leaf != null) {
-            out.add(new Finding.Covered(location.toString(), declared.leaf));
+            return visitor.covered(location, declared.leaf);
         } else {
-            out.add(new Finding.ShapeMismatch(location.toString(),
-                    node.isNull() ? Shape.NULL_WHERE_CONTAINER : Shape.SCALAR_WHERE_CONTAINER));
+            return visitor.mismatch(location,
+                    node.isNull() ? Shape.NULL_WHERE_CONTAINER : Shape.SCALAR_WHERE_CONTAINER);
         }
+        return false;
     }
 }

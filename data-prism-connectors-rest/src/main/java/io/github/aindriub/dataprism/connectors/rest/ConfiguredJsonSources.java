@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
 import io.github.aindriub.dataprism.annotations.DataClassification;
+import io.github.aindriub.dataprism.connectors.rest.jsonpath.JsonPath;
 import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.spi.ChainableField;
@@ -19,13 +20,11 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Loads configuration-driven JSON REST sources from YAML.
@@ -46,16 +45,6 @@ import java.util.regex.Pattern;
  */
 public final class ConfiguredJsonSources {
 
-    /**
-     * A bare property name: letters, digits and underscore, not starting with a
-     * digit. This is the entire JSON-path grammar this mode accepts, for both
-     * {@code subject-json-path} and every key of {@code fields}. It cannot spell
-     * a host, a scheme, a query string, a second path segment, or anything a
-     * general JSONPath expression could reach outside the single object the
-     * response already is: there is nowhere in the grammar for one to go.
-     */
-    private static final Pattern FIELD_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*$");
-
     private static final Set<String> SOURCE_KEYS =
             Set.of("base-url", "path", "timeout", "model-version", "subject-json-path", "fields",
                     "nested-catalogues", "description", OutboundCorrelationHeader.KEY);
@@ -66,16 +55,13 @@ public final class ConfiguredJsonSources {
     private static final Set<String> NON_SENSITIVE_FIELD_KEYS = Set.of("nonSensitive");
     private static final Set<String> SENSITIVE_FIELD_KEYS =
             Set.of("classifications", "namespace", "action");
-    private static final Set<String> NESTED_FIELD_KEYS = Set.of("nested");
 
-    /**
-     * The fixed prefix a {@code nested:} field's {@code FieldMetadata.nonSensitiveReason()}
-     * always carries, followed by the catalogue's own name. {@link
-     * ConfiguredJsonFieldMetadataResolver} reads this back to rebuild its
-     * {@code Class}-token index without {@link ConfiguredJsonSource} needing a
-     * second public component to carry that index.
-     */
-    static final String NESTED_FIELD_REASON_PREFIX = "nested catalogue ";
+    /** A source or field written in the retired two-grammar nesting. */
+    static final String NESTED_RETIRED = "JSON_SOURCE_NESTED_CATALOGUE_RETIRED";
+    static final String CONFIG_INVALID = "JSON_SOURCE_CONFIG_INVALID";
+    static final String FIELD_INVALID = "JSON_SOURCE_FIELD_INVALID";
+    static final String TIMEOUT_INVALID = "JSON_SOURCE_TIMEOUT_INVALID";
+    static final String BASE_URL_INVALID = "JSON_SOURCE_BASE_URL_INVALID";
 
     private static final String KIND = "configured JSON source configuration";
     private static final Set<String> ROOT_KEYS = Set.of("json-sources", "tls");
@@ -124,14 +110,14 @@ public final class ConfiguredJsonSources {
         Map<String, Object> root = StrictYaml.readMapping(bytes, KIND);
         if (root == null) {
             throw new IllegalArgumentException(
-                    "configured JSON source configuration has no `json-sources` section");
+                    "JSON_SOURCE_CONFIG_INVALID: configured JSON source configuration has no `json-sources` section");
         }
         StrictYaml.requireOnlyKeys(root.keySet(), ROOT_KEYS, KIND);
 
         Object sources = root.get("json-sources");
         if (!(sources instanceof Map<?, ?> map) || map.isEmpty()) {
             throw new IllegalArgumentException(
-                    "configured JSON source configuration has no `json-sources` section");
+                    "JSON_SOURCE_CONFIG_INVALID: configured JSON source configuration has no `json-sources` section");
         }
 
         TlsSettings tls = RestSources.tls(root);
@@ -140,10 +126,10 @@ public final class ConfiguredJsonSources {
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             String name = String.valueOf(entry.getKey());
             if (name.isBlank()) {
-                throw new IllegalArgumentException("a json-sources entry has a blank name");
+                throw new IllegalArgumentException("JSON_SOURCE_CONFIG_INVALID: a json-sources entry has a blank name");
             }
             if (!(entry.getValue() instanceof Map<?, ?> body)) {
-                throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " is not a mapping");
+                throw new IllegalArgumentException("JSON_SOURCE_CONFIG_INVALID: json source " + StrictYaml.shown(name) + " is not a mapping");
             }
             out.put(name, source(name, (Map<String, Object>) body, fixtureDevelopment, tls != null,
                     defaultCorrelationHeader, bytes));
@@ -163,8 +149,8 @@ public final class ConfiguredJsonSources {
         String subjectJsonPath = RestSources.required(body, "subject-json-path", "json source " + StrictYaml.shown(name));
         Object timeoutNode = body.get("timeout");
         if (timeoutNode == null) {
-            throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " has no timeout;"
-                    + " this mode requires an explicit bounded timeout, it does not default one");
+            throw new IllegalArgumentException("JSON_SOURCE_TIMEOUT_INVALID: json source " + StrictYaml.shown(name)
+                    + " has no timeout; this mode requires an explicit bounded timeout, it does not default one");
         }
 
         String timeoutRaw = StrictYaml.text(timeoutNode, "json source " + StrictYaml.shown(name) + " timeout");
@@ -174,7 +160,8 @@ public final class ConfiguredJsonSources {
             baseUri = new URI(baseUrl);
         } catch (URISyntaxException e) {
             // No cause: URISyntaxException's message repeats the whole input, user-info included.
-            throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " has an unparseable base-url");
+            throw new IllegalArgumentException("JSON_SOURCE_BASE_URL_INVALID: json source " + StrictYaml.shown(name)
+                    + " has an unparseable base-url");
         }
         // The same gate a Java-first source's dataprism.sources.<name>.base-url must
         // clear (DataPrismProperties.trustedUri), reimplemented here rather than
@@ -183,7 +170,7 @@ public final class ConfiguredJsonSources {
         // have no legitimate place in a server-owned base URL, and RestSource's
         // own validation does not check for them.
         if (baseUri.getUserInfo() != null || baseUri.getRawQuery() != null || baseUri.getRawFragment() != null) {
-            throw new IllegalArgumentException("json source " + StrictYaml.shown(name)
+            throw new IllegalArgumentException("JSON_SOURCE_BASE_URL_INVALID: json source " + StrictYaml.shown(name)
                     + " base-url must not carry user-info, a query string or a fragment");
         }
         // A plaintext base URL is refused unless this is fixture development and
@@ -200,63 +187,46 @@ public final class ConfiguredJsonSources {
             transport = new RestSource(name, baseUri, path,
                     Duration.parse(timeoutRaw), requireHttps, correlationHeader);
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException(
-                    "json source " + StrictYaml.shown(name) + " has an unparseable timeout; use ISO-8601, e.g. PT2S", e);
+            throw new IllegalArgumentException("JSON_SOURCE_TIMEOUT_INVALID: json source " + StrictYaml.shown(name)
+                    + " has an unparseable timeout; use ISO-8601, e.g. PT2S", e);
         }
 
-        if (!FIELD_NAME.matcher(subjectJsonPath).matches()) {
-            throw new IllegalArgumentException("json source " + StrictYaml.shown(name)
-                    + " subject-json-path '" + subjectJsonPath
-                    + "' is not a bare property name; this mode allows only a single top-level"
-                    + " field name, never a host, a query, a nested path or an expression");
+        if (body.containsKey("nested-catalogues")) {
+            throw retired("json source " + StrictYaml.shown(name) + " declares nested-catalogues");
         }
-
-        Map<String, Map<String, FieldMetadata>> nestedCatalogues =
-                nestedCatalogues(name, body.get("nested-catalogues"), body.containsKey("nested-catalogues"));
 
         Object fieldsNode = body.get("fields");
         if (!(fieldsNode instanceof Map<?, ?> fieldsMap) || fieldsMap.isEmpty()) {
-            throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " has no fields catalogue;"
-                    + " every property this source may ever emit, including its subject field,"
+            throw new IllegalArgumentException("JSON_SOURCE_CONFIG_INVALID: json source " + StrictYaml.shown(name)
+                    + " has no fields catalogue; every value this source may ever emit, including its subject,"
                     + " must be named here");
         }
 
         SourceDescription description = description(name, body);
 
-        Set<String> referencedNestedCatalogues = new LinkedHashSet<>();
         Map<String, KeyNamespace> chainables = new LinkedHashMap<>();
         Map<String, FieldMetadata> fields = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : fieldsMap.entrySet()) {
+            // Parses the key (null, malformed or unsupported refuses with its own code); the path itself is
+            // checked against the whole set when the source is built.
+            JsonPath fieldPath = ConfiguredJsonPaths.parse(name, entry.getKey());
             String fieldName = String.valueOf(entry.getKey());
-            if (!FIELD_NAME.matcher(fieldName).matches()) {
-                throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " field '" + StrictYaml.shown(fieldName)
-                        + "' is not a bare property name");
-            }
             if (!(entry.getValue() instanceof Map<?, ?> fieldBody)) {
-                throw new IllegalArgumentException(
-                        "json source " + StrictYaml.shown(name) + " field " + StrictYaml.shown(fieldName) + " is not a mapping");
+                throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: json source " + StrictYaml.shown(name)
+                        + " field " + StrictYaml.shown(fieldName) + " is not a mapping");
             }
-            fields.put(fieldName, field(name, fieldName, (Map<String, Object>) fieldBody, true,
-                    nestedCatalogues.keySet(), referencedNestedCatalogues, chainables));
+            fields.put(fieldName, field(name, fieldName, fieldPath, (Map<String, Object>) fieldBody, chainables));
         }
-
-        for (String catalogueName : nestedCatalogues.keySet()) {
-            if (!referencedNestedCatalogues.contains(catalogueName)) {
-                throw new IllegalArgumentException("json source " + StrictYaml.shown(name) + " nested catalogue '"
-                        + StrictYaml.shown(catalogueName) + "' is declared but referenced by no field's `nested:`");
-            }
-        }
-
-        // Tokens are assigned last, only once every field -- root and nested --
-        // has already passed every other shape and reference check. A config
-        // that is going to be refused never reaches here, so a rejected config
-        // never consumes a pool slot for a catalogue it would not have kept.
-        fields = assignNestedTokens(name, fields, nestedCatalogues);
 
         List<ChainableField> chainableFields = new ArrayList<>();
         chainables.forEach((field, ns) -> chainableFields.add(new ChainableField(field, ns, false)));
-        return new ConfiguredJsonSource(transport, modelVersion, subjectJsonPath, fields, nestedCatalogues,
-                description, chainableFields);
+        return new ConfiguredJsonSource(transport, modelVersion, subjectJsonPath, fields, description, chainableFields);
+    }
+
+    private static IllegalArgumentException retired(String what) {
+        return new IllegalArgumentException("JSON_SOURCE_NESTED_CATALOGUE_RETIRED: " + what + "; nested catalogues"
+                + " were replaced by restricted JSONPath keys in `fields:`, for example `$.address.city` or"
+                + " `$.orders[*].sku`. See the migration note for the same catalogue in path form");
     }
 
     private static final String INVALID_DESCRIPTION = "INVALID_SOURCE_DESCRIPTION";
@@ -351,172 +321,34 @@ public final class ConfiguredJsonSources {
     }
 
     /**
-     * Replaces each nested-pointing root field's placeholder {@code
-     * FieldMetadata} with one carrying a real token from {@link
-     * ConfiguredJsonNestedCatalogueTokens}, one per declared catalogue name.
-     *
-     * <p>Ordinals are assigned over the catalogue names sorted into natural
-     * ({@code String}) order, never over {@code nestedCatalogues.keySet()}
-     * itself: that map is built via {@code Map.copyOf}, whose iteration order
-     * is randomised per JVM run (a fresh salt is drawn once per process to
-     * resist hash-flooding, see {@code java.util.ImmutableCollections}). Two
-     * runs of the identical YAML would otherwise mint the same catalogue a
-     * different ordinal, and therefore a different, operator-visible slot
-     * name, in different runs. Sorting the name list makes the assignment a
-     * pure function of the declared name set alone, independent of both
-     * declaration order and map iteration order, so it really is identical
-     * across runs.
+     * One {@code fields:} entry. The key was already parsed as a path; chainable fields are named in the
+     * dotted form a {@code ChainableField} carries.
      */
-    private static Map<String, FieldMetadata> assignNestedTokens(String sourceName,
-            Map<String, FieldMetadata> fields, Map<String, Map<String, FieldMetadata>> nestedCatalogues) {
-        if (nestedCatalogues.isEmpty()) {
-            return fields;
-        }
-        List<String> sortedCatalogueNames = new ArrayList<>(nestedCatalogues.keySet());
-        sortedCatalogueNames.sort(Comparator.naturalOrder());
-
-        Map<String, Class<?>> tokenByCatalogueName = new LinkedHashMap<>();
-        int ordinal = 0;
-        for (String catalogueName : sortedCatalogueNames) {
-            tokenByCatalogueName.put(catalogueName, ConfiguredJsonNestedCatalogueTokens.mint(sourceName, ordinal));
-            ordinal++;
-        }
-
-        Map<String, FieldMetadata> out = new LinkedHashMap<>();
-        for (Map.Entry<String, FieldMetadata> entry : fields.entrySet()) {
-            FieldMetadata md = entry.getValue();
-            String reason = md.nonSensitiveReason();
-            if (reason != null && reason.startsWith(NESTED_FIELD_REASON_PREFIX)) {
-                String catalogueName = reason.substring(NESTED_FIELD_REASON_PREFIX.length());
-                Class<?> token = tokenByCatalogueName.get(catalogueName);
-                md = new FieldMetadata(md.fieldName(), false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", reason, token, token);
-            }
-            out.put(entry.getKey(), md);
-        }
-        return out;
-    }
-
-    /**
-     * Parses the top-level {@code nested-catalogues:} map, if the source
-     * declares one. Each entry is itself a flat {@code fields:}-shaped
-     * catalogue using the existing three leaf shapes; {@code nested:} and
-     * {@code identifier: true} are refused inside one, since nesting is
-     * exactly one level deep and a nested catalogue carries no identifier of
-     * its own. Mints no tokens: that happens once every field in this source
-     * has been validated, see {@link #assignNestedTokens}.
-     */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Map<String, FieldMetadata>> nestedCatalogues(String sourceName, Object rawNode,
-                                                                            boolean present) {
-        if (rawNode == null && !present) {
-            return Map.of();
-        }
-        if (!(rawNode instanceof Map<?, ?> raw)) {
-            throw new IllegalArgumentException(StrictYaml.INVALID_SHAPE + ": json source "
-                    + StrictYaml.shown(sourceName) + " nested-catalogues must be a mapping");
-        }
-        Map<String, Map<String, FieldMetadata>> out = new LinkedHashMap<>();
-        for (Map.Entry<?, ?> entry : raw.entrySet()) {
-            String catalogueName = String.valueOf(entry.getKey());
-            if (!FIELD_NAME.matcher(catalogueName).matches()) {
-                throw new IllegalArgumentException("json source " + StrictYaml.shown(sourceName) + " nested catalogue name '"
-                        + StrictYaml.shown(catalogueName) + "' is not a bare property name");
-            }
-            if (!(entry.getValue() instanceof Map<?, ?> catalogueMap) || catalogueMap.isEmpty()) {
-                throw new IllegalArgumentException("json source " + StrictYaml.shown(sourceName) + " nested catalogue '"
-                        + StrictYaml.shown(catalogueName) + "' has no fields; every property it may ever carry must be named here");
-            }
-
-            Map<String, FieldMetadata> catalogueFields = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> fieldEntry : catalogueMap.entrySet()) {
-                String fieldName = String.valueOf(fieldEntry.getKey());
-                if (!FIELD_NAME.matcher(fieldName).matches()) {
-                    throw new IllegalArgumentException("json source " + StrictYaml.shown(sourceName) + " nested catalogue '"
-                            + StrictYaml.shown(catalogueName) + "' field '" + StrictYaml.shown(fieldName) + "' is not a bare property name");
-                }
-                if (!(fieldEntry.getValue() instanceof Map<?, ?> fieldBody)) {
-                    throw new IllegalArgumentException("json source " + StrictYaml.shown(sourceName) + " nested catalogue '"
-                            + StrictYaml.shown(catalogueName) + "' field " + fieldName + " is not a mapping");
-                }
-                catalogueFields.put(fieldName,
-                        field(sourceName, fieldName, (Map<String, Object>) fieldBody, false, null, null, null));
-            }
-
-            out.put(catalogueName, Map.copyOf(catalogueFields));
-        }
-        return Map.copyOf(out);
-    }
-
-    /**
-     * @param topLevel   whether this field is being parsed as part of a
-     *                   source's root {@code fields:} catalogue (where {@code
-     *                   nested:} and {@code identifier: true} are legal) or
-     *                   as part of a nested catalogue's own entries (where
-     *                   neither is, since nesting goes exactly one level and
-     *                   a nested catalogue has no identifier of its own)
-     * @param declaredNestedCatalogueNames only consulted when {@code
-     *                   topLevel}; the set of names legally usable after
-     *                   {@code nested:} for this source
-     * @param referencedNestedCatalogues only consulted when {@code
-     *                   topLevel}; a {@code nested:} field records its
-     *                   catalogue name here, so the caller can refuse a
-     *                   catalogue declared but never referenced
-     */
-    private static FieldMetadata field(String sourceName, String fieldName, Map<String, Object> body,
-                                       boolean topLevel, Set<String> declaredNestedCatalogueNames,
-                                       Set<String> referencedNestedCatalogues,
+    private static FieldMetadata field(String sourceName, String fieldName, JsonPath path, Map<String, Object> body,
                                        Map<String, KeyNamespace> chainables) {
         String where = "json source " + StrictYaml.shown(sourceName) + " field " + StrictYaml.shown(fieldName);
         boolean identifier = body.containsKey("identifier");
         boolean nonSensitive = body.containsKey("nonSensitive");
         boolean sensitive = body.containsKey("classifications") || body.containsKey("namespace")
                 || body.containsKey("action");
-        boolean nested = body.containsKey("nested");
 
-        if ((body.containsKey("chainable") || body.containsKey("keyNamespace")) && (!identifier || !topLevel)) {
+        if (body.containsKey("nested")) {
+            throw retired(where + " states `nested:`");
+        }
+        if ((body.containsKey("chainable") || body.containsKey("keyNamespace")) && !identifier) {
             throw invalidChainable(where, "is chainable, but only an `identifier: true` entry of `fields:` may be");
         }
 
-        if (nested && !topLevel) {
-            throw new IllegalArgumentException(where + " states `nested:` inside a nested catalogue;"
-                    + " nesting is exactly one level deep, so a nested catalogue's own entries must be scalar");
-        }
-        if (identifier && !topLevel) {
-            throw new IllegalArgumentException(where
-                    + " marks identifier: true inside a nested catalogue; a nested catalogue carries"
-                    + " no identifier of its own, and inherits its subject from the enclosing record");
-        }
-
-        if ((identifier ? 1 : 0) + (nonSensitive ? 1 : 0) + (sensitive ? 1 : 0) + (nested ? 1 : 0) != 1) {
-            throw new IllegalArgumentException(where + " must state exactly one of:"
+        if ((identifier ? 1 : 0) + (nonSensitive ? 1 : 0) + (sensitive ? 1 : 0) != 1) {
+            throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: " + where + " must state exactly one of:"
                     + " `identifier: true`, `nonSensitive: <reason>`,"
-                    + " classifications (with optional namespace/action), or `nested: <name>`");
-        }
-
-        if (nested) {
-            rejectUnknownKeys(body.keySet(), NESTED_FIELD_KEYS, where);
-            String catalogueName = StrictYaml.text(body.get("nested"), where + " nested");
-            if (!FIELD_NAME.matcher(catalogueName).matches()) {
-                throw new IllegalArgumentException(where + " nested catalogue name '" + StrictYaml.shown(catalogueName)
-                        + "' is not a bare property name");
-            }
-            if (!declaredNestedCatalogueNames.contains(catalogueName)) {
-                throw new IllegalArgumentException(where + " nested: '" + StrictYaml.shown(catalogueName)
-                        + "' does not name an entry declared under this source's nested-catalogues");
-            }
-            referencedNestedCatalogues.add(catalogueName);
-            // No token yet: minted only once every field in this source has been
-            // validated (see assignNestedTokens). This placeholder is patched with
-            // the real token before ConfiguredJsonSource is ever constructed.
-            return new FieldMetadata(fieldName, false, null, List.of(), PrivacyNamespace.NONE, null, "",
-                    NESTED_FIELD_REASON_PREFIX + catalogueName, null, null);
+                    + " or classifications (with optional namespace/action)");
         }
 
         if (identifier) {
             rejectUnknownKeys(body.keySet(), IDENTIFIER_FIELD_KEYS, where);
             if (!StrictYaml.optionalBoolean(body, "identifier", where)) {
-                throw new IllegalArgumentException(where + " sets identifier: false;"
+                throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: " + where + " sets identifier: false;"
                         + " remove the key entirely instead of stating a negative");
             }
             if (body.containsKey("chainable") || body.containsKey("keyNamespace")) {
@@ -524,9 +356,18 @@ public final class ConfiguredJsonSources {
                         || !Boolean.TRUE.equals(StrictYaml.optionalBoolean(body, "chainable", where))) {
                     throw invalidChainable(where, "must state `chainable: true` together with a `keyNamespace`");
                 }
+                if (!ConfiguredJsonPaths.keysOnly(path)) {
+                    throw new IllegalArgumentException(ConfiguredJsonPaths.CHAINABLE_WILDCARD + ": " + where
+                            + " is chainable but its path has [*]; a link is issued from one value, so the"
+                            + " identifier a link is issued from must not sit in an array");
+                }
+                String dotted = ConfiguredJsonPaths.chainablePath(fieldName);
+                if (dotted == null) {
+                    throw invalidChainable(where, "has a path with a key that is not a plain name");
+                }
                 String namespace = StrictYaml.text(body.get("keyNamespace"), where + " keyNamespace");
                 try {
-                    chainables.put(fieldName, new KeyNamespace(namespace));
+                    chainables.put(dotted, new KeyNamespace(namespace));
                 } catch (IllegalArgumentException e) {
                     throw invalidChainable(where, "has a keyNamespace that is not a key namespace");
                 }
@@ -539,20 +380,8 @@ public final class ConfiguredJsonSources {
             rejectUnknownKeys(body.keySet(), NON_SENSITIVE_FIELD_KEYS, where);
             String reason = StrictYaml.text(body.get("nonSensitive"), where + " nonSensitive");
             if (reason.isBlank()) {
-                throw new IllegalArgumentException(where + " has a blank nonSensitive reason");
-            }
-            if (reason.startsWith(NESTED_FIELD_REASON_PREFIX)) {
-                // Reserved: ConfiguredJsonFieldMetadataResolver rebuilds its
-                // Class-token index by recognising this exact prefix on a
-                // `nested:` field's own nonSensitiveReason (see
-                // buildNestedByToken). If an operator's own reason happened to
-                // start with it, this plain scalar field would be silently
-                // treated as a nested-catalogue pointer and become descendable,
-                // producing an undiagnosable refusal when the wire carries a
-                // scalar there. Refuse it at startup instead, naming the field.
-                throw new IllegalArgumentException(where + " has a nonSensitive reason '" + reason
-                        + "' that begins with the reserved marker '" + NESTED_FIELD_REASON_PREFIX
-                        + "'; choose a different reason so this field cannot be mistaken for a `nested:` pointer");
+                throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: " + where
+                        + " has a blank nonSensitive reason");
             }
             return new FieldMetadata(fieldName, false, null, List.of(), PrivacyNamespace.NONE,
                     null, "", reason, String.class, null);
@@ -563,7 +392,8 @@ public final class ConfiguredJsonSources {
         Object raw = body.get("classifications");
         if (raw instanceof List<?> list) {
             if (list.isEmpty()) {
-                throw new IllegalArgumentException(where + " has an empty classifications list");
+                throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: " + where
+                        + " has an empty classifications list");
             }
             for (Object value : list) {
                 classifications.add(StrictYaml.enumValue(DataClassification.class, value, where + ".classifications"));
@@ -574,7 +404,7 @@ public final class ConfiguredJsonSources {
             throw new IllegalArgumentException(StrictYaml.NON_STRING_SCALAR + ": " + where
                     + " classifications must be a quoted string");
         } else {
-            throw new IllegalArgumentException(where + " has no classifications");
+            throw new IllegalArgumentException("JSON_SOURCE_FIELD_INVALID: " + where + " has no classifications");
         }
 
         PrivacyNamespace namespace = body.containsKey("namespace")

@@ -1,0 +1,7 @@
+{
+  "stops-array": {"parcel":"P-1","recipientName":"Alice Example","note":"call first","state":"IN_TRANSIT",
+    "stops":[{"place":"North","contact":"a@e.example","holder":"Bob Example"},{"place":"South","contact":null,"holder":"Cy Example"}]},
+  "billing-object-shipping-array": {"parcel":"P-1","recipientName":"Alice Example","state":"IN_TRANSIT",
+    "billing":{"line":"1 Main St","city":"North"},"shipping":[{"line":"2 Side St","city":"South"}]},
+  "scalar-arrays-and-nulls": {"parcel":"P-2","recipientName":null,"state":["A","B"],"stops":null,"billing":null,"shipping":[]}
+}

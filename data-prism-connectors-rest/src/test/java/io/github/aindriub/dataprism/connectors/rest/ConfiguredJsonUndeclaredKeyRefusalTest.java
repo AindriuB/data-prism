@@ -49,20 +49,14 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
     private static ConfiguredJsonSource source() {
         RestSource transport = new RestSource("customer-with-address",
                 URI.create("https://customer.example"), "/v1/customers/{subject}", Duration.ofSeconds(2));
-        Map<String, FieldMetadata> addressCatalogue = Map.of(
-                "line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", "street address line, reviewed as inert structure", String.class, null));
-        Class<?> addressToken = ConfiguredJsonNestedCatalogueTokens.mint("customer-with-address", 0);
         Map<String, FieldMetadata> fields = Map.of(
                 "id", new FieldMetadata("id", true, FieldMetadata.SELF, List.of(),
                         PrivacyNamespace.NONE, null, "", null, String.class, null),
                 "ssn", new FieldMetadata("ssn", false, null, List.of(DataClassification.PII),
                         PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null),
-                "address", new FieldMetadata("address", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", ConfiguredJsonSources.NESTED_FIELD_REASON_PREFIX + "address",
-                        addressToken, addressToken));
-        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields,
-                Map.of("address", addressCatalogue));
+                "$.address.line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
+                        null, "", "street address line, reviewed as inert structure", String.class, null));
+        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields);
     }
 
     private static ConfiguredJsonScrubbingEngine engine(PrivacyProfile.UnclassifiedBehaviour behaviour) {
@@ -121,18 +115,18 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
     }
 
     @Test
-    @DisplayName("the nested-leaf shape guard's paths never include a payload key")
+    @DisplayName("the shape refusals' paths never include a payload key")
     void shapeGuardPaths() {
         var leaf = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
                 "{\"id\":\"C-1\",\"address\":{\"line1\":{\"x\":1},\"" + KEY + "\":\"v\"},\"" + KEY + "\":\"v\"}");
-        assertThat(leaf.code()).isEqualTo(ConfiguredJsonNestedLeafShapeGuard.CODE);
+        assertThat(leaf.code()).isEqualTo(ConfiguredJsonScrubbingEngine.LEAF_CODE);
         assertThat(leaf.path()).isEqualTo("customer-with-address$.address.line1");
         assertThat(leaf.getMessage()).doesNotContain(TOKEN);
 
         var structure = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
                 "{\"id\":\"C-1\",\"address\":[\"scalar\"],\"" + KEY + "\":\"v\"}");
-        assertThat(structure.code()).isEqualTo(ConfiguredJsonNestedLeafShapeGuard.STRUCTURE_CODE);
-        assertThat(structure.path()).isEqualTo("customer-with-address$.address[0]");
+        assertThat(structure.code()).isEqualTo(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE);
+        assertThat(structure.path()).isEqualTo("customer-with-address$.address[*]");
         assertThat(structure.getMessage()).doesNotContain(TOKEN);
     }
 

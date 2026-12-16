@@ -72,24 +72,53 @@ class ConfiguredJsonChainableTest {
     }
 
     @Test
-    @DisplayName("inside a nested catalogue it refuses too")
-    void nestedCatalogueRefused() {
+    @DisplayName("a chainable entry keyed by a path that is not the identifier refuses too")
+    void nonIdentifierPathRefused() {
         String yaml = HEAD + """
-                nested-catalogues:
-                  stop:
-                    place:
-                      nonSensitive: "depot"
-                      chainable: true
-                      keyNamespace: depot-ref
                 fields:
                   parcel:
                     identifier: true
-                  stops:
-                    nested: stop
+                  $.stops[*].place:
+                    nonSensitive: "depot"
+                    chainable: true
+                    keyNamespace: depot-ref
                 """.indent(4);
         assertThatThrownBy(() -> parse(yaml))
                 .hasMessageStartingWith("INVALID_CHAINABLE_FIELD:")
-                .hasMessageContaining("place");
+                .hasMessageContaining("$.stops[*].place");
+    }
+
+    @Test
+    @DisplayName("a chainable identifier keyed by a nested path is exposed with its dotted path")
+    void nestedPathAccepted() {
+        String yaml = HEAD.replace("subject-json-path: parcel", "subject-json-path: $.account.ref") + """
+                fields:
+                  $.account.ref:
+                    identifier: true
+                    chainable: true
+                    keyNamespace: parcel-ref
+                  state:
+                    nonSensitive: "Enumerated lifecycle state"
+                """.indent(4);
+        assertThat(parse(yaml).chainableFields())
+                .containsExactly(new ChainableField("account.ref", new KeyNamespace("parcel-ref"), false));
+    }
+
+    @Test
+    @DisplayName("a chainable identifier with [*] refuses at startup with its own code")
+    void wildcardChainableRefused() {
+        String yaml = HEAD.replace("subject-json-path: parcel", "subject-json-path: $.account.ref") + """
+                fields:
+                  $.account.ref:
+                    identifier: true
+                  $.refs[*].ref:
+                    identifier: true
+                    chainable: true
+                    keyNamespace: parcel-ref
+                """.indent(4);
+        assertThatThrownBy(() -> parse(yaml))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("JSON_PATH_CHAINABLE_WILDCARD: json source parcel-service field $.refs[*].ref");
     }
 
     private static ScrubResult scrub(String parcel, String state) throws IOException {

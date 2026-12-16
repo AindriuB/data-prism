@@ -83,22 +83,15 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         RestSource transport = new RestSource("customer-with-address",
                 URI.create("https://customer.example"), "/v1/customers/{subject}", Duration.ofSeconds(2));
 
-        Map<String, FieldMetadata> addressCatalogue = Map.of(
-                "line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", "street address line, reviewed as inert structure", String.class, null),
-                "ssn", new FieldMetadata("ssn", false, null, List.of(DataClassification.PII),
-                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
-
-        Class<?> addressToken = ConfiguredJsonNestedCatalogueTokens.mint("customer-with-address", 0);
         Map<String, FieldMetadata> fields = Map.of(
                 "id", new FieldMetadata("id", true, FieldMetadata.SELF, List.of(),
                         PrivacyNamespace.NONE, null, "", null, String.class, null),
-                "address", new FieldMetadata("address", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", ConfiguredJsonSources.NESTED_FIELD_REASON_PREFIX + "address",
-                        addressToken, addressToken));
+                "$.address.line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
+                        null, "", "street address line, reviewed as inert structure", String.class, null),
+                "$.address.ssn", new FieldMetadata("ssn", false, null, List.of(DataClassification.PII),
+                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
 
-        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields,
-                Map.of("address", addressCatalogue));
+        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields);
     }
 
     private static ConfiguredJsonScrubbingEngine engineFor(ConfiguredJsonSource source, Vocabulary vocabulary) {
@@ -184,7 +177,7 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
                 // core's UNKNOWN_FIELD message interpolates type.getName() for the
                 // descended nested type -- this must be a stable, greppable name
                 // (a pre-declared marker slot), never a hidden class's per-run address.
-                .hasMessageContaining("ConfiguredJsonNestedCatalogueSlot")
+                .hasMessageContaining("ConfiguredJsonPathSlots")
                 .hasMessageNotContaining("0x")
                 .hasMessageNotContaining("/");
     }
@@ -290,12 +283,12 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         assertThatThrownBy(() -> engine.scrub(
                 new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary)))
                 .isInstanceOf(PrivacyRefusedException.class)
-                .hasMessageContaining(ConfiguredJsonNestedLeafShapeGuard.CODE)
+                .hasMessageContaining(ConfiguredJsonScrubbingEngine.LEAF_CODE)
                 .hasMessageNotContaining("unexpected")
                 .hasMessageNotContaining("structure\"")
                 .satisfies(ex -> {
-                    assertThat(ConfiguredJsonNestedLeafShapeGuard.CODE).isNotEqualTo("UNCLASSIFIED_STRUCTURE");
-                    assertThat(ConfiguredJsonNestedLeafShapeGuard.CODE).isNotEqualTo("UNKNOWN_FIELD");
+                    assertThat(ConfiguredJsonScrubbingEngine.LEAF_CODE).isNotEqualTo("UNCLASSIFIED_STRUCTURE");
+                    assertThat(ConfiguredJsonScrubbingEngine.LEAF_CODE).isNotEqualTo("UNKNOWN_FIELD");
                 });
 
         PrivacyRefusedException thrown = (PrivacyRefusedException) catchThrowableForPath(() -> engine.scrub(
@@ -313,7 +306,7 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
     }
 
     @Test
-    @DisplayName("FAIL-OPEN CLOSED: a scalar where the catalogue declares `nested:` refuses under "
+    @DisplayName("FAIL-OPEN CLOSED: a scalar where the path declares an object refuses under "
             + "the strictest profile rather than being emitted verbatim")
     void scalarAtNestedFieldRefusesInsteadOfLeaking() {
         ConfiguredJsonSource source = sourceWithAddress();
@@ -329,13 +322,13 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         assertThatThrownBy(() -> engine.scrub(
                 new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary)))
                 .isInstanceOf(PrivacyRefusedException.class)
-                .hasMessageContaining(ConfiguredJsonNestedLeafShapeGuard.STRUCTURE_CODE)
+                .hasMessageContaining(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE)
                 .hasMessageNotContaining("123-45-6789");
     }
 
     @Test
-    @DisplayName("FAIL-OPEN CLOSED: a scalar array element where the catalogue declares `nested:` "
-            + "refuses, naming the element's index")
+    @DisplayName("FAIL-OPEN CLOSED: a scalar array element where the path declares an object "
+            + "refuses, naming the array position")
     void scalarArrayElementAtNestedFieldRefuses() {
         ConfiguredJsonSource source = sourceWithAddress();
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
@@ -348,14 +341,14 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         assertThatThrownBy(() -> engine.scrub(
                 new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary)))
                 .isInstanceOf(PrivacyRefusedException.class)
-                .hasMessageContaining(ConfiguredJsonNestedLeafShapeGuard.STRUCTURE_CODE)
-                .hasMessageContaining("address[1]")
+                .hasMessageContaining(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE)
+                .hasMessageContaining("$.address[*]")
                 .hasMessageNotContaining("123-45-6789");
     }
 
     @Test
     @DisplayName("a leaf field holding an object at any array depth refuses with NESTED_LEAF_NOT_SCALAR, "
-            + "naming the outermost index")
+            + "naming the field")
     void objectInsideAnInnerArrayAtALeafRefuses() {
         ConfiguredJsonSource source = sourceWithAddress();
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
@@ -368,8 +361,8 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         assertThatThrownBy(() -> engine.scrub(
                 new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary)))
                 .isInstanceOf(PrivacyRefusedException.class)
-                .hasMessageContaining(ConfiguredJsonNestedLeafShapeGuard.CODE)
-                .hasMessageContaining("$.address.ssn[1]")
+                .hasMessageContaining(ConfiguredJsonScrubbingEngine.LEAF_CODE)
+                .hasMessageContaining("$.address.ssn")
                 .hasMessageNotContaining("Zelda Invented-Probe");
     }
 
@@ -387,8 +380,8 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         assertThatThrownBy(() -> engine.scrub(
                 new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary)))
                 .isInstanceOf(PrivacyRefusedException.class)
-                .hasMessageContaining(ConfiguredJsonNestedLeafShapeGuard.STRUCTURE_CODE)
-                .hasMessageContaining("address[0]")
+                .hasMessageContaining(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE)
+                .hasMessageContaining("$.address[*][*]")
                 .hasMessageNotContaining("111-11-1111");
     }
 
@@ -406,24 +399,23 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         RestSource transport = new RestSource("supplier-with-address",
                 URI.create("https://supplier.example"), "/v1/suppliers/{subject}", Duration.ofSeconds(2));
 
-        Map<String, FieldMetadata> addressCatalogue = Map.of(
-                "city", new FieldMetadata("city", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", "city name, reviewed as inert structure", String.class, null),
-                "taxId", new FieldMetadata("taxId", false, null, List.of(DataClassification.PII),
-                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
-
-        // Ordinal 0 within this source, exactly like sourceWithAddress()'s own
-        // "address" catalogue -- both resolve to the same POOL slot.
-        Class<?> addressToken = ConfiguredJsonNestedCatalogueTokens.mint("supplier-with-address", 0);
         Map<String, FieldMetadata> fields = Map.of(
                 "id", new FieldMetadata("id", true, FieldMetadata.SELF, List.of(),
                         PrivacyNamespace.NONE, null, "", null, String.class, null),
-                "address", new FieldMetadata("address", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", ConfiguredJsonSources.NESTED_FIELD_REASON_PREFIX + "address",
-                        addressToken, addressToken));
+                "$.address.city", new FieldMetadata("city", false, null, List.of(), PrivacyNamespace.NONE,
+                        null, "", "city name, reviewed as inert structure", String.class, null),
+                "$.address.taxId", new FieldMetadata("taxId", false, null, List.of(DataClassification.PII),
+                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
 
-        return new ConfiguredJsonSource(transport, "supplier-v1", "id", fields,
-                Map.of("address", addressCatalogue));
+        return new ConfiguredJsonSource(transport, "supplier-v1", "id", fields);
+    }
+
+    /** The marker class a source gives its {@code address} object position. */
+    private static Class<?> addressToken(ConfiguredJsonSource source) {
+        return new ConfiguredJsonFieldMetadataResolver(source).compiled().root().members().stream()
+                .filter(m -> m.name().equals("address"))
+                .map(m -> ((ConfiguredJsonPaths.Container) m).object().token())
+                .findFirst().orElseThrow();
     }
 
     private static ConfiguredJsonScrubbingEngine engineForBoth(
@@ -444,8 +436,7 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         ConfiguredJsonSource supplier = anotherSourceSharingTheSameSlot();
         // Same POOL slot, different sources: the sharpest untested property in
         // the design (docs/plan/tasks/60-*.md, attempt 2's "also add").
-        assertThat(address.fields().get("address").valueType())
-                .isEqualTo(supplier.fields().get("address").valueType());
+        assertThat(addressToken(address)).isEqualTo(addressToken(supplier));
 
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
         ConfiguredJsonScrubbingEngine engine = engineForBoth(address, supplier, vocabulary);
@@ -500,8 +491,8 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
         // The same catalogue, parsed twice independently -- simulating two
         // separate runs of the same configuration -- must resolve the same
         // ordinal to the same, stably-named token both times.
-        Class<?> firstToken = firstParse.fields().get("address").valueType();
-        Class<?> secondToken = secondParse.fields().get("address").valueType();
+        Class<?> firstToken = addressToken(firstParse);
+        Class<?> secondToken = addressToken(secondParse);
         assertThat(firstToken.getName()).isEqualTo(secondToken.getName());
         assertThat(firstToken.getName()).doesNotContain("0x").doesNotContain("/");
     }

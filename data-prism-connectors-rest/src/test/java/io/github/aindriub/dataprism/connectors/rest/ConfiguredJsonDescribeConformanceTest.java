@@ -44,18 +44,6 @@ class ConfiguredJsonDescribeConformanceTest {
     private static final Vocabulary VOCABULARY = VocabularyRegistry.withBuiltIns().resolve("und");
 
     private static final String PARCELS = ConfiguredJsonDescriptionTest.HEAD + """
-                nested-catalogues:
-                  stop:
-                    place:
-                      nonSensitive: "Depot name, no free text"
-                    contact:
-                      classifications: [CONTACT]
-                      namespace: EMAIL
-                      action: REDACT
-                    holder:
-                      classifications: [PII]
-                      namespace: PERSON_NAME
-                      action: SYNTHESIZE
                 fields:
                   parcel:
                     identifier: true
@@ -70,8 +58,16 @@ class ConfiguredJsonDescribeConformanceTest {
                     action: REMOVE
                   state:
                     nonSensitive: "Enumerated lifecycle state"
-                  stops:
-                    nested: stop
+                  $.stops[*].place:
+                    nonSensitive: "Depot name, no free text"
+                  $.stops[*].contact:
+                    classifications: [CONTACT]
+                    namespace: EMAIL
+                    action: REDACT
+                  $.stops[*].holder:
+                    classifications: [PII]
+                    namespace: PERSON_NAME
+                    action: SYNTHESIZE
             """;
 
     private static final String PARCEL_BODY = """
@@ -79,21 +75,21 @@ class ConfiguredJsonDescribeConformanceTest {
              "stops":[{"place":"North","contact":"a@e.example","holder":"Bob Example"}]}""";
 
     private static final String SHARED = ConfiguredJsonDescriptionTest.HEAD + """
-                nested-catalogues:
-                  address:
-                    line:
-                      classifications: [PII]
-                      namespace: ADDRESS
-                      action: REDACT
-                    city:
-                      nonSensitive: "Municipality name, no free text"
                 fields:
                   parcel:
                     identifier: true
-                  billing:
-                    nested: address
-                  shipping:
-                    nested: address
+                  $.billing.line:
+                    classifications: [PII]
+                    namespace: ADDRESS
+                    action: REDACT
+                  $.billing.city:
+                    nonSensitive: "Municipality name, no free text"
+                  $.shipping[*].line:
+                    classifications: [PII]
+                    namespace: ADDRESS
+                    action: REDACT
+                  $.shipping[*].city:
+                    nonSensitive: "Municipality name, no free text"
             """;
 
     private static final String SHARED_BODY = """
@@ -198,7 +194,7 @@ class ConfiguredJsonDescribeConformanceTest {
     }
 
     @Test
-    @DisplayName("a catalogue with nested entries is described as the scrubber protects it, under both profiles")
+    @DisplayName("a catalogue keyed by paths with an array of objects is described as the scrubber protects it, under both profiles")
     void nestedSourceConforms() throws IOException {
         ConfiguredJsonSource source = ConfiguredJsonDescriptionTest.parse(PARCELS);
         ConfiguredJsonScrubbingEngine engine = engine(Map.of("parcel-service", source));
@@ -233,7 +229,7 @@ class ConfiguredJsonDescribeConformanceTest {
     }
 
     @Test
-    @DisplayName("a nested catalogue is described as an object and as a list of objects")
+    @DisplayName("an array of objects declared by path is described as an object and as a list of objects")
     void nestedPaths() {
         ConfiguredJsonSource source = ConfiguredJsonDescriptionTest.parse(PARCELS);
         ModelDescription description = engine(Map.of("parcel-service", source))
@@ -253,7 +249,7 @@ class ConfiguredJsonDescribeConformanceTest {
     }
 
     @Test
-    @DisplayName("two fields sharing one nested catalogue are both described, and conform to the scrubber")
+    @DisplayName("an object and an array of objects declared by path are both described, and conform to the scrubber")
     void sharedNestedCatalogue() throws IOException {
         ConfiguredJsonSource source = ConfiguredJsonDescriptionTest.parse(SHARED);
         ConfiguredJsonScrubbingEngine engine = engine(Map.of("parcel-service", source));
