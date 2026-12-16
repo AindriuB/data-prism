@@ -84,3 +84,11 @@ Found in code review (f-0wy5): an undeclared key holding an empty object or arra
 - Wiring the library into `ConfiguredJsonSources`, the scrubbing engine, `subject-json-path` or chainable fields, the refusal codes, and the migration of existing catalogues (275).
 - Any JSONPath feature beyond the spec's list, including functions, negative indexes and filters.
 - A nested-YAML alternative syntax. The owner rejected one.
+
+## Outcome
+
+Landed 2026-12-16 as PR #286 (merge `441a020d`), verified at `3b002c43`. `connectors.rest.jsonpath` now holds a restricted JSONPath parser (`JsonPath`), a path set that refuses equal and leaf-crossing pairs (`JsonPathSet`) and a coverage walker (`JsonPathCoverage`). Nothing calls it yet; 275 wires it in. Four enums are listed as internal in `freeze/enums.txt`.
+
+Tests were written first and seen failing. 46 tests in the package: 6 parser, 4 path set, 36 walker (13 methods and 23 rows of the contract table, plus an exhaustive small-tree test with an independent oracle). PIT over `connectors.rest.jsonpath.*`: 187 mutants, 187 killed. `./mvnw -B -pl data-prism-connectors-rest -am verify` passes. 11 of 11 criteria are met. The last round did not rerun the full `./mvnw -B verify` locally; CI did. The authoritative Outcome is rig note n-aeby.
+
+Amendments made during the task: undeclared keys render as `<undeclared>` (1), the four enums are internal (2), a leaf accepts an array of scalars (3), and the walker's whole contract as a table, empty containers included (4). Open follow-ups are in `PLAN.md` under "274 follow-ups".
