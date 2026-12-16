@@ -36,11 +36,7 @@ class StarterStartupFailureTest {
 
     @Test
     void missingIdentityResolverWithTwoSourcesPreventsTheApplicationStarting() {
-        String[] valid = servletConfiguration();
-        String[] configuration = java.util.Arrays.copyOf(valid, valid.length + 2);
-        configuration[valid.length] = "--dataprism.sources.second.base-url=https://second.example";
-        configuration[valid.length + 1] = "--dataprism.sources.second.timeout=2s";
-        Throwable failure = catchThrowable(() -> startAsServlet(MissingIdentityApplication.class, configuration));
+        Throwable failure = catchThrowable(() -> startAsServlet(MissingIdentityApplication.class, servletConfiguration()));
 
         assertConfigurationFailure(failure, "MISSING_IDENTITY_RESOLVER");
     }
@@ -161,21 +157,31 @@ class StarterStartupFailureTest {
         @Bean IdentityResolver identities() { return new PassThroughIdentityResolver(); }
     }
 
+    record Payload(String value) { }
+
     @TestConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     static class MissingIdentityApplication extends RequiredIntegrations {
-        @Bean DataSourceAdapter<String> customer() {
+        @Bean DataSourceAdapter<Payload> customer() {
             return new DataSourceAdapter<>() {
                 @Override public String sourceName() { return "customer"; }
-                @Override public Class<String> responseType() { return String.class; }
-                @Override public String fetch(DataRequest request) { return null; }
+                @Override public Class<Payload> responseType() { return Payload.class; }
+                @Override public Payload fetch(DataRequest request) { return null; }
             };
         }
-        @Bean DataSourceAdapter<String> second() {
+        // The application.yaml of this module configures these three sources as well: every configured
+        // source needs an adapter, and with more than one source the default pass-through is refused.
+        @Bean io.modelcontextprotocol.server.McpTransportContextExtractor<jakarta.servlet.http.HttpServletRequest>
+                callerExtractor() { return request -> io.modelcontextprotocol.common.McpTransportContext.EMPTY; }
+        @Bean DataSourceAdapter<Payload> customerApi() { return named("customer-api"); }
+        @Bean DataSourceAdapter<Payload> accountApi() { return named("account-api"); }
+        @Bean DataSourceAdapter<Payload> orderApi() { return named("order-api"); }
+
+        private static DataSourceAdapter<Payload> named(String name) {
             return new DataSourceAdapter<>() {
-                @Override public String sourceName() { return "second"; }
-                @Override public Class<String> responseType() { return String.class; }
-                @Override public String fetch(DataRequest request) { return null; }
+                @Override public String sourceName() { return name; }
+                @Override public Class<Payload> responseType() { return Payload.class; }
+                @Override public Payload fetch(DataRequest request) { return null; }
             };
         }
     }
