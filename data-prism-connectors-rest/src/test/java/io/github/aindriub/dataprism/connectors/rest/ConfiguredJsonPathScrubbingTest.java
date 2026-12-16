@@ -43,7 +43,7 @@ class ConfiguredJsonPathScrubbingTest {
     private static final Vocabulary VOCABULARY = VocabularyRegistry.withBuiltIns().resolve("und");
     private static final String SENTINEL = "SENTINEL-VALUE-4471";
 
-    private static final String HEAD = """
+    static final String HEAD = """
             json-sources:
               shop-api:
                 base-url: https://shop.example.internal

@@ -12,20 +12,17 @@ published artifact
 (`io.github.aindriub:data-prism-connectors-rest`), loaded into a running
 `data-prism-server` the same way any other reviewed adapter is —
 `-Dloader.path` — but configured entirely by a `json-sources:` catalogue
-instead of compiled Java. It has one real limit, stated here so you can check
-it against your own API before going further: its field resolver descends one
-level into a named nested sub-catalogue — a root field declared `nested:
-<name>` — but no further; a nested catalogue's own leaves cannot themselves
-declare `nested:` or `identifier: true`, so two levels of nesting, or an
-identifier inside a nested catalogue, refuses at load time rather than
-silently flattening or dropping data. There is also no dotted path or
-JSONPath anywhere in this grammar: every field name, at either level, and
-`subject-json-path` itself, is a single bare, exact-match property name. If
-your response nests objects two levels or more, needs custom fetch logic
-beyond a single templated `GET`, or needs a model this catalogue cannot
-express, stop here and read [`docs/extending.md`](extending.md) instead;
-nothing below lifts that limit. The section "A nested response" below walks
-the one-level case this mode does cover.
+instead of compiled Java. A field of that catalogue is keyed by a restricted
+JSONPath, so a response can nest objects to any depth and carry arrays: `$.name`
+(or the bare name `name`), `$.address.postcode`, `$.orders[*].sku`. The grammar is
+deliberately small (`$`, `.name`, `['odd key']` and `[*]`), and the section "A
+nested response" below walks it. It has real limits, stated here so you can
+check them against your own API before going further: recursive descent,
+filters, unions, indexes and slices refuse at startup, as does an object inside
+an array of arrays (`$.rows[*][*].name`); arrays of arrays of scalars work. If
+your response needs custom fetch logic beyond a single templated `GET`, or
+needs a model this catalogue cannot express, stop here and read
+[`docs/extending.md`](extending.md) instead.
 
 This walkthrough does not restate the full `dataprism.*` configuration
 vocabulary — that is [`docs/configuration.md`](configuration.md) — or the two
@@ -455,9 +452,9 @@ reproduced here) in
 ## A nested response
 
 [`examples/json-sources/customer-api-nested.yaml`](../examples/json-sources/customer-api-nested.yaml)
-is `customer-api.yaml`'s sibling: the same source, plus one field, `address`,
-declared `nested: address` and pointed at a `nested-catalogues:` entry of its
-own:
+is `customer-api.yaml`'s sibling: the same source, plus a nested object,
+`address`, and an array of objects, `orders`, each declared by the path of every
+value it may carry:
 
 ```yaml
     fields:
@@ -473,27 +470,32 @@ own:
         action: REDACT
       status:
         nonSensitive: "enumerated lifecycle state"
-      address:
-        nested: address
-    nested-catalogues:
-      address:
-        line1:
-          nonSensitive: "street address line, reviewed as inert structure"
-        postcode:
-          classifications: [PII]
-          namespace: ADDRESS
-          action: SYNTHESIZE
+      $.address.line1:
+        nonSensitive: "street address line, reviewed as inert structure"
+      $.address.postcode:
+        classifications: [PII]
+        namespace: ADDRESS
+        action: SYNTHESIZE
+      $.orders[*].sku:
+        nonSensitive: "catalogue code, no free text"
+      $.orders[*].note:
+        classifications: [PII]
+        action: REDACT
 ```
 
-Nesting goes exactly one level: `address` carries no identifier of its own —
-it inherits its subject from the enclosing record — so its own leaves may be
-`nonSensitive` or classified only; `identifier: true` and a further `nested:`
-are both refused when the catalogue loads, not silently flattened. This is
-loaded and scrubbed below by the real engine, not asserted in prose:
-[`examples/json-sources/NestedCatalogueWalkthrough.java`](../examples/json-sources/NestedCatalogueWalkthrough.java)
+A bare name is read as `$.name`, so a flat catalogue needs no change. Every value in a
+response is covered by exactly one path, and a value no path covers is refused
+before anything is returned. `[*]` stands for every element of an array and
+never matches the members of an object. `subject-json-path` takes the same
+syntax, but names one value, so it has no `[*]`. The `nested:` and
+`nested-catalogues:` keys of 0.8 are gone: a catalogue that uses them refuses at
+startup with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`, and the same catalogue in
+path form scrubs to the same output. This is loaded and scrubbed below by the
+real engine, not asserted in prose:
+[`examples/json-sources/NestedResponseWalkthrough.java`](../examples/json-sources/NestedResponseWalkthrough.java)
 is a complete, runnable program, `public` but living in
 `io.github.aindriub.dataprism.connectors.rest` (the exact package
-`ConfiguredJsonNestedCatalogueScrubbingTest` in that module is in, because
+`ConfiguredJsonPathScrubbingTest` in that module is in, because
 `ConfiguredJsonPayload` is package-private), calling the same public
 `ConfiguredJsonSources.fromYaml` this connector uses to read every
 `json-sources:` catalogue, and the same `ConfiguredJsonScrubbingEngine` that
@@ -501,68 +503,66 @@ test drives directly. Its own header comment gives the exact `javac`/`java`
 invocation; in short, `install` first, to run this branch's code —
 `package` alone leaves `data-prism-pseudonymisation` and
 `data-prism-orchestration` (imported here transitively) not installed in your
-local repository, so `mvn dependency:build-classpath` fails to resolve them
-until 0.8.0 reaches Maven Central, and after that resolves the published
-`0.8.0` instead of this branch's code. The `-am` flag
-installs every upstream module this one depends on, not just those two
-(`mvn -q install -DskipTests -pl data-prism-connectors-rest -am`) — note this
-installs this branch's build at `0.8.0` into the reader's local `~/.m2`
-repository, replacing any `0.8.0` artifacts already there
-from Maven Central. Then
-compile and run this one file against `data-prism-core`'s and
+local repository. The `-am` flag installs every upstream module this one depends
+on (`mvn -q install -DskipTests -pl data-prism-connectors-rest -am`); note this
+replaces any artifacts of the same version already in your local `~/.m2`
+repository. Then compile and run this one file against `data-prism-core`'s and
 `data-prism-connectors-rest`'s `target/classes` plus
 `data-prism-connectors-rest`'s Maven dependency classpath (`mvn -q
 dependency:build-classpath`) — no jar, no elided wiring: every line that runs
 is in that file.
 
 Run as written, it loads `customer-api-with-address` from
-`customer-api-nested.yaml` and prints its resolved catalogue:
+`customer-api-nested.yaml` and prints its declared paths:
 
 ```
 sources: [customer-api-with-address]
-root fields: [address, customerId, customerName, email, status]
-nested catalogues: [address]
-  address.line1 -> classifications=[] namespace=NONE action=null nonSensitiveReason=street address line, reviewed as inert structure
-  address.postcode -> classifications=[PII] namespace=ADDRESS action=SYNTHESIZE nonSensitiveReason=null
+paths: [$.address.line1, $.address.postcode, $.orders[*].note, $.orders[*].sku, customerId, customerName, email, status]
+  $.address.line1 -> classifications=[] namespace=NONE action=null nonSensitiveReason=street address line, reviewed as inert structure
+  $.address.postcode -> classifications=[PII] namespace=ADDRESS action=SYNTHESIZE nonSensitiveReason=null
+  $.orders[*].note -> classifications=[PII] namespace=NONE action=REDACT nonSensitiveReason=null
+  $.orders[*].sku -> classifications=[] namespace=NONE action=null nonSensitiveReason=catalogue code, no free text
+  customerId -> classifications=[] namespace=NONE action=null nonSensitiveReason=null
+  customerName -> classifications=[PII] namespace=PERSON_NAME action=SYNTHESIZE nonSensitiveReason=null
+  email -> classifications=[CONTACT] namespace=EMAIL action=REDACT nonSensitiveReason=null
+  status -> classifications=[] namespace=NONE action=null nonSensitiveReason=enumerated lifecycle state
 ```
 
 then scrubs the fixture-shaped response
-`{"customerId":"1001","customerName":"Fixture Person One","email":"fixture.person.one@example.invalid","status":"ACTIVE","address":{"line1":"123 Main St","postcode":"90210"}}`
+`{"customerId":"1001","customerName":"Fixture Person One","email":"fixture.person.one@example.invalid","status":"ACTIVE","address":{"line1":"123 Main St","postcode":"90210"},"orders":[{"sku":"SKU-1","note":"leave at the side door"},{"sku":"SKU-2","note":null}]}`
 against the `DEFAULT` profile:
 
 ```json
-{"customerName":"Rowan Walsh (4MZ4CCK9)","email":"[REDACTED]","status":"ACTIVE","address":{"line1":"123 Main St","postcode":"48 Orchard Mews, Belmont (V8338JMM)"}}
+{"customerName":"Remy Hoffmann (6EY80DNZ)","email":"[REDACTED]","status":"ACTIVE","address":{"line1":"123 Main St","postcode":"185 Juniper Row, Glenbrook (5T32GAZC)"},"orders":[{"sku":"SKU-1","note":"[REDACTED]"},{"sku":"SKU-2","note":null}]}
 ```
 
 `address.line1` passes through unchanged (`nonSensitive`), `address.postcode`
 is synthesised in the `ADDRESS` namespace (task 71's discriminator, the same
 eight-character Crockford base32 tag every other synthetic value in this
-walkthrough now carries) exactly like a root-level `SYNTHESIZE` field, and
-neither raw value (`90210`, `Fixture Person One`) appears anywhere in the
-result.
+walkthrough now carries) exactly like a root-level `SYNTHESIZE` field, each
+order's `note` is redacted, a null stays null, and no raw value (`90210`,
+`Fixture Person One`, `leave at the side door`) appears anywhere in the result.
 
-**PROOF: the deeper-than-declared refusal.** `address` declares `postcode` a
-scalar/classified leaf. A response where that property arrives as a structure
-instead — a stale catalogue against a wire shape that changed — refuses as
-`NESTED_LEAF_NOT_SCALAR`, distinct from both `UNCLASSIFIED_STRUCTURE` and
-`UNKNOWN_FIELD`, before anything is scrubbed. The same program's second
-scrub call, against that stale-shaped body, prints:
+**PROOF: the shape refusal.** `$.address.postcode` declares a scalar. A
+response where that property arrives as a structure instead — a stale catalogue
+against a wire shape that changed — refuses as `NESTED_LEAF_NOT_SCALAR`,
+distinct from both `UNCLASSIFIED_STRUCTURE` and `UNKNOWN_FIELD`, before anything
+is scrubbed. The same program's second scrub call, against that stale-shaped
+body, prints:
 
 ```
-REFUSED: NESTED_LEAF_NOT_SCALAR at customer-api-with-address$.address.postcode: nested catalogue leaf field is declared scalar/classified but the response carries a structure there; the catalogue is stale against the wire shape
+REFUSED: NESTED_LEAF_NOT_SCALAR at customer-api-with-address$.address.postcode: a field declared as a scalar or an array of scalars carries a structure; the catalogue is stale against the wire shape
 ```
 
 No raw value, and nothing from inside the unexpected structure, appears in
-that message — only the catalogue-declared path `$.address.postcode` does,
-and that path segment happens to match the wire's own field name here because
-nothing renames it. The mirror-image failure — a scalar arriving where
-`nested:` itself is declared — is `NESTED_FIELD_NOT_STRUCTURED`, and a
-property inside the nested object that its own catalogue never named is
-refused as `UNKNOWN_FIELD`, the identical code the root catalogue's own
-undeclared fields get. `ConfiguredJsonNestedCatalogueScrubbingTest` and
+that message — only the declared path `$.address.postcode` does; a key the
+catalogue never declared is shown as `<undeclared>`, since a key can be personal
+data. The mirror-image failure — a scalar arriving where a path descends — is
+`NESTED_FIELD_NOT_STRUCTURED`, and a property inside the nested object that no
+path names is refused as `UNKNOWN_FIELD`, the identical code the root
+catalogue's own undeclared fields get. `ConfiguredJsonPathScrubbingTest` and
 `ConfiguredJsonNestedHttpTest` (`data-prism-integration-tests`, the latter
-against the real MCP HTTP/SSE transport) both drive every one of these codes
-directly.
+against the real MCP HTTP/SSE transport) both drive these codes directly.
 
 ## Close-out
 
@@ -576,7 +576,7 @@ Every code fence above was executed, not transcribed:
 | `UNSUPPORTED_IDENTITY_RESOLVER` | the same server command with `--dataprism.identity.resolver=probabilistic-match` |
 | The pseudonymised `get_entity_context` response, SSE frame included | the `initialize` / `notifications/initialized` / `tools/call` sequence in "Get a token and call it", run against a token freshly minted by `curl -sk -X POST https://127.0.0.1:8544/token` |
 | The missing-`timeout` refusal | the same server command, config-location pointed at the `sed`-produced `$DP_WALKTHROUGH_SCRATCH_DIR/customer-api-no-timeout.yaml` |
-| The nested catalogue's resolved fields, the scrubbed nested response, and the `NESTED_LEAF_NOT_SCALAR` refusal in "A nested response" | one run of `NestedCatalogueWalkthrough.java`, built against `data-prism-connectors-rest`'s own `target/classes` plus `mvn -q dependency:build-classpath` (after `mvn -q install -DskipTests -pl data-prism-connectors-rest -am`), against `examples/json-sources/customer-api-nested.yaml`; this one run prints all three outputs shown above, in order |
+| The declared paths, the scrubbed nested response, and the `NESTED_LEAF_NOT_SCALAR` refusal in "A nested response" | one run of `NestedResponseWalkthrough.java`, built against `data-prism-connectors-rest`'s own `target/classes` plus `mvn -q dependency:build-classpath` (after `mvn -q install -DskipTests -pl data-prism-connectors-rest -am`), against `examples/json-sources/customer-api-nested.yaml`; this one run prints all three outputs shown above, in order |
 | *(no captured output)* | `mvn -q -DskipTests package` and the three `keytool` commands in "Build the jars, then start the two fixtures" ran, but produce nothing worth capturing — a quiet build and key material respectively, not output that documents behaviour |
 
 `$DP_WALKTHROUGH_CERT_DIR/walkthrough.p12`/`$DP_WALKTHROUGH_CERT_DIR/walkthrough-trust.p12` above are a
@@ -606,8 +606,3 @@ were started as plain `java -jar` processes on `127.0.0.1`, standing in for
 your own API and your own identity provider respectively; nothing about the
 JSON REST connector itself depends on either being a Data Prism fixture
 rather than your real infrastructure.
-
-One defect surfaced while preparing this walkthrough, filed here rather than
-fixed in this task: `docs/configuration.md` (task 59's file, not this one's)
-does not yet document `dataprism.identity.resolver` at all — this page is,
-for now, that property's only public documentation.

@@ -1,16 +1,16 @@
 // Complete, runnable companion to docs/protect-your-own-api.md, "A nested
 // response". It is `public` but lives in
 // io.github.aindriub.dataprism.connectors.rest, the same package as
-// ConfiguredJsonNestedCatalogueScrubbingTest in this module, because
+// ConfiguredJsonPathScrubbingTest in this module, because
 // ConfiguredJsonPayload is package-private: this file lives beside the
 // examples it loads, not inside data-prism-connectors-rest's own source
 // tree, so it is compiled and run against that module's already-built
 // classes rather than added to it. Loads
 // examples/json-sources/customer-api-nested.yaml with the real
 // ConfiguredJsonSources, wires the real ConfiguredJsonScrubbingEngine
-// exactly the way that test does, and prints the resolved nested catalogue,
-// the scrubbed fixture-shaped response, and the NESTED_LEAF_NOT_SCALAR
-// refusal for a stale wire shape.
+// exactly the way that test does, and prints the declared paths, the
+// scrubbed fixture-shaped response, and the NESTED_LEAF_NOT_SCALAR refusal
+// for a stale wire shape.
 //
 // Run from the repository root. `mvn -q dependency:build-classpath` resolves
 // this project's own dependencies -- including data-prism-pseudonymisation
@@ -22,13 +22,12 @@
 //
 //   mvn -q install -DskipTests -pl data-prism-connectors-rest -am
 //   javac -cp "data-prism-core/target/classes:data-prism-connectors-rest/target/classes:$(cd data-prism-connectors-rest && mvn -q dependency:build-classpath -Dmdep.outputFile=/dev/stdout)" \
-//       -d /tmp/nested-catalogue-walkthrough examples/json-sources/NestedCatalogueWalkthrough.java
-//   java -cp "/tmp/nested-catalogue-walkthrough:data-prism-core/target/classes:data-prism-connectors-rest/target/classes:$(cd data-prism-connectors-rest && mvn -q dependency:build-classpath -Dmdep.outputFile=/dev/stdout)" \
-//       io.github.aindriub.dataprism.connectors.rest.NestedCatalogueWalkthrough
+//       -d /tmp/nested-response-walkthrough examples/json-sources/NestedResponseWalkthrough.java
+//   java -cp "/tmp/nested-response-walkthrough:data-prism-core/target/classes:data-prism-connectors-rest/target/classes:$(cd data-prism-connectors-rest && mvn -q dependency:build-classpath -Dmdep.outputFile=/dev/stdout)" \
+//       io.github.aindriub.dataprism.connectors.rest.NestedResponseWalkthrough
 //
-// This one run prints all three outputs shown in the doc -- the resolved
-// catalogue, the scrubbed response, and the stale-shape refusal -- in that
-// order.
+// This one run prints all three outputs shown in the doc -- the declared
+// paths, the scrubbed response, and the stale-shape refusal -- in that order.
 package io.github.aindriub.dataprism.connectors.rest;
 
 import tools.jackson.databind.ObjectMapper;
@@ -57,7 +56,7 @@ import java.io.InputStream;
 import java.time.Instant;
 import java.util.Map;
 
-public final class NestedCatalogueWalkthrough {
+public final class NestedResponseWalkthrough {
 
     public static void main(String[] args) throws Exception {
         ConfiguredJsonSourcesConfig config;
@@ -67,13 +66,13 @@ public final class NestedCatalogueWalkthrough {
         ConfiguredJsonSource source = config.sources().get("customer-api-with-address");
 
         PrivacyPolicyResolver policy;
-        try (InputStream profiles = NestedCatalogueWalkthrough.class
+        try (InputStream profiles = NestedResponseWalkthrough.class
                 .getResourceAsStream("/privacy-profiles-default.yaml")) {
             policy = new ProfilePrivacyPolicyResolver(PrivacyProfiles.fromYaml(profiles));
         }
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
         StaticSecretKeyProvider keys =
-                StaticSecretKeyProvider.of("nested-catalogue-walkthrough-key-not-for-any-real-data-32b");
+                StaticSecretKeyProvider.of("nested-response-walkthrough-key-not-for-any-real-data-32b");
         SyntheticValueSource synthetics = new HmacSyntheticGenerator(keys, vocabulary);
         ValueTokenSource tokens = new HmacValueTokenSource(keys);
         ScrubbingEngine unreachableJavaFirst = (payload, ctx) -> {
@@ -87,18 +86,14 @@ public final class NestedCatalogueWalkthrough {
         // printed key set so this program's output is the same on every run,
         // not just this one.
         System.out.println("sources: " + new java.util.TreeSet<>(config.sources().keySet()));
-        System.out.println("root fields: " + new java.util.TreeSet<>(source.fields().keySet()));
-        System.out.println("nested catalogues: " + new java.util.TreeSet<>(source.nestedCatalogues().keySet()));
-        for (String catalogueName : new java.util.TreeSet<>(source.nestedCatalogues().keySet())) {
-            Map<String, FieldMetadata> catalogueFields = source.nestedCatalogues().get(catalogueName);
-            for (String fieldName : new java.util.TreeSet<>(catalogueFields.keySet())) {
-                FieldMetadata metadata = catalogueFields.get(fieldName);
-                System.out.println("  " + catalogueName + "." + fieldName
-                        + " -> classifications=" + metadata.classifications()
-                        + " namespace=" + metadata.namespace()
-                        + " action=" + metadata.suggestedAction()
-                        + " nonSensitiveReason=" + metadata.nonSensitiveReason());
-            }
+        System.out.println("paths: " + new java.util.TreeSet<>(source.fields().keySet()));
+        for (String path : new java.util.TreeSet<>(source.fields().keySet())) {
+            FieldMetadata metadata = source.fields().get(path);
+            System.out.println("  " + path
+                    + " -> classifications=" + metadata.classifications()
+                    + " namespace=" + metadata.namespace()
+                    + " action=" + metadata.suggestedAction()
+                    + " nonSensitiveReason=" + metadata.nonSensitiveReason());
         }
 
         PrivacyContext context = new PrivacyContext("SCOPE-1", PrivacyScopeType.INVESTIGATION, "DEFAULT",
@@ -108,7 +103,8 @@ public final class NestedCatalogueWalkthrough {
         ObjectMapper json = JsonMapper.builder().build();
         ObjectNode body = (ObjectNode) json.readTree("""
                 {"customerId":"1001","customerName":"Fixture Person One","email":"fixture.person.one@example.invalid",\
-"status":"ACTIVE","address":{"line1":"123 Main St","postcode":"90210"}}""");
+"status":"ACTIVE","address":{"line1":"123 Main St","postcode":"90210"},\
+"orders":[{"sku":"SKU-1","note":"leave at the side door"},{"sku":"SKU-2","note":null}]}""");
         ScrubResult result = engine.scrub(
                 new ConfiguredJsonPayload("customer-api-with-address", body), context);
         System.out.println(result.tree());

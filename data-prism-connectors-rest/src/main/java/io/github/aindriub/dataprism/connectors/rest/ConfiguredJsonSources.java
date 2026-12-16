@@ -312,7 +312,8 @@ public final class ConfiguredJsonSources {
             return Enum.valueOf(type, text.trim().toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
             // The value is not repeated.
-            throw new IllegalArgumentException(where + "." + key + " is not one of the allowed values");
+            throw new IllegalArgumentException("INVALID_SOURCE_DESCRIPTION: " + where + "." + key
+                    + " is not one of the allowed values");
         }
     }
 

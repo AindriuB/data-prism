@@ -276,16 +276,12 @@ class ConfiguredJsonNestedHttpTest {
                         classifications: [PII]
                         namespace: PERSON_NAME
                         action: SYNTHESIZE
-                      address:
-                        nested: address
-                    nested-catalogues:
-                      address:
-                        line1:
-                          nonSensitive: "street address line, reviewed as inert structure"
-                        ssn:
-                          classifications: [PII]
-                          namespace: PERSON_IDENTITY
-                          action: SYNTHESIZE
+                      $.address.line1:
+                        nonSensitive: "street address line, reviewed as inert structure"
+                      $.address.ssn:
+                        classifications: [PII]
+                        namespace: PERSON_IDENTITY
+                        action: SYNTHESIZE
                 tls:
                   key-store: %s
                   key-store-password-env: %s

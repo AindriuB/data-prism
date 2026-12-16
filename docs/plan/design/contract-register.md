@@ -235,9 +235,32 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 
 | Code | State | Release | Source | Docs | Meaning, note |
 |---|---|---|---|---|---|
-| `NESTED_LEAF_NOT_SCALAR` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonNestedLeafShapeGuard.java:41 | yes | from 0.8 (task 249) it also covers a root leaf: a structure at a root leaf refuses with this code, where 0.7 refused it as `UNCLASSIFIED_STRUCTURE`. A root leaf the profile removes (action `REMOVE`) is exempt |
-| `NESTED_FIELD_NOT_STRUCTURED` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonNestedLeafShapeGuard.java:45 | yes |  |
+| `NESTED_LEAF_NOT_SCALAR` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:304 | yes | from 0.8 (task 249) it also covers a root leaf: a structure at a root leaf refuses with this code, where 0.7 refused it as `UNCLASSIFIED_STRUCTURE`. A root leaf the profile removes (action `REMOVE`) is exempt. From 0.9 (task 275) it is raised by the path coverage walk: an object, or an array holding an object at any depth, where a path declares a scalar or an array of scalars |
+| `NESTED_FIELD_NOT_STRUCTURED` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:307 | yes | from 0.9 (task 275) a scalar where a path descends, a scalar in an array where only objects are declared, or an object inside an array of arrays |
 | `UNKNOWN_CONFIGURED_SOURCE` | shipped | 0.1.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:91 | no |  |
+| `CONFIGURED_JSON_RESERVED_KEY` | proposed | 0.9 | connectors-rest:ConfiguredJsonScrubbingEngine.java | task 275 | a response carries the key the connector reserves to hoist a nested subject; the key is never named |
+| `JSON_SOURCE_NESTED_CATALOGUE_RETIRED` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a `json-sources:` catalogue uses `nested:` or `nested-catalogues:`, replaced by path keys in `fields:` |
+| `JSON_SOURCE_CONFIG_INVALID` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a source or catalogue shape error that has no more specific code |
+| `JSON_SOURCE_FIELD_INVALID` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a `fields:` entry that is not a mapping or does not state exactly one classification form |
+| `JSON_SOURCE_TIMEOUT_INVALID` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a missing or unparseable `timeout` |
+| `JSON_SOURCE_BASE_URL_INVALID` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: an unparseable `base-url`, or one with user-info, a query string or a fragment |
+| `JSON_SOURCE_SUBJECT_INVALID` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: `subject-json-path` has `[*]`, names no `fields:` entry, names one not marked `identifier: true`, or the catalogue marks more or fewer than one identifier |
+| `JSON_PATH_NULL_KEY` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a `fields:` key that is null |
+| `JSON_PATH_MALFORMED` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key that is not a bare name or a restricted JSONPath (no `$`, empty step, bad name, unclosed bracket or quote) |
+| `JSON_PATH_RECURSIVE_DESCENT` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key using `..` |
+| `JSON_PATH_FILTER` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key using a filter `[?(...)]` |
+| `JSON_PATH_UNION` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key using a union `[a,b]` |
+| `JSON_PATH_INDEX` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key using an array index, positive or negative |
+| `JSON_PATH_SLICE` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key using a slice `[a:b]` |
+| `JSON_PATH_UNSUPPORTED` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key calling a function |
+| `JSON_PATH_DUPLICATE` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: two keys that are the same path after normalisation; names both keys |
+| `JSON_PATH_LEAF_CROSSED` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: one key declares a leaf and another goes through it; names both keys |
+| `JSON_PATH_NOT_A_FIELD` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key that is `$` alone or starts with `[*]`, since a response is an object |
+| `JSON_PATH_OBJECT_IN_NESTED_ARRAY` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal (owner decision, 2026-12-16): a key describing an object inside an array of arrays, such as `$.rows[*][*].name`. Arrays of arrays of scalars stay supported |
+| `JSON_PATH_MIXED_ARRAY_SHAPE` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: one position declares both objects and scalars, for example `$.a.b` with `$.a[*]` |
+| `JSON_PATH_TOO_MANY_OBJECTS` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: more than 64 distinct object positions in one source; names the source and the bound |
+| `JSON_PATH_RESERVED_KEY` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key declares the root key reserved for the hoisted subject |
+| `JSON_PATH_CHAINABLE_WILDCARD` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a `chainable: true` entry whose path has `[*]` (a link is issued from one value) |
 | `MODEL_NOT_EXPOSED` | shipped | 0.1.0 | core:JsonTreeScrubbingEngine.java:93 | no |  |
 | `NOT_AN_OBJECT` | shipped | 0.1.0 | core:JsonTreeScrubbingEngine.java:99 | no |  |
 | `TOO_DEEP` | shipped | 0.1.0 | core:JsonTreeScrubbingEngine.java:156 | no |  |
@@ -974,7 +997,7 @@ The release column is a lower bound: `<=0.6.0` means the pinned list or the conf
 | *(replaced)* the unreleased Hazelcast config property for the approval sweep interval | withdrawn | n/a | t233 | Now the Spring-bound `dataprism.hazelcast.approval-sweep-interval` (section 6.1; OD-200-14). A `Config` that still carries the old name is neither read nor refused; the old name is in section 10 |
 | `hazelcast.lock.max.lease.time.seconds` (Hazelcast's own) | not ours | n/a | docs/multiple-instances.md; t216 | If set below the lease a lock-taking call asks for (five times `lock-timeout`), the cluster rejects the lock and the call is refused with `CLUSTER_OPERATION_REFUSED`: approval creation, `consumeApproved`, the caller rate limiter and the read budget (t233 surfaces it on the admission, read, re-identification and operator paths) |
 | YAML file `sources:` (root keys `sources`, `tls`; entry keys `base-url`, `path`, `timeout`, `correlation-header`; tls keys `key-store`, `key-store-password-env`, `trust-store`, `trust-store-password-env`, `store-type`) | shipped | <=0.6.0 | connectors-rest:RestSources.java:34 | unknown keys refuse (`UNKNOWN_CONFIG_KEY`); kebab case |
-| YAML file `json-sources:` (root `json-sources`, `tls`; source keys `base-url`, `path`, `timeout`, `model-version`, `subject-json-path`, `fields`, `nested-catalogues`, `correlation-header`; field keys `identifier`, `nonSensitive`, `classifications`, `namespace`, `action`, `nested`) | shipped | <=0.6.0 | connectors-rest:ConfiguredJsonSources.java:54 | kebab case for source keys, camelCase for field keys (`nonSensitive`): section 13 |
+| YAML file `json-sources:` (root `json-sources`, `tls`; source keys `base-url`, `path`, `timeout`, `model-version`, `subject-json-path`, `fields`, `correlation-header`; field keys, from 0.9 (task 275), are bare names or restricted JSONPaths (`$.a.b`, `$.a[*].b`); entry keys `identifier`, `nonSensitive`, `classifications`, `namespace`, `action`; `nested` and `nested-catalogues` are retired and refuse with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`) | shipped | <=0.6.0 | connectors-rest:ConfiguredJsonSources.java:54 | kebab case for source keys, camelCase for field keys (`nonSensitive`): section 13 |
 | model descriptor file (root `models`; keys `exposed`, `descendable`, `undeclaredFields`, `fields`; field keys `classifications`, `namespace`, `action`, `subject`, `nonSensitive`, `identifier`) | shipped | <=0.6.0 | core:ModelDescriptors.java:29 | camelCase; `dataprism.privacy.descriptor-file` points at it |
 
 ### 6.4 Proposed keys
