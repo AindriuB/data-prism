@@ -141,7 +141,7 @@ Found in code review at `4f1aebd1`.
 | Servlet application, HTTP transport, `jwk-set-uri` set or unset | our decoder only |
 | The application defines a `JwtDecoder` (the standalone server and the integration tests do) | `@ConditionalOnMissingBean`: ours and Boot's are both absent |
 | `JwtDecoder` not on the classpath (the dependency is `provided` here) | `@ConditionalOnClass` on the nested class: no decoder, and the context still loads |
-| Non-web application, or `dataprism.transport.mode: stdio` | none of ours, by the same two conditions as `dataPrismHttpTransport`; `stdio` still refuses as today |
+| Non-web application, or `dataprism.transport.mode: stdio` | none of ours, by the same two conditions as `dataPrismHttpTransport`; both still refuse startup as today (non-web over HTTP: `MCP_TRANSPORT_UNAVAILABLE`) |
 | Missing or invalid JWT settings | `@DependsOn("dataPrismPropertiesValidated")`: the existing codes, before any discovery request |
 | Discovery fails | startup refuses `JWT_DISCOVERY_FAILED`, as the server does; Boot's decoder would have waited for the first token |
 
@@ -155,6 +155,11 @@ Found in code review at `4f1aebd1`.
 - The `ScopeBudgetWiring` Javadoc (f-d409) must say that `matchIfMissing` gives every deployment with a defaulted topology its budget, protected ones included.
 - `docs/multiple-instances.md` and `ScrubberDescriptorWiringTest` were already changed and are now listed.
 - `.env.example` is edited by the owner. No agent reads it, and an agent's AC8 grep excludes it.
+
+## Amendment 2 (owner, 2026-12-16): one architecture exemption, and the non-web row
+Found while building amendment 1.
+- **`ServerArchitectureTest` (AC12).** `springSecurityRemainsAtTheDistributionEdge` exempts classes by exact name, so the nested decoder configuration fails it. Add one exemption, `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration`, by exact fully qualified name. No pattern, package or prefix, and no other change to the rule.
+- **Non-web (AC6).** Amendment 1 said a non-web context starts with no decoder. It cannot start: the defaulted HTTP transport refuses it. The decoder configuration is tested on its own instead.
 
 ## Acceptance
 - [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them.
@@ -221,7 +226,8 @@ Found in code review at `4f1aebd1`.
   - If startup refuses plain HTTP on localhost, the fixture issuer is a local HTTPS server. Its certificate is generated when the test runs, and the JVM's default TLS trust is restored afterwards. No key or certificate is committed, and no check is relaxed.
   - In discovery mode, a metadata document whose `jwks_uri` is plain HTTP refuses `JWT_DISCOVERY_FAILED`. This shows whose decoder it is.
   - Back-off: with an application `JwtDecoder` bean, that bean is the only decoder.
-  - With `JwtDecoder` hidden by a `FilteredClassLoader`, and in a non-web context, there is no `dataPrismJwtDecoder` and the context starts.
+  - With `JwtDecoder` hidden by a `FilteredClassLoader`, there is no `dataPrismJwtDecoder` and the context starts.
+  - Non-web (amendment 2): `JwtDecoderSupport.Configuration` loaded on its own in a non-web context, with valid JWT settings, starts and creates no `dataPrismJwtDecoder`. The same class on its own in a servlet context creates it, so the row cannot pass for another reason. The full auto-configuration still refuses `MCP_TRANSPORT_UNAVAILABLE` there, as `DataPrismAutoConfigurationTest` pins.
   - A missing `issuer-uri` and missing `audiences` refuse with their existing codes. A plain-HTTP non-local `issuer-uri` refuses `INVALID_JWT_LOCATION`.
   - The `beforeName` equals Boot's class name, read from the class. This is asserted directly, because the alphabetical order hides its removal.
 - [ ] AC7 `spring.application.name: library-loans` with no `dataprism.audit.writer-id` gives writer id `library-loans`. An explicit `writer-id` wins. Neither set refuses `MISSING_AUDIT_WRITER`. `spring.application.name: a/b` refuses `INVALID_AUDIT_WRITER`.
@@ -229,7 +235,7 @@ Found in code review at `4f1aebd1`.
 - [ ] AC9 The startup report is logged once, at INFO, and lists every defaulted and derived property with its origin. A test captures it. A test with a sentinel value in the HMAC key environment variable shows that the sentinel never appears in the log.
 - [ ] AC10 `docs/configuration.md` gives each defaulted key its default in the `Default` column and states each derivation, in a new section "Defaults and derived settings" that lists exactly what the startup report lists. `ConfigurationMetadataDocumentedTest` passes.
 - [ ] AC11 The standalone server's no-configuration refusal still names a `MISSING_*` code, so `.github/workflows/publish-image.yml:167-190` needs no change. Shown by `ServerStartupTest` or `ConfigurationRefusalMessageIT`.
-- [ ] AC12 Every existing test passes, with only configuration arguments changed in the owned test files. The exceptions are `JwtDecoderSupportTest`, `PrivacyExtensionPointsTest`, the bean count in `AutoConfiguredBeanInventoryTest`, the replaced `IdentityResolverGuardLifecycleTest`, and the repairs of findings f-5zxx and f-r7wg. No existing coverage is lost.
+- [ ] AC12 Every existing test passes, with only configuration arguments changed in the owned test files. The exceptions are `JwtDecoderSupportTest`, `PrivacyExtensionPointsTest`, the bean count in `AutoConfiguredBeanInventoryTest`, the replaced `IdentityResolverGuardLifecycleTest`, the repairs of findings f-5zxx and f-r7wg, and one by-name exemption in `ServerArchitectureTest` (amendment 2). No existing coverage is lost.
 - [ ] AC13 `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests -am verify` passes, then `./mvnw -B verify`.
 - [ ] AC14 The Outcome lists, for 281's migration notes and CHANGELOG, each new default, each derivation, OD-273-2's outcome, the retired `MISSING_CLUSTER_TOPOLOGY` code, the new topology rule, the custom-orchestrator rule of OD-273-3 (B1), the auto-configured decoder with its back-off and its startup refusal when discovery fails (amendment 1), and the new public API `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`).
 - [ ] AC15 The Outcome notes, under "Public API added in 0.9", that `sourceCount()` is `final` on a `final` class, backed by a `private final` field, and why (G3: a subclass must not be able to under-report the sources the guard counts).
