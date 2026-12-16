@@ -893,7 +893,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.hazelcast.reidentification-enabled` | shipped | 0.4.0 | FZ:52 | boolean | false | full |
 | `dataprism.hazelcast.tls-key-reference` | shipped | <=0.6.0 | FZ:53 | String | null | full |
 | `dataprism.hazelcast.tls-trust-reference` | shipped | <=0.6.0 | FZ:54 | String | null | full |
-| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:55 | String | null | full |
+| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:55 | String | single-node | full |
 | `dataprism.identity.resolver` | shipped | 0.3.0 | FZ:57 | String | null | full |
 | `dataprism.limits.max-concurrency` | shipped* | 0.7.0* | FZ:59 | int | 4 | full |
 | `dataprism.limits.max-records` | shipped* | 0.7.0* | FZ:60 | int | 500 | full |
@@ -919,8 +919,8 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.privacy.hmac-key.provider-reference` | shipped | <=0.6.0 | FZ:86 | String | null | full |
 | `dataprism.privacy.hmac-key.value` | shipped | <=0.6.0 | FZ:87 | String | null | full |
 | `dataprism.privacy.locale` | shipped | <=0.6.0 | FZ:88 | String | neutral | full |
-| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:89 | String | null | full |
-| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:90 | Duration | null | full |
+| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:89 | String | DEFAULT | full |
+| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:90 | Duration | PT8H | full |
 | `dataprism.reidentification.approval-ttl` | shipped | <=0.6.0 | FZ:92 | Duration | PT15M | name only |
 | `dataprism.reidentification.enabled` | shipped | 0.4.0 | FZ:93 | boolean | false | full |
 | `dataprism.reidentification.four-eyes` | shipped | <=0.6.0 | FZ:94 | boolean | true | name only |
@@ -930,10 +930,10 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.security.caller-claims.investigation` | shipped | <=0.6.0 | FZ:100 | String | null | full |
 | `dataprism.security.caller-claims.principal` | shipped | <=0.6.0 | FZ:101 | String | null | full |
 | `dataprism.security.caller-claims.roles` | shipped | <=0.6.0 | FZ:102 | String | null | full |
-| `dataprism.security.jwt.audience` | shipped | 0.4.0 | FZ:104 | String | null | full |
-| `dataprism.security.jwt.issuer` | shipped | <=0.6.0 | FZ:105 | String | null | full |
-| `dataprism.security.jwt.issuer-discovery-uri` | shipped | <=0.6.0 | FZ:106 | String | null | full |
-| `dataprism.security.jwt.jwk-set-uri` | shipped | 0.1.0 | FZ:107 | String | null | full |
+| `dataprism.security.jwt.audience` | removed | 0.4.0 | FZ:104 | String | null | full |
+| `dataprism.security.jwt.issuer` | removed | <=0.6.0 | FZ:105 | String | null | full |
+| `dataprism.security.jwt.issuer-discovery-uri` | removed | <=0.6.0 | FZ:106 | String | null | full |
+| `dataprism.security.jwt.jwk-set-uri` | removed | 0.1.0 | FZ:107 | String | null | full |
 | `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:109 | List<String> | [] | full |
 | `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:110 | Map<String,List<String>> | {} | full |
 | `dataprism.sources` | shipped | 0.1.0 | FZ:111 | Map<String,bean> | {} | full |

@@ -932,7 +932,7 @@ location.
 | `dataprism.audit.writer-id` | the value of `spring.application.name`, when `writer-id` is not set | `derived from spring.application.name` |
 | JWT issuer | `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `derived from spring.security.oauth2.resourceserver.jwt.issuer-uri` |
 | JWT audiences | `spring.security.oauth2.resourceserver.jwt.audiences` | `derived from spring.security.oauth2.resourceserver.jwt.audiences` |
-| JWT keys | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` when set; otherwise issuer discovery through the issuer | `derived from spring.security.oauth2.resourceserver.jwt.jwk-set-uri`, or `jwk-set-uri is unset, so keys are found through the issuer` |
+| JWT keys | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` when set; otherwise issuer discovery through the issuer | `derived from spring.security.oauth2.resourceserver.jwt.jwk-set-uri`, or `derived: spring.security.oauth2.resourceserver.jwt.jwk-set-uri is unset, so keys are found through spring.security.oauth2.resourceserver.jwt.issuer-uri` |
 
 Still required, with no default, because each is a security decision: the HMAC
 key reference (`dataprism.privacy.hmac-key`), the caller-claim mappings
@@ -959,7 +959,7 @@ that replicas will not share state, and does not refuse. An explicit
 `cluster-name`, `security`, `trusted-network`, `approval-minimum-members`,
 `lock-timeout`, `approval-sweep-interval`) without an explicit `embedded`
 topology refuses with `CLUSTER_SETTINGS_IGNORED`, naming the setting. `dataprism.reidentification.enabled`
-without an explicit `embedded` topology refuses as before. The code
+without an explicit `embedded` topology refuses as before.
 There is no missing-topology refusal any more.
 
 ### JWT settings

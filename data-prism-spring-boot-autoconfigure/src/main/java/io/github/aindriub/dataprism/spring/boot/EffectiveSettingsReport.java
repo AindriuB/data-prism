@@ -34,8 +34,7 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
     static final String AUDIENCES = "spring.security.oauth2.resourceserver.jwt.audiences";
     static final String APPLICATION_NAME = "spring.application.name";
     static final String TOPOLOGY = "dataprism.hazelcast.topology";
-    // Joined so the name is not read as a refusal code: the code-set freeze list takes every upper-case literal.
-    private static final String KUBERNETES_HOST = String.join("_", "KUBERNETES", "SERVICE", "HOST");
+    private static final String KUBERNETES_HOST = "KUBERNETES_SERVICE_HOST";
     private static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
 
     private final Environment environment;
@@ -96,7 +95,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
         if (!isSet("dataprism.transport.mode")) {
             lines.add("dataprism.transport.mode=http (default)");
         }
-        if (!isSet("dataprism.audit.writer-id") && !blank(properties.getAudit().getWriterId())) {
+        // Derivation fills the id when the value is unset or blank, so a blank value is derived too.
+        if (blank(environment.getProperty("dataprism.audit.writer-id")) && !blank(properties.getAudit().getWriterId())) {
             lines.add("dataprism.audit.writer-id=" + properties.getAudit().getWriterId()
                     + " (derived from " + APPLICATION_NAME + ")");
         }

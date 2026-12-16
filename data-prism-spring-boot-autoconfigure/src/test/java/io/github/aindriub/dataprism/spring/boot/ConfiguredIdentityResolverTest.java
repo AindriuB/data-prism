@@ -10,14 +10,11 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
-import org.springframework.core.PriorityOrdered;
 
 import java.util.List;
 
@@ -25,9 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Proves {@code dataprism.identity.resolver} does what task 53 describes: it is
- * the only way a flat-JSON-REST operator with no Java can finish the
+ * the way a flat-JSON-REST operator with no Java can finish the
  * configuration-driven path without writing an {@link IdentityResolver}, it is
- * strictly opt-in, an unrecognised value is refused rather than silently treated
+ * defaulted to pass-through only while one source is served, an unrecognised value is refused rather than silently treated
  * as pass-through, and an application-supplied {@link IdentityResolver} bean is
  * never displaced by it.
  */
@@ -48,17 +45,7 @@ class ConfiguredIdentityResolverTest {
                 });
     }
 
-    /**
-     * Non-vacuity for this acceptance item was checked by hand rather than
-     * shipped as an automated mutation test: with the new bean-registration
-     * condition in {@code Preflights#dataPrismIdentityResolverPreflight}
-     * relaxed so it registers the pass-through bean unconditionally instead of
-     * only when {@code dataprism.identity.resolver=pass-through} is set, this
-     * exact test — with the property left unset — starts successfully and
-     * registers a {@link PassThroughIdentityResolver} instead of failing with
-     * {@code MISSING_IDENTITY_RESOLVER}, and the bean-definition assertion below
-     * finds a definition where it must find none.
-     */
+    /** With the property unset, one source starts on the defaulted pass-through and two sources refuse. */
     @Test
     void property_absent_with_two_sources_refuses_startup_and_with_one_source_defaults_to_pass_through() {
         context.withUserConfiguration(IntegrationsWithoutIdentityTwoSources.class)
@@ -152,27 +139,6 @@ class ConfiguredIdentityResolverTest {
         @Bean AuditSink audit() { return event -> { }; }
         @Bean PrivacyMetrics metrics() { return PrivacyMetrics.none(); }
         @Bean McpTransportContextExtractor<HttpServletRequest> callerExtractor() { return request -> McpTransportContext.EMPTY; }
-        @Bean static BeanFactoryPostProcessor identityResolverBeanNamesCapture() { return new IdentityResolverBeanNamesCapture(); }
-    }
-
-    /**
-     * Captures {@link IdentityResolver} bean names before any plain (unordered)
-     * {@link BeanFactoryPostProcessor} — including {@code Preflights
-     * #dataPrismIdentityResolverPreflight}, which throws on this exact case — runs,
-     * since a context whose refresh aborted mid-way cannot be inspected afterwards.
-     */
-    static final class IdentityResolverBeanNamesCapture implements BeanFactoryPostProcessor, PriorityOrdered {
-        static volatile String[] captured;
-
-        @Override
-        public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) {
-            captured = beanFactory.getBeanNamesForType(IdentityResolver.class, true, false);
-        }
-
-        @Override
-        public int getOrder() {
-            return Ordered.HIGHEST_PRECEDENCE;
-        }
     }
 
     @Configuration(proxyBeanMethods = false)

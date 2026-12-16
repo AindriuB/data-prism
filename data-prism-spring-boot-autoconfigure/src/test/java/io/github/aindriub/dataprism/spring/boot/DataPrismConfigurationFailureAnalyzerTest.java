@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * {@code META-INF/spring.factories} and invoked by {@link org.springframework.boot.SpringApplication}
  * itself, not exercised by calling the analyzer directly — for two of the three refusal
  * families the task requires: the {@code BeanFactoryPostProcessor} family ({@code
- * MISSING_IDENTITY_RESOLVER}) and {@link DataPrismProperties#validate()}. The third family, the
+ * UNSUPPORTED_IDENTITY_RESOLVER}, refused by the identity-resolver preflight) and {@link DataPrismProperties#validate()}. The third family, the
  * contract validator's {@code MISSING_SOURCE_ADAPTER}, needs a real servlet web application (this
  * module carries no embedded container on its test classpath) and is proven instead in {@code
  * data-prism-server}'s {@code ConfigurationRefusalMessageIT}, against the packaged distribution.
@@ -41,10 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DataPrismConfigurationFailureAnalyzerTest {
 
     @Test
-    void aMissingKeyProviderPrintsAnOperatorFacingBlockWithNoStackFrame(CapturedOutput output) {
-        assertThrows(Throwable.class, () -> run(NoIdentityResolver.class));
+    void aBeanFactoryPostProcessorRefusalPrintsAnOperatorFacingBlockWithNoStackFrame(CapturedOutput output) {
+        assertThrows(Throwable.class, () -> run(OneAdapterOnly.class, "--dataprism.identity.resolver=whatever"));
 
-        assertOperatorFacingBlock(output.getOut(), "MISSING_KEY_PROVIDER");
+        assertOperatorFacingBlock(output.getOut(), "UNSUPPORTED_IDENTITY_RESOLVER");
     }
 
     @Test
@@ -103,7 +103,7 @@ class DataPrismConfigurationFailureAnalyzerTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class NoIdentityResolver {
+    static class OneAdapterOnly {
         @Bean
         DataSourceAdapter<TestPayload> customerAdapter() {
             return new DataSourceAdapter<>() {

@@ -24,11 +24,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class ScopeBudgetWiring {
     /**
-     * {@code single-node}, or no topology configured at all (fixture-development,
-     * where {@link DataPrismProperties#validate()} never requires one): the budget
-     * is enforced once per process. {@code matchIfMissing} covers only the
-     * unvalidated dev case — a protected deployment with no topology configured
-     * runs {@code single-node}, which is the {@code dataprism.hazelcast.topology} default.
+     * {@code single-node}, or no topology configured at all: the budget is enforced once per process.
+     * {@code matchIfMissing} gives every deployment with a defaulted topology its budget, protected
+     * ones included, because {@code dataprism.hazelcast.topology} defaults to {@code single-node}.
      */
     @Bean @ConditionalOnMissingBean
     @ConditionalOnBean({IdentityResolver.class, SecretKeyProvider.class, AuditSink.class, PrivacyMetrics.class, DataSourceAdapter.class})

@@ -231,6 +231,18 @@ class DefaultedSettingsConfigurationTest {
     }
 
     @Test
+    void a_blank_writer_id_is_derived_and_reported_too(CapturedOutput output) {
+        Map<String, String> properties = required();
+        properties.put("dataprism.audit.writer-id", "");
+        runner(properties).withPropertyValues("spring.application.name=library-loans").run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBean(DataPrismProperties.class).getAudit().getWriterId()).isEqualTo("library-loans");
+            assertThat(output.getAll())
+                    .contains("dataprism.audit.writer-id=library-loans (derived from spring.application.name)");
+        });
+    }
+
+    @Test
     void the_report_always_shows_the_topology_even_when_it_was_set(CapturedOutput output) {
         runner(required()).withPropertyValues("dataprism.hazelcast.topology=single-node").run(result -> {
             assertThat(result).hasNotFailed();
