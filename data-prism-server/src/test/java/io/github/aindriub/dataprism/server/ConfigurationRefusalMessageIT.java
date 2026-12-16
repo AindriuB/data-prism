@@ -59,8 +59,8 @@ class ConfigurationRefusalMessageIT {
 
     /**
      * The exact contract the distribution image's first-contact failure gives an operator
-     * running it with zero configuration: {@code MISSING_IDENTITY_RESOLVER}, from the {@code
-     * BeanFactoryPostProcessor} preflight, fires before any other check gets a chance.
+     * running it with zero configuration: a {@code MISSING_*} code (the first required setting
+     * checked, {@code MISSING_JWT_ISSUER}).
      */
     @Test
     void packagedServerWithNoConfigurationPrintsAnOperatorFacingBlockAndNoStackFrame() throws Exception {
@@ -70,7 +70,7 @@ class ConfigurationRefusalMessageIT {
         assertThat(result.exitCode()).as(result.output()).isNotZero();
         assertThat(result.output()).as(result.output())
                 .contains("APPLICATION FAILED TO START")
-                .contains("DataPrismConfigurationException: MISSING_IDENTITY_RESOLVER")
+                .contains("DataPrismConfigurationException: MISSING_JWT_ISSUER")
                 .contains("docs/configuration.md")
                 .contains("docs/quickstart.md")
                 .doesNotContain("\tat io.github.aindriub.dataprism")

@@ -221,12 +221,11 @@ class ServerStartupTest {
     }
 
     @Test
-    void missingReviewedIdentityResolverRefusesStartup() {
-        Throwable failure = catchThrowable(() -> {
-            try (var ignored = start(true, true, true, false, validConfiguration())) { }
-        });
-
-        assertConfigurationFailure(failure, "MISSING_IDENTITY_RESOLVER");
+    void noIdentityResolverWithOneSourceDefaultsToPassThrough() {
+        try (var context = start(true, true, true, false, validConfiguration())) {
+            assertThat(context.getBean(IdentityResolver.class).getClass().getSimpleName())
+                    .isEqualTo("DefaultedPassThroughIdentityResolver");
+        }
     }
 
     /**
