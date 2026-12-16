@@ -35,8 +35,12 @@ class StarterStartupFailureTest {
     }
 
     @Test
-    void missingIdentityResolverPreventsTheApplicationStarting() {
-        Throwable failure = catchThrowable(() -> start(MissingIdentityApplication.class));
+    void missingIdentityResolverWithTwoSourcesPreventsTheApplicationStarting() {
+        String[] valid = servletConfiguration();
+        String[] configuration = java.util.Arrays.copyOf(valid, valid.length + 2);
+        configuration[valid.length] = "--dataprism.sources.second.base-url=https://second.example";
+        configuration[valid.length + 1] = "--dataprism.sources.second.timeout=2s";
+        Throwable failure = catchThrowable(() -> startAsServlet(MissingIdentityApplication.class, configuration));
 
         assertConfigurationFailure(failure, "MISSING_IDENTITY_RESOLVER");
     }
@@ -163,6 +167,13 @@ class StarterStartupFailureTest {
         @Bean DataSourceAdapter<String> customer() {
             return new DataSourceAdapter<>() {
                 @Override public String sourceName() { return "customer"; }
+                @Override public Class<String> responseType() { return String.class; }
+                @Override public String fetch(DataRequest request) { return null; }
+            };
+        }
+        @Bean DataSourceAdapter<String> second() {
+            return new DataSourceAdapter<>() {
+                @Override public String sourceName() { return "second"; }
                 @Override public Class<String> responseType() { return String.class; }
                 @Override public String fetch(DataRequest request) { return null; }
             };
