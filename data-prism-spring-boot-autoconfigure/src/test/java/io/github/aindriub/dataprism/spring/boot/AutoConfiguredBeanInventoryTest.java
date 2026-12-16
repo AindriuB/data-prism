@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.spring.boot;
 
 import com.hazelcast.core.Hazelcast;
+import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -62,6 +63,7 @@ class AutoConfiguredBeanInventoryTest {
     void the_bean_method_set_with_conditions_and_classifications_is_unchanged() throws IOException {
         Set<Class<?>> classes = new LinkedHashSet<>();
         collectClasses(DataPrismAutoConfiguration.class, classes);
+        collectClasses(JwtDecoderSupport.Configuration.class, classes);
         List<String> lines = new ArrayList<>();
         for (Class<?> declaring : classes) {
             for (Method method : declaring.getDeclaredMethods()) {
@@ -159,7 +161,7 @@ class AutoConfiguredBeanInventoryTest {
 
     private static WebApplicationContextRunner runner(String topology, Class<?> integrations, String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(integrations)
                 .withPropertyValues(OversightConfigurationTest.base(topology))
                 .withPropertyValues("embedded".equals(topology)

@@ -19,6 +19,7 @@ import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import io.github.aindriub.dataprism.validation.SensitivePatternValidator;
 import io.github.aindriub.dataprism.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
@@ -29,11 +30,15 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Scope;
 import org.springframework.context.annotation.ScopedProxyMode;
@@ -54,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * source. The count is what the orchestrator serves, however each source was registered; these tests register
  * sources in every style the injected adapter list has to cope with.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class IdentityResolverGuardTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
     private static final StaticSecretKeyProvider KEYS =
@@ -443,20 +449,54 @@ class IdentityResolverGuardTest {
         @Bean IdentityResolver dataPrismPassThroughIdentityResolver() { return new PassThroughIdentityResolver(); }
     }
 
+    /** An application resolver the starter cannot see: the declared type names nothing. */
+    @Configuration(proxyBeanMethods = false)
+    static class InvisibleResolver {
+        @Bean Object hiddenResolver() { return new PassThroughIdentityResolver(); }
+    }
+
+    @Test
+    void a_resolver_the_starter_cannot_see_beside_the_default_is_refused() {
+        runner(OneBean.class, InvisibleResolver.class).run(result -> {
+            assertThat(result).hasFailed();
+            Throwable cause = root(result.getStartupFailure());
+            assertThat(cause).isInstanceOf(DataPrismConfigurationException.class);
+            assertThat(cause.getMessage()).startsWith("MISSING_IDENTITY_RESOLVER")
+                    .contains("another IdentityResolver bean exists beside the default")
+                    .contains("dataprism.identity.resolver").doesNotContain("hiddenResolver");
+        });
+    }
+
+    @Test
+    void a_second_resolver_does_not_refuse_when_the_application_resolver_is_the_only_one_or_pass_through_is_explicit() {
+        runner(OneBean.class, InvisibleResolver.class).withPropertyValues("dataprism.identity.resolver=pass-through")
+                .run(result -> assertThat(result).hasNotFailed());
+        runner(OneBean.class, ApplicationResolver.class).run(result -> assertThat(result).hasNotFailed());
+    }
+
     @Test
     void a_decorated_defaulted_resolver_is_still_refused_with_two_sources() {
         runner(TwoBeans.class, DecorateResolvers.class).run(result -> assertRefusedWithCount(result, 2));
     }
 
+    /** The properties and the startup report, which the guard's own runner leaves out. */
+    @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(DataPrismProperties.class)
+    @Import(EffectiveSettingsReport.Wiring.class)
+    static class ReportAndProperties {
+    }
+
     @Test
-    void a_decorated_defaulted_resolver_starts_with_one_source_and_the_report_still_lists_it() {
-        runner(OneBean.class, DecorateResolvers.class).run(result -> {
-            assertThat(result).hasNotFailed();
-            ConfigurableListableBeanFactory factory =
-                    ((org.springframework.context.ConfigurableApplicationContext) result.getSourceApplicationContext())
-                            .getBeanFactory();
-            assertThat(IdentityResolverGuard.isDefaulted(factory, result.getEnvironment())).isTrue();
-        });
+    void a_decorated_defaulted_resolver_starts_with_one_source_and_the_report_still_lists_it(CapturedOutput output) {
+        runner(OneBean.class, DecorateResolvers.class, ReportAndProperties.class)
+                .withPropertyValues(DefaultedSettingsConfigurationTest.asArray(DefaultedSettingsConfigurationTest.required()))
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result.getBean(IdentityResolver.class))
+                            .isNotInstanceOf(DefaultedPassThroughIdentityResolver.class);
+                    assertThat(output.getAll())
+                            .contains("dataprism.identity.resolver=pass-through (default: one source served)");
+                });
     }
 
     @Test

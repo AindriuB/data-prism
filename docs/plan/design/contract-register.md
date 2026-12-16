@@ -409,7 +409,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `BLANK_ROLE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:591 | no |  |
 | `BLANK_SOURCE_NAME` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:605 | no |  |
 | `CLUSTER_PORT_SHARED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:291 | yes |  |
-| `CLUSTER_SETTINGS_IGNORED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:235 | yes |  |
+| `CLUSTER_SETTINGS_IGNORED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:329 | yes | widened in 0.9 (task 273, amendment 4, breaking): an application-supplied `PrivacyCluster` with the topology unset or `single-node` is refused, because the bean would have no effect |
 | `CORRELATION_MDC_KEY_RESERVED` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:144 | yes |  |
 | `CORRELATION_MDC_KEY_WITHOUT_HEADER` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:148 | yes |  |
 | `CORRELATION_PATTERN_NOT_APPLICABLE` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:111 | yes |  |

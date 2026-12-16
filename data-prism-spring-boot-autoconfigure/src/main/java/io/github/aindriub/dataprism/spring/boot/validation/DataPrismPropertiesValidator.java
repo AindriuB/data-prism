@@ -325,6 +325,11 @@ public final class DataPrismPropertiesValidator {
                     + " has no effect with topology single-node, which runs no cluster member; set "
                     + "dataprism.hazelcast.topology: embedded or remove it");
         }
+        if (clusterSupplied && !"embedded".equals(hazelcast.getTopology())) {
+            refuse("CLUSTER_SETTINGS_IGNORED", "an application-supplied PrivacyCluster has no effect with topology "
+                    + "single-node, which is the default, so budgets, pauses and approvals would be per replica; "
+                    + "set dataprism.hazelcast.topology: embedded or remove the bean");
+        }
         if (!"embedded".equals(hazelcast.getTopology())) {
             return;
         }

@@ -3,14 +3,21 @@ package io.github.aindriub.dataprism.spring.boot;
 import io.github.aindriub.dataprism.mcp.DataPrismMcpServer;
 import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureOrder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
 
 /**
  * Wiring leaf for the reviewed privacy pipeline. It deliberately creates no
  * connector: applications must provide source adapters and identity resolution.
  * The HTTP transport is built only through {@link DataPrismMcpServer}, which
  * owns the single scrubbed MCP mapper.
+ *
+ * <p>It loads last ({@code LOWEST_PRECEDENCE}), so an extension's own {@code @ConditionalOnMissingBean} resolver,
+ * budget, oversight state and the like are registered first and the defaults here step aside. The JWT decoder is a
+ * separate auto-configuration, {@link JwtDecoderSupport.Configuration}, so that it can load before Boot's own
+ * resource-server configuration without pulling this class up with it.
  *
  * <p>This class declares no bean itself: it names, in registration order, the
  * package-private configuration classes that do, one per concern. The order
@@ -33,11 +40,10 @@ import org.springframework.context.annotation.Import;
  *       the order its beans depend on one another.
  * </ol>
  */
-@AutoConfiguration(afterName = "org.springframework.boot.health.autoconfigure.actuate.endpoint.AvailabilityProbesAutoConfiguration",
-        beforeName = "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration")
+@AutoConfiguration(afterName = "org.springframework.boot.health.autoconfigure.actuate.endpoint.AvailabilityProbesAutoConfiguration")
+@AutoConfigureOrder(Ordered.LOWEST_PRECEDENCE)
 @EnableConfigurationProperties(DataPrismProperties.class)
-@Import({JwtDecoderSupport.Configuration.class, IdentityResolverSelection.class,
-        EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
+@Import({IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
         ClusterBackedState.class, ReidentificationWiring.class, Preflights.class, PropertiesValidation.class,
         PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class, ScopeBudgetWiring.class,
         OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})

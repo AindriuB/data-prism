@@ -6,13 +6,20 @@ import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
+import io.github.aindriub.dataprism.core.limits.ScopeBudget;
+import io.github.aindriub.dataprism.oversight.OversightState;
+import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
 import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.hazelcast.core.Hazelcast;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -82,7 +89,7 @@ class DefaultedSettingsConfigurationTest {
 
     static WebApplicationContextRunner runner(Map<String, String> properties) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withPropertyValues(asArray(properties));
     }
@@ -198,6 +205,58 @@ class DefaultedSettingsConfigurationTest {
                     assertThat(root(result.getStartupFailure()).getMessage())
                             .startsWith("REIDENTIFICATION_REQUIRES_CLUSTER");
                 });
+    }
+
+    // ---- load order (amendment 4) ----------------------------------------------------------------------------
+
+    @AfterEach
+    void stopClusterMembers() {
+        Hazelcast.shutdownAll();
+    }
+
+    /** The starter, Boot's real resource-server configuration and unordered extensions, sorted by Boot's sorter. */
+    private static WebApplicationContextRunner withExtensions(Class<?>... extensions) {
+        return runner(required())
+                .withConfiguration(AutoConfigurations.of(OAuth2ResourceServerAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(extensions));
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {org.acme.OrgAcme.Resolver.class, uk.co.UkCo.Resolver.class})
+    void an_extensions_conditional_resolver_is_the_only_resolver_and_the_default_steps_aside(Class<?> extension) {
+        withExtensions(extension).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(IdentityResolver.class)).hasSize(1);
+            assertThat(result.getBean(IdentityResolver.class).getClass()).isEqualTo(PassThroughIdentityResolver.class);
+            assertThat(result).doesNotHaveBean("dataPrismPassThroughIdentityResolver").hasBean("dataPrismContextOrchestrator");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {org.acme.OrgAcme.SharedState.class, uk.co.UkCo.SharedState.class})
+    void an_extensions_conditional_budget_and_oversight_state_are_the_only_ones(Class<?> extension) {
+        withExtensions(extension).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(ScopeBudget.class)).hasSize(1).doesNotContainKey("dataPrismScopeBudget");
+            assertThat(result.getBeansOfType(OversightState.class)).hasSize(1)
+                    .doesNotContainKey("dataPrismOversightState");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {ClusterConfigurationTest.SuppliedCluster.class, ClusterConfigurationTest.DefaultNamedCluster.class})
+    void a_supplied_cluster_without_embedded_is_refused_not_ignored(Class<?> cluster) {
+        runner(required()).withUserConfiguration(cluster).run(result -> assertClusterBeanRefused(result));
+        runner(required()).withUserConfiguration(cluster).withPropertyValues("dataprism.hazelcast.topology=single-node")
+                .run(result -> assertClusterBeanRefused(result));
+    }
+
+    private static void assertClusterBeanRefused(
+            org.springframework.boot.test.context.assertj.AssertableWebApplicationContext result) {
+        assertThat(result).hasFailed();
+        assertThat(root(result.getStartupFailure()).getMessage()).startsWith("CLUSTER_SETTINGS_IGNORED")
+                .contains("PrivacyCluster").contains("single-node, which is the default")
+                .contains("dataprism.hazelcast.topology: embedded");
     }
 
     // ---- the startup report ----------------------------------------------------------------------------------

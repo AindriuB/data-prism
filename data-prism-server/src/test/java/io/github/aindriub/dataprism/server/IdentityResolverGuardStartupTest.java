@@ -10,6 +10,7 @@ import io.github.aindriub.dataprism.spring.boot.HmacKeyReferenceResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
@@ -55,6 +56,16 @@ class IdentityResolverGuardStartupTest {
             assertThat(context.getBean(IdentityResolver.class).getClass().getSimpleName())
                     .isEqualTo("DefaultedPassThroughIdentityResolver");
             assertThat(serverEvents).hasSize(1);
+        }
+    }
+
+    @Test
+    void the_decoder_configuration_is_loaded_from_the_imports_file_by_the_real_start_up() throws Exception {
+        try (ConfigurableApplicationContext context = start(catalogue("alpha-api"), false, 0)) {
+            var outcomes = ConditionEvaluationReport.get(context.getBeanFactory()).getConditionAndOutcomesBySource();
+            var decoder = outcomes.get("io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration");
+            assertThat(decoder).as("the nested class is an auto-configuration entry").isNotNull();
+            assertThat(decoder.isFullMatch()).isTrue();
         }
     }
 

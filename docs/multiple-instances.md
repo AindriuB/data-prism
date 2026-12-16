@@ -204,7 +204,7 @@ leaves it running. The code is on the configuration failure.
 | `INVALID_CLUSTER_PORT` | `member.port` outside 1-65535 |
 | `INVALID_CLUSTER_INTERFACE` | `member.interface` is not an IPv4 literal or wildcard pattern, or is set with `none`; also a `hazelcast.*` address property that makes a single member reachable, for a keyed solo member only; a keyless one refuses with `MISSING_CLUSTER_KEY` instead |
 | `CLUSTER_PORT_SHARED` | `member.port` equals `server.port`, `management.server.port` or an enabled `dataprism.operator.port` |
-| `CLUSTER_SETTINGS_IGNORED` | Cluster settings with `single-node`, or with an application-supplied `PrivacyCluster` |
+| `CLUSTER_SETTINGS_IGNORED` | Cluster settings with `single-node`, or with an application-supplied `PrivacyCluster`; and an application-supplied `PrivacyCluster` with the topology unset or `single-node`, so the bean would have no effect |
 | `INVALID_LOCK_TIMEOUT` | `lock-timeout` below `PT100MS`, above `PT30S`, zero or negative |
 | `INVALID_APPROVAL_SWEEP_INTERVAL` | `approval-sweep-interval` below `PT1S`, above `P1D`, zero or negative |
 | `INVALID_APPROVAL_QUORUM` | `approval-minimum-members` below 1, above the number of distinct `join.members` entries with `tcp-ip`, or set at all with `none`. Also, when approvals are in use, a `tcp-ip` entry that cannot be counted (wildcard, a range outside the last octet) |

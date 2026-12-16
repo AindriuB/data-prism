@@ -14,6 +14,7 @@ import com.sun.net.httpserver.HttpsServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureOrder;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -32,6 +33,7 @@ import java.security.KeyStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
@@ -151,10 +153,23 @@ class SpringDerivedSettingsTest {
     }
 
     @Test
-    void boot_s_configuration_is_ordered_after_ours_by_name_not_by_accident_of_the_alphabet() {
-        assertThat(DataPrismAutoConfiguration.class.getAnnotation(AutoConfiguration.class).beforeName())
-                .contains(OAuth2ResourceServerAutoConfiguration.class.getName())
-                .contains(BOOT_CONFIGURATION);
+    void the_decoder_is_ordered_before_boot_s_by_name_and_the_main_class_is_last_and_unordered_against_it() {
+        AutoConfiguration decoder = JwtDecoderSupport.Configuration.class.getAnnotation(AutoConfiguration.class);
+        assertThat(decoder.beforeName()).containsExactly(OAuth2ResourceServerAutoConfiguration.class.getName())
+                .containsExactly(BOOT_CONFIGURATION);
+        assertThat(JwtDecoderSupport.Configuration.class.getAnnotation(AutoConfigureOrder.class).value())
+                .isEqualTo(Ordered.LOWEST_PRECEDENCE);
+        assertThat(DataPrismAutoConfiguration.class.getAnnotation(AutoConfiguration.class).beforeName()).isEmpty();
+        assertThat(DataPrismAutoConfiguration.class.getAnnotation(AutoConfigureOrder.class).value())
+                .isEqualTo(Ordered.LOWEST_PRECEDENCE);
+    }
+
+    @Test
+    void an_unordered_extension_decoder_is_the_only_decoder() {
+        withBoot(derived()).withConfiguration(AutoConfigurations.of(org.acme.OrgAcme.Decoder.class)).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(JwtDecoder.class)).containsOnlyKeys("acmeJwtDecoder");
+        });
     }
 
     @Test
