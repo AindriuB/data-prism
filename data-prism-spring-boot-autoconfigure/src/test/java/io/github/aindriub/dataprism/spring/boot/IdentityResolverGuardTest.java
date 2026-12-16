@@ -486,6 +486,37 @@ class IdentityResolverGuardTest {
         });
     }
 
+    static final List<String> CREATED = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** An orchestrator that takes the resolver, declared before a hidden primary one: it is built on the default. */
+    @Configuration(proxyBeanMethods = false)
+    static class ResolverTakingOrchestratorThenHiddenPrimary {
+        @Bean
+        ContextOrchestrator resolverTakingOrchestrator(List<DataSourceAdapter<?>> adapters, IdentityResolver resolver) {
+            CREATED.add("orchestrator:" + resolver.getClass().getSimpleName());
+            return orchestratorOver(adapters);
+        }
+
+        @Bean @Primary Object hiddenResolver() {
+            CREATED.add("hidden");
+            return new PassThroughIdentityResolver();
+        }
+    }
+
+    @Test
+    void a_hidden_primary_resolver_created_after_the_orchestrator_is_refused_with_one_source_and_with_two() {
+        for (Class<?> sources : List.of(OneBean.class, TwoBeans.class)) {
+            CREATED.clear();
+            runner(sources, ResolverTakingOrchestratorThenHiddenPrimary.class).run(result -> {
+                assertThat(CREATED).containsExactly("orchestrator:" + DefaultedPassThroughIdentityResolver.class
+                        .getSimpleName(), "hidden");
+                assertThat(result).hasFailed();
+                assertThat(root(result.getStartupFailure()).getMessage()).startsWith("MISSING_IDENTITY_RESOLVER")
+                        .contains("another IdentityResolver bean exists beside the default");
+            });
+        }
+    }
+
     @Test
     void a_hidden_primary_resolver_is_accepted_when_pass_through_is_explicit() {
         runner(TwoBeans.class, HiddenPrimaryResolver.class)
