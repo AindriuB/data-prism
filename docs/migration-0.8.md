@@ -390,8 +390,9 @@ calls `instance()` is not refused with the others.
 `ClusterSecurityStatus` gains `pauseFresh` and `pauseAgeSeconds`, so a deconstruction pattern over the four old
 components no longer compiles. The four-argument constructor is kept (fresh, age unknown). `ClusterSecurityStatus.Reason`
 gains `PAUSE_NOT_FRESH`: an exhaustive `switch` over it no longer compiles, and a classic `switch` without a `default`
-skips the new value silently, so add a `default`. This type was added after 0.7.1 and has not been released, so this does
-not break a released API.
+skips the new value silently, so add a `default`. `ClusterSecurityStatus` is new in 0.8.0, which shipped it with all six components and `PAUSE_NOT_FRESH` (0.7.1 has no
+such type). An upgrade from 0.7.1 therefore breaks nothing here. These notes matter only if you built against a 0.8
+development snapshot.
 
 ## Changed: how a cluster keeps its state
 
