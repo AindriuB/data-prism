@@ -85,8 +85,8 @@ class JsonPathCoverageTest {
     void shapeMismatchesAreReportedNotThrown() {
         assertThat(described(walk("{\"a\":{\"x\":1}}", "$.a")))
                 .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR", "uncovered $.a.<undeclared>");
-        assertThat(described(walk("{\"a\":[1,[2]]}", "$.a")))
-                .containsExactly("mismatch $.a ARRAY_WHERE_SCALAR", "uncovered $.a[*]", "uncovered $.a[*][*]");
+        assertThat(described(walk("{\"a\":[1,{\"x\":2}]}", "$.a")))
+                .containsExactly("mismatch $.a ARRAY_HOLDING_OBJECT", "uncovered $.a[*]", "uncovered $.a[*].<undeclared>");
         assertThat(described(walk("{\"a\":5}", "$.a.b"))).containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":null,\"b\":[null]}", "$.a[*]", "$.b[*].c")))
                 .containsExactly("mismatch $.a NULL_WHERE_CONTAINER", "mismatch $.b[*] NULL_WHERE_CONTAINER");
@@ -94,11 +94,11 @@ class JsonPathCoverageTest {
         assertThat(described(walk("{\"a\":5}", "$.a[*]"))).containsExactly("mismatch $.a SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":[1]}", "$.a[*][*]"))).containsExactly("mismatch $.a[*] SCALAR_WHERE_CONTAINER");
         assertThat(described(walk("{\"a\":{\"b\":[1]}}", "$.a.b", "$.c[*]")))
-                .containsExactly("mismatch $.a.b ARRAY_WHERE_SCALAR", "uncovered $.a.b[*]");
+                .containsExactly("covered $.a.b[*] by $.a.b");
     }
 
     @Test
-    void rootCases() {
+    void theRootIsReportedLikeAnyOtherPosition() {
         assertThat(described(walk("5", "$"))).containsExactly("covered $ by $");
         assertThat(described(walk("null"))).containsExactly("uncovered $");
         assertThat(described(walk("{\"a\":1}", "$"))).containsExactly("mismatch $ OBJECT_WHERE_SCALAR", "uncovered $.<undeclared>");
@@ -111,8 +111,26 @@ class JsonPathCoverageTest {
     void emptyContainersAndMissingMembersReportNothing() {
         assertThat(walk("{\"a\":{},\"b\":[],\"c\":[[],{}]}", "$.a.x", "$.b[*]", "$.c[*][*]", "$.d")).isEmpty();
         assertThat(walk("{\"a\":{},\"b\":[]}", "$.a", "$.b")).extracting(JsonPathCoverageTest::describe)
-                .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR", "mismatch $.b ARRAY_WHERE_SCALAR");
+                .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR");
         assertThat(walk("{}")).isEmpty();
+    }
+
+    @Test
+    void aLeafAcceptsAnArrayThatHoldsNoObject() {
+        assertThat(described(walk("{\"tags\":[\"a\",[\"b\",null]]}", "$.tags"))).containsExactly(
+                "covered $.tags[*] by $.tags", "covered $.tags[*][*] by $.tags", "covered $.tags[*][*] by $.tags");
+        assertThat(walk("{\"t\":[]}", "$.t")).isEmpty();
+        assertThat(walk("{\"t\":[[],[[]]]}", "$.t")).isEmpty();
+        assertThat(described(walk("{\"t\":[1,{\"k\":2}]}", "$.t")))
+                .containsExactly("mismatch $.t ARRAY_HOLDING_OBJECT", "uncovered $.t[*]", "uncovered $.t[*].<undeclared>");
+        assertThat(described(walk("{\"t\":[1,[2,{\"k\":3}]]}", "$.t")))
+                .containsExactly("mismatch $.t ARRAY_HOLDING_OBJECT", "uncovered $.t[*]", "uncovered $.t[*][*]",
+                        "uncovered $.t[*][*].<undeclared>");
+        assertThat(described(walk("{\"t\":[[1],[2]]}", "$.t[*]")))
+                .containsExactly("covered $.t[*][*] by $.t[*]", "covered $.t[*][*] by $.t[*]");
+        assertThat(described(walk("{\"t\":[[1,{\"k\":2}]]}", "$.t[*]")))
+                .containsExactly("mismatch $.t[*] ARRAY_HOLDING_OBJECT", "uncovered $.t[*][*]",
+                        "uncovered $.t[*][*].<undeclared>");
     }
 
     @Test
@@ -189,7 +207,7 @@ class JsonPathCoverageTest {
             assertThat(message).contains("$.a").doesNotContain(shape.name()).doesNotContain("_");
         }
         assertThat(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.OBJECT_WHERE_SCALAR).message())
-                .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.ARRAY_WHERE_SCALAR).message())
+                .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.ARRAY_HOLDING_OBJECT).message())
                 .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).message());
         assertThat(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.NULL_WHERE_CONTAINER).message())
                 .isNotEqualTo(new JsonPathCoverage.Finding.ShapeMismatch("$.a", JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER).message());
@@ -248,21 +266,42 @@ class JsonPathCoverageTest {
     }
 
     /** Independent oracle: the number of declared paths that match a concrete scalar position. */
-    private static int matches(JsonPath path, List<Object> position) {
+    private static int matches(JsonPath path, List<Object> position, JsonNode tree) {
         var steps = path.steps();
-        if (steps.size() != position.size()) {
+        if (steps.size() > position.size()) {
             return 0;
         }
-        for (int i = 0; i < steps.size(); i++) {
+        JsonNode at = tree;
+        for (int i = 0; i < position.size(); i++) {
             Object here = position.get(i);
+            if (i >= steps.size()) {
+                // Below the leaf only array indexes, and only if the leaf's array holds no object.
+                if (!(here instanceof Integer) || holdsObject(at)) {
+                    return 0;
+                }
+                continue;
+            }
             boolean ok = steps.get(i) instanceof JsonPath.Step.Key k
                     ? here instanceof String s && s.equals(k.name())
                     : here instanceof Integer;
             if (!ok) {
                 return 0;
             }
+            at = here instanceof String s ? at.get(s) : at.get((Integer) here);
         }
         return 1;
+    }
+
+    private static boolean holdsObject(JsonNode n) {
+        if (n.isObject()) {
+            return true;
+        }
+        for (JsonNode child : n.isArray() ? n : List.<JsonNode>of()) {
+            if (holdsObject(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void collect(JsonNode n, List<Object> position, List<List<Object>> out) {
@@ -310,7 +349,7 @@ class JsonPathCoverageTest {
                     int covering = 0;
                     JsonPath coveringPath = null;
                     for (JsonPath p : declared) {
-                        int m = matches(p, positions.get(i));
+                        int m = matches(p, positions.get(i), tree);
                         covering += m;
                         coveringPath = m == 1 ? p : coveringPath;
                     }

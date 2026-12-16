@@ -21,8 +21,8 @@ public final class JsonPathCoverage {
     public enum Shape {
         /** An object where a declared leaf expects a scalar. */
         OBJECT_WHERE_SCALAR("an object where a scalar is declared"),
-        /** An array where a declared leaf expects a scalar. */
-        ARRAY_WHERE_SCALAR("an array where a scalar is declared"),
+        /** An array holding an object, at any array depth, where a declared leaf expects scalars. */
+        ARRAY_HOLDING_OBJECT("an array holding an object where a scalar is declared"),
         /** A scalar where a declared path needs to descend. */
         SCALAR_WHERE_CONTAINER("a scalar where a declared path descends"),
         /** A null where a declared path needs to descend; kept apart so a caller can accept it. */
@@ -49,9 +49,9 @@ public final class JsonPathCoverage {
         }
 
         /**
-         * A container where a leaf is declared, or a scalar where a path descends. A scalar is
-         * reported here instead of as covered or uncovered; a container's contents are then
-         * reported as uncovered.
+         * An object, or an array holding an object, where a leaf is declared, or a scalar where a
+         * path descends. A scalar is reported here instead of as covered or uncovered; a container's
+         * contents are then reported as uncovered.
          */
         record ShapeMismatch(String location, Shape shape) implements Finding {
             /** Names the location and the mismatch, never the enum or a value. */
@@ -69,6 +69,15 @@ public final class JsonPathCoverage {
         // An empty set declares nothing, so the root is uncovered rather than a shape mismatch.
         walk(root, top.leaf != null || top.through != null ? top : null, new StringBuilder("$"), out);
         return out;
+    }
+
+    private static boolean holdsObject(JsonNode array) {
+        for (JsonNode element : array) {
+            if (element.isObject() || element.isArray() && holdsObject(element)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void walk(JsonNode node, JsonPathSet.Node declared, StringBuilder location, List<Finding> out) {
@@ -89,14 +98,16 @@ public final class JsonPathCoverage {
                 location.setLength(mark);
             }
         } else if (node.isArray()) {
-            if (declared != null && declared.leaf != null) {
-                out.add(new Finding.ShapeMismatch(location.toString(), Shape.ARRAY_WHERE_SCALAR));
+            // A leaf accepts an array with no object at any array depth; its scalars are covered.
+            if (declared != null && declared.leaf != null && holdsObject(node)) {
+                out.add(new Finding.ShapeMismatch(location.toString(), Shape.ARRAY_HOLDING_OBJECT));
                 declared = null;
             }
             int mark = location.length();
             JsonPath.appendWildcard(location);
             for (JsonNode element : node) {
-                walk(element, declared == null ? null : declared.wildcard, location, out);
+                JsonPathSet.Node next = declared == null ? null : declared.leaf != null ? declared : declared.wildcard;
+                walk(element, next, location, out);
             }
             location.setLength(mark);
         } else if (declared == null) {
