@@ -7,9 +7,13 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.NamedBeanHolder;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.core.env.Environment;
 
+import java.lang.reflect.Method;
 import java.util.Collection;
 
 /**
@@ -20,24 +24,59 @@ import java.util.Collection;
  * <p>It runs once every singleton exists and reads what the framework's orchestrators actually serve
  * ({@link DefaultContextOrchestrator#sourceCount()}), never bean definitions. An orchestrator it cannot count
  * (any other implementation) is refused, and so is a context with none. An application resolver and an explicit
- * {@code dataprism.identity.resolver: pass-through} pass: only the defaulted type is checked.
+ * {@code dataprism.identity.resolver: pass-through} pass: only the starter's own defaulted bean is checked, by origin
+ * ({@link #isDefaulted}).
  */
 final class IdentityResolverGuard implements SmartInitializingSingleton {
-    private final ConfigurableListableBeanFactory beanFactory;
+    private static final String RESOLVER_PROPERTY = "dataprism.identity.resolver";
 
-    IdentityResolverGuard(ConfigurableListableBeanFactory beanFactory) {
+    private final ConfigurableListableBeanFactory beanFactory;
+    private final Environment environment;
+
+    IdentityResolverGuard(ConfigurableListableBeanFactory beanFactory, Environment environment) {
         this.beanFactory = beanFactory;
+        this.environment = environment;
     }
 
-    @Override
-    public void afterSingletonsInstantiated() {
+    /**
+     * Whether the identity resolver that injection selects is the starter's default: the bean defined by
+     * {@link IdentityResolverSelection}'s bean method while {@code dataprism.identity.resolver} is unset. It
+     * decides by the bean definition's origin, never by the instance, which a decorator may hide. An origin that
+     * cannot be determined counts as the default (fail closed). False when there is no resolver at all.
+     */
+    static boolean isDefaulted(ConfigurableListableBeanFactory beanFactory, Environment environment) {
+        if (environment.getProperty(RESOLVER_PROPERTY) != null) {
+            return false;
+        }
         NamedBeanHolder<IdentityResolver> resolver;
         try {
             resolver = beanFactory.resolveNamedBean(IdentityResolver.class);
         } catch (NoSuchBeanDefinitionException none) {
-            return; // Preflights#dataPrismIdentityResolverPreflight owns "no resolver at all".
+            return false; // Preflights#dataPrismIdentityResolverPreflight owns "no resolver at all".
         }
-        if (!(unwrap(resolver.getBeanInstance()) instanceof DefaultedPassThroughIdentityResolver)) {
+        return !definedByApplication(beanFactory, resolver.getBeanName());
+    }
+
+    /** True only when a definition exists and was positively not made by the starter's bean method. */
+    private static boolean definedByApplication(ConfigurableListableBeanFactory beanFactory, String name) {
+        try {
+            if (!beanFactory.containsBeanDefinition(name)) {
+                return false; // a registered singleton or a parent's bean: origin unknown
+            }
+            BeanDefinition definition = beanFactory.getMergedBeanDefinition(name);
+            if (definition.getFactoryMethodName() == null) {
+                return true; // not made by a factory method, so not by ours
+            }
+            Method method = definition instanceof RootBeanDefinition root ? root.getResolvedFactoryMethod() : null;
+            return method != null && method.getDeclaringClass() != IdentityResolverSelection.class;
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+    }
+
+    @Override
+    public void afterSingletonsInstantiated() {
+        if (!isDefaulted(beanFactory, environment)) {
             return;
         }
         Collection<ContextOrchestrator> orchestrators =

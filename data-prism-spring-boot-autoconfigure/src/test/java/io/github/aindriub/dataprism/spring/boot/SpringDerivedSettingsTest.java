@@ -261,6 +261,39 @@ class SpringDerivedSettingsTest {
                 assertThat(root(result.getStartupFailure()).getMessage()).startsWith("INVALID_JWT_LOCATION"));
     }
 
+    /** Our decoder reads neither key, so a set one refuses at startup, before any discovery request. */
+    @Test
+    void spring_jwt_keys_our_decoder_does_not_read_refuse_naming_the_key_and_no_value() {
+        String prefix = "spring.security.oauth2.resourceserver.jwt.";
+        for (String key : List.of("jws-algorithms", "jws-algorithms[0]", "public-key-location")) {
+            for (boolean discovery : List.of(false, true)) {
+                Map<String, String> properties = derived();
+                if (discovery) {
+                    properties.remove(prefix + "jwk-set-uri");
+                    properties.put(prefix + "issuer-uri", "https://unreachable.invalid");
+                }
+                properties.put(prefix + key, "leaky-value");
+                withBoot(properties).run(result -> {
+                    assertThat(result).hasFailed();
+                    String message = root(result.getStartupFailure()).getMessage();
+                    assertThat(message).startsWith("JWT_SETTINGS_UNSUPPORTED")
+                            .contains(prefix + key.replaceAll("\\[0\\]", ""))
+                            .doesNotContain("leaky-value");
+                });
+            }
+        }
+    }
+
+    @Test
+    void an_application_decoder_is_unaffected_by_the_unsupported_keys() {
+        Map<String, String> properties = derived();
+        properties.put("spring.security.oauth2.resourceserver.jwt.jws-algorithms", "RS512");
+        withBoot(properties).withUserConfiguration(ApplicationDecoder.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(JwtDecoder.class)).containsOnlyKeys("applicationDecoder");
+        });
+    }
+
     private static void assertDecoderChecks(JwtDecoder decoder) throws Exception {
         assertThat(decoder.decode(token(issuer, "mcp-alt")).getSubject()).isEqualTo("someone");
         assertThatThrownBy(() -> decoder.decode(token(issuer, "other-audience")))

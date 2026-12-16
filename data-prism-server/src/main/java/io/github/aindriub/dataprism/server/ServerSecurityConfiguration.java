@@ -151,6 +151,7 @@ class ServerSecurityConfiguration {
         to.setIssuer(from.getIssuer());
         to.setJwkSetUri(from.getJwkSetUri());
         to.setIssuerDiscoveryUri(from.getIssuerDiscoveryUri());
+        to.setUnsupportedKey(from.getUnsupportedKey());
         to.setAudiences(java.util.List.of(properties.getOperator().getRequiredAudience()));
         return view;
     }

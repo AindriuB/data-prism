@@ -119,6 +119,24 @@ class ServerStartupTest {
     }
 
     @Test
+    void springJwtKeysTheDecoderDoesNotReadRefuseStartupNamingTheKeyAndNoValue() {
+        for (String key : new String[] {"jws-algorithms", "jws-algorithms[0]", "public-key-location"}) {
+            String[] configuration = java.util.stream.Stream.concat(
+                    java.util.Arrays.stream(validConfiguration()),
+                    java.util.stream.Stream.of("--spring.security.oauth2.resourceserver.jwt." + key
+                            + "=leaky-value")).toArray(String[]::new);
+            Throwable failure = catchThrowable(() -> {
+                try (var ignored = start(true, configuration)) { }
+            });
+
+            assertConfigurationFailure(failure, "JWT_SETTINGS_UNSUPPORTED");
+            Throwable cursor = failure;
+            while (cursor.getCause() != null) cursor = cursor.getCause();
+            assertThat(cursor.getMessage()).doesNotContain("leaky-value");
+        }
+    }
+
+    @Test
     void fixtureDevelopmentModeRefusesStartup() {
         String[] fixtureConfiguration = java.util.stream.Stream.concat(
                 java.util.Arrays.stream(validConfiguration()),

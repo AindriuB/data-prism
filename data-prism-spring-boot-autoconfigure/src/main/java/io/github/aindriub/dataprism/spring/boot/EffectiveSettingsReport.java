@@ -1,6 +1,5 @@
 package io.github.aindriub.dataprism.spring.boot;
 
-import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
@@ -10,6 +9,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -32,6 +32,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
     static final String ISSUER_URI = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
     static final String JWK_SET_URI = "spring.security.oauth2.resourceserver.jwt.jwk-set-uri";
     static final String AUDIENCES = "spring.security.oauth2.resourceserver.jwt.audiences";
+    static final String JWS_ALGORITHMS = "spring.security.oauth2.resourceserver.jwt.jws-algorithms";
+    static final String PUBLIC_KEY_LOCATION = "spring.security.oauth2.resourceserver.jwt.public-key-location";
     static final String APPLICATION_NAME = "spring.application.name";
     static final String TOPOLOGY = "dataprism.hazelcast.topology";
     private static final String KUBERNETES_HOST = "KUBERNETES_SERVICE_HOST";
@@ -60,11 +62,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
         if (properties == null) {
             return;
         }
-        boolean defaultedResolver = false;
-        IdentityResolver resolver = context.getBeanProvider(IdentityResolver.class).getIfUnique();
-        if (resolver != null) {
-            defaultedResolver = IdentityResolverGuard.unwrap(resolver) instanceof DefaultedPassThroughIdentityResolver;
-        }
+        boolean defaultedResolver = context instanceof ConfigurableApplicationContext configurable
+                && IdentityResolverGuard.isDefaulted(configurable.getBeanFactory(), environment);
         List<String> lines = lines(properties, defaultedResolver);
         LOG.info("data-prism effective settings that were defaulted or derived (a setting you set yourself is "
                 + "not listed, except the topology):\n  {}", String.join("\n  ", lines));
@@ -153,6 +152,11 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
             jwt.setAudiences(binder.bind(AUDIENCES, Bindable.listOf(String.class)).orElse(List.of()));
             jwt.setJwkSetUri(jwkSetUri);
             jwt.setIssuerDiscoveryUri(blank(jwkSetUri) && !blank(issuer) ? discoveryUri(issuer) : null);
+            // Bound as a list so the indexed form counts; only the key's name is kept.
+            jwt.setUnsupportedKey(binder.bind(JWS_ALGORITHMS, Bindable.listOf(String.class)).isBound()
+                    ? JWS_ALGORITHMS
+                    : binder.bind(PUBLIC_KEY_LOCATION, Bindable.of(String.class)).isBound()
+                            ? PUBLIC_KEY_LOCATION : null);
             if (blank(properties.getAudit().getWriterId())) {
                 String name = environment.getProperty(APPLICATION_NAME);
                 if (!blank(name)) {

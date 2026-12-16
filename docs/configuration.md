@@ -1206,6 +1206,7 @@ headings) is listed there, not here.
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | the HTTP transport is on and no `McpTransportContextExtractor<HttpServletRequest>` bean exists |
 | `MISSING_JWT_ISSUER`, `MISSING_JWT_AUDIENCE` | a protected deployment without `spring.security.oauth2.resourceserver.jwt.issuer-uri` or `audiences` |
 | `JWT_SETTINGS_MOVED` | any key under `dataprism.security.jwt` is set; the JWT settings are `spring.security.oauth2.resourceserver.jwt.*` |
+| `JWT_SETTINGS_UNSUPPORTED` | `spring.security.oauth2.resourceserver.jwt.jws-algorithms` (either form) or `public-key-location` is set; the decoder reads neither. Supply your own `JwtDecoder` bean to use them |
 | `INVALID_JWT_LOCATION` | not exactly one of the JWKS URI and the issuer-discovery URI, or one that is not an approved HTTPS URI |
 | `JWT_DISCOVERY_FAILED` | issuer discovery did not return usable metadata |
 | `MISSING_CALLER_CLAIM` | the principal or roles claim mapping under `dataprism.security.caller-claims` is blank |

@@ -36,7 +36,8 @@ class IdentityResolverSelection {
 
     @Lazy(false)
     @Bean
-    static IdentityResolverGuard dataPrismIdentityResolverGuard(ConfigurableListableBeanFactory beanFactory) {
-        return new IdentityResolverGuard(beanFactory);
+    static IdentityResolverGuard dataPrismIdentityResolverGuard(ConfigurableListableBeanFactory beanFactory,
+            Environment environment) {
+        return new IdentityResolverGuard(beanFactory, environment);
     }
 }

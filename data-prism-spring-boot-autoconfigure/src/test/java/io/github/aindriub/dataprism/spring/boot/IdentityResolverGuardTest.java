@@ -407,6 +407,76 @@ class IdentityResolverGuardTest {
         runner(TwoBeans.class, ProxyResolvers.class).run(result -> assertRefusedWithCount(result, 2));
     }
 
+    // ---- decorated default (amendment 3): the guard decides by the bean's origin, not its instance type ------
+
+    /** A plain decorator, not a Spring proxy, such as a timing or tracing wrapper. */
+    static final class DecoratedResolver implements IdentityResolver {
+        private final IdentityResolver delegate;
+
+        DecoratedResolver(IdentityResolver delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override public CanonicalId resolve(SourceRef ref) { return delegate.resolve(ref); }
+
+        @Override public List<SourceRef> expand(CanonicalId id, List<String> sourceNames) {
+            return delegate.expand(id, sourceNames);
+        }
+    }
+
+    static class DecoratingPostProcessor implements BeanPostProcessor {
+        @Override
+        public Object postProcessAfterInitialization(Object bean, String beanName) {
+            return bean instanceof IdentityResolver resolver && !(bean instanceof DecoratedResolver)
+                    ? new DecoratedResolver(resolver) : bean;
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class DecorateResolvers {
+        @Bean static BeanPostProcessor decorateResolvers() { return new DecoratingPostProcessor(); }
+    }
+
+    /** An application resolver under the starter's own bean name. */
+    @Configuration(proxyBeanMethods = false)
+    static class SameNameApplicationResolver {
+        @Bean IdentityResolver dataPrismPassThroughIdentityResolver() { return new PassThroughIdentityResolver(); }
+    }
+
+    @Test
+    void a_decorated_defaulted_resolver_is_still_refused_with_two_sources() {
+        runner(TwoBeans.class, DecorateResolvers.class).run(result -> assertRefusedWithCount(result, 2));
+    }
+
+    @Test
+    void a_decorated_defaulted_resolver_starts_with_one_source_and_the_report_still_lists_it() {
+        runner(OneBean.class, DecorateResolvers.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            ConfigurableListableBeanFactory factory =
+                    ((org.springframework.context.ConfigurableApplicationContext) result.getSourceApplicationContext())
+                            .getBeanFactory();
+            assertThat(IdentityResolverGuard.isDefaulted(factory, result.getEnvironment())).isTrue();
+        });
+    }
+
+    @Test
+    void a_decorated_resolver_starts_with_two_sources_when_pass_through_is_explicit_or_the_application_supplies_one() {
+        runner(TwoBeans.class, DecorateResolvers.class).withPropertyValues("dataprism.identity.resolver=pass-through")
+                .run(result -> assertThat(result).hasNotFailed());
+        runner(TwoBeans.class, DecorateResolvers.class, ApplicationResolver.class)
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test
+    void an_application_resolver_under_the_starters_bean_name_is_accepted_with_two_sources() {
+        runner(TwoBeans.class, SameNameApplicationResolver.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(IdentityResolver.class)).hasSize(1)
+                    .containsKey("dataPrismPassThroughIdentityResolver");
+            assertThat(result.getBean(DefaultContextOrchestrator.class).sourceCount()).isEqualTo(2);
+        });
+    }
+
     @Test
     void a_proxied_framework_orchestrator_is_still_counted() {
         runner(TwoBeans.class, ProxyOrchestrators.class).run(result -> assertRefusedWithCount(result, 2));

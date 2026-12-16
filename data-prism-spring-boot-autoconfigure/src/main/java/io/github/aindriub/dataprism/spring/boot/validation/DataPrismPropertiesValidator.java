@@ -796,19 +796,39 @@ public final class DataPrismPropertiesValidator {
         HazelcastProperties h = hazelcast;
         HazelcastProperties.Join join = h.getJoin();
         HazelcastProperties.Kubernetes k = join.getKubernetes();
-        if (!blank(join.getMode())) return "dataprism.hazelcast.join.mode";
-        if (!join.getMembers().isEmpty()) return "dataprism.hazelcast.join.members";
+        if (!blank(join.getMode())) {
+            return "dataprism.hazelcast.join.mode";
+        }
+        if (!join.getMembers().isEmpty()) {
+            return "dataprism.hazelcast.join.members";
+        }
         if (!blank(k.getNamespace()) || !blank(k.getServiceName()) || !blank(k.getServiceDns())) {
             return "dataprism.hazelcast.join.kubernetes.*";
         }
-        if (h.getMember().getPort() != null) return "dataprism.hazelcast.member.port";
-        if (!blank(h.getMember().getInterface())) return "dataprism.hazelcast.member.interface";
-        if (!h.getMember().getTrustedRanges().isEmpty()) return "dataprism.hazelcast.member.trusted-ranges";
-        if (!blank(h.getClusterName())) return "dataprism.hazelcast.cluster-name";
-        if (h.trustedNetworkSet()) return "dataprism.hazelcast.trusted-network";
-        if (h.getApprovalMinimumMembers() != null) return "dataprism.hazelcast.approval-minimum-members";
-        if (h.lockTimeoutSet()) return "dataprism.hazelcast.lock-timeout";
-        if (h.approvalSweepIntervalSet()) return "dataprism.hazelcast.approval-sweep-interval";
+        if (h.getMember().getPort() != null) {
+            return "dataprism.hazelcast.member.port";
+        }
+        if (!blank(h.getMember().getInterface())) {
+            return "dataprism.hazelcast.member.interface";
+        }
+        if (!h.getMember().getTrustedRanges().isEmpty()) {
+            return "dataprism.hazelcast.member.trusted-ranges";
+        }
+        if (!blank(h.getClusterName())) {
+            return "dataprism.hazelcast.cluster-name";
+        }
+        if (h.trustedNetworkSet()) {
+            return "dataprism.hazelcast.trusted-network";
+        }
+        if (h.getApprovalMinimumMembers() != null) {
+            return "dataprism.hazelcast.approval-minimum-members";
+        }
+        if (h.lockTimeoutSet()) {
+            return "dataprism.hazelcast.lock-timeout";
+        }
+        if (h.approvalSweepIntervalSet()) {
+            return "dataprism.hazelcast.approval-sweep-interval";
+        }
         return "a dataprism.hazelcast cluster setting";
     }
 

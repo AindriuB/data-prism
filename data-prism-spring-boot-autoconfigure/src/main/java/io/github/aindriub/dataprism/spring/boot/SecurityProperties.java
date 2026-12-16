@@ -44,6 +44,7 @@ public class SecurityProperties {
         private List<String> audiences = new ArrayList<>();
         private String jwkSetUri;
         private String issuerDiscoveryUri;
+        private String unsupportedKey;
 
         public String getIssuer() {
             return issuer;
@@ -76,6 +77,15 @@ public class SecurityProperties {
 
         public void setIssuerDiscoveryUri(String v) {
             issuerDiscoveryUri = v;
+        }
+
+        /** Name of a Spring JWT key that is set and that the decoder does not read, or null. Never a value. */
+        public String getUnsupportedKey() {
+            return unsupportedKey;
+        }
+
+        public void setUnsupportedKey(String v) {
+            unsupportedKey = v;
         }
     }
 

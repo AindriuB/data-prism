@@ -7,6 +7,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.StreamReadConstraints;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -16,13 +22,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.DependsOn;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -77,10 +76,15 @@ public final class JwtDecoderSupport {
      * Resolves the JWKS location — either configured directly or discovered
      * from the issuer ({@code spring.security.oauth2.resourceserver.jwt.issuer-uri}) — and returns a
      * {@link NimbusJwtDecoder} validating signature, timestamp, issuer and
-     * audience.
+     * audience. Refuses {@code JWT_SETTINGS_UNSUPPORTED} first when a Spring JWT key it does not read is set.
      */
     public static JwtDecoder buildJwtDecoder(DataPrismProperties properties) {
         SecurityProperties.Jwt jwt = properties.getSecurity().effectiveJwt();
+        if (jwt.getUnsupportedKey() != null) {
+            throw new DataPrismConfigurationException("JWT_SETTINGS_UNSUPPORTED", jwt.getUnsupportedKey()
+                    + " is set but the data-prism decoder does not read it. Remove it, or supply your own JwtDecoder "
+                    + "bean");
+        }
         String jwkSetUri = jwt.getJwkSetUri() == null || jwt.getJwkSetUri().isBlank()
                 ? discoverJwkSetUri(jwt)
                 : jwt.getJwkSetUri();

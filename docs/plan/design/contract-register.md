@@ -463,6 +463,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `INVALID_TRANSPORT` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:68 | no |  |
 | `JWT_DISCOVERY_FAILED` | shipped | 0.1.0 | spring-boot-autoconfigure:JwtDecoderSupport.java:159 | no |  |
 | `JWT_SETTINGS_MOVED` | shipped | 0.9.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java | no | any `dataprism.security.jwt.*` key; the JWT settings are Spring's `spring.security.oauth2.resourceserver.jwt.*` (task 273, OD-273-2 (a)) |
+| `JWT_SETTINGS_UNSUPPORTED` | shipped | 0.9.0 | spring-boot-autoconfigure:JwtDecoderSupport.java | no | `spring.security.oauth2.resourceserver.jwt.jws-algorithms` or `public-key-location` is set; the decoder reads neither (task 273, amendment 3) |
 | `LEADING_ZERO_CONFIG_NUMBER` | shipped | 0.6.0 | core:StrictYaml.java:57 | yes |  |
 | `LITERAL_SECRET_FORBIDDEN` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:469 | no |  |
 | `MCP_TRANSPORT_UNAVAILABLE` | shipped | 0.1.0 | spring-boot-autoconfigure:Preflights.java:148 | yes |  |

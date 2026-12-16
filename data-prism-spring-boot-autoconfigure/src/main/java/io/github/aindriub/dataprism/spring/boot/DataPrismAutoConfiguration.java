@@ -1,10 +1,10 @@
 package io.github.aindriub.dataprism.spring.boot;
 
 import io.github.aindriub.dataprism.mcp.DataPrismMcpServer;
+import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Import;
-import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 
 /**
  * Wiring leaf for the reviewed privacy pipeline. It deliberately creates no
@@ -36,7 +36,8 @@ import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 @AutoConfiguration(afterName = "org.springframework.boot.health.autoconfigure.actuate.endpoint.AvailabilityProbesAutoConfiguration",
         beforeName = "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration")
 @EnableConfigurationProperties(DataPrismProperties.class)
-@Import({JwtDecoderSupport.Configuration.class, IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
+@Import({JwtDecoderSupport.Configuration.class, IdentityResolverSelection.class,
+        EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class, AuditIntegrityHealth.class,
         ClusterBackedState.class, ReidentificationWiring.class, Preflights.class, PropertiesValidation.class,
         PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class, ScopeBudgetWiring.class,
         OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})
