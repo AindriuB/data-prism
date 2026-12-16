@@ -286,7 +286,8 @@ class DefaultedSettingsConfigurationTest {
                             + "spring.security.oauth2.resourceserver.jwt.issuer-uri)")
                     .contains("JWT audiences=[mcp]")
                     .contains("JWT keys=JWKS location, no discovery");
-            assertThat(log).doesNotContain(SENTINEL).doesNotContain("DATAPRISM_HMAC_KEY_REF")
+            // Spring's own DEBUG lines name the variable, so only the value is asserted absent.
+            assertThat(log).doesNotContain(SENTINEL)
                     .doesNotContain("https://issuer.example/jwks");
         });
     }
