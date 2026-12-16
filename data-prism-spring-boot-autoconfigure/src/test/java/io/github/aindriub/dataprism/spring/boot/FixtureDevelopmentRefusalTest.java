@@ -52,7 +52,7 @@ class FixtureDevelopmentRefusalTest {
         DataPrismProperties properties = validProperties();
         properties.getTransport().setMode(TransportProperties.Mode.HTTP);
         properties.getTransport().setFixtureDevelopment(true);
-        properties.getSecurity().getJwt().setIssuer("");
+        properties.getSecurity().effectiveJwt().setIssuer("");
 
         assertThatThrownBy(properties::validate)
                 .isInstanceOf(DataPrismConfigurationException.class)
@@ -141,9 +141,9 @@ class FixtureDevelopmentRefusalTest {
 
     private static DataPrismProperties validProperties() {
         DataPrismProperties properties = new DataPrismProperties();
-        properties.getSecurity().getJwt().setIssuer("https://issuer.example");
-        properties.getSecurity().getJwt().setAudience("mcp");
-        properties.getSecurity().getJwt().setJwkSetUri("https://issuer.example/jwks");
+        properties.getSecurity().effectiveJwt().setIssuer("https://issuer.example");
+        properties.getSecurity().effectiveJwt().setAudiences(java.util.List.of("mcp"));
+        properties.getSecurity().effectiveJwt().setJwkSetUri("https://issuer.example/jwks");
         properties.getSecurity().getCallerClaims().setPrincipal("sub");
         properties.getSecurity().getCallerClaims().setRoles("roles");
         properties.getSecurity().getCallerClaims().setInvestigation("case_id");

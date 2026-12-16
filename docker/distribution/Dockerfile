@@ -89,7 +89,7 @@ EXPOSE 5701
 #
 # Plain JSON array, deliberately: anything appended after the image name on
 # `docker run` is appended to this array and reaches the JVM directly (e.g.
-# `docker run <image> --dataprism.security.jwt.issuer=https://idp.example`),
+# `docker run <image> --spring.security.oauth2.resourceserver.jwt.issuer-uri=https://idp.example`),
 # which is how an operator supplies the rest of the dataprism.* configuration
 # docs/configuration.md describes without a config file. An earlier version
 # of this line read `["sh", "-c", "exec java ... ${VERSION} ..."]` to expand

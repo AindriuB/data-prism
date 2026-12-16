@@ -20,7 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * configured JWKS URL, is the only way past the health probe.
  *
  * <p>The JWKS location, issuer and audience come from the starter's validated
- * {@code dataprism.security.jwt} properties. A token failing any check is
+ * {@code spring.security.oauth2.resourceserver.jwt} properties. A token failing any check is
  * rejected before {@link JwtCallerContextExtractor} ever runs.
  */
 @Configuration

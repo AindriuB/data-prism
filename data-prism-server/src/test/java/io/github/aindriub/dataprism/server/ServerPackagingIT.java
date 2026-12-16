@@ -313,7 +313,10 @@ class ServerPackagingIT {
         Path extension = Files.createTempFile("data-prism-adapter-only-extension-", ".jar");
         try {
             writeExtension(extension, AdapterOnlyExtension.class);
-            ProcessResult result = runPackagedServer(artifact, extension);
+            // Two sources: with one, the default pass-through resolver is accepted.
+            ProcessResult result = runPackagedServer(artifact, extension,
+                    "--dataprism.sources.second.base-url=https://second.example",
+                    "--dataprism.sources.second.timeout=2s");
 
             assertThat(result.exited()).as("packaged server did not refuse startup: %s", result.output()).isTrue();
             assertThat(result.exitCode()).isNotZero();
@@ -323,13 +326,15 @@ class ServerPackagingIT {
         }
     }
 
-    private static ProcessResult runPackagedServer(Path artifact, Path extension) throws Exception {
+    private static ProcessResult runPackagedServer(Path artifact, Path extension, String... extraArguments)
+            throws Exception {
         java.util.List<String> command = new java.util.ArrayList<>();
         command.add(javaCommand());
         command.add("-Dloader.path=" + extension);
         command.add("-jar");
         command.add(artifact.toString());
         command.addAll(java.util.List.of(validArguments()));
+        command.addAll(java.util.List.of(extraArguments));
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.environment().put("DATAPRISM_TASK17_TEST_KEY",
                 "packaged-server-test-key-material-longer-than-thirty-two-bytes");
@@ -506,9 +511,9 @@ class ServerPackagingIT {
     private static String[] validArguments() {
         return new String[] {
                 "--server.port=0", "--spring.main.banner-mode=off",
-                "--dataprism.security.jwt.issuer=https://issuer.example",
-                "--dataprism.security.jwt.audience=mcp",
-                "--dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
+                "--spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",
@@ -561,8 +566,18 @@ class ServerPackagingIT {
     public static class AdapterOnlyExtension {
         @Bean
         DataSourceAdapter<TestPayload> customerAdapter() {
+            return adapter("customer");
+        }
+
+        @Bean
+        DataSourceAdapter<TestPayload> secondAdapter() {
+            return adapter("second");
+        }
+
+        // One anonymous class, so the extension jar needs only the one nested class it already copies.
+        private static DataSourceAdapter<TestPayload> adapter(String name) {
             return new DataSourceAdapter<>() {
-                @Override public String sourceName() { return "customer"; }
+                @Override public String sourceName() { return name; }
                 @Override public Class<TestPayload> responseType() { return TestPayload.class; }
                 @Override public TestPayload fetch(DataRequest request) { return null; }
             };

@@ -35,8 +35,8 @@ class StarterStartupFailureTest {
     }
 
     @Test
-    void missingIdentityResolverPreventsTheApplicationStarting() {
-        Throwable failure = catchThrowable(() -> start(MissingIdentityApplication.class));
+    void missingIdentityResolverWithTwoSourcesPreventsTheApplicationStarting() {
+        Throwable failure = catchThrowable(() -> startAsServlet(MissingIdentityApplication.class, servletConfiguration()));
 
         assertConfigurationFailure(failure, "MISSING_IDENTITY_RESOLVER");
     }
@@ -119,9 +119,9 @@ class StarterStartupFailureTest {
     private static String[] validConfiguration() {
         return new String[] {
                 "--spring.main.banner-mode=off",
-                "--dataprism.security.jwt.issuer=https://issuer.example",
-                "--dataprism.security.jwt.audience=mcp",
-                "--dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
+                "--spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",
@@ -157,14 +157,31 @@ class StarterStartupFailureTest {
         @Bean IdentityResolver identities() { return new PassThroughIdentityResolver(); }
     }
 
+    record Payload(String value) { }
+
     @TestConfiguration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     static class MissingIdentityApplication extends RequiredIntegrations {
-        @Bean DataSourceAdapter<String> customer() {
+        @Bean DataSourceAdapter<Payload> customer() {
             return new DataSourceAdapter<>() {
                 @Override public String sourceName() { return "customer"; }
-                @Override public Class<String> responseType() { return String.class; }
-                @Override public String fetch(DataRequest request) { return null; }
+                @Override public Class<Payload> responseType() { return Payload.class; }
+                @Override public Payload fetch(DataRequest request) { return null; }
+            };
+        }
+        // The application.yaml of this module configures these three sources as well: every configured
+        // source needs an adapter, and with more than one source the default pass-through is refused.
+        @Bean io.modelcontextprotocol.server.McpTransportContextExtractor<jakarta.servlet.http.HttpServletRequest>
+                callerExtractor() { return request -> io.modelcontextprotocol.common.McpTransportContext.EMPTY; }
+        @Bean DataSourceAdapter<Payload> customerApi() { return named("customer-api"); }
+        @Bean DataSourceAdapter<Payload> accountApi() { return named("account-api"); }
+        @Bean DataSourceAdapter<Payload> orderApi() { return named("order-api"); }
+
+        private static DataSourceAdapter<Payload> named(String name) {
+            return new DataSourceAdapter<>() {
+                @Override public String sourceName() { return name; }
+                @Override public Class<Payload> responseType() { return Payload.class; }
+                @Override public Payload fetch(DataRequest request) { return null; }
             };
         }
     }

@@ -71,10 +71,11 @@ rules, and `@Chainable` for a field that holds another source's key, are in
 Nothing on a `-Dloader.path` jar is component-scanned, so Spring Boot has to
 be told which `@AutoConfiguration` class to load. That class supplies the
 `DataSourceAdapter` bean the platform refuses to start without, plus a
-fallback `IdentityResolver` bean — one is only mandatory because
-the auto-configuration's `dataPrismIdentityResolverPreflight` refuses to
-start without some `IdentityResolver` bean, which `dataprism.identity.resolver:
-pass-through` or an application-supplied bean can equally satisfy:
+fallback `IdentityResolver` bean. The resolver is optional while this is the
+only source: with one source and no resolver the starter registers a defaulted
+pass-through one. With two or more sources and no resolver, startup refuses
+`MISSING_IDENTITY_RESOLVER`; supply a resolver, or set
+`dataprism.identity.resolver: pass-through` to accept one key for every source:
 
 ```java
 --8<-- "src/main/java/io/github/aindriub/dataprism/quickstart/extension/QuickstartExtensionAutoConfiguration.java:autoconfiguration"

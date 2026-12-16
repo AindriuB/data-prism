@@ -1,17 +1,33 @@
 package io.github.aindriub.dataprism.spring.boot;
 
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class SecurityProperties {
-    private Jwt jwt = new Jwt();
+    /**
+     * Retired: the JWT settings are Spring's {@code spring.security.oauth2.resourceserver.jwt.*}. Bound only so
+     * that any key under {@code dataprism.security.jwt} is refused with {@code JWT_SETTINGS_MOVED}.
+     */
+    private Map<String, String> jwt = new LinkedHashMap<>();
+    private final Jwt effectiveJwt = new Jwt();
     private CallerClaims callerClaims = new CallerClaims();
 
-    public Jwt getJwt() {
+    public Map<String, String> getJwt() {
         return jwt;
     }
 
-    public void setJwt(Jwt v) {
-        jwt = v == null ? new Jwt() : v;
+    public void setJwt(Map<String, String> v) {
+        jwt = v == null ? new LinkedHashMap<>() : new LinkedHashMap<>(v);
+    }
+
+    /**
+     * The effective JWT settings, derived from Spring's keys. Not a bound property: its name has no bean-property
+     * form, so nothing under {@code dataprism} binds into it.
+     */
+    public Jwt effectiveJwt() {
+        return effectiveJwt;
     }
 
     public CallerClaims getCallerClaims() {
@@ -22,15 +38,13 @@ public class SecurityProperties {
         callerClaims = v == null ? new CallerClaims() : v;
     }
 
+    /** The effective values of {@code spring.security.oauth2.resourceserver.jwt.*} as this starter reads them. */
     public static class Jwt {
-        /** Trusted JWT issuer. Required for HTTP. */
         private String issuer;
-        /** Required JWT audience. Required for HTTP. */
-        private String audience;
-        /** Trusted JWKS location. Exactly one of this and issuer-discovery-uri. */
+        private List<String> audiences = new ArrayList<>();
         private String jwkSetUri;
-        /** Trusted issuer-discovery location. Exactly one of this and jwk-set-uri. */
         private String issuerDiscoveryUri;
+        private String unsupportedKey;
 
         public String getIssuer() {
             return issuer;
@@ -40,12 +54,12 @@ public class SecurityProperties {
             issuer = v;
         }
 
-        public String getAudience() {
-            return audience;
+        public List<String> getAudiences() {
+            return audiences;
         }
 
-        public void setAudience(String v) {
-            audience = v;
+        public void setAudiences(List<String> v) {
+            audiences = v == null ? new ArrayList<>() : new ArrayList<>(v);
         }
 
         public String getJwkSetUri() {
@@ -56,12 +70,22 @@ public class SecurityProperties {
             jwkSetUri = v;
         }
 
+        /** Derived from the issuer when no JWKS location is given. */
         public String getIssuerDiscoveryUri() {
             return issuerDiscoveryUri;
         }
 
         public void setIssuerDiscoveryUri(String v) {
             issuerDiscoveryUri = v;
+        }
+
+        /** Name of a Spring JWT key that is set and that the decoder does not read, or null. Never a value. */
+        public String getUnsupportedKey() {
+            return unsupportedKey;
+        }
+
+        public void setUnsupportedKey(String v) {
+            unsupportedKey = v;
         }
     }
 

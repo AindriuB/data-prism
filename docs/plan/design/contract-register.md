@@ -409,7 +409,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `BLANK_ROLE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:591 | no |  |
 | `BLANK_SOURCE_NAME` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:605 | no |  |
 | `CLUSTER_PORT_SHARED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:291 | yes |  |
-| `CLUSTER_SETTINGS_IGNORED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:235 | yes |  |
+| `CLUSTER_SETTINGS_IGNORED` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:329 | yes | widened in 0.9 (task 273, amendment 4, breaking): an application-supplied `PrivacyCluster` with the topology unset or `single-node` is refused, because the bean would have no effect |
 | `CORRELATION_MDC_KEY_RESERVED` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:144 | yes |  |
 | `CORRELATION_MDC_KEY_WITHOUT_HEADER` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:148 | yes |  |
 | `CORRELATION_PATTERN_NOT_APPLICABLE` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:111 | yes |  |
@@ -462,6 +462,8 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `INVALID_SOURCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:607 | no |  |
 | `INVALID_TRANSPORT` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:68 | no |  |
 | `JWT_DISCOVERY_FAILED` | shipped | 0.1.0 | spring-boot-autoconfigure:JwtDecoderSupport.java:159 | no |  |
+| `JWT_SETTINGS_MOVED` | shipped | 0.9.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java | no | any `dataprism.security.jwt.*` key; the JWT settings are Spring's `spring.security.oauth2.resourceserver.jwt.*` (task 273, OD-273-2 (a)) |
+| `JWT_SETTINGS_UNSUPPORTED` | shipped | 0.9.0 | spring-boot-autoconfigure:JwtDecoderSupport.java | no | `spring.security.oauth2.resourceserver.jwt.jws-algorithms` or `public-key-location` is set; the decoder reads neither (task 273, amendment 3) |
 | `LEADING_ZERO_CONFIG_NUMBER` | shipped | 0.6.0 | core:StrictYaml.java:57 | yes |  |
 | `LITERAL_SECRET_FORBIDDEN` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:469 | no |  |
 | `MCP_TRANSPORT_UNAVAILABLE` | shipped | 0.1.0 | spring-boot-autoconfigure:Preflights.java:148 | yes |  |
@@ -473,7 +475,6 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | shipped | 0.1.0 | spring-boot-autoconfigure:McpTransportWiring.java:66 | no |  |
 | `MISSING_CLUSTER_JOIN` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:245 | yes |  |
 | `MISSING_CLUSTER_NAME` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:241 | yes |  |
-| `MISSING_CLUSTER_TOPOLOGY` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:546 | yes |  |
 | `MISSING_HMAC_KEY_REFERENCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:463 | no |  |
 | `MISSING_IDENTITY_RESOLVER` | shipped | 0.1.0 | spring-boot-autoconfigure:Preflights.java:43 | yes |  |
 | `MISSING_JWT_AUDIENCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:434 | no |  |
@@ -893,7 +894,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.hazelcast.reidentification-enabled` | shipped | 0.4.0 | FZ:52 | boolean | false | full |
 | `dataprism.hazelcast.tls-key-reference` | shipped | <=0.6.0 | FZ:53 | String | null | full |
 | `dataprism.hazelcast.tls-trust-reference` | shipped | <=0.6.0 | FZ:54 | String | null | full |
-| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:55 | String | null | full |
+| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:55 | String | single-node | full |
 | `dataprism.identity.resolver` | shipped | 0.3.0 | FZ:57 | String | null | full |
 | `dataprism.limits.max-concurrency` | shipped* | 0.7.0* | FZ:59 | int | 4 | full |
 | `dataprism.limits.max-records` | shipped* | 0.7.0* | FZ:60 | int | 500 | full |
@@ -919,8 +920,8 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.privacy.hmac-key.provider-reference` | shipped | <=0.6.0 | FZ:86 | String | null | full |
 | `dataprism.privacy.hmac-key.value` | shipped | <=0.6.0 | FZ:87 | String | null | full |
 | `dataprism.privacy.locale` | shipped | <=0.6.0 | FZ:88 | String | neutral | full |
-| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:89 | String | null | full |
-| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:90 | Duration | null | full |
+| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:89 | String | DEFAULT | full |
+| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:90 | Duration | PT8H | full |
 | `dataprism.reidentification.approval-ttl` | shipped | <=0.6.0 | FZ:92 | Duration | PT15M | name only |
 | `dataprism.reidentification.enabled` | shipped | 0.4.0 | FZ:93 | boolean | false | full |
 | `dataprism.reidentification.four-eyes` | shipped | <=0.6.0 | FZ:94 | boolean | true | name only |
@@ -930,10 +931,10 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.security.caller-claims.investigation` | shipped | <=0.6.0 | FZ:100 | String | null | full |
 | `dataprism.security.caller-claims.principal` | shipped | <=0.6.0 | FZ:101 | String | null | full |
 | `dataprism.security.caller-claims.roles` | shipped | <=0.6.0 | FZ:102 | String | null | full |
-| `dataprism.security.jwt.audience` | shipped | 0.4.0 | FZ:104 | String | null | full |
-| `dataprism.security.jwt.issuer` | shipped | <=0.6.0 | FZ:105 | String | null | full |
-| `dataprism.security.jwt.issuer-discovery-uri` | shipped | <=0.6.0 | FZ:106 | String | null | full |
-| `dataprism.security.jwt.jwk-set-uri` | shipped | 0.1.0 | FZ:107 | String | null | full |
+| `dataprism.security.jwt.audience` | removed | 0.4.0 | FZ:104 | String | null | full |
+| `dataprism.security.jwt.issuer` | removed | <=0.6.0 | FZ:105 | String | null | full |
+| `dataprism.security.jwt.issuer-discovery-uri` | removed | <=0.6.0 | FZ:106 | String | null | full |
+| `dataprism.security.jwt.jwk-set-uri` | removed | 0.1.0 | FZ:107 | String | null | full |
 | `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:109 | List<String> | [] | full |
 | `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:110 | Map<String,List<String>> | {} | full |
 | `dataprism.sources` | shipped | 0.1.0 | FZ:111 | Map<String,bean> | {} | full |

@@ -308,7 +308,7 @@ class TrustedNetworkConfigurationTest {
     @Test
     void trusted_ranges_are_refused_where_no_member_joins_another() {
         runner("single-node", Map.of(RANGES + "[0]", "203.0.113.0/24")).run(result ->
-                assertRefused(result, "CLUSTER_SETTINGS_IGNORED", "member.*", "203.0.113"));
+                assertRefused(result, "CLUSTER_SETTINGS_IGNORED", "member.trusted-ranges", "203.0.113"));
         Map<String, String> none = ClusterKeyConfigurationTest.valid("none");
         none.put(RANGES + "[0]", "203.0.113.0/24");
         runner("embedded", none).run(result ->

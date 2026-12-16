@@ -39,7 +39,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AutoConfiguredBeanClassificationTest {
 
     private static List<Method> declaredBeanMethods() {
-        return collectBeanMethods(DataPrismAutoConfiguration.class);
+        List<Method> methods = new ArrayList<>(collectBeanMethods(DataPrismAutoConfiguration.class));
+        // The decoder's own auto-configuration (amendment 4) is a second root of the starter's beans.
+        methods.addAll(collectBeanMethods(io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class));
+        return methods;
     }
 
     /**

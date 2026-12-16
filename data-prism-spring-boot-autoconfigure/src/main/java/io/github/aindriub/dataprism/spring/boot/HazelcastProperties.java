@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class HazelcastProperties {
-    /** embedded shares state across members that have joined one cluster; single-node keeps state per process. Required for a protected deployment, never defaulted. */
-    private String topology;
+    /** embedded shares state across members that have joined one cluster; single-node keeps state per process, so each replica runs alone. */
+    private String topology = "single-node";
     /** Refused if set: member TLS is not available in the open-source distribution. */
     private String tlsKeyReference;
     /** Refused if set: member TLS is not available in the open-source distribution. */

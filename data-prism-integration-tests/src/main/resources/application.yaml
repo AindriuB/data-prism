@@ -11,16 +11,21 @@ server:
   # hardcoded-port mistake task 07 is required not to make.
   port: 0
 
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: data-prism-example
+          audiences: data-prism-mcp
+          jwk-set-uri: https://localhost:0/not-configured/jwks
+
 dataprism:
   transport:
     mode: http
     http:
       path: /mcp
   security:
-    jwt:
-      issuer: data-prism-example
-      audience: data-prism-mcp
-      jwk-set-uri: https://localhost:0/not-configured/jwks
     caller-claims:
       principal: sub
       roles: roles

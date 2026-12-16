@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * The public half of {@link SigningKeyHolder}'s keypair, as a JWK Set. This is
- * the URI the standalone server's {@code dataprism.security.jwt.jwk-set-uri}
+ * the URI the standalone server's {@code spring.security.oauth2.resourceserver.jwt.jwk-set-uri}
  * points at; task 21 refuses a plaintext {@code http://} location for it, so
  * this endpoint is reachable only over the HTTPS this process serves.
  */

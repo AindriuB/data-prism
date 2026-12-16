@@ -128,14 +128,17 @@ arm64 host pulls the arm64 image directly, no emulation required.
 It is not a one-command install, on either architecture. `docker run` alone
 yields a server that refuses to start: `DataPrismContractValidator` demands a
 reviewed `DataSourceAdapter` bean for every configured source, and
-`DataPrismProperties.validate()` demands a full deployment configuration (JWT
-issuer/audience/JWKS, caller-claim mappings, security policy, HMAC key
-reference, audit sink, metrics sink, Hazelcast topology). Neither ships in the
-image. Two things an operator must supply themselves before it serves
-anything:
+`DataPrismProperties.validate()` demands the security decisions (JWT
+issuer and audience, caller-claim mappings, security policy, HMAC key
+reference, audit sink, metrics sink). The privacy profile, scope lifetime,
+Hazelcast topology and transport have defaults, as do the identity resolver
+(while one source is served) and the audit writer id (from
+`spring.application.name`); the startup report lists them. Two things an
+operator must supply themselves before it serves anything:
 
-- **A reviewed `DataSourceAdapter` (and `IdentityResolver`) jar** for each
-  API you are protecting, mounted onto the image's loader path.
+- **A reviewed `DataSourceAdapter` jar** for each API you are protecting,
+  mounted onto the image's loader path, and an `IdentityResolver` jar when two
+  or more sources are served.
 - **A deployment configuration** satisfying the `dataprism.*` vocabulary.
 
 [`docs/configuration.md`](docs/configuration.md) is the authoritative,

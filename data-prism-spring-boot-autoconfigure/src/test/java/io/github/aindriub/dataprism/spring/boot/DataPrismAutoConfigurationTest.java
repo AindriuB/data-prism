@@ -156,7 +156,7 @@ class DataPrismAutoConfigurationTest {
     @Test void refuses_a_reserved_caller_claim() { fails("RESERVED_CALLER_CLAIM", "dataprism.security.caller-claims.principal=caseId"); }
     @Test void refuses_a_partial_mtls_reference() { fails("INVALID_SOURCE_MTLS", "dataprism.sources.customer.mtls.key-reference=key-ref"); }
     @Test void refuses_an_unknown_audit_sink() { fails("UNKNOWN_AUDIT_SINK", "dataprism.audit.sink=stdout"); }
-    @Test void refuses_a_missing_cluster_topology() { fails("MISSING_CLUSTER_TOPOLOGY", "dataprism.hazelcast.topology="); }
+    @Test void refuses_a_blank_cluster_topology() { fails("UNSUPPORTED_HAZELCAST_TOPOLOGY", "dataprism.hazelcast.topology="); }
     @Test void refuses_an_unknown_topology() { fails("UNSUPPORTED_HAZELCAST_TOPOLOGY", "dataprism.hazelcast.topology=client-server"); }
     @Test void refuses_weak_key_material() {
         new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
@@ -172,7 +172,9 @@ class DataPrismAutoConfigurationTest {
     }
     @Test void refuses_an_unresolved_identity_resolver() {
         new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
-                .withUserConfiguration(IntegrationsWithoutIdentity.class).withPropertyValues(valid()).run(result -> {
+                .withUserConfiguration(IntegrationsWithoutIdentityTwoSources.class).withPropertyValues(valid())
+                .withPropertyValues("dataprism.sources.second.base-url=https://second.example",
+                        "dataprism.sources.second.timeout=2s").run(result -> {
                     assertThat(result).hasFailed(); assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_IDENTITY_RESOLVER");
                 });
     }
@@ -261,7 +263,7 @@ class DataPrismAutoConfigurationTest {
     private static String rootMessage(Throwable failure) { return rootCause(failure).getMessage(); }
     private static Throwable rootCause(Throwable failure) { Throwable current=failure; while(current.getCause()!=null) current=current.getCause(); return current; }
     private static String[] valid() { return new String[] {
-            "dataprism.security.jwt.issuer=https://issuer.example", "dataprism.security.jwt.audience=mcp", "dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+            "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example", "spring.security.oauth2.resourceserver.jwt.audiences=mcp", "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
             "dataprism.security.caller-claims.principal=sub", "dataprism.security.caller-claims.roles=roles", "dataprism.security.caller-claims.investigation=case_id",
             // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
             "dataprism.security-policy.case-authorisation=token-trusted",
@@ -310,6 +312,11 @@ class DataPrismAutoConfigurationTest {
         @Bean AuditSink audit() { return new ReviewedIntegrations().audit(); }
         @Bean PrivacyMetrics metrics() { return PrivacyMetrics.none(); }
         @Bean McpTransportContextExtractor<HttpServletRequest> callerExtractor() { return request -> McpTransportContext.EMPTY; }
+    }
+    /** Two sources and no identity resolver: the default pass-through is refused. */
+    @Configuration(proxyBeanMethods = false)
+    static class IntegrationsWithoutIdentityTwoSources extends IntegrationsWithoutIdentity {
+        @Bean DataSourceAdapter<TestPayload> secondAdapter() { return new DataSourceAdapter<>() { public String sourceName(){return "second";} public Class<TestPayload> responseType(){return TestPayload.class;} public TestPayload fetch(DataRequest request){return null;} }; }
     }
     @Configuration(proxyBeanMethods = false)
     static class IntegrationsWithoutAdapter {

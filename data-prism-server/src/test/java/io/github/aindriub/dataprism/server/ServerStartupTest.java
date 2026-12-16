@@ -119,6 +119,24 @@ class ServerStartupTest {
     }
 
     @Test
+    void springJwtKeysTheDecoderDoesNotReadRefuseStartupNamingTheKeyAndNoValue() {
+        for (String key : new String[] {"jws-algorithms", "jws-algorithms[0]", "public-key-location"}) {
+            String[] configuration = java.util.stream.Stream.concat(
+                    java.util.Arrays.stream(validConfiguration()),
+                    java.util.stream.Stream.of("--spring.security.oauth2.resourceserver.jwt." + key
+                            + "=leaky-value")).toArray(String[]::new);
+            Throwable failure = catchThrowable(() -> {
+                try (var ignored = start(true, configuration)) { }
+            });
+
+            assertConfigurationFailure(failure, "JWT_SETTINGS_UNSUPPORTED");
+            Throwable cursor = failure;
+            while (cursor.getCause() != null) cursor = cursor.getCause();
+            assertThat(cursor.getMessage()).doesNotContain("leaky-value");
+        }
+    }
+
+    @Test
     void fixtureDevelopmentModeRefusesStartup() {
         String[] fixtureConfiguration = java.util.stream.Stream.concat(
                 java.util.Arrays.stream(validConfiguration()),
@@ -221,12 +239,11 @@ class ServerStartupTest {
     }
 
     @Test
-    void missingReviewedIdentityResolverRefusesStartup() {
-        Throwable failure = catchThrowable(() -> {
-            try (var ignored = start(true, true, true, false, validConfiguration())) { }
-        });
-
-        assertConfigurationFailure(failure, "MISSING_IDENTITY_RESOLVER");
+    void noIdentityResolverWithOneSourceDefaultsToPassThrough() {
+        try (var context = start(true, true, true, false, validConfiguration())) {
+            assertThat(context.getBean(IdentityResolver.class).getClass().getSimpleName())
+                    .isEqualTo("DefaultedPassThroughIdentityResolver");
+        }
     }
 
     /**
@@ -326,7 +343,7 @@ class ServerStartupTest {
 
     private static String[] validConfigurationWithoutIssuer() {
         return java.util.Arrays.stream(validConfiguration())
-                .filter(value -> !value.startsWith("--dataprism.security.jwt.issuer="))
+                .filter(value -> !value.startsWith("--spring.security.oauth2.resourceserver.jwt.issuer-uri="))
                 .toArray(String[]::new);
     }
 
@@ -336,9 +353,9 @@ class ServerStartupTest {
                 // Bind the address the test then calls, so a process already holding
                 // 127.0.0.1:<port> makes startup fail instead of answering for us (task 122).
                 "--server.address=127.0.0.1", "--spring.main.banner-mode=off",
-                "--dataprism.security.jwt.issuer=https://issuer.example",
-                "--dataprism.security.jwt.audience=mcp",
-                "--dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
+                "--spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",

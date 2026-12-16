@@ -19,7 +19,7 @@ manual wiring is an implementation detail, not a production configuration API.
 | Mode | Supported use | Required inbound transport | Source integration |
 |---|---|---|---|
 | Standalone server | Protect existing APIs | Authenticated Streamable HTTP | Reviewed adapters supplied by the server distribution; initially Java-first REST adapters only |
-| Spring Boot starter | Embed Data Prism in a Spring application | Authenticated Streamable HTTP | Application-owned `DataSourceAdapter` and `IdentityResolver` beans, with annotated model types |
+| Spring Boot starter | Embed Data Prism in a Spring application | Authenticated Streamable HTTP | Application-owned `DataSourceAdapter` beans, and an `IdentityResolver` bean when two or more sources are served, with annotated model types |
 | Fixture development | Local examples and tests only | stdio, one fixed development principal | Fixture adapters only |
 
 Stdio is never enabled for a protected API, never accepts production caller
@@ -55,7 +55,7 @@ four.
   configuration is absent, malformed, unsafe, or cannot be resolved. It must
   not start a server that silently protects no source.
 - Names in this document use Spring's relaxed binding spelling. For example,
-  `dataprism.security.jwt.jwk-set-uri` may bind to `jwkSetUri` in Java.
+  `dataprism.security.caller-claims.principal` may bind to `callerClaims.principal` in Java.
 
 ### Strict keys in YAML configuration files
 
@@ -126,12 +126,12 @@ for the relevant group.
 | Group | Required/default | Secret-bearing | Invalid or absent value |
 |---|---|---|---|
 | `dataprism.transport` | `mode` is `http` for protected deployments; `http.path` defaults to `/mcp`; `mode: stdio` is refused unconditionally by the Spring auto-configuration, so it is not a reachable value for either the standalone server or the Spring Boot starter — the fixture-development stdio path is `data-prism-integration-tests`'s hand-built entry point, which never goes through this property | No | Refuse startup for an unknown mode, a non-rooted/invalid path, `mode: stdio` (`STDIO_TRANSPORT_UNSUPPORTED`), or `mode: http`/default on a non-servlet application, which has no MCP transport bean at all (`MCP_TRANSPORT_UNAVAILABLE`) |
-| `dataprism.security.jwt` | `issuer`, `audience`, and exactly one trusted JWKS/issuer-discovery location are required for HTTP | Location is not a secret; any client secret is out of scope and forbidden here | Refuse startup for a missing issuer/audience/location, invalid HTTPS URI (except explicitly local test fixtures), or an unreachable/mismatched issuer at validation time |
+| `dataprism.security.jwt` | **Retired.** The JWT settings are Spring's own `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` and, optionally, `jwk-set-uri`; see [Defaults and derived settings](#defaults-and-derived-settings). Any key under `dataprism.security.jwt` is refused | Location is not a secret; any client secret is out of scope and forbidden here | Refuse startup with `JWT_SETTINGS_MOVED` for any `dataprism.security.jwt` key; for a missing issuer or audience, an invalid HTTPS URI (`INVALID_JWT_LOCATION`; plain HTTP is refused, local addresses included), or an unreachable/mismatched issuer at validation time |
 | `dataprism.security.caller-claims` | Required mappings for principal, roles, and the trusted investigation/case attribute; purpose remains server policy, not a caller-selected mapping | No | Refuse startup for blank, duplicate, or reserved mappings, or mappings that would derive scope/purpose/case from tool arguments |
 | `dataprism.security-policy` | At least one permitted purpose and one role-to-known-capability mapping are required. Case authorisation and the client allowlist are each an explicit decision with no default: see [`dataprism.security-policy`: case authorisation and client allowlist](#dataprismsecurity-policy-case-authorisation-and-client-allowlist) | No | Refuse startup for an empty purpose list, an unknown capability, blank role/purpose, or a role with no capabilities; and for an undecided case authorisation or client allowlist, or an inconsistent decision (ten codes, listed in that section) |
-| `dataprism.privacy` | `profile` is required; `locale` defaults to the locale-neutral vocabulary; no `dataprism.*` property loads a custom profile file; the server and starter load the bundled `privacy-profiles-default.yaml`, whose profiles `DEFAULT` and `STRICT` both set `unclassified: FAIL_REQUEST`, refusing the source whose record holds a field nobody classified (that source is withheld and marked `REFUSED`; the call is refused only when every source that answered is refused); a production scope lifetime is required; `descriptor-file` is optional and, when unset, no descriptor file is ever read and classification comes from annotations alone | No | Refuse startup for an unknown profile, an application `PrivacyPolicyResolver` bean that would replace the framework's profile-backed resolver, unsupported locale, or non-positive scope lifetime. A configured `descriptor-file` also refuses startup — never falling back to the annotation-only resolver — if the path does not exist, does not name a readable file, has no `models` section, or declares `undeclaredFields: NON_SENSITIVE` for a type; each failure names the property, never a line of the file's contents |
+| `dataprism.privacy` | `profile` defaults to `DEFAULT`; `locale` defaults to the locale-neutral vocabulary; no `dataprism.*` property loads a custom profile file; the server and starter load the bundled `privacy-profiles-default.yaml`, whose profiles `DEFAULT` and `STRICT` both set `unclassified: FAIL_REQUEST`, refusing the source whose record holds a field nobody classified (that source is withheld and marked `REFUSED`; the call is refused only when every source that answered is refused); `scope-lifetime` defaults to `PT8H`; `descriptor-file` is optional and, when unset, no descriptor file is ever read and classification comes from annotations alone | No | Refuse startup for an unknown profile, an application `PrivacyPolicyResolver` bean that would replace the framework's profile-backed resolver, unsupported locale, or non-positive scope lifetime. A configured `descriptor-file` also refuses startup — never falling back to the annotation-only resolver — if the path does not exist, does not name a readable file, has no `models` section, or declares `undeclaredFields: NON_SENSITIVE` for a type; each failure names the property, never a line of the file's contents |
 | `dataprism.privacy.hmac-key` | `key-id` and one provider reference/environment-variable name are required; the selected key is pinned for each scope | **Yes, by reference** | Refuse startup if a literal key is configured, the reference is blank/unresolvable, the key is too weak, or `key-id` cannot be resolved; never fall back to a generated key |
-| `dataprism.audit` | `sink` is required in production, one of `approved-sink`, `slf4j`, `hash-chained`; `writer-id` is required for every sink, not only a hash-chained one; `file-path` is required only when `sink: hash-chained` | Sink credentials are **yes, by reference** | Refuse startup for an unknown sink, missing required sink reference, a hash-chained sink's file path missing or unusable, or missing/invalid writer identity; do not downgrade to no or `slf4j` auditing; `entity-types` is optional, empty by default (see [`dataprism.audit`](#dataprismaudit)); an entry that does not match `[A-Za-z][A-Za-z0-9_-]{0,63}` refuses with `INVALID_AUDIT_ENTITY_TYPE` |
+| `dataprism.audit` | `sink` is required in production, one of `approved-sink`, `slf4j`, `hash-chained`; `writer-id` applies to every sink, not only a hash-chained one, and is derived from `spring.application.name` when unset; `file-path` is required only when `sink: hash-chained` | Sink credentials are **yes, by reference** | Refuse startup for an unknown sink, missing required sink reference, a hash-chained sink's file path missing or unusable, or an invalid writer identity, or none when both `writer-id` and `spring.application.name` are unset (`MISSING_AUDIT_WRITER`); do not downgrade to no or `slf4j` auditing; `entity-types` is optional, empty by default (see [`dataprism.audit`](#dataprismaudit)); an entry that does not match `[A-Za-z][A-Za-z0-9_-]{0,63}` refuses with `INVALID_AUDIT_ENTITY_TYPE` |
 | `dataprism.correlation` | All optional. `inbound.header` is unset, which disables the feature; `inbound.format` `opaque`; `inbound.pattern` the strict default; `inbound.required` `false`; `outbound.header` unset. See [`dataprism.correlation`](#dataprismcorrelation) | No | Refuse startup for the refusals listed under [`dataprism.correlation`](#dataprismcorrelation) |
 | `dataprism.limits` | All optional; each default is the framework default. See [`dataprism.limits`](#dataprismlimits) | No | Refuse startup for a zero or negative value, a response size that does not fit in an `int`, or a `request-timeout` shorter than `per-source-timeout`, with `INVALID_REQUEST_LIMITS`; and for an application `RequestLimits` bean, including one registered as a raw `FactoryBean` (`FORBIDDEN_PRIVACY_OVERRIDE`) |
 | `dataprism.catalog` | All optional. `unselected-source-limit` is `8`; `real-names-scopes` is empty. See [`dataprism.catalog`](#dataprismcatalog) | No | Refuse startup for a non-positive limit, a limit above `dataprism.limits.max-sources`, or a malformed scope pattern (`INVALID_CATALOG_SETTING`); for a source description that breaks a catalog rule (`INVALID_SOURCE_DESCRIPTION`, `SOURCE_DESCRIPTION_LEAKS_NAME`); for a bad chainable declaration (`INVALID_CHAINABLE_FIELD`); and for an application catalog, options or query bean (`FORBIDDEN_PRIVACY_OVERRIDE`) |
@@ -139,7 +139,7 @@ for the relevant group.
 | `dataprism.links` | `enabled` is `false`: no result carries `_links` and `follow` is not registered. `key-id` and `keys.<key-id>.*` are optional while links are off: the link key that page links need. The other keys have the defaults in [`dataprism.links`](#dataprismlinks) | **Yes, by reference** | Refuse startup for a key that does not resolve, or no key with links enabled (`LINK_KEY_UNRESOLVED`), is under 32 bytes (`LINK_KEY_WEAK`), or has the id or the material of the pseudonymisation key (`LINK_KEY_SHARED`), a lifetime that is not a duration of at least one second or `scope` (`INVALID_LINK_LIFETIME`), a limit out of range or a key id outside 1 to 16 characters of `A-Z`, `a-z`, `0-9`, `_` and `-` (`INVALID_LINK_LIMIT`), a `dataprism.paging.lifetime` above `dataprism.links.lifetime` with links enabled (`INVALID_PAGING_SETTING`), a link-issuing tool in `dataprism.oversight.approval-required-tools` without `follow` (`FOLLOW_NOT_APPROVAL_GATED`), a member that joins a cluster through `tcp-ip` or `kubernetes`, or supplies its own `PrivacyCluster` (even of one member), with sealed links in use and no limiter declared as `ClusterWideLinkAttemptLimiter` (`MISSING_SHARED_LINK_LIMITER`), and, for a cluster or name key with the id or material of a link key, `CLUSTER_KEY_SHARED` or `NAME_KEY_SHARED` |
 | `dataprism.key-resolvers` | All optional. `max-targets` is `5`, `timeout` is `PT2S`, `budget-cost` is `1`. See [`dataprism.key-resolvers`](#dataprismkey-resolvers) | No | Refuse startup for a `max-targets` outside 1 to 16, a non-positive `timeout` or `budget-cost` (`INVALID_KEY_RESOLVER_SETTING`), two `KeyResolver` beans for one pair or one name (`DUPLICATE_KEY_RESOLVER`) and a malformed one (`INVALID_KEY_RESOLVER`) |
 | `dataprism.metrics` | Defaults to the framework's no-op implementation only for fixture development; production requires an approved sink/registry binding | Sink credentials are **yes, by reference** when applicable | Refuse startup in production for an unknown or absent required sink; metrics failures after startup remain fail-safe and cannot change a privacy decision |
-| `dataprism.hazelcast` | `topology` is required for a protected deployment and is one of two honest choices, never a default: `embedded` shares the read budget, pause state, approvals and rate limits across members that have joined one cluster, and is the one a multi-instance deployment must choose; `single-node` is a real, supported choice too, but its state is per process, so a configured budget of 100 becomes 100 times the number of running processes. With `embedded`, `cluster-name` (never `dev`), `join.mode` (`tcp-ip`, `kubernetes` or `none`), `join.members`, `join.kubernetes.namespace`, `join.kubernetes.service-name` or `service-dns`, `member.port` (default 5701), `member.interface` and `approval-minimum-members` are the cluster properties, `lock-timeout` (default `PT2S`) bounds every cluster lock wait, and `approval-sweep-interval` (default `PT5M`) sets how often each member sweeps pending approvals; see [`dataprism.hazelcast`](#dataprismhazelcast). Identity-cache TTL follows the privacy scope regardless of topology; re-identification index defaults to `false`; persistence/MapStore defaults to disabled | No | Refuse startup for a missing topology (`MISSING_CLUSTER_TOPOLOGY`), an unknown topology (`UNSUPPORTED_HAZELCAST_TOPOLOGY`), `embedded` with the optional Hazelcast dependency absent from the classpath (`MISSING_SHARED_BUDGET`, never a silent fall back to the per-process budget), persistence/MapStore enablement without an explicit reviewed configuration (`UNSAFE_HAZELCAST_PERSISTENCE`), TLS references (`HAZELCAST_TLS_UNSUPPORTED`: member TLS is not available in the open-source distribution), a missing or reserved cluster name (`MISSING_CLUSTER_NAME`, `RESERVED_CLUSTER_NAME`), a missing or unsupported join mode (`MISSING_CLUSTER_JOIN`, `UNSUPPORTED_CLUSTER_JOIN`), invalid members, Kubernetes join, port or interface (an invalid `member.interface`, or a `hazelcast.*` address property that makes a single member reachable; `INVALID_CLUSTER_MEMBERS`, `INVALID_KUBERNETES_JOIN`, `INVALID_CLUSTER_PORT`, `INVALID_CLUSTER_INTERFACE`), a member port shared with another listener (`CLUSTER_PORT_SHARED`), cluster settings that would be ignored (`CLUSTER_SETTINGS_IGNORED`), a non-positive TTL (`INVALID_HAZELCAST_TTL`), a lock timeout outside `PT100MS` to `PT30S` (`INVALID_LOCK_TIMEOUT`), an approval sweep interval outside `PT1S` to `P1D` (`INVALID_APPROVAL_SWEEP_INTERVAL`), an approval minimum that is below 1, above the listed members or set with `none`, or, with approvals in use, a `tcp-ip` member that cannot be counted (`INVALID_APPROVAL_QUORUM`), or, with approvals in use (approval-required tools set or re-identification enabled), `kubernetes` or a `tcp-ip` hostname member and no minimum (`MISSING_APPROVAL_QUORUM`), or an enabled index without its required controls (`MISSING_REIDENTIFICATION_CONTROLS`) |
+| `dataprism.hazelcast` | `topology` defaults to `single-node` and is one of two supported choices: `embedded` shares the read budget, pause state, approvals and rate limits across members that have joined one cluster, and is the one a multi-instance deployment must choose; `single-node` is the default and a real, supported choice, but its state is per process, so each replica runs alone and a configured budget of 100 becomes 100 times the number of running processes. Startup logs a WARN when the topology is defaulted and `KUBERNETES_SERVICE_HOST` is set. With `embedded`, `cluster-name` (never `dev`), `join.mode` (`tcp-ip`, `kubernetes` or `none`), `join.members`, `join.kubernetes.namespace`, `join.kubernetes.service-name` or `service-dns`, `member.port` (default 5701), `member.interface` and `approval-minimum-members` are the cluster properties, `lock-timeout` (default `PT2S`) bounds every cluster lock wait, and `approval-sweep-interval` (default `PT5M`) sets how often each member sweeps pending approvals; see [`dataprism.hazelcast`](#dataprismhazelcast). Identity-cache TTL follows the privacy scope regardless of topology; re-identification index defaults to `false`; persistence/MapStore defaults to disabled | No | Refuse startup for an unknown topology (`UNSUPPORTED_HAZELCAST_TOPOLOGY`), `embedded` with the optional Hazelcast dependency absent from the classpath (`MISSING_SHARED_BUDGET`, never a silent fall back to the per-process budget), persistence/MapStore enablement without an explicit reviewed configuration (`UNSAFE_HAZELCAST_PERSISTENCE`), TLS references (`HAZELCAST_TLS_UNSUPPORTED`: member TLS is not available in the open-source distribution), a missing or reserved cluster name (`MISSING_CLUSTER_NAME`, `RESERVED_CLUSTER_NAME`), a missing or unsupported join mode (`MISSING_CLUSTER_JOIN`, `UNSUPPORTED_CLUSTER_JOIN`), invalid members, Kubernetes join, port or interface (an invalid `member.interface`, or a `hazelcast.*` address property that makes a single member reachable; `INVALID_CLUSTER_MEMBERS`, `INVALID_KUBERNETES_JOIN`, `INVALID_CLUSTER_PORT`, `INVALID_CLUSTER_INTERFACE`), a member port shared with another listener (`CLUSTER_PORT_SHARED`), cluster settings that would be ignored, or an application-supplied `PrivacyCluster` bean without `embedded` (`CLUSTER_SETTINGS_IGNORED`), a non-positive TTL (`INVALID_HAZELCAST_TTL`), a lock timeout outside `PT100MS` to `PT30S` (`INVALID_LOCK_TIMEOUT`), an approval sweep interval outside `PT1S` to `P1D` (`INVALID_APPROVAL_SWEEP_INTERVAL`), an approval minimum that is below 1, above the listed members or set with `none`, or, with approvals in use, a `tcp-ip` member that cannot be counted (`INVALID_APPROVAL_QUORUM`), or, with approvals in use (approval-required tools set or re-identification enabled), `kubernetes` or a `tcp-ip` hostname member and no minimum (`MISSING_APPROVAL_QUORUM`), or an enabled index without its required controls (`MISSING_REIDENTIFICATION_CONTROLS`) |
 | `dataprism.oversight` | All optional. `approval-required-tools` defaults to empty; `approval-ttl` `PT15M`; `caller-rate-limit.requests` unset (no limit); `caller-rate-limit.window` `PT1M`; `max-pending-per-requester` `5` | No | Refuse startup for an unknown tool name (`UNKNOWN_OVERSIGHT_TOOL`), a non-positive limit, window, TTL or cap (`INVALID_OVERSIGHT_LIMIT`), or approval-required tools or a rate limit without `dataprism.operator.enabled` (`OVERSIGHT_REQUIRES_OPERATOR_SURFACE`) |
 | `dataprism.reidentification` | `enabled` defaults to `false`; `four-eyes` defaults to `true`; `approval-ttl` `PT15M`; `max-pending-per-requester` `5`; `purposes` and `roles` are required once enabled | No | Refuse startup for the refusals listed under [`dataprism.reidentification`](#dataprismreidentification) |
 | `dataprism.operator` | `enabled` defaults to `false`; `port`, `required-audience` and `required-scope` are required once enabled; `address` is optional and follows `server.address` when unset | No | Refuse startup for an enabled surface missing any of the required three (`MISSING_OPERATOR_SECURITY`), sharing `server.port` (`OPERATOR_PORT_SHARED`), using the MCP audience (`OPERATOR_AUDIENCE_SHARED`), or an `address` that does not resolve (`INVALID_OPERATOR_ADDRESS`); and `dataprism.reidentification.enabled=true` without the `data-prism-reidentification` module on the classpath (`REIDENTIFICATION_MODULE_MISSING`) |
@@ -167,8 +167,7 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.transport.mode` | `http` | The inbound transport. `stdio` is refused |
 | `dataprism.transport.http.path` | `/mcp` | The rooted path of the MCP endpoint |
 | `dataprism.transport.fixture-development` | `false` | Local fixture development only; never for a protected deployment |
-| `dataprism.security.jwt.issuer` | unset | The trusted JWT issuer. Required for HTTP |
-| `dataprism.security.jwt.issuer-discovery-uri` | unset | Issuer-discovery location; exactly one of this and `jwk-set-uri` |
+| `dataprism.security.jwt` | unset | Retired: any key under it is refused with `JWT_SETTINGS_MOVED`. Use `spring.security.oauth2.resourceserver.jwt.*` |
 | `dataprism.security.caller-claims.principal` | unset | The claim carrying the caller principal |
 | `dataprism.security.caller-claims.roles` | unset | The claim carrying the caller roles |
 | `dataprism.security.caller-claims.investigation` | unset | The trusted claim carrying the investigation or case attribute |
@@ -177,19 +176,19 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.security-policy.case-authorisation` | unset (no default) | Only `token-trusted`: trust the case claim in the token without assignment checks. Unset, supply a `CaseAuthorizer` bean |
 | `dataprism.security-policy.allowed-clients` | unset (no default) | The clients allowed to call, each matched exactly. Unset, supply a `ClientAllowlist` bean or set `client-allowlist` |
 | `dataprism.security-policy.client-allowlist` | unset (no default) | Only `unrestricted`: allow every client. Cannot be combined with `allowed-clients` |
-| `dataprism.privacy.profile` | unset | The privacy profile, `DEFAULT` or `STRICT`. Required |
+| `dataprism.privacy.profile` | `DEFAULT` | The privacy profile, `DEFAULT` or `STRICT` |
 | `dataprism.privacy.locale` | `neutral` | The vocabulary locale; `neutral` selects the locale-neutral vocabulary |
-| `dataprism.privacy.scope-lifetime` | unset | The privacy scope lifetime. Required in production; positive |
+| `dataprism.privacy.scope-lifetime` | `PT8H` | The privacy scope lifetime; positive. See [Defaults and derived settings](#defaults-and-derived-settings) for what it caps |
 | `dataprism.privacy.hmac-key.key-id` | unset | The HMAC key pinned for each scope. Required |
 | `dataprism.privacy.hmac-key.environment-variable` | unset | The name of the environment variable holding the key |
 | `dataprism.privacy.hmac-key.provider-reference` | unset | A reference to a key provider |
 | `dataprism.privacy.hmac-key.value` | unset | Refused if set: a literal key is never accepted |
 | `dataprism.audit.sink` | unset | `approved-sink`, `slf4j` or `hash-chained`. Required in production |
-| `dataprism.audit.writer-id` | unset | The writer identity in the audit trail. Required for every sink |
+| `dataprism.audit.writer-id` | unset | The writer identity in the audit trail, used by every sink. Derived from `spring.application.name` when unset; with both unset, startup refuses with `MISSING_AUDIT_WRITER` |
 | `dataprism.audit.entity-types` | empty | Optional entity type names; each matches `[A-Za-z][A-Za-z0-9_-]{0,63}` |
 | `dataprism.metrics.sink` | unset | `micrometer`. Required in production |
 | `dataprism.metrics.registry-reference` | unset | A reference to the approved registry binding |
-| `dataprism.hazelcast.topology` | unset | `embedded` or `single-node`. Required for a protected deployment |
+| `dataprism.hazelcast.topology` | `single-node` | `embedded` or `single-node`. With `single-node` each replica runs alone |
 | `dataprism.hazelcast.cluster-name` | unset | The cluster name for `embedded`; never `dev` |
 | `dataprism.hazelcast.identity-cache-ttl` | unset | The identity cache TTL; follows the privacy scope lifetime when unset |
 | `dataprism.hazelcast.join.mode` | unset | `tcp-ip`, `kubernetes` or `none` |
@@ -239,16 +238,20 @@ references, not secrets, and the configuration binder must reject a literal
 key, password, token, or private-key value.
 
 ```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://issuer.example.internal
+          audiences: data-prism-mcp
+          jwk-set-uri: https://issuer.example.internal/.well-known/jwks.json
 dataprism:
   transport:
     mode: http
     http:
       path: /mcp
   security:
-    jwt:
-      issuer: https://issuer.example.internal
-      audience: data-prism-mcp
-      jwk-set-uri: https://issuer.example.internal/.well-known/jwks.json
     caller-claims:
       principal: sub
       roles: roles
@@ -285,11 +288,14 @@ dataprism:
         trust-reference: CUSTOMER_MTLS_TRUST_REF
 ```
 
-The Spring Boot starter additionally requires application beans for every
-configured source and for `IdentityResolver`. The standalone server uses the
-same validation, but can only expose adapters packaged and reviewed with that
-distribution. In either mode, a missing adapter or resolver is a startup
-refusal.
+The Spring Boot starter additionally requires an application adapter bean for
+every configured source. An `IdentityResolver` bean is needed only with two or
+more sources; with exactly one source and no resolver configured, the defaulted
+pass-through applies (see [`dataprism.identity.resolver`](#dataprismidentityresolver)).
+The standalone server uses the same validation, but can only expose adapters
+packaged and reviewed with that distribution. In either mode, a missing adapter
+is a startup refusal, and so is a missing resolver when two or more sources are
+served.
 
 ### `dataprism.security-policy`: case authorisation and client allowlist
 
@@ -347,14 +353,37 @@ run does not consult that bean, by the parent's own explicit setting.
 ### `dataprism.identity.resolver`
 
 Selects a built-in `IdentityResolver` bean for an operator with no Java to
-write. `pass-through` is the one accepted value — it selects
+write. `pass-through` is the one accepted value: it selects
 `PassThroughIdentityResolver`, correct only when every configured source
-genuinely shares the same identifier already; an application-supplied
-`IdentityResolver` bean always wins over it, never producing two. Any other
-non-blank value refuses startup with `UNSUPPORTED_IDENTITY_RESOLVER`. Leaving
-the property unset (or blank) selects nothing: with no `IdentityResolver`
-bean present either way — neither the built-in one nor an application-
-supplied one — startup refuses with `MISSING_IDENTITY_RESOLVER`.
+genuinely shares the same identifier already. An `IdentityResolver` bean that
+the application or an extension declares with a visible type wins over it,
+never producing two, because the starter loads last (see
+[Load order](#load-order)). Any other non-blank value refuses startup with
+`UNSUPPORTED_IDENTITY_RESOLVER`.
+
+A blank value (for example an empty environment variable) is not the same as
+unset: it selects no built-in resolver and does not enable the default, so
+without an `IdentityResolver` bean startup refuses with
+`MISSING_IDENTITY_RESOLVER` ("provide an IdentityResolver bean"), even with one
+source. Unset the variable or give it the value `pass-through`.
+
+Left unset, `pass-through` is the default, but only while exactly one source is
+served. With two or more sources and no resolver configured, startup refuses
+with `MISSING_IDENTITY_RESOLVER`: a pass-through resolver would use one key for
+every source and silently join records from sources that key a person
+differently. Set `dataprism.identity.resolver: pass-through` to accept that
+explicitly, or supply an `IdentityResolver` bean. With the default in use, a
+second `IdentityResolver` bean that was not visible while the definitions were
+registered (a `@Bean` method declared to return `Object`) also refuses with
+`MISSING_IDENTITY_RESOLVER`, because the default would silently replace it.
+The rule is presence, not selection: it refuses even when that bean is
+`@Primary` or was created first and is the one actually used. Declare it with a
+type that names `IdentityResolver`, or set the property. A
+custom `ContextOrchestrator`
+(any that is not the framework's `DefaultContextOrchestrator`) also needs the
+property or a bean, because the framework cannot see how many sources it
+serves; so does a context with no orchestrator, which is usually a context with
+no data source configured.
 
 ### `dataprism.audit`
 
@@ -556,9 +585,9 @@ Refusal codes, each at startup:
 - `AUDIT_JSON_DIRECTORY_SAME_AS_AUDIT` -- `json-directory` is the audit `directory`, or inside it, or contains it.
 - `AUDIT_JSON_DIRECTORY_UNUSABLE` -- `json-directory` cannot be opened for writing. The path is logged server-side only, never in the message.
 
-`writer-id` is required for **every** sink, not only `hash-chained` — a
-missing one refuses startup with `MISSING_AUDIT_WRITER` regardless of which
-sink is configured. It need not be unique per boot: each boot mints its own
+`writer-id` applies to **every** sink, not only `hash-chained`. When unset it is
+derived from `spring.application.name`; with both unset, startup refuses with
+`MISSING_AUDIT_WRITER` regardless of which sink is configured. It need not be unique per boot: each boot mints its own
 `instanceId` as `<writer-id>/<uuid>` (see `docs/audit.md`), so the same
 `writer-id` across restarts is expected, not a collision. It must not itself
 contain `/` — `AuditRecorder` splits `instanceId` on that character, so a
@@ -902,6 +931,112 @@ Naming `io.modelcontextprotocol` (or one of its loggers) at DEBUG or INFO
 yourself overrides the pin. That is unsupported in production, because it logs
 client arguments.
 
+## Defaults and derived settings
+
+A Spring Boot developer sets only what is a security decision. The settings
+below are defaulted or taken from Spring's own properties, and every one of
+them is printed once at startup, at INFO, with its origin, so that nothing is
+silent. A value you set yourself is not listed, except the topology, which is
+always listed. The report never prints a secret or a key reference. It prints
+the JWT issuer, and never the JWKS location.
+
+| Setting | Default or derivation | Origin shown in the startup report |
+|---|---|---|
+| `dataprism.privacy.profile` | `DEFAULT` | `default` |
+| `dataprism.privacy.scope-lifetime` | `PT8H` | `default` |
+| `dataprism.identity.resolver` | `pass-through`, only while exactly one source is served | `default: one source served` |
+| `dataprism.hazelcast.topology` | `single-node` | `default; each replica runs alone, so budgets and limits are per replica`, or `set` |
+| `dataprism.transport.mode` | `http` | `default` |
+| `dataprism.audit.writer-id` | the value of `spring.application.name`, when `writer-id` is not set | `derived from spring.application.name` |
+| JWT issuer | `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `derived from spring.security.oauth2.resourceserver.jwt.issuer-uri` |
+| JWT audiences | `spring.security.oauth2.resourceserver.jwt.audiences` | `derived from spring.security.oauth2.resourceserver.jwt.audiences` |
+| JWT keys | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` when set; otherwise issuer discovery through the issuer | `derived from spring.security.oauth2.resourceserver.jwt.jwk-set-uri`, or `derived: spring.security.oauth2.resourceserver.jwt.jwk-set-uri is unset, so keys are found through spring.security.oauth2.resourceserver.jwt.issuer-uri` |
+
+Still required, with no default, because each is a security decision: the HMAC
+key reference (`dataprism.privacy.hmac-key`), the caller-claim mappings
+(`dataprism.security.caller-claims`), the security policy
+(`dataprism.security-policy`, including case authorisation and the client
+allowlist), and the audit sink (`dataprism.audit.sink`).
+
+### Scope lifetime
+
+`dataprism.privacy.scope-lifetime` defaults to `PT8H`, one working session. It
+does not rotate pseudonyms: the scope id is the case id, and the pseudonym is
+derived from it with no expiry in either. The lifetime caps how long the
+scope's cached identities, re-identification entries and scope-length links
+are kept. A scope is extended on each request, so in practice it is an idle
+limit. The caller's token expiry also caps it.
+
+### Topology
+
+`dataprism.hazelcast.topology` defaults to `single-node`: each replica runs
+alone, so budgets and limits are per replica. When the topology is defaulted and
+`KUBERNETES_SERVICE_HOST` is set to a non-blank value, startup logs one WARN
+that replicas will not share state, and does not refuse. An explicit
+`single-node` gives no WARN. Any cluster-only setting (`join`, `member`,
+`cluster-name`, `security`, `trusted-network`, `approval-minimum-members`,
+`lock-timeout`, `approval-sweep-interval`) without an explicit `embedded`
+topology refuses with `CLUSTER_SETTINGS_IGNORED`, naming the setting. So does an
+application-supplied `PrivacyCluster` bean with the topology unset or `single-node`:
+the bean would have no effect and budgets, pauses and approvals would be per
+replica. Set `embedded` or remove the bean. An application that keeps the bean
+but sets `single-node`, for example in a development profile, is refused too.
+`dataprism.reidentification.enabled` without an explicit `embedded` topology
+refuses as before. There is no missing-topology refusal any more.
+
+### Load order
+
+`DataPrismAutoConfiguration` loads last (`@AutoConfigureOrder(Ordered.LOWEST_PRECEDENCE)`),
+so a default it supplies steps aside for a bean an application or an extension
+auto-configuration declares with `@ConditionalOnMissingBean`: the identity
+resolver, the scope budget, the oversight state, the approval store and the
+rest. The JWT decoder is an auto-configuration of its own
+(`JwtDecoderSupport$Configuration`), also last among ours, and ordered before
+Boot's `OAuth2ResourceServerAutoConfiguration` by name, so Boot's decoder never
+applies. A decoder that an application defines wins over both.
+
+Limits, none of them a defect:
+
+- An extension that declares `after = DataPrismAutoConfiguration`, or the same
+  lowest order and a name that sorts later, can still lose its bean to ours.
+- The reverse also holds. An extension whose bean is `@ConditionalOnBean` on a
+  bean of the starter (for example `AuditRecorder`) must declare
+  `after = DataPrismAutoConfiguration`. Without it, an unordered extension is
+  evaluated before the starter's beans exist, the condition does not match, and
+  the bean is skipped without a message.
+- A decoder in an extension that sorts after Boot's class loses to Boot's, as it
+  does in plain Spring Boot.
+- A lazy bean typed `Object` is not seen until it is created. For the identity
+  resolver the starter checks once, when startup has created the singletons: a
+  bean of that kind created by then makes it refuse `MISSING_IDENTITY_RESOLVER`.
+  A lazy one is not seen, the default stays in use, and nothing warns. Declare
+  the bean with a type that names `IdentityResolver`. For other beans it is not
+  detected.
+- A `PrivacyCluster` bean in a parent context is not seen.
+- Excluding the starter takes both classes: `spring.autoconfigure.exclude` must
+  list `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration` and
+  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration`.
+  With only the first, a servlet application with no `JwtDecoder` bean of its own
+  fails at startup with `NoSuchBeanDefinitionException: No bean named
+  'dataPrismPropertiesValidated'`, because the decoder is still registered and
+  depends on a bean the excluded class declares.
+
+### JWT settings
+
+The JWT settings are Spring's own. `issuer-uri` is the trusted issuer. With
+`jwk-set-uri` set, keys are fetched from it with no discovery; with it unset,
+keys are found through issuer discovery on the issuer. `audiences` is a list: a
+token must carry at least one of them, as in Spring Security, and an empty list
+refuses with `MISSING_JWT_AUDIENCE`. Every existing check applies to the derived
+values: an HTTPS location (plain HTTP is refused, local addresses included,
+`INVALID_JWT_LOCATION`),
+the issuer and audience validators, and `OPERATOR_AUDIENCE_SHARED`.
+
+The `dataprism.security.jwt` keys are gone. Any key under `dataprism.security.jwt`
+(for example `issuer`, `audience`, `jwk-set-uri` or `issuer-discovery-uri`, or
+their environment-variable forms) refuses startup with `JWT_SETTINGS_MOVED`; the
+message names the Spring key to use and never a configured value.
+
 ## Oversight, re-identification and the operator surface
 
 Three groups, all off or empty by default. Together they turn the oversight and
@@ -973,7 +1108,7 @@ keep their existing meaning and are checked first.
 |---|---|
 | `MISSING_OPERATOR_SECURITY` | Enabled without a valid `port`, `required-audience` or `required-scope` |
 | `OPERATOR_PORT_SHARED` | `port` equal to `server.port` |
-| `OPERATOR_AUDIENCE_SHARED` | `required-audience` equal to `dataprism.security.jwt.audience`, which would let one token serve both surfaces |
+| `OPERATOR_AUDIENCE_SHARED` | `required-audience` equal to any entry of `spring.security.oauth2.resourceserver.jwt.audiences`, which would let one token serve both surfaces |
 | `INVALID_OPERATOR_ADDRESS` | `address` is set and cannot be resolved to an address |
 | `REIDENTIFICATION_MODULE_MISSING` | `dataprism.reidentification.enabled=true` with `data-prism-reidentification` absent from the classpath. The standalone server carries it; an embedded application using the starter must add it |
 
@@ -1129,7 +1264,9 @@ headings) is listed there, not here.
 | `FIXTURE_DEVELOPMENT_STDIO_ONLY` | `dataprism.transport.fixture-development` is set with a mode other than `stdio` |
 | `INVALID_HTTP_PATH` | a configured HTTP path does not start with `/`, contains `//`, or contains `?` |
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | the HTTP transport is on and no `McpTransportContextExtractor<HttpServletRequest>` bean exists |
-| `MISSING_JWT_ISSUER`, `MISSING_JWT_AUDIENCE` | a protected deployment without `dataprism.security.jwt.issuer` or `audience` |
+| `MISSING_JWT_ISSUER`, `MISSING_JWT_AUDIENCE` | a protected deployment without `spring.security.oauth2.resourceserver.jwt.issuer-uri` or `audiences` |
+| `JWT_SETTINGS_MOVED` | any key under `dataprism.security.jwt` is set; the JWT settings are `spring.security.oauth2.resourceserver.jwt.*` |
+| `JWT_SETTINGS_UNSUPPORTED` | `spring.security.oauth2.resourceserver.jwt.jws-algorithms` (either form) or `public-key-location` is set; the decoder reads neither. Supply your own `JwtDecoder` bean to use them |
 | `INVALID_JWT_LOCATION` | not exactly one of the JWKS URI and the issuer-discovery URI, or one that is not an approved HTTPS URI |
 | `JWT_DISCOVERY_FAILED` | issuer discovery did not return usable metadata |
 | `MISSING_CALLER_CLAIM` | the principal or roles claim mapping under `dataprism.security.caller-claims` is blank |
@@ -1189,7 +1326,7 @@ headings) is listed there, not here.
 evaluation JWT issuer, published as
 `ghcr.io/aindriub/data-prism-quickstart-issuer`. It mints tokens for one
 synthetic issuer/audience pair only, and is never a general-purpose identity
-provider. Pointing a deployment's `dataprism.security.jwt.jwk-set-uri` at
+provider. Pointing a deployment's `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` at
 it — its public signing key is served at `/jwks`, not
 `/.well-known/jwks.json` — is only ever useful for local evaluation: doing so
 still does not permit an unauthenticated call, since every request must carry
@@ -1206,7 +1343,7 @@ authenticated HTTP deployment, never the stdio fixture-development path.
 |---|---|---|
 | Inbound security | Issuer, audience, trusted claim names, role-to-capability policy | JWT-to-`AuthenticatedCaller` integration and HTTP resource-server wiring |
 | Privacy pipeline | Selected profile, neutral locale, scope lifetime, key reference | Reviewed profile implementation, key-provider integration, and the single scrubbed mapper |
-| Sources | Named adapter selection, base URL, timeout, mTLS/credential references | `DataSourceAdapter`, annotated model types, endpoint paths and response conversion. `IdentityResolver` too, unless `dataprism.identity.resolver: pass-through` selects the built-in `PassThroughIdentityResolver` instead |
+| Sources | Named adapter selection, base URL, timeout, mTLS/credential references | `DataSourceAdapter`, annotated model types, endpoint paths and response conversion. `IdentityResolver` too, when two or more sources are served; with exactly one source the defaulted pass-through (`PassThroughIdentityResolver`) applies unless a bean is supplied |
 | Operations | Audit/metric sink selection and references; embedded Hazelcast settings | Approved sink/registry/provider implementations and lifecycle wiring |
 
 Neither configuration nor application code may make a concrete connector a

@@ -115,9 +115,9 @@ class QuickstartSmokeIT {
         serverPort = freePort();
         List<String> serverArguments = List.of(
                 "--server.port=" + serverPort,
-                "--dataprism.security.jwt.issuer=" + ISSUER_ID,
-                "--dataprism.security.jwt.audience=" + AUDIENCE,
-                "--dataprism.security.jwt.jwk-set-uri=https://127.0.0.1:" + issuerPort + "/jwks",
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + ISSUER_ID,
+                "--spring.security.oauth2.resourceserver.jwt.audiences=" + AUDIENCE,
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:" + issuerPort + "/jwks",
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",

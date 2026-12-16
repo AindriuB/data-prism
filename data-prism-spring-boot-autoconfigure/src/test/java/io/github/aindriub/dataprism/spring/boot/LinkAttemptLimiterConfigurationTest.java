@@ -93,7 +93,7 @@ class LinkAttemptLimiterConfigurationTest {
     static class InjectingClusterWideLimiter {
         @Bean ClusterWideLinkAttemptLimiter injectingLimiter(DataPrismProperties properties,
                                                              io.github.aindriub.dataprism.hazelcast.PrivacyCluster cluster) {
-            Probe.issuerSeen = properties.getSecurity().getJwt().getIssuer();
+            Probe.issuerSeen = properties.getSecurity().effectiveJwt().getIssuer();
             return new StubClusterWide();
         }
 

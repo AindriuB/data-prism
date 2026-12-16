@@ -2,21 +2,25 @@
 # of this is a production configuration — see docs/quickstart.md and
 # docs/configuration.md for what each of these settings means and how a real
 # deployment would choose it instead.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # fixture-only: must equal data-prism-quickstart-issuer's own
+          # quickstart.issuer.issuer-id / .audience (see its application.yaml).
+          issuer-uri: ${QUICKSTART_ISSUER_ID:https://issuer.quickstart.invalid}
+          audiences: ${QUICKSTART_AUDIENCE:data-prism-quickstart-mcp}
+          # fixture-only: "issuer" is this Compose network's own issuer service -
+          # see compose.yaml. A real deployment points this at an organisation's
+          # own identity provider.
+          jwk-set-uri: https://issuer:8544/jwks
 dataprism:
   transport:
     mode: http
     http:
       path: /mcp
   security:
-    jwt:
-      # fixture-only: must equal data-prism-quickstart-issuer's own
-      # quickstart.issuer.issuer-id / .audience (see its application.yaml).
-      issuer: ${QUICKSTART_ISSUER_ID:https://issuer.quickstart.invalid}
-      audience: ${QUICKSTART_AUDIENCE:data-prism-quickstart-mcp}
-      # fixture-only: "issuer" is this Compose network's own issuer service —
-      # see compose.yaml. A real deployment points this at an organisation's
-      # own identity provider.
-      jwk-set-uri: https://issuer:8544/jwks
     caller-claims:
       principal: sub
       roles: roles

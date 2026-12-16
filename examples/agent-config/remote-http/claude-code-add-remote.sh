@@ -19,7 +19,7 @@
 #                      docs/quickstart.md) for local testing, or your
 #                      organisation's OIDC/OAuth2 identity provider for a
 #                      real deployment (docs/configuration.md,
-#                      `dataprism.security.jwt`) — never a value invented or
+#                      `spring.security.oauth2.resourceserver.jwt`) — never a value invented or
 #                      stored here.
 # DATAPRISM_MCP_NAME   Optional. Server name Claude Code registers under.
 #                      Defaults to "data-prism".

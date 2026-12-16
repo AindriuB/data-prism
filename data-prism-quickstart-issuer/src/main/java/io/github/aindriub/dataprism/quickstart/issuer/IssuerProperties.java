@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * The two facts a token consumer must agree with this issuer on: what
  * {@code iss} it will sign and what {@code aud} it will stamp on a minted
  * token. Both must match the standalone server's own
- * {@code dataprism.security.jwt.issuer} / {@code .audience} exactly, or the
+ * {@code spring.security.oauth2.resourceserver.jwt.issuer-uri} / {@code .audiences} exactly, or the
  * server's {@code JwtIssuerValidator} / audience check refuses every token
  * this process mints.
  */

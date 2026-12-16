@@ -68,7 +68,8 @@ class PrivacyExtensionPointsTest {
      * #callerExtractor()} changed.
      */
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class,
+                    io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(valid());
 
     @Test
@@ -110,6 +111,14 @@ class PrivacyExtensionPointsTest {
         });
     }
 
+    @Test
+    void an_application_bean_cannot_take_the_name_of_the_identity_resolver_guard() {
+        context.withUserConfiguration(IntegrationsWithShadowedGuard.class).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(result.getStartupFailure().getMessage()).contains("dataPrismIdentityResolverGuard");
+        });
+    }
+
     private static String rootMessage(Throwable failure) {
         Throwable current = failure;
         while (current.getCause() != null) {
@@ -120,8 +129,8 @@ class PrivacyExtensionPointsTest {
 
     private static String[] valid() {
         return new String[] {
-                "dataprism.security.jwt.issuer=https://issuer.example", "dataprism.security.jwt.audience=mcp",
-                "dataprism.security.jwt.jwk-set-uri=https://issuer.example/jwks",
+                "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example", "spring.security.oauth2.resourceserver.jwt.audiences=mcp",
+                "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.example/jwks",
                 "dataprism.security.caller-claims.principal=sub", "dataprism.security.caller-claims.roles=roles",
                 "dataprism.security.caller-claims.investigation=case_id",
                 // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
@@ -170,6 +179,14 @@ class PrivacyExtensionPointsTest {
         @Bean
         LlmResponseValidator extraValidator() {
             return (response, prohibited, emitted, ctx) -> ValidationResult.ok();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class IntegrationsWithShadowedGuard extends ReviewedIntegrations {
+        @Bean("dataPrismIdentityResolverGuard")
+        Object shadow() {
+            return new Object();
         }
     }
 }

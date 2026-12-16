@@ -17,9 +17,9 @@ class SecurityConfigTest {
     @Test
     void jwtDecoderBeanDelegatesToTheSharedSupportClass() {
         DataPrismProperties properties = new DataPrismProperties();
-        properties.getSecurity().getJwt().setIssuer("https://issuer.example");
-        properties.getSecurity().getJwt().setAudience("data-prism-mcp");
-        properties.getSecurity().getJwt().setJwkSetUri("https://keys.example/jwks");
+        properties.getSecurity().effectiveJwt().setIssuer("https://issuer.example");
+        properties.getSecurity().effectiveJwt().setAudiences(java.util.List.of("data-prism-mcp"));
+        properties.getSecurity().effectiveJwt().setJwkSetUri("https://keys.example/jwks");
 
         JwtDecoder decoder = new SecurityConfig().jwtDecoder(properties);
 

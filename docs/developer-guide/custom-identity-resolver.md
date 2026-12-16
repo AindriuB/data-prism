@@ -207,19 +207,30 @@ by then and does not step aside for a later, unconditional bean. The result
 is two `IdentityResolver` beans in the same context, and startup fails
 wherever something asks for exactly one —
 `OrchestrationWiring.dataPrismContextOrchestrator` (imported by
-`DataPrismAutoConfiguration`) does (`OrchestrationWiring.java:42`).
+`DataPrismAutoConfiguration`) does (`OrchestrationWiring.java:63-64`).
 
 The general rule: order your own `@AutoConfiguration` *before* whichever
 class supplies the `@ConditionalOnMissingBean` default in your deployment —
 never rely on where either class happens to land unordered. For the
 quickstart, that default-supplying class is `QuickstartExtensionAutoConfiguration`
-itself. It is a different class if you instead rely on
-`dataprism.identity.resolver: pass-through` (below) with no
-`QuickstartExtensionAutoConfiguration` involved at all: that setting's
-default comes from the package-private `IdentityResolverSelection`
-configuration class that `DataPrismAutoConfiguration` `@Import`s first
-(`IdentityResolverSelection.java:30-37`), so the class to order before is
-`DataPrismAutoConfiguration`, not `QuickstartExtensionAutoConfiguration`.
+itself. The starter's own default needs no ordering from you: with
+`dataprism.identity.resolver` unset or `pass-through`, it comes from the
+package-private `IdentityResolverSelection` configuration class
+(`IdentityResolverSelection.java:27-35`), and `DataPrismAutoConfiguration`
+loads last (`@AutoConfigureOrder(Ordered.LOWEST_PRECEDENCE)`), so any
+`IdentityResolver` bean your extension declares, conditional or not, is already
+registered when the default's `@ConditionalOnMissingBean` is evaluated and the
+default steps aside.
+
+Limits of that: an extension that declares `after = DataPrismAutoConfiguration`,
+or the same lowest order and a class name that sorts later, is registered after
+the default and can lose its bean to it. A lazy `@Bean` method declared to return
+`Object` is not seen as an `IdentityResolver` until it is created. The starter
+checks once, when startup has created the singletons: a bean of that kind that
+exists by then makes it refuse `MISSING_IDENTITY_RESOLVER`, saying a second
+resolver exists beside the default. A lazy one has not been created, so it is
+not seen, the default stays in use, and nothing warns. Declare the bean with a
+type that names `IdentityResolver`.
 `ExampleOrderedIdentityResolverAutoConfiguration` names
 `QuickstartExtensionAutoConfiguration` directly with
 `@AutoConfiguration(before = QuickstartExtensionAutoConfiguration.class)`,
@@ -232,9 +243,9 @@ since this module already depends on it at compile time:
 An extension that would rather not take a compile-time dependency just to
 name a class this way can use `beforeName` instead, with the fully qualified
 class name as a string — `@AutoConfiguration(beforeName =
-"io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration")`, for
-example, orders before `DataPrismAutoConfiguration` without importing its
-type at all.
+"io.github.aindriub.dataprism.quickstart.extension.QuickstartExtensionAutoConfiguration")`,
+for example, orders before `QuickstartExtensionAutoConfiguration` without
+importing its type at all.
 
 `IdentityResolverOrderingTest` proves both directions of this, feeding
 `QuickstartExtensionAutoConfiguration` and the reader's own
@@ -253,18 +264,19 @@ Hazelcast-topology configuration this module does not own, so this is a
 faithful minimal reproduction of the ambiguity, not a boot of production
 wiring; see the test's own Javadoc.
 
-Either way, `Preflights.dataPrismIdentityResolverPreflight` (imported by `DataPrismAutoConfiguration`)
-refuses to start with no `IdentityResolver` bean in the context at all, from
-any source — registering one, whichever way, is not optional. A resolver can
-also be supplied with no application code at all, by setting
-`dataprism.identity.resolver: pass-through`
-(`IdentityResolverSelection.java:30-37`) — a separate, built-in
-`PassThroughIdentityResolver` registration from `DataPrismAutoConfiguration`
-itself, not from the quickstart's own `@AutoConfiguration` class. Pair that
-setting with an extension's own unconditional `IdentityResolver` bean and the
-same two-bean risk applies, but relative to `DataPrismAutoConfiguration`
-rather than `QuickstartExtensionAutoConfiguration` — the general rule above
-is what to follow, not this page's one worked example.
+Whichever way you register one, a resolver is required only when more than one source is served.
+With one source and no `IdentityResolver` bean, the starter registers a
+defaulted `PassThroughIdentityResolver` (`IdentityResolverSelection.java:27-35`)
+and prints it in the startup report, since the one source's own key is then the
+only key there is. With two or more sources and no resolver, startup refuses
+`MISSING_IDENTITY_RESOLVER` (`IdentityResolverGuard`), because a pass-through
+resolver would use one key for every source. Register a resolver, or set
+`dataprism.identity.resolver: pass-through` to accept that explicitly, which
+needs no application code: it selects a built-in `PassThroughIdentityResolver`
+registered by `DataPrismAutoConfiguration` itself, not by the quickstart's own
+`@AutoConfiguration` class. Pair that setting with an extension's own
+unconditional `IdentityResolver` bean and the bean wins, because the starter
+loads last and its `@ConditionalOnMissingBean` default steps aside.
 
 ## Running the example's tests
 

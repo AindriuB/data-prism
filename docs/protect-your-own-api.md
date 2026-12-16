@@ -60,8 +60,8 @@ destination, without writing code.
   about the steps changes.
 - A JWT issuer your own deployment trusts. This walkthrough mints tokens from
   `data-prism-quickstart-issuer`, a local fixture issuer this repository also
-  ships. A real deployment points `dataprism.security.jwt.issuer` and
-  `dataprism.security.jwt.jwk-set-uri` at its own identity provider instead —
+  ships. A real deployment points `spring.security.oauth2.resourceserver.jwt.issuer-uri` and
+  `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` at its own identity provider instead —
   see `docs/configuration.md`; nothing about the JSON REST connector changes
   that.
 
@@ -249,48 +249,32 @@ its own (`ConfiguredJsonSourcesAutoConfiguration`,
 `ConfiguredJsonSourcesInitializer`) — that registration belongs to the
 connector's own jar, not to anything you write.
 
-## The identity resolver — one property, opt-in
+## The identity resolver — one property, one source by default
 
-Data Prism refuses to start with no `IdentityResolver` bean present; a
-configuration-driven source is not exempt from that. `dataprism.identity.resolver`
-selects the built-in default from configuration, so a deployment where every
-source genuinely keys its records on the same subject id needs no Java for
-this either:
+`dataprism.identity.resolver` selects the built-in default from
+configuration, so a deployment where every source genuinely keys its records
+on the same subject id needs no Java for this either:
 
 ```
 --dataprism.identity.resolver=pass-through
 ```
 
-This is an explicit opt-in, not a default: omit it and startup refuses with
-`MISSING_IDENTITY_RESOLVER`. Name anything other than `pass-through` and it
-refuses with `UNSUPPORTED_IDENTITY_RESOLVER` rather than falling back
-silently. Both are proven below, not just asserted. `pass-through` means the
-source's own record key — here, `customerId`, the field `subject-json-path`
-names above — *is* the canonical subject id, used as-is, with no lookup or
-matching step in between. If your sources disagree about identity —
-different customer numbers across systems, a probabilistic match — this
-property cannot express that; you still need a real `IdentityResolver` and
-the Java path in `docs/extending.md`.
-
-**PROOF: omitting the property refuses startup.** The same server command as
-below (see "Run it"), with `--dataprism.identity.resolver=pass-through`
-deleted and nothing else changed:
-
-```
-***************************
-APPLICATION FAILED TO START
-***************************
-
-Description:
-
-Data Prism refused to start: a required piece of deployment configuration is missing, invalid, or unsafe.
-
-Refusal: DataPrismConfigurationException: MISSING_IDENTITY_RESOLVER
-
-Action:
-
-Supply the configuration this refusal names. See the deployment contract in docs/configuration.md for what `MISSING_IDENTITY_RESOLVER` requires, and docs/quickstart.md for a runnable, fully-configured demo to compare against.
-```
+You can leave it out for this walkthrough, which serves one source: with the
+property unset, `pass-through` is the default while exactly one source is
+served, and the startup report lists it as defaulted. With two or more sources
+and no resolver, startup refuses with `MISSING_IDENTITY_RESOLVER`, because a
+pass-through resolver would use one key for every source and silently join
+records from sources that key a person differently. Set the property
+explicitly to accept that, or supply an `IdentityResolver` bean. See
+[`docs/configuration.md`](configuration.md#dataprismidentityresolver). Name
+anything other than `pass-through` and startup refuses with
+`UNSUPPORTED_IDENTITY_RESOLVER` rather than falling back silently; that is
+proven below, not just asserted. `pass-through` means the source's own record
+key — here, `customerId`, the field `subject-json-path` names above — *is* the
+canonical subject id, used as-is, with no lookup or matching step in between.
+If your sources disagree about identity — different customer numbers across
+systems, a probabilistic match — this property cannot express that; you still
+need a real `IdentityResolver` and the Java path in `docs/extending.md`.
 
 **PROOF: an unrecognised value refuses startup.** The same command with
 `--dataprism.identity.resolver=probabilistic-match` instead:
@@ -336,9 +320,9 @@ java \
   -jar data-prism-server/target/data-prism-server-0.8.0.jar \
   --server.port=8080 \
   --dataprism.identity.resolver=pass-through \
-  --dataprism.security.jwt.issuer=https://issuer.walkthrough.invalid \
-  --dataprism.security.jwt.audience=data-prism-walkthrough \
-  --dataprism.security.jwt.jwk-set-uri=https://127.0.0.1:8544/jwks \
+  --spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.walkthrough.invalid \
+  --spring.security.oauth2.resourceserver.jwt.audiences=data-prism-walkthrough \
+  --spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:8544/jwks \
   --dataprism.security.caller-claims.principal=sub \
   --dataprism.security.caller-claims.roles=roles \
   --dataprism.security.caller-claims.investigation=case_id \
@@ -589,7 +573,6 @@ Every code fence above was executed, not transcribed:
 | The two fixtures' health checks | `curl -sk https://127.0.0.1:8543/health` and `curl -sk https://127.0.0.1:8544/health`, against processes started with the `java -jar data-prism-quickstart-fixtures/...`/`data-prism-quickstart-issuer/...` commands in "Build the jars, then start the two fixtures" |
 | Server starts, no `dataprism.sources.customer-api` entry anywhere on the command line | `java -Dloader.path=data-prism-connectors-rest/target/data-prism-connectors-rest-0.7.0.jar -Ddataprism.json-sources.config-location=file:examples/json-sources/customer-api.yaml -jar data-prism-server/target/data-prism-server-0.7.0.jar ...` (re-run on 2026-10-20 against the 0.7.0 jars built from the release branch; server log, "Started DataPrismServerApplication") |
 | `GET /health` | `curl -s http://127.0.0.1:8080/health` |
-| `MISSING_IDENTITY_RESOLVER` | the same server command with `--dataprism.identity.resolver=pass-through` removed |
 | `UNSUPPORTED_IDENTITY_RESOLVER` | the same server command with `--dataprism.identity.resolver=probabilistic-match` |
 | The pseudonymised `get_entity_context` response, SSE frame included | the `initialize` / `notifications/initialized` / `tools/call` sequence in "Get a token and call it", run against a token freshly minted by `curl -sk -X POST https://127.0.0.1:8544/token` |
 | The missing-`timeout` refusal | the same server command, config-location pointed at the `sed`-produced `$DP_WALKTHROUGH_SCRATCH_DIR/customer-api-no-timeout.yaml` |

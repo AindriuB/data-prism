@@ -168,7 +168,7 @@ class McpHttpEndToEndTest {
                 .run(
                         "--server.port=0",
                         "--dataprism.catalog.real-names-scopes[0]=case:" + CASE_ID,
-                        "--dataprism.security.jwt.jwk-set-uri=https://127.0.0.1:" + jwksPort + "/jwks");
+                        "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:" + jwksPort + "/jwks");
         port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
     }
 

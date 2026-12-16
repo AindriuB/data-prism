@@ -138,10 +138,10 @@ class JwtDecoderSupportTest {
 
     private static DataPrismProperties jwtProperties(String issuer, String jwkSetUri, String issuerDiscoveryUri) {
         DataPrismProperties properties = new DataPrismProperties();
-        properties.getSecurity().getJwt().setIssuer(issuer);
-        properties.getSecurity().getJwt().setAudience("data-prism-mcp");
-        properties.getSecurity().getJwt().setJwkSetUri(jwkSetUri);
-        properties.getSecurity().getJwt().setIssuerDiscoveryUri(issuerDiscoveryUri);
+        properties.getSecurity().effectiveJwt().setIssuer(issuer);
+        properties.getSecurity().effectiveJwt().setAudiences(java.util.List.of("data-prism-mcp"));
+        properties.getSecurity().effectiveJwt().setJwkSetUri(jwkSetUri);
+        properties.getSecurity().effectiveJwt().setIssuerDiscoveryUri(issuerDiscoveryUri);
         return properties;
     }
 }

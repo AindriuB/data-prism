@@ -217,9 +217,9 @@ public final class OperatorHarness implements AutoCloseable {
 
         List<String> arguments = new ArrayList<>(List.of(
                 "--server.port=0", "--spring.main.banner-mode=off",
-                "--dataprism.security.jwt.issuer=" + ISSUER,
-                "--dataprism.security.jwt.audience=" + MCP_AUDIENCE,
-                "--dataprism.security.jwt.jwk-set-uri=" + jwksUri,
+                "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + ISSUER,
+                "--spring.security.oauth2.resourceserver.jwt.audiences=" + MCP_AUDIENCE,
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=" + jwksUri,
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",

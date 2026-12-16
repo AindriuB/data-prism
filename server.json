@@ -62,23 +62,18 @@
           "default": "/app/adapters"
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_ISSUER",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI",
           "description": "OAuth2/OIDC issuer that mints the caller's JWT; required for every protected deployment",
           "isRequired": true
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_AUDIENCE",
-          "description": "Expected JWT audience claim for this deployment; required for every protected deployment",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES",
+          "description": "Accepted JWT audience claim values for this deployment (comma-separated); a token must carry at least one; required for every protected deployment",
           "isRequired": true
         },
         {
-          "name": "DATAPRISM_SECURITY_JWT_JWK_SET_URI",
-          "description": "HTTPS JWKS location used to verify caller JWTs; exactly one of this or DATAPRISM_SECURITY_JWT_ISSUER_DISCOVERY_URI is required, never both",
-          "isRequired": true
-        },
-        {
-          "name": "DATAPRISM_SECURITY_JWT_ISSUER_DISCOVERY_URI",
-          "description": "Alternative HTTPS OIDC issuer-discovery location; set this instead of DATAPRISM_SECURITY_JWT_JWK_SET_URI, never both",
+          "name": "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI",
+          "description": "HTTPS JWKS location used to verify caller JWTs; when unset, keys are found through OIDC discovery on the issuer. The decoder reads no other key under spring.security.oauth2.resourceserver.jwt: setting jws-algorithms or public-key-location refuses startup with JWT_SETTINGS_UNSUPPORTED",
           "isRequired": false
         },
         {
@@ -108,13 +103,15 @@
         },
         {
           "name": "DATAPRISM_PRIVACY_PROFILE",
-          "description": "Name of the reviewed privacy profile implementation to apply; required",
-          "isRequired": true
+          "description": "Privacy profile to apply: DEFAULT or STRICT; optional, defaults to DEFAULT (the startup report lists it as defaulted)",
+          "isRequired": false,
+          "default": "DEFAULT"
         },
         {
           "name": "DATAPRISM_PRIVACY_SCOPE_LIFETIME",
-          "description": "Positive duration (e.g. 8h) a privacy scope's synthetic identities remain valid; required",
-          "isRequired": true
+          "description": "Positive duration (e.g. 8h) that caps how long a privacy scope's cached identities, re-identification entries and scope-length links are kept (pseudonyms do not expire or rotate); optional, defaults to PT8H (the startup report lists it as defaulted)",
+          "isRequired": false,
+          "default": "PT8H"
         },
         {
           "name": "DATAPRISM_PRIVACY_HMAC_KEY_KEY_ID",
@@ -138,7 +135,7 @@
         },
         {
           "name": "DATAPRISM_AUDIT_WRITER_ID",
-          "description": "Writer/instance identity recorded on every audit entry; required",
+          "description": "Writer/instance identity recorded on every audit entry. Required unless SPRING_APPLICATION_NAME is set, which supplies it; the image sets neither, so set one (an explicit value wins; startup refuses MISSING_AUDIT_WRITER with neither)",
           "isRequired": true
         },
         {
@@ -153,8 +150,9 @@
         },
         {
           "name": "DATAPRISM_HAZELCAST_TOPOLOGY",
-          "description": "Cluster read-budget topology: embedded (shared across members that have joined one cluster; set cluster name and join mode) or single-node (enforced per process); required, never defaulted",
-          "isRequired": true
+          "description": "Cluster read-budget topology: embedded (shared across members that have joined one cluster; set cluster name and join mode) or single-node (enforced per process); optional, defaults to single-node, so each replica runs alone (the startup report lists it as defaulted)",
+          "isRequired": false,
+          "default": "single-node"
         },
         {
           "name": "DATAPRISM_HAZELCAST_CLUSTERNAME",
