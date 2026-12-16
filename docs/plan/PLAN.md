@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 (273, 274) has no open decision.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. 274 landed on 2026-12-16 (PR #286); 273 is in review.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -98,7 +98,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 14b | 314 (0.8 migration notes and changelog, PR #262, `703528ae`): done 2026-11-12 (`tasks/retired/314-*.md`) |
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
-| 15 (0.9) | 273, 274 (0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
+| 15 (0.9) | 273, 274 (274 landed 2026-12-16, PR #286, `441a020d`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 (0.9) | 275, 277 |
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
 | 18 (0.9) | 278 (after 276, on `freeze/codes.txt`) |
@@ -401,7 +401,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 defaults the low-stakes settings and derives the JWT settings and writer id from Spring. 274 adds the restricted JSONPath library. 275 keys `json-sources:` fields by restricted JSONPath. 276 auto-configures the security chain, the caller-context extractor and Micrometer metrics. 277 makes configured JSON sources work in an embedded starter application. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 defaults the low-stakes settings and derives the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 keys `json-sources:` fields by restricted JSONPath. 276 auto-configures the security chain, the caller-context extractor and Micrometer metrics. 277 makes configured JSON sources work in an embedded starter application. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278 and 279 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -419,6 +419,18 @@ Owner decisions (each brief carries the options; only OD-283-1 is open):
 - OD-276-1: **decided (a) by the owner, 2026-12-15.** When the host application has no chain of its own, every request needs a JWT except the health probe, so the host application fails closed.
 - OD-277-1: **decided (a) by the owner, 2026-12-15.** The starter depends on `data-prism-connectors-rest`. It stays inert until configured, and no artifact is added.
 - OD-283-1: when to create the template repository, its name and visibility. Recommended: after 0.9.0 is on Central (the spec said after 0.8.0, but the example needs 0.9 features), named `data-prism-starter-template`, public. Creating it needs the owner's own go.
+
+##### 274 follow-ups (PR #286, 2026-12-16)
+
+Open findings of 274, all for 275 to take in when it wires the library in (rig notes on 275 carry them, except f-z39b):
+
+- f-z39b (P3): `JsonPath.parse(null)` throws `NullPointerException`, against "never throws for user input"; a YAML key `null` or `~` binds a null key. Return `Refused(MISSING_ROOT, 0)` and add the case to the refusal table. No note on 275 yet; the brief's Notes line names it.
+- f-t500 (P3, n-83gw): the duplicate-path message prints both paths canonically, so `$.a` and `$['a']` read alike. 275 names the two configured keys in the refusal.
+- f-x1cn (P3, n-n342): `holdsObject` rescans nested arrays at every level under a declared leaf (700 ms for a 2 MB body nested 400 deep). Fix with the location-string item.
+- f-54pj (NOTE, n-29zx): the walker builds one location string per scalar, so a deep, wide, undeclared body can use gigabytes. Stop at the first refusing finding or share one location per array, and test with a deep and wide tree.
+- f-xhpw (NOTE, n-k2p1): the walk recurses per level; keep the default Jackson nesting limit on the feeding mapper.
+- f-e6k3 (NOTE): the result records' `toString()` prints enum names; 275 uses `message()` in any log or exception.
+- f-pdpz (NOTE): closed by this record; the Outcome is refreshed.
 
 #### 0.8 backlog (carried from 0.7)
 
