@@ -9,8 +9,23 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpServer;
-import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManagerFactory;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,98 +46,197 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The JWT settings and the audit writer id come from the Spring properties the developer already has. */
 class SpringDerivedSettingsTest {
-    private static final String ISSUER = "https://issuer.example";
+    private static final String BOOT_CONFIGURATION =
+            "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration";
 
-    /** The decoder the starter's edges build, from the derived settings: the one JwtDecoder bean. */
+    private static Path directory;
+    private static HttpsServer server;
+    private static SSLSocketFactory previousFactory;
+    private static RSAKey key;
+    private static String discoveredJwksUri;
+    private static String issuer;
+
+    /** An application decoder: ours and Boot's must both back off. */
     @Configuration(proxyBeanMethods = false)
-    static class DecoderConfiguration {
+    static class ApplicationDecoder {
         @Bean
-        JwtDecoder jwtDecoder(DataPrismProperties properties) {
-            return JwtDecoderSupport.buildJwtDecoder(properties);
+        JwtDecoder applicationDecoder() {
+            return token -> {
+                throw new BadJwtException("test");
+            };
         }
+    }
+
+    /** A local HTTPS issuer. Its certificate is generated now and trusted only while this class runs. */
+    @BeforeAll
+    static void startFixtureIssuer() throws Exception {
+        directory = Files.createTempDirectory("fixture-issuer");
+        Path keystore = directory.resolve("fixture.p12");
+        Process keytool = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "keytool").toString(),
+                "-genkeypair", "-alias", "fixture", "-keyalg", "RSA", "-keysize", "2048", "-validity", "1",
+                "-dname", "CN=localhost", "-ext", "san=dns:localhost,ip:127.0.0.1", "-storetype", "PKCS12",
+                "-keystore", keystore.toString(), "-storepass", "fixture-pass")
+                .redirectErrorStream(true).start();
+        keytool.getInputStream().readAllBytes();
+        assertThat(keytool.waitFor()).isZero();
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        try (var in = Files.newInputStream(keystore)) {
+            store.load(in, "fixture-pass".toCharArray());
+        }
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(store, "fixture-pass".toCharArray());
+        TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trust.init(store);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
+
+        key = new RSAKeyGenerator(2048).keyID("fixture").generate();
+        byte[] jwks = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
+        server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(context));
+        String base = "https://localhost:" + server.getAddress().getPort();
+        issuer = base;
+        discoveredJwksUri = base + "/jwks";
+        respond("/jwks", jwks);
+        respond("/.well-known/openid-configuration",
+                ("{\"issuer\":\"" + base + "\",\"jwks_uri\":\"" + discoveredJwksUri + "\"}")
+                        .getBytes(StandardCharsets.UTF_8));
+        respond("/plain/.well-known/openid-configuration",
+                ("{\"issuer\":\"" + base + "/plain\",\"jwks_uri\":\"http://localhost/jwks\"}")
+                        .getBytes(StandardCharsets.UTF_8));
+        server.start();
+        previousFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
+        HttpsURLConnection.setDefaultSSLSocketFactory(context.getSocketFactory());
+    }
+
+    @AfterAll
+    static void stopFixtureIssuer() throws Exception {
+        if (previousFactory != null) {
+            HttpsURLConnection.setDefaultSSLSocketFactory(previousFactory);
+        }
+        if (server != null) {
+            server.stop(0);
+        }
+        if (directory != null) {
+            try (var files = Files.walk(directory)) {
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+    }
+
+    private static void respond(String path, byte[] body) {
+        server.createContext(path, exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
     }
 
     private static Map<String, String> derived() {
         Map<String, String> properties = required();
+        properties.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", issuer);
         properties.put("spring.security.oauth2.resourceserver.jwt.audiences", "mcp,mcp-alt");
+        properties.put("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", discoveredJwksUri);
         return properties;
     }
 
+    /** The application, with Boot's own resource-server auto-configuration loaded beside ours. */
+    private static WebApplicationContextRunner withBoot(Map<String, String> properties) {
+        return runner(properties).withConfiguration(AutoConfigurations.of(OAuth2ResourceServerAutoConfiguration.class));
+    }
+
     @Test
-    void the_jwt_settings_are_read_from_spring_s_keys_and_one_decoder_exists() {
-        runner(derived()).withUserConfiguration(DecoderConfiguration.class).run(result -> {
+    void boot_s_configuration_is_ordered_after_ours_by_name_not_by_accident_of_the_alphabet() {
+        assertThat(DataPrismAutoConfiguration.class.getAnnotation(AutoConfiguration.class).beforeName())
+                .contains(OAuth2ResourceServerAutoConfiguration.class.getName())
+                .contains(BOOT_CONFIGURATION);
+    }
+
+    @Test
+    void with_a_jwk_set_uri_our_decoder_is_the_only_one_and_checks_audience_and_issuer() throws Exception {
+        withBoot(derived()).run(result -> {
             assertThat(result).hasNotFailed();
-            assertThat(result).hasSingleBean(JwtDecoder.class);
+            assertThat(result.getBeansOfType(JwtDecoder.class)).containsOnlyKeys("dataPrismJwtDecoder");
             SecurityProperties.Jwt jwt = result.getBean(DataPrismProperties.class).getSecurity().effectiveJwt();
-            assertThat(jwt.getIssuer()).isEqualTo(ISSUER);
+            assertThat(jwt.getIssuer()).isEqualTo(issuer);
             assertThat(jwt.getAudiences()).containsExactly("mcp", "mcp-alt");
-            assertThat(jwt.getJwkSetUri()).isEqualTo("https://issuer.example/jwks");
             assertThat(jwt.getIssuerDiscoveryUri()).isNull();
+            assertDecoderChecks(result.getBean(JwtDecoder.class));
         });
     }
 
     @Test
-    void with_no_jwk_set_uri_keys_come_from_issuer_discovery() {
+    void with_no_jwk_set_uri_keys_come_from_issuer_discovery_through_our_decoder() {
         Map<String, String> properties = derived();
         properties.remove("spring.security.oauth2.resourceserver.jwt.jwk-set-uri");
-        runner(properties).run(result -> {
+        withBoot(properties).run(result -> {
             assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(JwtDecoder.class)).containsOnlyKeys("dataPrismJwtDecoder");
             SecurityProperties.Jwt jwt = result.getBean(DataPrismProperties.class).getSecurity().effectiveJwt();
             assertThat(jwt.getJwkSetUri()).isNull();
-            assertThat(jwt.getIssuerDiscoveryUri()).isEqualTo(ISSUER + "/.well-known/openid-configuration");
+            assertThat(jwt.getIssuerDiscoveryUri()).isEqualTo(issuer + "/.well-known/openid-configuration");
+            assertDecoderChecks(result.getBean(JwtDecoder.class));
         });
     }
 
+    /** Boot's decoder would not look at the discovered location; ours refuses it at startup. */
     @Test
-    void a_plain_http_non_local_issuer_is_refused_with_the_location_code() {
+    void a_discovered_plain_http_jwks_location_is_refused_at_startup() {
         Map<String, String> properties = derived();
         properties.remove("spring.security.oauth2.resourceserver.jwt.jwk-set-uri");
-        properties.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", "http://issuer.example");
-        runner(properties).run(result -> {
+        properties.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", issuer + "/plain");
+        withBoot(properties).run(result -> {
             assertThat(result).hasFailed();
-            assertThat(root(result.getStartupFailure()).getMessage()).startsWith("INVALID_JWT_LOCATION");
+            assertThat(root(result.getStartupFailure()).getMessage()).startsWith("JWT_DISCOVERY_FAILED");
         });
     }
 
-    /**
-     * The decoder checks what was derived: the listed audiences and the issuer. Keys are served from a local
-     * server so a signed token can be verified; startup validation is not run against that http location.
-     */
     @Test
-    void the_derived_decoder_accepts_a_listed_audience_and_rejects_an_unlisted_audience_and_another_issuer()
-            throws Exception {
-        RSAKey key = new RSAKeyGenerator(2048).keyID("fixture").generate();
-        byte[] jwks = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/jwks", exchange -> {
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, jwks.length);
-            try (var body = exchange.getResponseBody()) {
-                body.write(jwks);
-            }
+    void an_application_decoder_is_the_only_decoder() {
+        withBoot(derived()).withUserConfiguration(ApplicationDecoder.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(JwtDecoder.class)).containsOnlyKeys("applicationDecoder");
         });
-        server.start();
-        try {
-            DataPrismProperties properties = new DataPrismProperties();
-            SecurityProperties.Jwt jwt = properties.getSecurity().effectiveJwt();
-            jwt.setIssuer(ISSUER);
-            jwt.setAudiences(List.of("mcp", "mcp-alt"));
-            jwt.setJwkSetUri("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks");
-            JwtDecoder decoder = JwtDecoderSupport.buildJwtDecoder(properties);
-
-            assertThat(decoder.decode(token(key, ISSUER, "mcp-alt")).getSubject()).isEqualTo("someone");
-            assertThatThrownBy(() -> decoder.decode(token(key, ISSUER, "other-audience")))
-                    .isInstanceOf(BadJwtException.class);
-            assertThatThrownBy(() -> decoder.decode(token(key, "https://another-issuer.example", "mcp")))
-                    .isInstanceOf(BadJwtException.class);
-        } finally {
-            server.stop(0);
-        }
     }
 
-    private static String token(RSAKey key, String issuer, String audience) throws JOSEException {
+    @Test
+    void without_the_decoder_class_there_is_no_decoder_bean_and_the_context_starts() {
+        runner(derived()).withClassLoader(new FilteredClassLoader(JwtDecoder.class)).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result).doesNotHaveBean("dataPrismJwtDecoder");
+        });
+    }
+
+    @Test
+    void a_missing_issuer_or_audiences_refuse_with_their_codes_and_a_plain_http_issuer_with_the_location_code() {
+        Map<String, String> noIssuer = derived();
+        noIssuer.remove("spring.security.oauth2.resourceserver.jwt.issuer-uri");
+        withBoot(noIssuer).run(result ->
+                assertThat(root(result.getStartupFailure()).getMessage()).startsWith("MISSING_JWT_ISSUER"));
+        Map<String, String> noAudience = derived();
+        noAudience.remove("spring.security.oauth2.resourceserver.jwt.audiences");
+        withBoot(noAudience).run(result ->
+                assertThat(root(result.getStartupFailure()).getMessage()).startsWith("MISSING_JWT_AUDIENCE"));
+        Map<String, String> plain = derived();
+        plain.remove("spring.security.oauth2.resourceserver.jwt.jwk-set-uri");
+        plain.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", "http://issuer.example");
+        withBoot(plain).run(result ->
+                assertThat(root(result.getStartupFailure()).getMessage()).startsWith("INVALID_JWT_LOCATION"));
+    }
+
+    private static void assertDecoderChecks(JwtDecoder decoder) throws Exception {
+        assertThat(decoder.decode(token(issuer, "mcp-alt")).getSubject()).isEqualTo("someone");
+        assertThatThrownBy(() -> decoder.decode(token(issuer, "other-audience")))
+                .isInstanceOf(BadJwtException.class);
+        assertThatThrownBy(() -> decoder.decode(token("https://another-issuer.example", "mcp")))
+                .isInstanceOf(BadJwtException.class);
+    }
+
+    private static String token(String tokenIssuer, String audience) throws JOSEException {
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-                new JWTClaimsSet.Builder().issuer(issuer).audience(audience).subject("someone")
+                new JWTClaimsSet.Builder().issuer(tokenIssuer).audience(audience).subject("someone")
                         .expirationTime(new Date(System.currentTimeMillis() + 60_000)).build());
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();

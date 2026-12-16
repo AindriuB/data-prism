@@ -38,6 +38,7 @@ dataPrismIdentityResolverGuard | io.github.aindriub.dataprism.spring.boot.Identi
 dataPrismIdentityResolverPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismJsonAuditProjection | io.github.aindriub.dataprism.spring.boot.JsonProjection
 dataPrismJsonAuditProjectionPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
+dataPrismJwtDecoder | org.springframework.security.oauth2.jwt.JwtDecoder
 dataPrismLinkLimiterPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismLinkPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismMcpServlet | org.springframework.boot.web.servlet.ServletRegistrationBean<jakarta.servlet.http.HttpServlet>

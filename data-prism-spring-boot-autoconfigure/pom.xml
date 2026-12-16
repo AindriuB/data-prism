@@ -27,9 +27,9 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-health</artifactId><optional>true</optional></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
     <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.1.0</version><scope>provided</scope></dependency>
-    <!-- JwtDecoderSupport and JwtCallerContextExtractor are static-factory /
-         plain classes an edge configuration calls, not an auto-configured
-         bean — so this stays `provided`, a non-transitive scope. A starter
+    <!-- JwtDecoderSupport's nested configuration provides the decoder bean only when
+         JwtDecoder is on the classpath, and JwtCallerContextExtractor is a plain class,
+         so this stays `provided`, a non-transitive scope. A starter
          user who never runs an HTTP resource server never pulls Spring
          Security onto their classpath through this module. -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-oauth2-resource-server</artifactId><scope>provided</scope></dependency>

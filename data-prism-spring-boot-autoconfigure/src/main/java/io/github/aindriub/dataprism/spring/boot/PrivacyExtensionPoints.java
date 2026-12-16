@@ -74,6 +74,7 @@ public final class PrivacyExtensionPoints {
             entry("dataPrismSensitivePatternValidator", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
             entry("dataPrismSecurityBypassCheck", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
             entry("dataPrismIdentityResolverGuard", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
+            entry("dataPrismJwtDecoder", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismDerivedSettings", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismEffectiveSettingsReport", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismSecurityPolicyPreflight", Classification.REPLACEABLE, Guard.NONE),

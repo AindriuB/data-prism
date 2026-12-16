@@ -17,6 +17,13 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.DependsOn;
+
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -27,10 +34,10 @@ import java.util.List;
  * discovery (with SSRF guards on the discovered URI), the Nimbus decoder
  * itself, and the timestamp, issuer and audience validators layered on top.
  *
- * <p>This is a static factory, not an auto-configured bean — each edge's own
- * {@code @Bean} method calls {@link #buildJwtDecoder(DataPrismProperties)}
- * and stays free to keep its own {@code @ConditionalOnMissingBean} and
- * override behaviour local to that deployment.
+ * <p>The factory is static. {@link Configuration} (internal, imported by the
+ * auto-configuration) provides {@code dataPrismJwtDecoder} from it when the
+ * application defines no {@link JwtDecoder} of its own, so Spring Boot's
+ * resource-server decoder, which skips our discovery checks, never applies.
  */
 public final class JwtDecoderSupport {
 
@@ -45,6 +52,25 @@ public final class JwtDecoderSupport {
             .build();
 
     private JwtDecoderSupport() {
+    }
+
+    /**
+     * Internal: provides the decoder for a servlet application on the HTTP transport. It is public only
+     * because the auto-configuration in another package imports it.
+     */
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(JwtDecoder.class)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnProperty(prefix = "dataprism.transport", name = "mode", havingValue = "HTTP",
+            matchIfMissing = true)
+    public static class Configuration {
+
+        @Bean
+        @ConditionalOnMissingBean(JwtDecoder.class)
+        @DependsOn("dataPrismPropertiesValidated")
+        JwtDecoder dataPrismJwtDecoder(DataPrismProperties properties) {
+            return buildJwtDecoder(properties);
+        }
     }
 
     /**
