@@ -298,3 +298,15 @@ Found in code review at `5f785b5e` (f-1yrm, f-vtda).
 - Splitting the Required column of `docs/configuration.md` (281).
 - Any default for the HMAC key, caller claims, security policy, audit sink or case authorisation. The spec forbids one.
 - A local or development mode. The owner rejected one.
+
+## Outcome
+
+Landed 2026-12-16 as PR #288 (merge `7ed0984d`), verified at `b1c8dad7`. A starter user now sets only the security decisions: the six low-stakes settings default, the JWT settings and the audit writer id come from Spring's own keys, and every defaulted or derived value is printed once at startup. The record of what each round added is in rig notes n-02dr, n-fcws, n-3a8c, n-b8vs, n-8f8n, n-b45k, n-m8r7 and n-8qcm; the authoritative round-1 Outcome is n-02dr.
+
+Defaults: `dataprism.privacy.profile=DEFAULT`; `privacy.scope-lifetime=PT8H`; `identity.resolver` unset gives pass-through while exactly one source is served; `hazelcast.topology=single-node`; `transport.mode=http` (reported only). Derivations: `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `jwk-set-uri` and `audiences` give the trusted issuer, key source and audiences; `dataprism.audit.writer-id` comes from `spring.application.name`.
+
+Breaking: any `dataprism.security.jwt.*` key (environment forms included) refuses `JWT_SETTINGS_MOVED`, naming the Spring key and no value. `MISSING_CLUSTER_TOPOLOGY` is retired. `JWT_SETTINGS_UNSUPPORTED` refuses `jws-algorithms` and `public-key-location`. Any cluster-only setting without `embedded` refuses `CLUSTER_SETTINGS_IGNORED`, and so does a supplied `PrivacyCluster`. With the resolver defaulted, two or more sources, or another `IdentityResolver` bean, or a custom orchestrator, refuse `MISSING_IDENTITY_RESOLVER`. The starter's auto-configuration now loads last, so an extension's `@ConditionalOnMissingBean` bean wins; the JWT decoder is its own auto-configuration, ordered before Boot's.
+
+Public API added in 0.9: `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`), a `final` method on a `final` class backed by a `private final int`, so no subclass can under-report the sources the guard counts (G3). Carry into 281's CHANGELOG, migration page and the 0.9.0 freeze review.
+
+Five amendments were made in the task. The round cap was passed three times with the owner's approval. Open follow-ups are in `PLAN.md` under "273 follow-ups".

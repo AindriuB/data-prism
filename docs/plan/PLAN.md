@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. 274 landed on 2026-12-16 (PR #286); 273 is in review.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). The next wave is 16 (275, 277).
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -98,7 +98,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 14b | 314 (0.8 migration notes and changelog, PR #262, `703528ae`): done 2026-11-12 (`tasks/retired/314-*.md`) |
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
-| 15 (0.9) | 273, 274 (274 landed 2026-12-16, PR #286, `441a020d`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
+| 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 (0.9) | 275, 277 |
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
 | 18 (0.9) | 278 (after 276, on `freeze/codes.txt`) |
@@ -401,7 +401,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 defaults the low-stakes settings and derives the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 keys `json-sources:` fields by restricted JSONPath. 276 auto-configures the security chain, the caller-context extractor and Micrometer metrics. 277 makes configured JSON sources work in an embedded starter application. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 keys `json-sources:` fields by restricted JSONPath. 276 auto-configures the security chain, the caller-context extractor and Micrometer metrics. 277 makes configured JSON sources work in an embedded starter application. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278 and 279 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -431,6 +431,16 @@ Open findings of 274, all for 275 to take in when it wires the library in (rig n
 - f-xhpw (NOTE, n-k2p1): the walk recurses per level; keep the default Jackson nesting limit on the feeding mapper.
 - f-e6k3 (NOTE): the result records' `toString()` prints enum names; 275 uses `message()` in any log or exception.
 - f-pdpz (NOTE): closed by this record; the Outcome is refreshed.
+
+##### 273 follow-ups (PR #288, 2026-12-16)
+
+Open findings of 273, none with a brief yet:
+
+- One small follow-up, before the 0.9.0 freeze: f-0b5z (P3, code): an empty `dataprism.privacy.scope-lifetime` silently becomes `PT8H` and is missing from the startup report (it used to refuse `INVALID_SCOPE_LIFETIME`); refuse a blank value or report it as defaulted, with a test. f-sgb7 (P3): line 17 of the example env file names `.audience`; the Spring key is `audiences`, and following it refuses `MISSING_JWT_AUDIENCE`. The owner makes this edit; agents may not touch the file. f-3cra (NOTE, `README.md:233-236`): says an extension jar declares "an explicit reviewed `IdentityResolver`" without saying one source needs none; `README.md:139-141` already does.
+- 275 takes f-dq06 (NOTE): `docs/protect-your-own-api.md:610-613` says `docs/configuration.md` does not document `dataprism.identity.resolver`; it does. 275's Owns lists that page and its brief already names a stale note there, so delete the paragraph in that edit.
+- Notes, no action planned: f-gaz6 (a scalar `dataprism.security.jwt=x` fails binding with `ConverterNotFoundException`, not `JWT_SETTINGS_MOVED`; startup still refuses), f-n0vf (the guard fails open under Spring AOT, which is unsupported; consult `getResolvedFactoryMethod()` if AOT is ever supported), f-0zs8 (fixtures `OrgAcme` and `UkCo` declare packages that do not match their directory, on purpose, for sort order), f-g35n (the application-decoder row in `SpringDerivedSettingsTest` sets only `jws-algorithms`; add `public-key-location` when next edited).
+- For 281's migration input: note n-b45k on 273. An extension bean that is `@ConditionalOnBean` on a starter bean must declare `after = DataPrismAutoConfiguration`; excluding the starter takes two classes (`DataPrismAutoConfiguration` and `JwtDecoderSupport$Configuration`); a lazy Object-typed resolver bean is not seen by the guard.
+- To settle before 276 starts (unchecked observation from the planner, confirmed that 276's Owns does not list it): `ArchitectureTest.java` bans Spring Security use at about :691-696, and 276 adds a Spring Security chain. Add the file to 276's Owns, or an exemption by name as 273 did in `ServerArchitectureTest`.
 
 #### 0.8 backlog (carried from 0.7)
 
