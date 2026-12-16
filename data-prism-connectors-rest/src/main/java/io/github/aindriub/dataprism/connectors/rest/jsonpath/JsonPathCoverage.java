@@ -21,7 +21,7 @@ public final class JsonPathCoverage {
 
     /** How the tree's shape disagrees with a declared path. The name must not reach a message. */
     public enum Shape {
-        /** An object where a declared leaf expects a scalar. */
+        /** An object where a declared leaf, or a {@code [*]} chain ending in one, expects scalars. */
         OBJECT_WHERE_SCALAR("an object where a scalar is declared"),
         /** An array holding an object, at any array depth, where a declared leaf expects scalars. */
         ARRAY_HOLDING_OBJECT("an array holding an object where a scalar is declared"),
@@ -119,6 +119,19 @@ public final class JsonPathCoverage {
         walk(root, top.leaf != null || top.through != null ? top : null, new StringBuilder("$"), visitor, false);
     }
 
+    /** A leaf, or a chain of {@code [*]} steps that ends in one: the position holds scalars or arrays of them. */
+    private static boolean expectsScalars(JsonPathSet.Node node) {
+        for (JsonPathSet.Node at = node; at != null; at = at.wildcard) {
+            if (at.leaf != null) {
+                return true;
+            }
+            if (!at.keys.isEmpty()) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     private static boolean holdsObject(JsonNode array) {
         for (JsonNode element : array) {
             if (element.isObject() || element.isArray() && holdsObject(element)) {
@@ -139,7 +152,7 @@ public final class JsonPathCoverage {
             // An empty container at an undeclared position is a value the caller must refuse.
             return visitor.uncovered(location);
         } else if (node.isObject()) {
-            if (declared != null && declared.leaf != null) {
+            if (expectsScalars(declared)) {
                 if (visitor.mismatch(location, Shape.OBJECT_WHERE_SCALAR)) {
                     return true;
                 }
