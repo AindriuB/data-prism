@@ -269,8 +269,10 @@ class DefaultedSettingsConfigurationTest {
     void the_report_lists_every_defaulted_and_derived_value_once_and_never_a_secret(CapturedOutput output) {
         Map<String, String> properties = required();
         properties.remove("dataprism.audit.writer-id");
-        runner(properties).withPropertyValues("spring.application.name=library-loans").run(result -> {
+        runner(properties).withPropertyValues("spring.application.name=library-loans",
+                "DATAPRISM_HMAC_KEY_REF=" + SENTINEL).run(result -> {
             assertThat(result).hasNotFailed();
+            assertThat(result.getEnvironment().getProperty("DATAPRISM_HMAC_KEY_REF")).isEqualTo(SENTINEL);
             String log = output.getAll();
             assertThat(count(log, "data-prism effective settings")).isEqualTo(1);
             assertThat(log).contains("dataprism.privacy.profile=DEFAULT (default)")

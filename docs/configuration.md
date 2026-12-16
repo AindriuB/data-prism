@@ -19,7 +19,7 @@ manual wiring is an implementation detail, not a production configuration API.
 | Mode | Supported use | Required inbound transport | Source integration |
 |---|---|---|---|
 | Standalone server | Protect existing APIs | Authenticated Streamable HTTP | Reviewed adapters supplied by the server distribution; initially Java-first REST adapters only |
-| Spring Boot starter | Embed Data Prism in a Spring application | Authenticated Streamable HTTP | Application-owned `DataSourceAdapter` and `IdentityResolver` beans, with annotated model types |
+| Spring Boot starter | Embed Data Prism in a Spring application | Authenticated Streamable HTTP | Application-owned `DataSourceAdapter` beans, and an `IdentityResolver` bean when two or more sources are served, with annotated model types |
 | Fixture development | Local examples and tests only | stdio, one fixed development principal | Fixture adapters only |
 
 Stdio is never enabled for a protected API, never accepts production caller
@@ -131,7 +131,7 @@ for the relevant group.
 | `dataprism.security-policy` | At least one permitted purpose and one role-to-known-capability mapping are required. Case authorisation and the client allowlist are each an explicit decision with no default: see [`dataprism.security-policy`: case authorisation and client allowlist](#dataprismsecurity-policy-case-authorisation-and-client-allowlist) | No | Refuse startup for an empty purpose list, an unknown capability, blank role/purpose, or a role with no capabilities; and for an undecided case authorisation or client allowlist, or an inconsistent decision (ten codes, listed in that section) |
 | `dataprism.privacy` | `profile` defaults to `DEFAULT`; `locale` defaults to the locale-neutral vocabulary; no `dataprism.*` property loads a custom profile file; the server and starter load the bundled `privacy-profiles-default.yaml`, whose profiles `DEFAULT` and `STRICT` both set `unclassified: FAIL_REQUEST`, refusing the source whose record holds a field nobody classified (that source is withheld and marked `REFUSED`; the call is refused only when every source that answered is refused); `scope-lifetime` defaults to `PT8H`; `descriptor-file` is optional and, when unset, no descriptor file is ever read and classification comes from annotations alone | No | Refuse startup for an unknown profile, an application `PrivacyPolicyResolver` bean that would replace the framework's profile-backed resolver, unsupported locale, or non-positive scope lifetime. A configured `descriptor-file` also refuses startup — never falling back to the annotation-only resolver — if the path does not exist, does not name a readable file, has no `models` section, or declares `undeclaredFields: NON_SENSITIVE` for a type; each failure names the property, never a line of the file's contents |
 | `dataprism.privacy.hmac-key` | `key-id` and one provider reference/environment-variable name are required; the selected key is pinned for each scope | **Yes, by reference** | Refuse startup if a literal key is configured, the reference is blank/unresolvable, the key is too weak, or `key-id` cannot be resolved; never fall back to a generated key |
-| `dataprism.audit` | `sink` is required in production, one of `approved-sink`, `slf4j`, `hash-chained`; `writer-id` is required for every sink, not only a hash-chained one; `file-path` is required only when `sink: hash-chained` | Sink credentials are **yes, by reference** | Refuse startup for an unknown sink, missing required sink reference, a hash-chained sink's file path missing or unusable, or missing/invalid writer identity; do not downgrade to no or `slf4j` auditing; `entity-types` is optional, empty by default (see [`dataprism.audit`](#dataprismaudit)); an entry that does not match `[A-Za-z][A-Za-z0-9_-]{0,63}` refuses with `INVALID_AUDIT_ENTITY_TYPE` |
+| `dataprism.audit` | `sink` is required in production, one of `approved-sink`, `slf4j`, `hash-chained`; `writer-id` applies to every sink, not only a hash-chained one, and is derived from `spring.application.name` when unset; `file-path` is required only when `sink: hash-chained` | Sink credentials are **yes, by reference** | Refuse startup for an unknown sink, missing required sink reference, a hash-chained sink's file path missing or unusable, or an invalid writer identity, or none when both `writer-id` and `spring.application.name` are unset (`MISSING_AUDIT_WRITER`); do not downgrade to no or `slf4j` auditing; `entity-types` is optional, empty by default (see [`dataprism.audit`](#dataprismaudit)); an entry that does not match `[A-Za-z][A-Za-z0-9_-]{0,63}` refuses with `INVALID_AUDIT_ENTITY_TYPE` |
 | `dataprism.correlation` | All optional. `inbound.header` is unset, which disables the feature; `inbound.format` `opaque`; `inbound.pattern` the strict default; `inbound.required` `false`; `outbound.header` unset. See [`dataprism.correlation`](#dataprismcorrelation) | No | Refuse startup for the refusals listed under [`dataprism.correlation`](#dataprismcorrelation) |
 | `dataprism.limits` | All optional; each default is the framework default. See [`dataprism.limits`](#dataprismlimits) | No | Refuse startup for a zero or negative value, a response size that does not fit in an `int`, or a `request-timeout` shorter than `per-source-timeout`, with `INVALID_REQUEST_LIMITS`; and for an application `RequestLimits` bean, including one registered as a raw `FactoryBean` (`FORBIDDEN_PRIVACY_OVERRIDE`) |
 | `dataprism.catalog` | All optional. `unselected-source-limit` is `8`; `real-names-scopes` is empty. See [`dataprism.catalog`](#dataprismcatalog) | No | Refuse startup for a non-positive limit, a limit above `dataprism.limits.max-sources`, or a malformed scope pattern (`INVALID_CATALOG_SETTING`); for a source description that breaks a catalog rule (`INVALID_SOURCE_DESCRIPTION`, `SOURCE_DESCRIPTION_LEAKS_NAME`); for a bad chainable declaration (`INVALID_CHAINABLE_FIELD`); and for an application catalog, options or query bean (`FORBIDDEN_PRIVACY_OVERRIDE`) |
@@ -184,7 +184,7 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.privacy.hmac-key.provider-reference` | unset | A reference to a key provider |
 | `dataprism.privacy.hmac-key.value` | unset | Refused if set: a literal key is never accepted |
 | `dataprism.audit.sink` | unset | `approved-sink`, `slf4j` or `hash-chained`. Required in production |
-| `dataprism.audit.writer-id` | unset | The writer identity in the audit trail. Required for every sink; taken from `spring.application.name` when that is set |
+| `dataprism.audit.writer-id` | unset | The writer identity in the audit trail, used by every sink. Derived from `spring.application.name` when unset; with both unset, startup refuses with `MISSING_AUDIT_WRITER` |
 | `dataprism.audit.entity-types` | empty | Optional entity type names; each matches `[A-Za-z][A-Za-z0-9_-]{0,63}` |
 | `dataprism.metrics.sink` | unset | `micrometer`. Required in production |
 | `dataprism.metrics.registry-reference` | unset | A reference to the approved registry binding |
@@ -288,11 +288,14 @@ dataprism:
         trust-reference: CUSTOMER_MTLS_TRUST_REF
 ```
 
-The Spring Boot starter additionally requires application beans for every
-configured source and for `IdentityResolver`. The standalone server uses the
-same validation, but can only expose adapters packaged and reviewed with that
-distribution. In either mode, a missing adapter or resolver is a startup
-refusal.
+The Spring Boot starter additionally requires an application adapter bean for
+every configured source. An `IdentityResolver` bean is needed only with two or
+more sources; with exactly one source and no resolver configured, the defaulted
+pass-through applies (see [`dataprism.identity.resolver`](#dataprismidentityresolver)).
+The standalone server uses the same validation, but can only expose adapters
+packaged and reviewed with that distribution. In either mode, a missing adapter
+is a startup refusal, and so is a missing resolver when two or more sources are
+served.
 
 ### `dataprism.security-policy`: case authorisation and client allowlist
 
@@ -576,9 +579,9 @@ Refusal codes, each at startup:
 - `AUDIT_JSON_DIRECTORY_SAME_AS_AUDIT` -- `json-directory` is the audit `directory`, or inside it, or contains it.
 - `AUDIT_JSON_DIRECTORY_UNUSABLE` -- `json-directory` cannot be opened for writing. The path is logged server-side only, never in the message.
 
-`writer-id` is required for **every** sink, not only `hash-chained` — a
-missing one refuses startup with `MISSING_AUDIT_WRITER` regardless of which
-sink is configured. It need not be unique per boot: each boot mints its own
+`writer-id` applies to **every** sink, not only `hash-chained`. When unset it is
+derived from `spring.application.name`; with both unset, startup refuses with
+`MISSING_AUDIT_WRITER` regardless of which sink is configured. It need not be unique per boot: each boot mints its own
 `instanceId` as `<writer-id>/<uuid>` (see `docs/audit.md`), so the same
 `writer-id` across restarts is expected, not a collision. It must not itself
 contain `/` — `AuditRecorder` splits `instanceId` on that character, so a
@@ -1318,7 +1321,7 @@ authenticated HTTP deployment, never the stdio fixture-development path.
 |---|---|---|
 | Inbound security | Issuer, audience, trusted claim names, role-to-capability policy | JWT-to-`AuthenticatedCaller` integration and HTTP resource-server wiring |
 | Privacy pipeline | Selected profile, neutral locale, scope lifetime, key reference | Reviewed profile implementation, key-provider integration, and the single scrubbed mapper |
-| Sources | Named adapter selection, base URL, timeout, mTLS/credential references | `DataSourceAdapter`, annotated model types, endpoint paths and response conversion. `IdentityResolver` too, unless `dataprism.identity.resolver: pass-through` selects the built-in `PassThroughIdentityResolver` instead |
+| Sources | Named adapter selection, base URL, timeout, mTLS/credential references | `DataSourceAdapter`, annotated model types, endpoint paths and response conversion. `IdentityResolver` too, when two or more sources are served; with exactly one source the defaulted pass-through (`PassThroughIdentityResolver`) applies unless a bean is supplied |
 | Operations | Audit/metric sink selection and references; embedded Hazelcast settings | Approved sink/registry/provider implementations and lifecycle wiring |
 
 Neither configuration nor application code may make a concrete connector a
