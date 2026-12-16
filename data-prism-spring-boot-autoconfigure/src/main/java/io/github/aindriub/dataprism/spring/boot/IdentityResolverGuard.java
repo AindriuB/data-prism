@@ -6,18 +6,17 @@ import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.BeanFactory;
-import org.springframework.beans.factory.NoSuchBeanDefinitionException;
-import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
+import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.config.NamedBeanHolder;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.core.env.Environment;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * Refuses a defaulted pass-through identity resolver unless exactly one source is served. A pass-through resolver
@@ -27,8 +26,9 @@ import java.util.Collection;
  * <p>It runs once every singleton exists and reads what the framework's orchestrators actually serve
  * ({@link DefaultContextOrchestrator#sourceCount()}), never bean definitions. An orchestrator it cannot count
  * (any other implementation) is refused, and so is a context with none. An application resolver and an explicit
- * {@code dataprism.identity.resolver: pass-through} pass: only the starter's own defaulted bean is checked, by origin
- * ({@link #isDefaulted}).
+ * {@code dataprism.identity.resolver: pass-through} pass. It applies while the property is unset and the starter's
+ * own default bean is in the context, found by origin ({@link #isDefaulted}); it then also refuses any other
+ * {@code IdentityResolver} bean, since the default was chosen without seeing it.
  */
 final class IdentityResolverGuard implements SmartInitializingSingleton {
     private static final String RESOLVER_PROPERTY = "dataprism.identity.resolver";
@@ -43,26 +43,22 @@ final class IdentityResolverGuard implements SmartInitializingSingleton {
     }
 
     /**
-     * Whether the identity resolver that injection selects is the starter's default: the bean defined by
-     * {@link IdentityResolverSelection}'s bean method while {@code dataprism.identity.resolver} is unset. It
-     * decides by the bean definition's origin, never by the instance, which a decorator may hide. An origin that
-     * cannot be read counts as the default (fail closed). False when there is no resolver at all.
+     * Whether the starter's default resolver is in use: {@code dataprism.identity.resolver} is unset and the bean
+     * defined by {@link IdentityResolverSelection}'s bean method is in the context. It decides by the bean
+     * definition's origin, never by the instance, which a decorator may hide, and never asks which resolver
+     * injection would select, which is not always the one the orchestrator was given. An origin that cannot be read
+     * counts as the default (fail closed).
      */
     static boolean isDefaulted(ConfigurableListableBeanFactory beanFactory, Environment environment) {
         if (environment.getProperty(RESOLVER_PROPERTY) != null) {
             return false;
         }
-        NamedBeanHolder<IdentityResolver> resolver;
-        try {
-            resolver = beanFactory.resolveNamedBean(IdentityResolver.class);
-        } catch (NoUniqueBeanDefinitionException ambiguous) {
-            // A second resolver beside ours: ours is still the default, and the guard refuses it as such.
-            return Arrays.stream(beanFactory.getBeanNamesForType(IdentityResolver.class, true, false))
-                    .anyMatch(name -> !name.startsWith(SCOPED_TARGET) && !definedByApplication(beanFactory, name));
-        } catch (NoSuchBeanDefinitionException none) {
-            return false; // Preflights#dataPrismIdentityResolverPreflight owns "no resolver at all".
-        }
-        return !definedByApplication(beanFactory, resolver.getBeanName());
+        return resolverNames(beanFactory).stream().anyMatch(name -> !definedByApplication(beanFactory, name));
+    }
+
+    private static List<String> resolverNames(ConfigurableListableBeanFactory beanFactory) {
+        return Arrays.stream(BeanFactoryUtils.beanNamesForTypeIncludingAncestors(beanFactory,
+                IdentityResolver.class, true, false)).filter(name -> !name.startsWith(SCOPED_TARGET)).toList();
     }
 
     /**
@@ -94,11 +90,11 @@ final class IdentityResolverGuard implements SmartInitializingSingleton {
     /**
      * The default is only chosen when no resolver was visible while the definitions were registered. A resolver
      * that exists now, beside the default, was invisible then (for example a bean method declared to return
-     * {@code Object}), so the application's own is being ignored.
+     * {@code Object}), so the application's own is being ignored, whichever of the two injection would select.
      */
     private void refuseASecondResolver() {
-        for (String name : beanFactory.getBeanNamesForType(IdentityResolver.class, true, false)) {
-            if (!name.startsWith(SCOPED_TARGET) && definedByApplication(beanFactory, name)) {
+        for (String name : resolverNames(beanFactory)) {
+            if (definedByApplication(beanFactory, name)) {
                 throw new DataPrismConfigurationException("MISSING_IDENTITY_RESOLVER", "another IdentityResolver bean "
                         + "exists beside the default pass-through resolver, so the default is used and yours is "
                         + "ignored. Declare it with a type that names IdentityResolver, or set "

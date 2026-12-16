@@ -366,7 +366,10 @@ differently. Set `dataprism.identity.resolver: pass-through` to accept that
 explicitly, or supply an `IdentityResolver` bean. With the default in use, a
 second `IdentityResolver` bean that was not visible while the definitions were
 registered (a `@Bean` method declared to return `Object`) also refuses with
-`MISSING_IDENTITY_RESOLVER`, because the default would silently replace it. A
+`MISSING_IDENTITY_RESOLVER`, because the default would silently replace it.
+The rule is presence, not selection: it refuses even when that bean is
+`@Primary` or was created first and is the one actually used. Declare it with a
+type that names `IdentityResolver`, or set the property. A
 custom `ContextOrchestrator`
 (any that is not the framework's `DefaultContextOrchestrator`) also needs the
 property or a bean, because the framework cannot see how many sources it

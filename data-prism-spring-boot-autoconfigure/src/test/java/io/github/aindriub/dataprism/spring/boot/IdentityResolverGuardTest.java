@@ -467,6 +467,32 @@ class IdentityResolverGuardTest {
         });
     }
 
+    /** The same, marked primary: once created it is what injection would select, which the guard must not ask. */
+    @Configuration(proxyBeanMethods = false)
+    static class HiddenPrimaryResolver {
+        @Bean @Primary Object hiddenResolver() { return new PassThroughIdentityResolver(); }
+    }
+
+    @Test
+    void a_hidden_primary_resolver_beside_the_default_is_refused_with_one_source_and_with_two() {
+        runner(OneBean.class, HiddenPrimaryResolver.class).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(root(result.getStartupFailure()).getMessage()).startsWith("MISSING_IDENTITY_RESOLVER")
+                    .contains("another IdentityResolver bean exists beside the default");
+        });
+        runner(TwoBeans.class, HiddenPrimaryResolver.class).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(root(result.getStartupFailure()).getMessage()).startsWith("MISSING_IDENTITY_RESOLVER");
+        });
+    }
+
+    @Test
+    void a_hidden_primary_resolver_is_accepted_when_pass_through_is_explicit() {
+        runner(TwoBeans.class, HiddenPrimaryResolver.class)
+                .withPropertyValues("dataprism.identity.resolver=pass-through")
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
     @Test
     void a_second_resolver_does_not_refuse_when_the_application_resolver_is_the_only_one_or_pass_through_is_explicit() {
         runner(OneBean.class, InvisibleResolver.class).withPropertyValues("dataprism.identity.resolver=pass-through")

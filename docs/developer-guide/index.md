@@ -60,7 +60,7 @@ configured (outside fixture STDIO mode, where that check is skipped). Either
 way, everything a `DataSourceAdapter` returns still passes through the privacy
 engine before anything downstream sees it.
 
-[![How a reviewed DataSourceAdapter and an IdentityResolver plug in: an application's own @AutoConfiguration registers a DataSourceAdapter bean, an IdentityResolver can instead come from a pass-through configuration setting with no code, DataPrismAutoConfiguration's preflight and contract validation refuse to start when either bean is missing outside fixture STDIO mode, and the orchestrator's fan-out sends every fetched record on to the privacy engine's classification and scrubbing, with no path around it.](../assets/diagrams/extension-points.svg)](../assets/diagrams/extension-points.svg)
+[![How a reviewed DataSourceAdapter and an IdentityResolver plug in: an application's own @AutoConfiguration registers a DataSourceAdapter bean, an IdentityResolver can instead come from a pass-through configuration setting with no code, DataPrismAutoConfiguration's contract validation refuses to start when no adapter is present outside fixture STDIO mode, and with no resolver supplied it defaults to pass-through and refuses that default with two or more sources or beside any other resolver, and the orchestrator's fan-out sends every fetched record on to the privacy engine's classification and scrubbing, with no path around it.](../assets/diagrams/extension-points.svg)](../assets/diagrams/extension-points.svg)
 
 ## Where to start
 
