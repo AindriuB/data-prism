@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-16 | 273 | `## 2026-12-16 — 273: defaulted low-stakes settings, JWT and writer id from Spring` |
 | 2026-12-16 | 274 | `## 2026-12-16 — 274: the restricted JSONPath library` |
 | 2026-11-16 | 321, 263 | `## 2026-11-16 — 321 and 263: 0.8.0 released` |
 | 2026-11-13 | 315, 316, 317, 318, 319, 320 | `## 2026-11-13 — 315 to 320: 0.8.0 pre-cut wave 1, the HTTP guard documented and its contract stated, review items closed, Dependabot triaged` (0.8.0 wave 1) |
