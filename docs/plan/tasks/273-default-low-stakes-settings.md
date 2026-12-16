@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once every 0.8 brief has merged
 **Depends on:** 260 (creates `freeze/codes.txt`, which this task may edit), 203 (`SecurityWiring.BypassCheck`, the guard pattern to copy), 246 and 247 (the last 0.8 editors of `DefaultContextOrchestrator.java`), 210 (case authorisation stays required; 210 also owns `validatePolicy`), 211, 254, 255, 284 and 286 (PR #164; 284 and 286 replace the deferred 230; these are the last 0.8 editors of `DataPrismPropertiesValidator.java`, `frozen-property-names.txt`, `additional-spring-configuration-metadata.json`, the bean inventories and `docs/configuration.md`)
 **Wave:** 15 (0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
-**Decisions:** OD-273-1 (`PT8H`) and OD-273-2 (a) were decided by the owner on 2026-12-15 (below). OD-273-3 was decided (a) by the owner on 2026-10-24 (below). The settings to default and derive, and the ones that stay required, are owner decisions already made in the spec, section 1. Amendment 1 (owner, 2026-12-16, below): the starter provides the JWT decoder, and Owns is wider. Amendments 2, 3 and 4 (owner, 2026-12-16) are below.
+**Decisions:** OD-273-1 (`PT8H`) and OD-273-2 (a) were decided by the owner on 2026-12-15 (below). OD-273-3 was decided (a) by the owner on 2026-10-24 (below). The settings to default and derive, and the ones that stay required, are owner decisions already made in the spec, section 1. Amendment 1 (owner, 2026-12-16, below): the starter provides the JWT decoder, and Owns is wider. Amendments 2 to 5 (owner, 2026-12-16) are below; amendment 5 is the guard's current rule.
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/PrivacyProperties.java *(the `profile` and `scope-lifetime` defaults only)*
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/IdentityProperties.java *(the `resolver` default only)*
@@ -56,7 +56,10 @@
 - data-prism-spring-boot-autoconfigure/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports *(one entry for the decoder; amendment 4)*
 - docs/developer-guide/custom-identity-resolver.md *(amendment 4: the passages on when a resolver is required, at about :208-224 and :256-261, and the load-order rule)*
 - docs/developer-guide/write-an-adapter.md *(amendment 4: the resolver passage at about :73-77)*
-- docs/developer-guide/index.md *(amendment 4: the resolver passage at about :51-57)*
+- docs/developer-guide/index.md *(amendment 4: the resolver passage at about :51-57, and the diagram's alt text at :63, amendment 5)*
+- docs-site/diagrams/extension-points.mmd *(amendment 5: the node that says a missing resolver always refuses)*
+- docs-site/diagrams/README.md *(amendment 5: that diagram's rows for the same node and for `PassThroughProperty`)*
+- docs/assets/diagrams/extension-points.svg *(amendment 5: rendered by `render.sh`, never edited by hand)*
 - README.md *(only the list of what `DataPrismProperties.validate()` demands, at about :133; amendment 3)*
 - examples/agent-config/remote-http/claude-code-add-remote.sh *(the JWT property names only, and only under OD-273-2 (a))*
 - docs/agents/remote-http.md *(the JWT property names only, and only under OD-273-2 (a))*
@@ -188,6 +191,16 @@ Found in code review at `4b650c2d` (f-efr5, f-7yd9, f-1d7r) and by the design pa
 - **Docs.** Three developer-guide pages still said a resolver is always required.
 - **Rejected:** finding dropped beans through the condition report (it is keyed by class or method name, so the type has to be guessed), and documenting an ordering rule only (a wrong identity stays silent).
 
+## Amendment 5 (owner, 2026-12-16): the starter's default is the only resolver, or startup refuses
+Found in code review at `5f785b5e` (f-1yrm, f-vtda).
+- **The guard.** It asked which resolver injection selects once every singleton exists. That is not always the one the orchestrator was given: a hidden `@Primary` resolver (a bean typed `Object`) created after the orchestrator made the guard stand down, and two sources were joined on the default. The rule is now about presence, and replaces the selection step of amendments 3 and 4:
+  - **When it applies:** the property is unset and the bean defined by `IdentityResolverSelection`'s bean method is in the context. Origin is read as amendment 3 says, and an origin that cannot be read counts as ours. The guard never asks which resolver would be selected.
+  - **What it then requires:** no other `IdentityResolver` bean exists (`scopedTarget.` definitions ignored), and the existing orchestrator and source-count checks pass. Otherwise it refuses `MISSING_IDENTITY_RESOLVER`.
+  - `EffectiveSettingsReport` keeps sharing the one decision.
+  - Accepted consequence: a context where the hidden resolver really was the one in use is refused as well. The message says how to fix it.
+  - This removes the lookup that f-rth6 is about. Mark that note fixed if so.
+- **The diagram.** `extension-points` still said a missing resolver always refuses. Its source, SVG, alt text and README change with the rule. Render with `docs-site/diagrams/render.sh`; a change it makes to any other SVG is not committed.
+
 ## Acceptance
 - [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them.
 - [ ] AC2 `DefaultedSettingsConfigurationTest`: a context with one source, none of the six defaulted keys set, and every still-required key set, starts. The effective values are `DEFAULT`, the OD-273-1 value, `pass-through`, `single-node` and `http`. Setting each key explicitly overrides its default.
@@ -218,6 +231,7 @@ Found in code review at `4b650c2d` (f-efr5, f-7yd9, f-1d7r) and by the design pa
   - **Decorated default (amendment 3):** a `BeanPostProcessor` that wraps every `IdentityResolver` in a plain decorator (no Spring proxy), with two sources and the property unset, refuses. With one source it starts, and the startup report still lists the defaulted resolver. With two sources and an explicit `pass-through`, or with two sources and an application resolver, the same decorator starts.
   - **Extension loaded late (amendment 4):** an extension auto-configuration that declares an `IdentityResolver` with `@ConditionalOnMissingBean` and no ordering, in classes named so that they sort as `org.acme...` and `uk.co...`, with Boot's real `OAuth2ResourceServerAutoConfiguration` loaded. With one source and the property unset, the extension's resolver is the only one, and the orchestrator uses it. The order comes from the real sorter, not from argument order.
   - **Invisible resolver (amendment 4):** one source, the property unset, and an application `@Bean` method declared to return `Object` that returns an `IdentityResolver`, refuses `MISSING_IDENTITY_RESOLVER`. The message says a second resolver exists beside the default and how to fix it.
+  - **Hidden primary resolver (amendment 5):** two sources, the property unset, a bean that injects `ContextOrchestrator` declared first, then an `@Bean @Primary` method declared to return `Object` that returns an `IdentityResolver`, refuses `MISSING_IDENTITY_RESOLVER`. The same with one source refuses too, and so does the case where the hidden bean is created first and really is the one used.
   - **One source:** one source with no resolver set starts, using the defaulted pass-through. This holds for one Java adapter alone, and for one configured JSON source alone (in `IdentityResolverGuardStartupTest`).
   - **Parent and child:** a parent context holding one adapter and a child context holding one adapter plus the auto-configuration refuses, because the child's orchestrator serves both. The same child with no adapter in the parent starts.
   - **Custom orchestrator (B1):** an application `ContextOrchestrator` that is not a `DefaultContextOrchestrator`, with a defaulted resolver and one source, refuses. The message names the custom-orchestrator condition, not a count. The same with `dataprism.identity.resolver: pass-through` set explicitly starts. The same with an application `IdentityResolver` starts. A custom orchestrator wrapped in an AOP proxy still refuses with a defaulted resolver.
@@ -245,7 +259,8 @@ Found in code review at `4b650c2d` (f-efr5, f-7yd9, f-1d7r) and by the design pa
     - using `getBean` (a single orchestrator) instead of `getBeansOfType`, or the first count instead of the maximum (the B2 rows);
     - treating zero orchestrators as zero sources (the B2 zero row);
     - removing the lowest order from `DataPrismAutoConfiguration`, and putting `beforeName` back on it (the extension rows);
-    - removing the guard's second-resolver check (the invisible-resolver row).
+    - removing the guard's second-resolver check (the invisible-resolver row);
+    - deciding by the resolver that injection selects instead of by whether the default is defined (the hidden-primary row).
 - [ ] AC5 Topology (coordinator decision 2026-10-24):
   - With no `dataprism.hazelcast` setting, the context starts single-node, and the startup report shows `dataprism.hazelcast.topology=single-node (default)` once.
   - One row per setting family, each with the topology unset and again with an explicit `single-node`, refuses `CLUSTER_SETTINGS_IGNORED` naming that property: `join.mode`, `join.members`, `member.interface`, `cluster-name`, the cluster key, the name key, `trusted-network` (284), `approval-minimum-members`, `lock-timeout` and `approval-sweep-interval`.
@@ -269,7 +284,7 @@ Found in code review at `4b650c2d` (f-efr5, f-7yd9, f-1d7r) and by the design pa
 - [ ] AC8 OD-273-2 is implemented as decided. Under (a): any `dataprism.security.jwt.*` key refuses `JWT_SETTINGS_MOVED`, and the message names the Spring key and no configured value; `frozen-property-names.txt` loses the removed names; the register (its four property rows marked `removed`) and `freeze/codes.txt` change with the code; `git grep -n 'dataprism.security.jwt\|DATAPRISM_SECURITY_JWT'` outside `docs/plan/`, `CHANGELOG.md` and `.env.example` (the owner checks that one) returns only the refusal check itself, its tests and the sentence in `docs/configuration.md` that documents the refusal (corrected 2026-12-15: the check has to name the keys it refuses).
 - [ ] AC9 The startup report is logged once, at INFO, and lists every defaulted and derived property with its origin. A test captures it. A test with a sentinel value in the HMAC key environment variable shows that the sentinel never appears in the log.
 - [ ] AC10 `docs/configuration.md` gives each defaulted key its default in the `Default` column and states each derivation, in a new section "Defaults and derived settings" that lists exactly what the startup report lists. `ConfigurationMetadataDocumentedTest` passes.
-  Amendment 3: `docs/protect-your-own-api.md`, `server.json` and `README.md` agree with `docs/configuration.md` on every setting this task defaults or derives, and no passage says a defaulted setting is required or that one source without a resolver refuses. `JWT_SETTINGS_UNSUPPORTED` is in the code table of `docs/configuration.md`, the contract register and `freeze/codes.txt`. Amendment 4: the three developer-guide pages agree too, and the load-order rule with its limits is in `custom-identity-resolver.md` and `docs/configuration.md`.
+  Amendment 3: `docs/protect-your-own-api.md`, `server.json` and `README.md` agree with `docs/configuration.md` on every setting this task defaults or derives, and no passage says a defaulted setting is required or that one source without a resolver refuses. `JWT_SETTINGS_UNSUPPORTED` is in the code table of `docs/configuration.md`, the contract register and `freeze/codes.txt`. Amendment 4: the three developer-guide pages agree too, the extension-points diagram, its alt text and its README included (amendment 5), and the load-order rule with its limits is in `custom-identity-resolver.md` and `docs/configuration.md`.
 - [ ] AC11 The standalone server's no-configuration refusal still names a `MISSING_*` code, so `.github/workflows/publish-image.yml:167-190` needs no change. Shown by `ServerStartupTest` or `ConfigurationRefusalMessageIT`.
 - [ ] AC12 Every existing test passes, with only configuration arguments changed in the owned test files. The exceptions are `JwtDecoderSupportTest`, `PrivacyExtensionPointsTest`, the bean count in `AutoConfiguredBeanInventoryTest`, the replaced `IdentityResolverGuardLifecycleTest`, the repairs of findings f-5zxx and f-r7wg, one by-name exemption in `ServerArchitectureTest` (amendment 2), and the second root and extra auto-configuration class that amendment 4 needs in the bean sweeps and runners. No existing coverage is lost.
 - [ ] AC13 `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests -am verify` passes, then `./mvnw -B verify`.
