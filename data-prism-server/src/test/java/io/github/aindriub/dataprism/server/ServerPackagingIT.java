@@ -566,17 +566,18 @@ class ServerPackagingIT {
     public static class AdapterOnlyExtension {
         @Bean
         DataSourceAdapter<TestPayload> customerAdapter() {
-            return new DataSourceAdapter<>() {
-                @Override public String sourceName() { return "customer"; }
-                @Override public Class<TestPayload> responseType() { return TestPayload.class; }
-                @Override public TestPayload fetch(DataRequest request) { return null; }
-            };
+            return adapter("customer");
         }
 
         @Bean
         DataSourceAdapter<TestPayload> secondAdapter() {
+            return adapter("second");
+        }
+
+        // One anonymous class, so the extension jar needs only the one nested class it already copies.
+        private static DataSourceAdapter<TestPayload> adapter(String name) {
             return new DataSourceAdapter<>() {
-                @Override public String sourceName() { return "second"; }
+                @Override public String sourceName() { return name; }
                 @Override public Class<TestPayload> responseType() { return TestPayload.class; }
                 @Override public TestPayload fetch(DataRequest request) { return null; }
             };
