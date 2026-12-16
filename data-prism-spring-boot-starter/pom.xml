@@ -41,6 +41,12 @@
       <groupId>io.github.aindriub</groupId>
       <artifactId>data-prism-spring-boot-autoconfigure</artifactId>
     </dependency>
+    <!-- Configured JSON sources (a json-sources: file) work in an embedding application. Inert unless
+         dataprism.json-sources.config-location is set. The standalone server does not use the starter. -->
+    <dependency>
+      <groupId>io.github.aindriub</groupId>
+      <artifactId>data-prism-connectors-rest</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
