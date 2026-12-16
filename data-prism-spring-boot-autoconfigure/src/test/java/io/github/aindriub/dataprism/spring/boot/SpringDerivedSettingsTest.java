@@ -109,6 +109,9 @@ class SpringDerivedSettingsTest {
         respond("/plain/.well-known/openid-configuration",
                 ("{\"issuer\":\"" + base + "/plain\",\"jwks_uri\":\"http://localhost/jwks\"}")
                         .getBytes(StandardCharsets.UTF_8));
+        respond("/mismatch/.well-known/openid-configuration",
+                ("{\"issuer\":\"" + base + "/other\",\"jwks_uri\":\"" + discoveredJwksUri + "\"}")
+                        .getBytes(StandardCharsets.UTF_8));
         server.start();
         previousFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
         HttpsURLConnection.setDefaultSSLSocketFactory(context.getSocketFactory());
@@ -208,6 +211,18 @@ class SpringDerivedSettingsTest {
         withBoot(properties).run(result -> {
             assertThat(result).hasFailed();
             assertThat(root(result.getStartupFailure()).getMessage()).startsWith("JWT_DISCOVERY_FAILED");
+        });
+    }
+
+    @Test
+    void discovery_metadata_naming_another_issuer_is_refused_at_startup() {
+        Map<String, String> properties = derived();
+        properties.remove("spring.security.oauth2.resourceserver.jwt.jwk-set-uri");
+        properties.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", issuer + "/mismatch");
+        withBoot(properties).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(root(result.getStartupFailure()).getMessage()).startsWith("JWT_DISCOVERY_FAILED")
+                    .contains("metadata issuer does not match");
         });
     }
 

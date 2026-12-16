@@ -601,6 +601,23 @@ class IdentityResolverGuardTest {
                 });
     }
 
+    /** A bean factory that cannot read the default resolver's definition, so its origin is unknown. */
+    @Test
+    void a_resolver_whose_origin_cannot_be_read_counts_as_the_default_and_is_refused() {
+        new ApplicationContextRunner(() -> new AnnotationConfigApplicationContext(
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory() {
+                    @Override
+                    public org.springframework.beans.factory.config.BeanDefinition getMergedBeanDefinition(String name) {
+                        if ("dataPrismPassThroughIdentityResolver".equals(name)) {
+                            throw new IllegalStateException("unreadable");
+                        }
+                        return super.getMergedBeanDefinition(name);
+                    }
+                }))
+                .withUserConfiguration(TwoBeans.class, IdentityResolverSelection.class, FrameworkOrchestrator.class)
+                .run(result -> assertRefusedWithCount(result, 2));
+    }
+
     @Test
     void a_proxied_framework_orchestrator_is_still_counted() {
         runner(TwoBeans.class, ProxyOrchestrators.class).run(result -> assertRefusedWithCount(result, 2));
