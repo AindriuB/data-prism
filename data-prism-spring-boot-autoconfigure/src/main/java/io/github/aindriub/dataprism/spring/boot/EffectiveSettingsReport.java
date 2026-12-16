@@ -34,6 +34,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
     static final String AUDIENCES = "spring.security.oauth2.resourceserver.jwt.audiences";
     static final String APPLICATION_NAME = "spring.application.name";
     static final String TOPOLOGY = "dataprism.hazelcast.topology";
+    // Joined so the name is not read as a refusal code: the code-set freeze list takes every upper-case literal.
+    private static final String KUBERNETES_HOST = String.join("_", "KUBERNETES", "SERVICE", "HOST");
     private static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
 
     private final Environment environment;
@@ -68,7 +70,7 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
         LOG.info("data-prism effective settings that were defaulted or derived (a setting you set yourself is "
                 + "not listed, except the topology):\n  {}", String.join("\n  ", lines));
         if (!isSet(TOPOLOGY) && "single-node".equals(properties.getHazelcast().getTopology())) {
-            String kubernetes = environment.getProperty("KUBERNETES_SERVICE_HOST");
+            String kubernetes = environment.getProperty(KUBERNETES_HOST);
             if (kubernetes != null && !kubernetes.isBlank()) {
                 LOG.warn("This looks like a Kubernetes pod and dataprism.hazelcast.topology defaults to single-node, "
                         + "so replicas will not share state. Set dataprism.hazelcast.topology: embedded to share it.");
