@@ -8,7 +8,9 @@ import java.util.Objects;
 
 /**
  * Walks a JSON tree against a {@link JsonPathSet} and reports, for every scalar and null, the one
- * path that covers it or that it is uncovered. A location names a key only where a declared step
+ * path that covers it or that it is uncovered. An empty object or array at an undeclared position
+ * is reported once as uncovered, at its own location; at a declared position it reports nothing,
+ * except an empty object at a leaf, which is a shape mismatch. A location names a key only where a declared step
  * reaches it; any other key is rendered as {@code <undeclared>}, since it can be personal data.
  * A location never contains a value. Shape mismatches are reported, not thrown.
  */
@@ -44,7 +46,7 @@ public final class JsonPathCoverage {
         record Covered(String location, JsonPath path) implements Finding {
         }
 
-        /** A scalar or null no path covers. */
+        /** A scalar, null or empty container no path covers. */
         record Uncovered(String location) implements Finding {
         }
 
@@ -61,7 +63,7 @@ public final class JsonPathCoverage {
         }
     }
 
-    /** Reports every scalar and null in the tree once, in document order. */
+    /** Reports every scalar, null and undeclared empty container once, in document order. */
     public static List<Finding> walk(JsonNode root, JsonPathSet set) {
         Objects.requireNonNull(root, "root");
         List<Finding> out = new ArrayList<>();
@@ -81,7 +83,10 @@ public final class JsonPathCoverage {
     }
 
     private static void walk(JsonNode node, JsonPathSet.Node declared, StringBuilder location, List<Finding> out) {
-        if (node.isObject()) {
+        if (declared == null && node.isContainer() && node.isEmpty()) {
+            // An empty container at an undeclared position is a value the caller must refuse.
+            out.add(new Finding.Uncovered(location.toString()));
+        } else if (node.isObject()) {
             if (declared != null && declared.leaf != null) {
                 out.add(new Finding.ShapeMismatch(location.toString(), Shape.OBJECT_WHERE_SCALAR));
                 declared = null;

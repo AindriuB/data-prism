@@ -1,12 +1,16 @@
 package io.github.aindriub.dataprism.connectors.rest.jsonpath;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -112,7 +116,61 @@ class JsonPathCoverageTest {
         assertThat(walk("{\"a\":{},\"b\":[],\"c\":[[],{}]}", "$.a.x", "$.b[*]", "$.c[*][*]", "$.d")).isEmpty();
         assertThat(walk("{\"a\":{},\"b\":[]}", "$.a", "$.b")).extracting(JsonPathCoverageTest::describe)
                 .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR");
-        assertThat(walk("{}")).isEmpty();
+        assertThat(described(walk("{}"))).containsExactly("uncovered $");
+        assertThat(described(walk("[]"))).containsExactly("uncovered $");
+    }
+
+    /** One row per cell of amendment 4's table: node kind, column, tree, paths, expected reports. */
+    static Stream<Arguments> tableCells() {
+        String[] none = {};
+        return Stream.of(
+                // scalar
+                row("scalar/leaf", "{\"x\":5}", new String[] {"$.x"}, "covered $.x by $.x"),
+                row("scalar/descends", "{\"x\":5}", new String[] {"$.x.y"}, "mismatch $.x SCALAR_WHERE_CONTAINER"),
+                row("scalar/undeclared", "{\"x\":5}", new String[] {"$.z"}, "uncovered $.<undeclared>"),
+                // null
+                row("null/leaf", "{\"x\":null}", new String[] {"$.x"}, "covered $.x by $.x"),
+                row("null/descends", "{\"x\":null}", new String[] {"$.x.y"}, "mismatch $.x NULL_WHERE_CONTAINER"),
+                row("null/undeclared", "{\"x\":null}", new String[] {"$.z"}, "uncovered $.<undeclared>"),
+                // empty object
+                row("emptyObject/leaf", "{\"x\":{}}", new String[] {"$.x"}, "mismatch $.x OBJECT_WHERE_SCALAR"),
+                row("emptyObject/descends", "{\"x\":{}}", new String[] {"$.x.y"}),
+                row("emptyObject/undeclared", "{\"x\":{}}", new String[] {"$.z"}, "uncovered $.<undeclared>"),
+                // object with members
+                row("object/leaf", "{\"x\":{\"y\":1}}", new String[] {"$.x"},
+                        "mismatch $.x OBJECT_WHERE_SCALAR", "uncovered $.x.<undeclared>"),
+                row("object/descends", "{\"x\":{\"y\":1,\"w\":2}}", new String[] {"$.x.y"},
+                        "covered $.x.y by $.x.y", "uncovered $.x.<undeclared>"),
+                row("object/undeclared", "{\"x\":{\"y\":1}}", new String[] {"$.z"}, "uncovered $.<undeclared>.<undeclared>"),
+                // empty array
+                row("emptyArray/leaf", "{\"x\":[]}", new String[] {"$.x"}),
+                row("emptyArray/descends", "{\"x\":[]}", new String[] {"$.x[*].y"}),
+                row("emptyArray/undeclared", "{\"x\":[]}", new String[] {"$.z"}, "uncovered $.<undeclared>"),
+                // array holding no object
+                row("array/leaf", "{\"x\":[1,2]}", new String[] {"$.x"}, "covered $.x[*] by $.x", "covered $.x[*] by $.x"),
+                row("array/descends", "{\"x\":[1,2]}", new String[] {"$.x[*]"},
+                        "covered $.x[*] by $.x[*]", "covered $.x[*] by $.x[*]"),
+                row("array/undeclared", "{\"x\":[1,2]}", new String[] {"$.z"},
+                        "uncovered $.<undeclared>[*]", "uncovered $.<undeclared>[*]"),
+                // array holding an object
+                row("arrayWithObject/leaf", "{\"x\":[1,{\"k\":2}]}", new String[] {"$.x"},
+                        "mismatch $.x ARRAY_HOLDING_OBJECT", "uncovered $.x[*]", "uncovered $.x[*].<undeclared>"),
+                row("arrayWithObject/descends", "{\"x\":[1,{\"k\":2}]}", new String[] {"$.x[*].k"},
+                        "mismatch $.x[*] SCALAR_WHERE_CONTAINER", "covered $.x[*].k by $.x[*].k"),
+                row("arrayWithObject/undeclared", "{\"x\":[1,{\"k\":2}]}", new String[] {"$.z"},
+                        "uncovered $.<undeclared>[*]", "uncovered $.<undeclared>[*].<undeclared>"),
+                row("emptyObject/rootOfEmptySet", "{}", none, "uncovered $"),
+                row("emptyArray/rootOfEmptySet", "[]", none, "uncovered $"));
+    }
+
+    private static Arguments row(String name, String json, String[] paths, String... expected) {
+        return Arguments.of(name, json, paths, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("tableCells")
+    void everyCellOfTheContractTableGivesItsReports(String name, String json, String[] paths, String[] expected) {
+        assertThat(described(walk(json, paths))).as(name).containsExactly(expected);
     }
 
     @Test
@@ -254,72 +312,104 @@ class JsonPathCoverageTest {
             new String[] {"$[*].a", "$[*].b"},
             new String[] {"$.a.a", "$.a.b", "$.b[*][*]"});
 
-    private static int scalars(JsonNode n) {
-        if (n.isObject() || n.isArray()) {
-            int sum = 0;
-            for (JsonNode child : n) {
-                sum += scalars(child);
-            }
-            return sum;
+    /** A declared path with the number of its steps consumed on the way to a position. */
+    private record Progress(JsonPath path, int consumed) {
+        boolean atLeaf() {
+            return consumed == path.steps().size();
         }
-        return 1;
-    }
 
-    /** Independent oracle: the number of declared paths that match a concrete scalar position. */
-    private static int matches(JsonPath path, List<Object> position, JsonNode tree) {
-        var steps = path.steps();
-        if (steps.size() > position.size()) {
-            return 0;
-        }
-        JsonNode at = tree;
-        for (int i = 0; i < position.size(); i++) {
-            Object here = position.get(i);
-            if (i >= steps.size()) {
-                // Below the leaf only array indexes, and only if the leaf's array holds no object.
-                if (!(here instanceof Integer) || holdsObject(at)) {
-                    return 0;
-                }
-                continue;
+        Progress through(Object step) {
+            if (atLeaf()) {
+                return null;
             }
-            boolean ok = steps.get(i) instanceof JsonPath.Step.Key k
-                    ? here instanceof String s && s.equals(k.name())
-                    : here instanceof Integer;
-            if (!ok) {
-                return 0;
-            }
-            at = here instanceof String s ? at.get(s) : at.get((Integer) here);
+            var next = path.steps().get(consumed);
+            boolean ok = next instanceof JsonPath.Step.Key k ? step instanceof String s && s.equals(k.name())
+                    : step instanceof Integer;
+            return ok ? new Progress(path, consumed + 1) : null;
         }
-        return 1;
     }
 
     private static boolean holdsObject(JsonNode n) {
-        if (n.isObject()) {
-            return true;
-        }
-        for (JsonNode child : n.isArray() ? n : List.<JsonNode>of()) {
-            if (holdsObject(child)) {
+        for (JsonNode child : n) {
+            if (child.isObject() || child.isArray() && holdsObject(child)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static void collect(JsonNode n, List<Object> position, List<List<Object>> out) {
+    private static List<Progress> step(List<Progress> state, Object step) {
+        List<Progress> out = new ArrayList<>();
+        for (Progress p : state) {
+            Progress next = p.through(step);
+            if (next != null) {
+                out.add(next);
+            }
+        }
+        return out;
+    }
+
+    /** The undeclared keys found by the oracle, as the half-open range of reports at or below each. */
+    private record Range(int from, int to) {
+    }
+
+    /**
+     * Independent oracle for amendment 4's table, working on declared paths and positions only.
+     * Appends the expected report kinds in document order and the report range of every undeclared key.
+     */
+    private static void expect(JsonNode n, List<Progress> state, List<String> out, List<Range> undeclaredKeys) {
+        boolean leaf = state.stream().anyMatch(Progress::atLeaf);
+        boolean undeclared = state.isEmpty();
         if (n.isObject()) {
+            if (n.isEmpty()) {
+                if (undeclared) {
+                    out.add("U");
+                } else if (leaf) {
+                    out.add("M OBJECT_WHERE_SCALAR");
+                }
+                return;
+            }
+            if (leaf) {
+                out.add("M OBJECT_WHERE_SCALAR");
+            }
             for (String name : n.propertyNames()) {
-                position.add(name);
-                collect(n.get(name), position, out);
-                position.removeLast();
+                List<Progress> next = leaf ? List.of() : step(state, name);
+                int from = out.size();
+                expect(n.get(name), next, out, undeclaredKeys);
+                if (next.isEmpty()) {
+                    undeclaredKeys.add(new Range(from, out.size()));
+                }
             }
         } else if (n.isArray()) {
-            for (int i = 0; i < n.size(); i++) {
-                position.add(i);
-                collect(n.get(i), position, out);
-                position.removeLast();
+            if (n.isEmpty()) {
+                if (undeclared) {
+                    out.add("U");
+                }
+                return;
             }
+            boolean holdsObject = leaf && holdsObject(n);
+            if (holdsObject) {
+                out.add("M ARRAY_HOLDING_OBJECT");
+            }
+            for (int i = 0; i < n.size(); i++) {
+                List<Progress> next = holdsObject ? List.of() : leaf ? state : step(state, i);
+                expect(n.get(i), next, out, undeclaredKeys);
+            }
+        } else if (undeclared) {
+            out.add("U");
+        } else if (leaf) {
+            out.add("C " + state.stream().filter(Progress::atLeaf).findFirst().orElseThrow().path().canonical());
         } else {
-            out.add(new ArrayList<>(position));
+            out.add(n.isNull() ? "M NULL_WHERE_CONTAINER" : "M SCALAR_WHERE_CONTAINER");
         }
+    }
+
+    private static String kind(JsonPathCoverage.Finding f) {
+        return switch (f) {
+            case JsonPathCoverage.Finding.Covered c -> "C " + c.path().canonical();
+            case JsonPathCoverage.Finding.Uncovered u -> "U";
+            case JsonPathCoverage.Finding.ShapeMismatch m -> "M " + m.shape();
+        };
     }
 
     @Test
@@ -328,40 +418,23 @@ class JsonPathCoverageTest {
         assertThat(trees.size()).isGreaterThan(500);
         for (String[] paths : PATH_SETS) {
             JsonPathSet set = set(paths);
-            List<JsonPath> declared = new ArrayList<>();
+            List<Progress> start = new ArrayList<>();
             for (String p : paths) {
-                declared.add(((JsonPath.ParseResult.Parsed) JsonPath.parse(p)).path());
+                start.add(new Progress(((JsonPath.ParseResult.Parsed) JsonPath.parse(p)).path(), 0));
             }
             for (String text : trees) {
                 JsonNode tree = JSON.readTree(text);
-                var findings = JsonPathCoverage.walk(tree, set);
-                List<List<Object>> positions = new ArrayList<>();
-                collect(tree, new ArrayList<>(), positions);
-
-                // A container reported as a mismatch is not a value; a scalar reported as one is.
-                List<JsonPathCoverage.Finding> values = findings.stream()
-                        .filter(f -> !(f instanceof JsonPathCoverage.Finding.ShapeMismatch m)
-                                || m.shape() == JsonPathCoverage.Shape.SCALAR_WHERE_CONTAINER
-                                || m.shape() == JsonPathCoverage.Shape.NULL_WHERE_CONTAINER).toList();
+                List<String> actual = JsonPathCoverage.walk(tree, set).stream()
+                        .map(JsonPathCoverageTest::kind).toList();
+                List<String> expected = new ArrayList<>();
+                List<Range> undeclaredKeys = new ArrayList<>();
+                expect(tree, start, expected, undeclaredKeys);
                 String context = String.join(",", paths) + " over " + text;
-                assertThat(values).as(context).hasSize(scalars(tree)).hasSize(positions.size());
-                for (int i = 0; i < positions.size(); i++) {
-                    int covering = 0;
-                    JsonPath coveringPath = null;
-                    for (JsonPath p : declared) {
-                        int m = matches(p, positions.get(i), tree);
-                        covering += m;
-                        coveringPath = m == 1 ? p : coveringPath;
-                    }
-                    assertThat(covering).as(context).isLessThanOrEqualTo(1);
-                    var finding = values.get(i);
-                    if (coveringPath == null) {
-                        assertThat(finding).as(context)
-                                .isNotInstanceOf(JsonPathCoverage.Finding.Covered.class);
-                    } else {
-                        assertThat(finding).as(context).isInstanceOf(JsonPathCoverage.Finding.Covered.class);
-                        assertThat(((JsonPathCoverage.Finding.Covered) finding).path()).as(context).isEqualTo(coveringPath);
-                    }
+                assertThat(actual).as(context).isEqualTo(expected);
+                // No response with an undeclared key gives only covered reports.
+                for (Range r : undeclaredKeys) {
+                    assertThat(actual.subList(r.from(), r.to())).as(context)
+                            .isNotEmpty().anyMatch(k -> !k.startsWith("C "));
                 }
             }
         }
