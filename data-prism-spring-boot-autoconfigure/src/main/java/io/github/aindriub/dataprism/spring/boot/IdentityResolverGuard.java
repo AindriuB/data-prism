@@ -5,6 +5,7 @@ import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -42,7 +43,7 @@ final class IdentityResolverGuard implements SmartInitializingSingleton {
      * Whether the identity resolver that injection selects is the starter's default: the bean defined by
      * {@link IdentityResolverSelection}'s bean method while {@code dataprism.identity.resolver} is unset. It
      * decides by the bean definition's origin, never by the instance, which a decorator may hide. An origin that
-     * cannot be determined counts as the default (fail closed). False when there is no resolver at all.
+     * cannot be read counts as the default (fail closed). False when there is no resolver at all.
      */
     static boolean isDefaulted(ConfigurableListableBeanFactory beanFactory, Environment environment) {
         if (environment.getProperty(RESOLVER_PROPERTY) != null) {
@@ -57,13 +58,22 @@ final class IdentityResolverGuard implements SmartInitializingSingleton {
         return !definedByApplication(beanFactory, resolver.getBeanName());
     }
 
-    /** True only when a definition exists and was positively not made by the starter's bean method. */
+    /**
+     * True when the bean is positively not the starter's: it has no bean definition (a registered singleton, which
+     * the starter never produces) or its definition is not made by {@link IdentityResolverSelection}'s bean
+     * method. Anything that cannot be read counts as the starter's (fail closed).
+     */
     private static boolean definedByApplication(ConfigurableListableBeanFactory beanFactory, String name) {
         try {
-            if (!beanFactory.containsBeanDefinition(name)) {
-                return false; // a registered singleton or a parent's bean: origin unknown
+            BeanFactory owner = beanFactory;
+            while (owner instanceof ConfigurableListableBeanFactory configurable
+                    && !configurable.containsBeanDefinition(name)) {
+                owner = configurable.getParentBeanFactory();
             }
-            BeanDefinition definition = beanFactory.getMergedBeanDefinition(name);
+            if (!(owner instanceof ConfigurableListableBeanFactory configurable)) {
+                return true; // no definition anywhere: a registered singleton
+            }
+            BeanDefinition definition = configurable.getMergedBeanDefinition(name);
             if (definition.getFactoryMethodName() == null) {
                 return true; // not made by a factory method, so not by ours
             }

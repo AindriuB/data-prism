@@ -478,6 +478,17 @@ class IdentityResolverGuardTest {
     }
 
     @Test
+    void an_application_resolver_registered_as_a_singleton_is_accepted_with_two_sources() {
+        runner(TwoBeans.class)
+                .withInitializer(context -> context.getBeanFactory()
+                        .registerSingleton("applicationResolver", new PassThroughIdentityResolver()))
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result.getBeansOfType(IdentityResolver.class)).containsOnlyKeys("applicationResolver");
+                });
+    }
+
+    @Test
     void a_proxied_framework_orchestrator_is_still_counted() {
         runner(TwoBeans.class, ProxyOrchestrators.class).run(result -> assertRefusedWithCount(result, 2));
     }
