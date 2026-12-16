@@ -51,6 +51,22 @@ Found in code review (f-9yz4). Today a flat field accepts `{"tags":["a","b"]}` a
 - The rule is the same for every leaf, one ending in `[*]` included.
 - This replaces "an array where a scalar is declared" as a mismatch. An object at a leaf is unchanged.
 
+## Amendment 4 (orchestrator, 2026-12-16): the walker's whole contract
+Found in code review (f-0wy5): an undeclared key holding an empty object or array gave no report, so a caller deciding from the reports would accept it. The spec says anything uncovered is refused as today, and today an undeclared key is refused whatever its value is (`JsonTreeScrubbingEngine`, `UNKNOWN_FIELD`). Reports are therefore per scalar, null **or empty container**. This table is complete and replaces "for each scalar or null" in Context; amendments 1 to 3 are restated in it, not changed.
+
+| Node | Position is a declared leaf | Declared path descends from here | Position not declared |
+|---|---|---|---|
+| scalar | covered | scalar shape mismatch | uncovered |
+| null | covered | null shape mismatch | uncovered |
+| empty object | object shape mismatch, nothing more | no report | **uncovered, once, at its location** |
+| object with members | object shape mismatch, then its members as not declared | members, each at its own position | members as not declared |
+| empty array | no report | no report | **uncovered, once, at its location** |
+| array holding no object | elements as the same leaf | elements at the `[*]` position | elements as not declared |
+| array holding an object | array shape mismatch, then its elements as not declared | elements at the `[*]` position | elements as not declared |
+
+- An element or member with no declared step at its position is not declared. The root of an empty path set is not declared.
+- What follows, and is tested as a property: every undeclared key has at least one report at or below it that is not covered, so no response with an undeclared key gives only covered reports.
+
 ## Acceptance
 - [ ] AC1 Tests are written first. The Outcome names them.
 - [ ] AC2 Parser, table-driven: each allowed form parses to the expected steps (`$`, `$.a`, `$['a b']`, `$.a[*].b`, `$[*]`, `$.a[*][*]`, `$['it\'s']`). Each refused form gives its own reason: `$..a`, `$.a[?(@.b)]`, `$['a','b']`, `$.a[0]`, `$.a[0:2]`, `$.a[-1]`, `a.b` (no `$`), `$.`, `$.a.`, `$['a`, `$.a b`, `$.length()`.
@@ -62,6 +78,7 @@ Found in code review (f-9yz4). Today a flat field accepts `{"tags":["a","b"]}` a
 - [ ] AC8 `./mvnw -B -pl data-prism-connectors-rest -am verify` passes, then the full `./mvnw -B verify`.
 - [ ] AC9 A null where a declared path descends into an object, and one where it descends into an array, are each reported with the null shape, and a scalar in the same places with the scalar shape. The message names the location and the mismatch only (amendment 2).
 - [ ] AC10 A leaf over an array of scalars, an array of arrays of scalars and nulls, an empty array, an array holding an object, and an array holding an object two arrays down gives exactly the reports amendment 3 states. The exhaustive small-tree test's oracle follows the same rule.
+- [ ] AC11 One test per cell of amendment 4's table. The exhaustive small-tree test generates empty objects and empty arrays at every position, its oracle follows the table, and it asserts the undeclared-key property for every tree and path set.
 
 ## Out of scope
 - Wiring the library into `ConfiguredJsonSources`, the scrubbing engine, `subject-json-path` or chainable fields, the refusal codes, and the migration of existing catalogues (275).
