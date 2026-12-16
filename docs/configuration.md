@@ -126,7 +126,7 @@ for the relevant group.
 | Group | Required/default | Secret-bearing | Invalid or absent value |
 |---|---|---|---|
 | `dataprism.transport` | `mode` is `http` for protected deployments; `http.path` defaults to `/mcp`; `mode: stdio` is refused unconditionally by the Spring auto-configuration, so it is not a reachable value for either the standalone server or the Spring Boot starter — the fixture-development stdio path is `data-prism-integration-tests`'s hand-built entry point, which never goes through this property | No | Refuse startup for an unknown mode, a non-rooted/invalid path, `mode: stdio` (`STDIO_TRANSPORT_UNSUPPORTED`), or `mode: http`/default on a non-servlet application, which has no MCP transport bean at all (`MCP_TRANSPORT_UNAVAILABLE`) |
-| `dataprism.security.jwt` | **Retired.** The JWT settings are Spring's own `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` and, optionally, `jwk-set-uri`; see [Defaults and derived settings](#defaults-and-derived-settings). Any key under `dataprism.security.jwt` is refused | Location is not a secret; any client secret is out of scope and forbidden here | Refuse startup with `JWT_SETTINGS_MOVED` for any `dataprism.security.jwt` key; for a missing issuer or audience, an invalid HTTPS URI (except explicitly local test fixtures), or an unreachable/mismatched issuer at validation time |
+| `dataprism.security.jwt` | **Retired.** The JWT settings are Spring's own `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` and, optionally, `jwk-set-uri`; see [Defaults and derived settings](#defaults-and-derived-settings). Any key under `dataprism.security.jwt` is refused | Location is not a secret; any client secret is out of scope and forbidden here | Refuse startup with `JWT_SETTINGS_MOVED` for any `dataprism.security.jwt` key; for a missing issuer or audience, an invalid HTTPS URI (`INVALID_JWT_LOCATION`; plain HTTP is refused, local addresses included), or an unreachable/mismatched issuer at validation time |
 | `dataprism.security.caller-claims` | Required mappings for principal, roles, and the trusted investigation/case attribute; purpose remains server policy, not a caller-selected mapping | No | Refuse startup for blank, duplicate, or reserved mappings, or mappings that would derive scope/purpose/case from tool arguments |
 | `dataprism.security-policy` | At least one permitted purpose and one role-to-known-capability mapping are required. Case authorisation and the client allowlist are each an explicit decision with no default: see [`dataprism.security-policy`: case authorisation and client allowlist](#dataprismsecurity-policy-case-authorisation-and-client-allowlist) | No | Refuse startup for an empty purpose list, an unknown capability, blank role/purpose, or a role with no capabilities; and for an undecided case authorisation or client allowlist, or an inconsistent decision (ten codes, listed in that section) |
 | `dataprism.privacy` | `profile` defaults to `DEFAULT`; `locale` defaults to the locale-neutral vocabulary; no `dataprism.*` property loads a custom profile file; the server and starter load the bundled `privacy-profiles-default.yaml`, whose profiles `DEFAULT` and `STRICT` both set `unclassified: FAIL_REQUEST`, refusing the source whose record holds a field nobody classified (that source is withheld and marked `REFUSED`; the call is refused only when every source that answered is refused); `scope-lifetime` defaults to `PT8H`; `descriptor-file` is optional and, when unset, no descriptor file is ever read and classification comes from annotations alone | No | Refuse startup for an unknown profile, an application `PrivacyPolicyResolver` bean that would replace the framework's profile-backed resolver, unsupported locale, or non-positive scope lifetime. A configured `descriptor-file` also refuses startup — never falling back to the annotation-only resolver — if the path does not exist, does not name a readable file, has no `models` section, or declares `undeclaredFields: NON_SENSITIVE` for a type; each failure names the property, never a line of the file's contents |
@@ -360,6 +360,12 @@ the application or an extension declares with a visible type wins over it,
 never producing two, because the starter loads last (see
 [Load order](#load-order)). Any other non-blank value refuses startup with
 `UNSUPPORTED_IDENTITY_RESOLVER`.
+
+A blank value (for example an empty environment variable) is not the same as
+unset: it selects no built-in resolver and does not enable the default, so
+without an `IdentityResolver` bean startup refuses with
+`MISSING_IDENTITY_RESOLVER` ("provide an IdentityResolver bean"), even with one
+source. Unset the variable or give it the value `pass-through`.
 
 Left unset, `pass-through` is the default, but only while exactly one source is
 served. With two or more sources and no resolver configured, startup refuses
@@ -931,8 +937,8 @@ A Spring Boot developer sets only what is a security decision. The settings
 below are defaulted or taken from Spring's own properties, and every one of
 them is printed once at startup, at INFO, with its origin, so that nothing is
 silent. A value you set yourself is not listed, except the topology, which is
-always listed. The report never prints a secret, a key reference or a
-location.
+always listed. The report never prints a secret or a key reference. It prints
+the JWT issuer, and never the JWKS location.
 
 | Setting | Default or derivation | Origin shown in the startup report |
 |---|---|---|
@@ -993,12 +999,27 @@ Limits, none of them a defect:
 
 - An extension that declares `after = DataPrismAutoConfiguration`, or the same
   lowest order and a name that sorts later, can still lose its bean to ours.
+- The reverse also holds. An extension whose bean is `@ConditionalOnBean` on a
+  bean of the starter (for example `AuditRecorder`) must declare
+  `after = DataPrismAutoConfiguration`. Without it, an unordered extension is
+  evaluated before the starter's beans exist, the condition does not match, and
+  the bean is skipped without a message.
 - A decoder in an extension that sorts after Boot's class loses to Boot's, as it
   does in plain Spring Boot.
 - A lazy bean typed `Object` is not seen until it is created. For the identity
-  resolver the starter refuses `MISSING_IDENTITY_RESOLVER` when it finds one
-  beside the default; for other beans it is not detected.
+  resolver the starter checks once, when startup has created the singletons: a
+  bean of that kind created by then makes it refuse `MISSING_IDENTITY_RESOLVER`.
+  A lazy one is not seen, the default stays in use, and nothing warns. Declare
+  the bean with a type that names `IdentityResolver`. For other beans it is not
+  detected.
 - A `PrivacyCluster` bean in a parent context is not seen.
+- Excluding the starter takes both classes: `spring.autoconfigure.exclude` must
+  list `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration` and
+  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration`.
+  With only the first, a servlet application with no `JwtDecoder` bean of its own
+  fails at startup with `NoSuchBeanDefinitionException: No bean named
+  'dataPrismPropertiesValidated'`, because the decoder is still registered and
+  depends on a bean the excluded class declares.
 
 ### JWT settings
 
@@ -1007,7 +1028,8 @@ The JWT settings are Spring's own. `issuer-uri` is the trusted issuer. With
 keys are found through issuer discovery on the issuer. `audiences` is a list: a
 token must carry at least one of them, as in Spring Security, and an empty list
 refuses with `MISSING_JWT_AUDIENCE`. Every existing check applies to the derived
-values: an HTTPS location (except local test fixtures, `INVALID_JWT_LOCATION`),
+values: an HTTPS location (plain HTTP is refused, local addresses included,
+`INVALID_JWT_LOCATION`),
 the issuer and audience validators, and `OPERATOR_AUDIENCE_SHARED`.
 
 The `dataprism.security.jwt` keys are gone. Any key under `dataprism.security.jwt`

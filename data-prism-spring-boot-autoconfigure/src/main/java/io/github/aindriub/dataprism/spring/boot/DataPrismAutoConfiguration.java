@@ -10,7 +10,8 @@ import org.springframework.core.Ordered;
 
 /**
  * Wiring leaf for the reviewed privacy pipeline. It deliberately creates no
- * connector: applications must provide source adapters and identity resolution.
+ * connector: applications must provide source adapters. Identity resolution is defaulted
+ * to pass-through only while one source is served.
  * The HTTP transport is built only through {@link DataPrismMcpServer}, which
  * owns the single scrubbed MCP mapper.
  *
@@ -28,7 +29,8 @@ import org.springframework.core.Ordered;
  *   <li>{@link IdentityResolverSelection} and {@link AuditSinkSelection} register the
  *       built-in identity resolver and audit sinks ahead of everything that is conditional
  *       on one existing, so the property value that selects them is already reflected.
- *   <li>{@link AuditIntegrityHealth}, {@link ClusterBackedState} and
+ *   <li>{@link EffectiveSettingsReport.Wiring} registers the startup report of defaulted and derived settings.
+ *   <li>{@link AuditIntegrityHealth},{@link ClusterBackedState} and
  *       {@link ReidentificationWiring} are the optional-dependency groups (Actuator,
  *       Hazelcast, the re-identification module), registered ahead of the in-memory
  *       fall-backs that yield to them.

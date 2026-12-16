@@ -9,7 +9,7 @@ import java.util.Map;
 public class AuditProperties {
     /** Audit sink: approved-sink (an application-supplied AuditSink bean), slf4j or hash-chained. Required in production. */
     private String sink;
-    /** Identity of this writer in the audit trail. Required for every sink. */
+    /** Identity of this writer in the audit trail. Derived from spring.application.name when unset. */
     private String writerId;
     /** Reference to the sink credentials. A reference only, never a literal secret. */
     private String credentialReference;

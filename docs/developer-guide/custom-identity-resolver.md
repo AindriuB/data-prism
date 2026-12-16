@@ -225,10 +225,12 @@ default steps aside.
 Limits of that: an extension that declares `after = DataPrismAutoConfiguration`,
 or the same lowest order and a class name that sorts later, is registered after
 the default and can lose its bean to it. A lazy `@Bean` method declared to return
-`Object` is not seen as an `IdentityResolver` until it is created; with the
-default in use the starter then refuses `MISSING_IDENTITY_RESOLVER`, saying a
-second resolver exists beside the default, rather than letting the default
-silently replace it. Declare the bean with a type that names `IdentityResolver`.
+`Object` is not seen as an `IdentityResolver` until it is created. The starter
+checks once, when startup has created the singletons: a bean of that kind that
+exists by then makes it refuse `MISSING_IDENTITY_RESOLVER`, saying a second
+resolver exists beside the default. A lazy one has not been created, so it is
+not seen, the default stays in use, and nothing warns. Declare the bean with a
+type that names `IdentityResolver`.
 `ExampleOrderedIdentityResolverAutoConfiguration` names
 `QuickstartExtensionAutoConfiguration` directly with
 `@AutoConfiguration(before = QuickstartExtensionAutoConfiguration.class)`,

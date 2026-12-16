@@ -23,8 +23,8 @@ import java.util.List;
 /**
  * Derives the settings that come from Spring's own properties, and says once at startup which values were
  * defaulted or derived, so that nothing is silent. A setting the developer set is not listed, except the
- * topology. Never prints a secret, a key reference or a location: only names, effective non-secret values and
- * origins.
+ * topology. Never prints a secret, a key reference or the JWKS location: only names, effective non-secret values
+ * (the JWT issuer among them) and origins.
  */
 final class EffectiveSettingsReport implements ApplicationListener<ContextRefreshedEvent>, ApplicationContextAware {
     private static final Logger LOG = LoggerFactory.getLogger(EffectiveSettingsReport.class);

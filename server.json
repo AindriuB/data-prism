@@ -109,7 +109,7 @@
         },
         {
           "name": "DATAPRISM_PRIVACY_SCOPE_LIFETIME",
-          "description": "Positive duration (e.g. 8h) a privacy scope's synthetic identities remain valid; optional, defaults to PT8H (the startup report lists it as defaulted)",
+          "description": "Positive duration (e.g. 8h) that caps how long a privacy scope's cached identities, re-identification entries and scope-length links are kept (pseudonyms do not expire or rotate); optional, defaults to PT8H (the startup report lists it as defaulted)",
           "isRequired": false,
           "default": "PT8H"
         },
