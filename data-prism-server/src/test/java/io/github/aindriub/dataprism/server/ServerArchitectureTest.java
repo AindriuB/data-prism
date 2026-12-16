@@ -19,12 +19,15 @@ class ServerArchitectureTest {
         // where they're shared with the example. Both are on this module's
         // classpath and so appear in `classes` above; they legitimately depend
         // on Spring Security and are allowlisted here by name, the same way
-        // ServerSecurityConfiguration is.
+        // ServerSecurityConfiguration is. JwtDecoderSupport$Configuration is its
+        // nested bean holder, exempted by exact name (it is a separate class).
         noClasses()
                 .that().doNotHaveFullyQualifiedName(
                         "io.github.aindriub.dataprism.server.ServerSecurityConfiguration")
                 .and().doNotHaveFullyQualifiedName(
                         "io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport")
+                .and().doNotHaveFullyQualifiedName(
+                        "io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration")
                 .and().doNotHaveFullyQualifiedName(
                         "io.github.aindriub.dataprism.spring.boot.jwt.JwtCallerContextExtractor")
                 .should().dependOnClassesThat().resideInAnyPackage("org.springframework.security..")

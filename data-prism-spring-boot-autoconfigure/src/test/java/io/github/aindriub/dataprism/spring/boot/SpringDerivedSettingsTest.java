@@ -17,7 +17,10 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -207,6 +210,38 @@ class SpringDerivedSettingsTest {
             assertThat(result).hasNotFailed();
             assertThat(result).doesNotHaveBean("dataPrismJwtDecoder");
         });
+    }
+
+    /** Stands in for the validation bean the decoder bean waits for, and supplies the properties. */
+    @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(DataPrismProperties.class)
+    static class PropertiesOnly {
+        @Bean
+        Object dataPrismPropertiesValidated() {
+            return new Object();
+        }
+    }
+
+    @Test
+    void the_decoder_configuration_creates_no_decoder_outside_a_servlet_web_application() {
+        Map<String, String> properties = derived();
+        new ApplicationContextRunner().withUserConfiguration(PropertiesOnly.class, EffectiveSettingsReport.Wiring.class,
+                        JwtDecoderSupport.Configuration.class)
+                .withPropertyValues(properties.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue())
+                        .toArray(String[]::new))
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result).doesNotHaveBean("dataPrismJwtDecoder");
+                });
+        new WebApplicationContextRunner()
+                .withUserConfiguration(PropertiesOnly.class, EffectiveSettingsReport.Wiring.class,
+                        JwtDecoderSupport.Configuration.class)
+                .withPropertyValues(properties.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue())
+                        .toArray(String[]::new))
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result).hasBean("dataPrismJwtDecoder");
+                });
     }
 
     @Test
