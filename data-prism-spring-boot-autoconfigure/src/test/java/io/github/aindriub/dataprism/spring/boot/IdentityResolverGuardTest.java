@@ -358,6 +358,22 @@ class IdentityResolverGuardTest {
                 .run(result -> assertRefusedWithCount(result, 2));
     }
 
+    /** Boot's post-processor exempts SmartInitializingSingleton beans; this one marks every unset definition lazy. */
+    @Test
+    void marking_every_unset_definition_lazy_does_not_hide_the_refusal() {
+        runner(TwoBeans.class)
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(factory -> {
+                    for (String name : factory.getBeanDefinitionNames()) {
+                        if (factory.getBeanDefinition(name)
+                                instanceof org.springframework.beans.factory.support.AbstractBeanDefinition definition
+                                && definition.getLazyInit() == null) {
+                            definition.setLazyInit(true);
+                        }
+                    }
+                }))
+                .run(result -> assertRefusedWithCount(result, 2));
+    }
+
     // ---- application resolver, proxies -----------------------------------------------------------------------
 
     @Configuration(proxyBeanMethods = false)
