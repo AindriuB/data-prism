@@ -43,9 +43,9 @@ import org.springframework.core.Ordered;
 @AutoConfiguration(afterName = "org.springframework.boot.health.autoconfigure.actuate.endpoint.AvailabilityProbesAutoConfiguration")
 @AutoConfigureOrder(Ordered.LOWEST_PRECEDENCE)
 @EnableConfigurationProperties(DataPrismProperties.class)
-@Import({IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class,
-        AuditSinkSelection.class, AuditIntegrityHealth.class, ClusterBackedState.class,ReidentificationWiring.class, Preflights.class, PropertiesValidation.class,
-        PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class, ScopeBudgetWiring.class,
-        OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})
+@Import({IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class,
+        AuditIntegrityHealth.class, ClusterBackedState.class, ReidentificationWiring.class, Preflights.class,
+        PropertiesValidation.class, PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class,
+        ScopeBudgetWiring.class, OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})
 public class DataPrismAutoConfiguration {
 }
