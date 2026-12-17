@@ -191,6 +191,11 @@ final class ConfiguredJsonPaths {
 
         int[] used = {0};
         Obj root = new Obj(null, members(where, top, used));
+        if (used[0] > ConfiguredJsonPathSlots.SIZE) {
+            throw refusal(TOO_MANY_OBJECTS, where, "declares " + used[0] + " distinct object positions in its"
+                    + " paths, over this connector's bound of " + ConfiguredJsonPathSlots.SIZE
+                    + "; reduce the number of nested objects or model the source Java-first");
+        }
         boolean hoist = subject.steps().size() > 1;
         List<FieldMetadata> rootFields = new ArrayList<>(root.members().stream().map(Member::md).toList());
         if (hoist) {
@@ -287,10 +292,10 @@ final class ConfiguredJsonPaths {
             Obj object = null;
             Obj element = null;
             if (!child.keys.isEmpty()) {
-                object = object(where, child, token(where, used), used);
+                object = object(where, child, token(used), used);
             }
             if (child.wildcard != null) {
-                element = object(where, child.wildcard, token(where, used), used);
+                element = object(where, child.wildcard, token(used), used);
             }
             Class<?> value = object != null ? object.token() : element.token();
             Class<?> elements = element != null ? element.token() : object.token();
@@ -301,13 +306,10 @@ final class ConfiguredJsonPaths {
         return out;
     }
 
-    private static Class<?> token(String where, int[] used) {
-        if (used[0] >= ConfiguredJsonPathSlots.SIZE) {
-            throw refusal(TOO_MANY_OBJECTS, where, "declares more than " + ConfiguredJsonPathSlots.SIZE
-                    + " distinct object positions in its paths, which is more than this connector supports;"
-                    + " reduce the number of nested objects or model the source Java-first");
-        }
-        return ConfiguredJsonPathSlots.POOL.get(used[0]++);
+    /** The next marker class; past the pool it counts on, so the refusal can name the total. */
+    private static Class<?> token(int[] used) {
+        int next = used[0]++;
+        return next < ConfiguredJsonPathSlots.SIZE ? ConfiguredJsonPathSlots.POOL.get(next) : Object.class;
     }
 
     private static FieldMetadata rename(String name, FieldMetadata md) {

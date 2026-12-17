@@ -135,24 +135,36 @@ class ConfiguredJsonNestedCatalogueScrubbingTest {
     }
 
     @Test
-    @DisplayName("an array of objects at a nested: field is scrubbed element by element")
-    void arrayOfObjectsScrubbedElementWise() {
-        ConfiguredJsonSource source = sourceWithAddress();
+    @DisplayName("an array of objects at a position declared only as an object refuses; declaring both forms scrubs it")
+    void arrayOfObjectsNeedsItsOwnDeclaration() {
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
-        ConfiguredJsonScrubbingEngine engine = engineFor(source, vocabulary);
-
-        ObjectNode body = body("""
+        String json = """
                 {"id":"CUST-1","address":[
                     {"line1":"123 Main St","ssn":"111-11-1111"},
                     {"line1":"456 Oak Ave","ssn":"222-22-2222"}
                 ]}
-                """);
-        ScrubResult result = engine.scrub(new ConfiguredJsonPayload("customer-with-address", body), context(vocabulary));
+                """;
+        ConfiguredJsonScrubbingEngine objectOnly = engineFor(sourceWithAddress(), vocabulary);
+        assertThatThrownBy(() -> objectOnly.scrub(
+                new ConfiguredJsonPayload("customer-with-address", body(json)), context(vocabulary)))
+                .isInstanceOf(PrivacyRefusedException.class)
+                .hasMessageContaining("NESTED_FIELD_NOT_STRUCTURED")
+                .hasMessageNotContaining("111-11-1111");
+
+        ConfiguredJsonSource source = sourceWithAddress();
+        Map<String, FieldMetadata> both = new java.util.LinkedHashMap<>(source.fields());
+        source.fields().forEach((key, md) -> {
+            if (key.startsWith("$.address.")) {
+                both.put(key.replace("$.address.", "$.address[*]."), md);
+            }
+        });
+        ConfiguredJsonSource bothForms = new ConfiguredJsonSource(source.transport(), "customer-v1", "id", both);
+        ScrubResult result = engineFor(bothForms, vocabulary)
+                .scrub(new ConfiguredJsonPayload("customer-with-address", body(json)), context(vocabulary));
 
         assertThat(result.tree().at("/address/0/line1").asString()).isEqualTo("123 Main St");
         assertThat(result.tree().at("/address/1/line1").asString()).isEqualTo("456 Oak Ave");
         assertThat(result.tree().at("/address/0/ssn").asString()).isNotEqualTo("111-11-1111");
-        assertThat(result.tree().at("/address/1/ssn").asString()).isNotEqualTo("222-22-2222");
         assertThat(result.tree().toString()).doesNotContain("111-11-1111", "222-22-2222");
     }
 

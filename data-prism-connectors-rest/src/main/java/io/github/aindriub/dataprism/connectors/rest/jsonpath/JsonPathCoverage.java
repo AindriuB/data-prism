@@ -79,6 +79,15 @@ public final class JsonPathCoverage {
             return false;
         }
 
+        /**
+         * As {@link #uncovered(CharSequence)}, and says why: {@code underUndeclaredKey} is true when the walk
+         * reached the value through a key no path names, and false when it reached it through a position a path
+         * declares but in a form that path does not, such as an array where only an object's keys are declared.
+         */
+        default boolean uncovered(CharSequence location, boolean underUndeclaredKey) {
+            return uncovered(location);
+        }
+
         /** A shape that disagrees with a declared path. */
         default boolean mismatch(CharSequence location, Shape shape) {
             return false;
@@ -116,7 +125,8 @@ public final class JsonPathCoverage {
         Objects.requireNonNull(visitor, "visitor");
         JsonPathSet.Node top = set.root();
         // An empty set declares nothing, so the root is uncovered rather than a shape mismatch.
-        walk(root, top.leaf != null || top.through != null ? top : null, new StringBuilder("$"), visitor, false);
+        boolean declaresAnything = top.leaf != null || top.through != null;
+        walk(root, declaresAnything ? top : null, new StringBuilder("$"), visitor, false, !declaresAnything);
     }
 
     /** A leaf, or a chain of {@code [*]} steps that ends in one: the position holds scalars or arrays of them. */
@@ -144,13 +154,14 @@ public final class JsonPathCoverage {
     /**
      * @param leafChecked an enclosing array under a declared leaf is already known to hold no object, so a
      *                    nested array need not be scanned again
+     * @param undeclaredKey the walk got here through a key no path names
      * @return true when the visitor asked to stop
      */
     private static boolean walk(JsonNode node, JsonPathSet.Node declared, StringBuilder location, Visitor visitor,
-                                boolean leafChecked) {
+                                boolean leafChecked, boolean undeclaredKey) {
         if (declared == null && node.isContainer() && node.isEmpty()) {
             // An empty container at an undeclared position is a value the caller must refuse.
-            return visitor.uncovered(location);
+            return visitor.uncovered(location, undeclaredKey);
         } else if (node.isObject()) {
             if (expectsScalars(declared)) {
                 if (visitor.mismatch(location, Shape.OBJECT_WHERE_SCALAR)) {
@@ -161,12 +172,15 @@ public final class JsonPathCoverage {
             for (String name : node.propertyNames()) {
                 int mark = location.length();
                 JsonPathSet.Node next = declared == null ? null : declared.keys.get(name);
+                // A key missing from a position that declares keys is undeclared; a position that declares
+                // only array elements has no object form, so its keys are the wrong form, not undeclared.
+                boolean undeclared = undeclaredKey || declared != null && next == null && !declared.keys.isEmpty();
                 if (next == null) {
                     location.append(".<undeclared>");
                 } else {
                     JsonPath.appendKey(location, name);
                 }
-                boolean stop = walk(node.get(name), next, location, visitor, false);
+                boolean stop = walk(node.get(name), next, location, visitor, false, undeclared);
                 location.setLength(mark);
                 if (stop) {
                     return true;
@@ -190,7 +204,7 @@ public final class JsonPathCoverage {
             boolean stop = false;
             for (JsonNode element : node) {
                 JsonPathSet.Node next = declared == null ? null : declared.leaf != null ? declared : declared.wildcard;
-                if (walk(element, next, location, visitor, checked)) {
+                if (walk(element, next, location, visitor, checked, undeclaredKey)) {
                     stop = true;
                     break;
                 }
@@ -198,7 +212,7 @@ public final class JsonPathCoverage {
             location.setLength(mark);
             return stop;
         } else if (declared == null) {
-            return visitor.uncovered(location);
+            return visitor.uncovered(location, undeclaredKey);
         } else if (declared.leaf != null) {
             return visitor.covered(location, declared.leaf);
         } else {

@@ -325,6 +325,61 @@ class ConfiguredJsonPathScrubbingTest {
         assertThat(description.toString()).doesNotContain(ConfiguredJsonPaths.HOIST_KEY);
     }
 
+    private static String small(String... paths) {
+        StringBuilder out = new StringBuilder(HEAD).append("      $.customer.id:\n        identifier: true\n");
+        for (String path : paths) {
+            out.append("      ").append(path).append(":\n        nonSensitive: \"Enumerated label\"\n");
+        }
+        return out.toString();
+    }
+
+    @Test
+    @DisplayName("a path covers only the form it declares: the other form of the same position refuses")
+    void aPositionDeclaredInOneFormRefusesTheOther() {
+        String object = "{\"customer\":{\"id\":\"C-1\"},\"a\":{\"x\":\"" + SENTINEL + "\"}}";
+        String array = "{\"customer\":{\"id\":\"C-1\"},\"a\":[{\"x\":\"" + SENTINEL + "\"}]}";
+        String emptyElement = "{\"customer\":{\"id\":\"C-1\"},\"a\":[{}]}";
+        assertThat(refused(engine(small("$.a.x")), array).code()).isEqualTo("NESTED_FIELD_NOT_STRUCTURED");
+        assertThat(refused(engine(small("$.a.x")), emptyElement).code()).isEqualTo("NESTED_FIELD_NOT_STRUCTURED");
+        assertThat(refused(engine(small("$.a[*].x")), object).code()).isEqualTo("NESTED_FIELD_NOT_STRUCTURED");
+        for (String body : new String[] {object, array}) {
+            assertThat(scrub(engine(small("$.a.x", "$.a[*].x")), body).tree().toString()).contains(SENTINEL);
+        }
+    }
+
+    @Test
+    @DisplayName("a declared key spelled like the undeclared marker does not hide an undeclared form")
+    void aKeySpelledLikeTheMarkerStillRefuses() {
+        PrivacyRefusedException refused = refused(engine(small("$['<undeclared>'].x")),
+                "{\"customer\":{\"id\":\"C-1\"},\"<undeclared>\":[\"" + SENTINEL + "\"]}");
+        assertThat(refused.code()).isEqualTo("NESTED_FIELD_NOT_STRUCTURED");
+        assertThat(refused.getMessage()).doesNotContain(SENTINEL);
+    }
+
+    @Test
+    @DisplayName("an undeclared key inside a declared position is still left to core")
+    void anUndeclaredKeyInsideADeclaredPositionIsCoresToRefuse() {
+        PrivacyRefusedException refused = refused(engine(small("$.a.x")),
+                "{\"customer\":{\"id\":\"C-1\"},\"a\":{\"x\":\"v\",\"y\":\"" + SENTINEL + "\"}}");
+        assertThat(refused.code()).isEqualTo("UNKNOWN_FIELD");
+    }
+
+    @Test
+    @DisplayName("a refusal for a wide undeclared response allocates a small, fixed amount")
+    void wideUndeclaredTreeAllocatesLittle() {
+        StringBuilder wide = new StringBuilder("{\"customer\":{\"id\":\"C-1\"},\"stray\":[");
+        wide.append("1,".repeat(300_000)).append("1]}");
+        ObjectNode body = parse(wide.toString());
+        ConfiguredJsonScrubbingEngine engine = shop();
+        com.sun.management.ThreadMXBean threads =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        assertThatThrownBy(() -> engine.scrub(new ConfiguredJsonPayload("shop-api", body), context()))
+                .isInstanceOf(PrivacyRefusedException.class);
+        // A report per value would cost tens of megabytes; one refusal costs well under one.
+        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(8_000_000L);
+    }
+
     @Test
     @DisplayName("a wide undeclared response refuses promptly instead of building a report per value")
     void wideUndeclaredTreeRefusesPromptly() {

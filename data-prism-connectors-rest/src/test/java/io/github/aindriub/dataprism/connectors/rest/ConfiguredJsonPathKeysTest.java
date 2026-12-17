@@ -184,7 +184,10 @@ class ConfiguredJsonPathKeysTest {
         assertThatThrownBy(() -> load(yaml("$.customer.id", objectPositions(64))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageStartingWith("JSON_PATH_TOO_MANY_OBJECTS: json source shop-api ")
-                .hasMessageContaining("64");
+                .hasMessageContaining("declares 65 distinct object positions")
+                .hasMessageContaining("bound of 64");
+        assertThatThrownBy(() -> load(yaml("$.customer.id", objectPositions(69))))
+                .hasMessageContaining("declares 70 distinct object positions");
     }
 
     /** The marker class of each root container, in name order, for one key order. */

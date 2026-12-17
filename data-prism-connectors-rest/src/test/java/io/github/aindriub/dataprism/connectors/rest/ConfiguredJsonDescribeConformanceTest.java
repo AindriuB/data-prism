@@ -229,14 +229,30 @@ class ConfiguredJsonDescribeConformanceTest {
     }
 
     @Test
-    @DisplayName("an array of objects declared by path is described as an object and as a list of objects")
+    @DisplayName("an array of objects declared by path is described as a list of objects only, the form it declares")
     void nestedPaths() {
         ConfiguredJsonSource source = ConfiguredJsonDescriptionTest.parse(PARCELS);
         ModelDescription description = engine(Map.of("parcel-service", source))
                 .describe("parcel-service", context("DEFAULT"), false).orElseThrow();
         assertThat(description.fields()).extracting(FieldProtection::path)
-                .contains("stops.place", "stops[].place", "stops.contact", "stops[].holder", "state", "state[]")
-                .doesNotContain("stops", "stops[]", "note", "note[]");
+                .contains("stops[].place", "stops[].contact", "stops[].holder", "state", "state[]")
+                .doesNotContain("stops.place", "stops.contact", "stops.holder", "stops", "stops[]", "note", "note[]");
+    }
+
+    @Test
+    @DisplayName("a path of any depth is described once per declared form, not once per combination of forms")
+    void describeIsLinearInDepth() {
+        int depth = 40;
+        String path = "$" + ".a".repeat(depth) + ".x";
+        ConfiguredJsonSource source = ConfiguredJsonSources.fromYaml(new java.io.ByteArrayInputStream(
+                (ConfiguredJsonDescriptionTest.HEAD + "    fields:\n      parcel:\n        identifier: true\n      "
+                        + path + ":\n        nonSensitive: \"Enumerated label\"\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))).sources().get("parcel-service");
+        ModelDescription description = engine(Map.of("parcel-service", source))
+                .describe("parcel-service", context("DEFAULT"), false).orElseThrow();
+        assertThat(description.fields()).extracting(FieldProtection::path)
+                .contains("a".repeat(1) + ".a".repeat(depth - 1) + ".x")
+                .hasSizeLessThan(10);
     }
 
     @Test
@@ -255,8 +271,8 @@ class ConfiguredJsonDescribeConformanceTest {
         ConfiguredJsonScrubbingEngine engine = engine(Map.of("parcel-service", source));
         ModelDescription description = engine.describe("parcel-service", context("DEFAULT"), false).orElseThrow();
         assertThat(description.fields()).extracting(FieldProtection::path)
-                .contains("billing.line", "billing[].line", "billing.city",
-                        "shipping.line", "shipping[].line", "shipping.city");
+                .contains("billing.line", "billing.city", "shipping[].line", "shipping[].city")
+                .doesNotContain("billing[].line", "shipping.line");
         for (String profile : new String[] {"DEFAULT", "STRICT"}) {
             assertConforms(engine, source, SHARED_BODY, profile);
         }

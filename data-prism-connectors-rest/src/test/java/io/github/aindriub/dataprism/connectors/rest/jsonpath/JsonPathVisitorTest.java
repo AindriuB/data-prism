@@ -4,9 +4,15 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,25 +39,85 @@ class JsonPathVisitorTest {
     }
 
     @Test
-    void aVisitorThatIgnoresAKindIsNeverGivenALocationForIt() {
-        int[] uncovered = {0};
-        List<String> mismatches = new ArrayList<>();
+    void everyReportIsGivenTheSameBufferSoNoStringIsBuiltPerValue() {
+        Set<CharSequence> buffers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        int[] calls = {0};
         JsonNode tree = JSON.readTree("{\"a\":1,\"stray\":[1,2,3],\"c\":{\"k\":1}}");
         JsonPathCoverage.walk(tree, set("$.a", "$.c"), new JsonPathCoverage.Visitor() {
             @Override
+            public boolean covered(CharSequence location, JsonPath path) {
+                calls[0]++;
+                buffers.add(location);
+                return false;
+            }
+
+            @Override
             public boolean uncovered(CharSequence location) {
-                uncovered[0]++;
+                calls[0]++;
+                buffers.add(location);
                 return false;
             }
 
             @Override
             public boolean mismatch(CharSequence location, JsonPathCoverage.Shape shape) {
-                mismatches.add(location.toString());
+                calls[0]++;
+                buffers.add(location);
                 return false;
             }
         });
-        assertThat(uncovered[0]).isEqualTo(4);
-        assertThat(mismatches).containsExactly("$.c");
+        assertThat(calls[0]).isEqualTo(6);
+        assertThat(buffers).hasSize(1);
+    }
+
+    /** An array that counts how often its elements are iterated. */
+    private static final class CountingArray extends ArrayNode {
+        int scans;
+
+        CountingArray() {
+            super(JsonNodeFactory.instance);
+        }
+
+        @Override
+        public Collection<JsonNode> values() {
+            scans++;
+            return super.values();
+        }
+    }
+
+    @Test
+    void anArrayUnderADeclaredLeafIsScannedOncePerPassNotOncePerLevel() {
+        List<CountingArray> levels = new ArrayList<>();
+        CountingArray outer = new CountingArray();
+        CountingArray at = outer;
+        levels.add(at);
+        for (int i = 0; i < 60; i++) {
+            at.add(1);
+            CountingArray inner = new CountingArray();
+            at.add(inner);
+            levels.add(inner);
+            at = inner;
+        }
+        at.add(1);
+        ObjectNode root = JSON.createObjectNode();
+        root.set("tags", outer);
+
+        JsonPathCoverage.walk(root, set("$.tags"), new JsonPathCoverage.Visitor() { });
+
+        // One scan to check for an object, one for the walk itself, however deep the nesting.
+        assertThat(levels).allSatisfy(level -> assertThat(level.scans).isLessThanOrEqualTo(2));
+    }
+
+    @Test
+    void anObjectFormWhereOnlyElementsAreDeclaredIsNotReportedAsAnUndeclaredKey() {
+        boolean[] byUndeclaredKey = {true};
+        JsonPathCoverage.walk(JSON.readTree("{\"a\":{\"x\":1}}"), set("$.a[*].x"), new JsonPathCoverage.Visitor() {
+            @Override
+            public boolean uncovered(CharSequence location, boolean underUndeclaredKey) {
+                byUndeclaredKey[0] = underUndeclaredKey;
+                return true;
+            }
+        });
+        assertThat(byUndeclaredKey[0]).isFalse();
     }
 
     @Test

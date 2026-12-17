@@ -134,7 +134,8 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
      *
      * <p>A catalogue does not say whether a property arrives as one value or as a list, and the scrubber
      * protects both the same way, so each leaf is described as {@code name} and as {@code name[]}, an array of
-     * arrays as {@code name[][]}, and the fields of an object position under {@code name.} and {@code name[].}.
+     * arrays as {@code name[][]}, and the fields of an object position under {@code name.} or {@code name[].},
+     * whichever form a path declares. The walk visits each object position once, and a source has at most 64.
      * Only the subject identifier, when marked {@code chainable: true}, carries a key namespace, and only while
      * {@code linksEnabled}.
      *
@@ -220,15 +221,14 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // The scrubber refuses or drops it, so nothing under it is described.
                 continue;
             }
-            for (ConfiguredJsonPaths.Obj side : java.util.Arrays.asList(container.object(), container.element())) {
-                if (side == null) {
-                    continue;
-                }
-                for (String inside : List.of(container.name() + ".", container.name() + "[].")) {
-                    if (!describePosition(side, prefix + inside, context, found, undeclared)) {
-                        return false;
-                    }
-                }
+            // Each side is described under the form its path declares, and no other.
+            if (container.object() != null && !describePosition(container.object(),
+                    prefix + container.name() + ".", context, found, undeclared)) {
+                return false;
+            }
+            if (container.element() != null && !describePosition(container.element(),
+                    prefix + container.name() + "[].", context, found, undeclared)) {
+                return false;
             }
         }
         return true;
@@ -306,8 +306,6 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
     /** A reviewed object position got something that is not an object, or an array holding one. */
     static final String STRUCTURE_CODE = "NESTED_FIELD_NOT_STRUCTURED";
 
-    private static final String UNDECLARED_MARK = "<undeclared>";
-
     /**
      * Refuses a response whose shape disagrees with the declared paths, before the engine scrubs anything, so
      * the refusal is the shape code and not core's. A value under an undeclared key is left to core. A null
@@ -350,13 +348,12 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
             }
 
             @Override
-            public boolean uncovered(CharSequence location) {
+            public boolean uncovered(CharSequence location, boolean underUndeclaredKey) {
                 // Under an undeclared key, core refuses or applies the profile's setting. Anywhere else a
-                // declared object position got an array of scalars, or an object inside an array of arrays:
-                // core would apply the position's own policy to it, which is not a classification.
-                int mark = indexOf(location, UNDECLARED_MARK);
-                int nested = indexOf(location, "[*][*]");
-                if (mark < 0 || nested >= 0 && nested < mark) {
+                // declared position got a form no path declares (an array where only the object's keys are
+                // declared, or the reverse, or an object inside an array of arrays): core would apply the
+                // position's own policy to it, which is not a classification.
+                if (!underUndeclaredKey) {
                     throw new PrivacyRefusedException(STRUCTURE_CODE, sourceName + location,
                             "a field declared as an object or an array of objects carries a different shape;"
                                     + " the catalogue no longer matches the wire shape");
@@ -364,19 +361,6 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 return false;
             }
         });
-    }
-
-    private static int indexOf(CharSequence text, String needle) {
-        outer:
-        for (int i = 0; i + needle.length() <= text.length(); i++) {
-            for (int j = 0; j < needle.length(); j++) {
-                if (text.charAt(i + j) != needle.charAt(j)) {
-                    continue outer;
-                }
-            }
-            return i;
-        }
-        return -1;
     }
 
     /**
