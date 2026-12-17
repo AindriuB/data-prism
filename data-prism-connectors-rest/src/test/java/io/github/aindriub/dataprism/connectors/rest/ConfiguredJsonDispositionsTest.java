@@ -74,22 +74,15 @@ class ConfiguredJsonDispositionsTest {
         RestSource transport = new RestSource("customer-with-address",
                 URI.create("https://customer.example"), "/v1/customers/{subject}", Duration.ofSeconds(2));
 
-        Map<String, FieldMetadata> addressCatalogue = Map.of(
-                "line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", "street address line, reviewed as inert structure", String.class, null),
-                "ssn", new FieldMetadata("ssn", false, null, List.of(DataClassification.PII),
-                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
-
-        Class<?> addressToken = ConfiguredJsonNestedCatalogueTokens.mint("customer-with-address", 0);
         Map<String, FieldMetadata> fields = Map.of(
                 "id", new FieldMetadata("id", true, FieldMetadata.SELF, List.of(),
                         PrivacyNamespace.NONE, null, "", null, String.class, null),
-                "address", new FieldMetadata("address", false, null, List.of(), PrivacyNamespace.NONE,
-                        null, "", ConfiguredJsonSources.NESTED_FIELD_REASON_PREFIX + "address",
-                        addressToken, addressToken));
+                "$.address.line1", new FieldMetadata("line1", false, null, List.of(), PrivacyNamespace.NONE,
+                        null, "", "street address line, reviewed as inert structure", String.class, null),
+                "$.address.ssn", new FieldMetadata("ssn", false, null, List.of(DataClassification.PII),
+                        PrivacyNamespace.PERSON_IDENTITY, PrivacyAction.SYNTHESIZE, "", null, String.class, null));
 
-        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields,
-                Map.of("address", addressCatalogue));
+        return new ConfiguredJsonSource(transport, "customer-v1", "id", fields);
     }
 
     private static ConfiguredJsonScrubbingEngine engineFor(ConfiguredJsonSource source, Vocabulary vocabulary) {
@@ -109,7 +102,7 @@ class ConfiguredJsonDispositionsTest {
     }
 
     @Test
-    @DisplayName("a one-level nested catalogue reports dispositions under declared names")
+    @DisplayName("a nested object reports dispositions under declared names")
     void nestedCatalogueDispositions() {
         ConfiguredJsonSource source = sourceWithAddress();
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");

@@ -1,28 +1,32 @@
 # The sibling of `customer-api.yaml` in this directory: the same
-# configuration-driven JSON REST mode, but with one field ("address") pointing
-# at a named nested sub-catalogue instead of being a scalar. Walked through
-# end to end in the "A nested response" section of
+# configuration-driven JSON REST mode, for a response with nesting and an
+# array. Walked through end to end in the "A nested response" section of
 # `docs/protect-your-own-api.md`, which loads and scrubs against exactly this
 # file -- it is not committed only in prose.
 #
-# Nesting in this mode goes exactly one level deep: a `nested-catalogues:`
-# entry carries no identifier of its own -- it inherits its subject from the
-# enclosing record -- so its own fields may be `nonSensitive` or classified
-# only; `identifier: true` and a further `nested:` are both refused when this
-# file is loaded, not silently flattened or dropped. Every field name, at
-# either level, plus `subject-json-path` itself, is still a single bare,
-# exact-match property name: no dotted path, no JSONPath, no array index
-# expression.
+# A key of `fields:` is a restricted JSONPath, or a bare property name, which
+# is read as `$.name`. The path says where a value sits: `$.address.postcode`
+# is a property of an object, `$.orders[*].sku` is a property of every object
+# in an array. Every value in a response is covered by exactly one path, and a
+# value no path covers is refused before anything is returned. A path may have
+# at most 15 steps after `$`, where each name and each `[*]` is one step; a
+# longer path refuses at startup with JSON_PATH_TOO_DEEP. The grammar
+# is deliberately small: `$`, `.name`, `['odd key']` and `[*]`. Recursive
+# descent (`..`), filters, unions, indexes and slices refuse at startup.
+#
+# `subject-json-path` takes the same syntax, but it must name one value, so it
+# has no `[*]`.
 #
 # Every host below is a loopback fixture (`data-prism-quickstart-fixtures`),
 # not a real one: swap `base-url` for your own API's real address and adjust
-# `fields:`/`nested-catalogues:` to your own response shape; nothing else
-# about this file's structure changes.
+# `fields:` to your own response shape; nothing else about this file's
+# structure changes.
 
 json-sources:
 
-  # A source whose response carries one nested object, "address", alongside
-  # the same scalar fields customer-api.yaml declares.
+  # A source whose response carries one nested object, "address", and one
+  # array of objects, "orders", alongside the same scalar fields
+  # customer-api.yaml declares.
   customer-api-with-address:
 
     base-url: https://127.0.0.1:8543
@@ -49,30 +53,26 @@ json-sources:
       status:
         nonSensitive: "enumerated lifecycle state"
 
-      # A `nested:` field names a `nested-catalogues:` entry declared below,
-      # rather than a Java type: the response's "address" property is an
-      # object, and every property that object may ever carry must be
-      # allowlisted in that entry, exactly the way `fields:` allowlists this
-      # source's own top-level properties.
-      address:
-        nested: address
+      # A property of the "address" object. Declaring a path under "address"
+      # declares "address" as an object: every property it may ever carry
+      # must have a path of its own, exactly like a top-level property.
+      $.address.line1:
+        nonSensitive: "street address line, reviewed as inert structure"
 
-    # Declared once here, referenced by the `nested:` field above. A catalogue
-    # declared here but never referenced by any field's `nested:` is refused
-    # at load time by the loader (`ConfiguredJsonSources`).
-    nested-catalogues:
-      address:
+      # A classified property, scrubbed under the same PrivacyAction and
+      # PrivacyNamespace vocabulary as any other field.
+      $.address.postcode:
+        classifications: [PII]
+        namespace: ADDRESS
+        action: SYNTHESIZE
 
-        # A plain, non-sensitive leaf: allowed inside a nested catalogue the
-        # same way it is at the root, but never `identifier: true` or a second
-        # `nested:` -- a nested catalogue carries no identifier of its own and
-        # goes no deeper than this one level.
-        line1:
-          nonSensitive: "street address line, reviewed as inert structure"
+      # `[*]` stands for every element of an array of objects. It matches
+      # array elements only, never the members of an object. A path covers
+      # only the form it declares: if `orders` may also arrive as one object,
+      # declare `$.orders.sku` and `$.orders.note` as well.
+      $.orders[*].sku:
+        nonSensitive: "catalogue code, no free text"
 
-        # A classified leaf inside the nested catalogue: scrubbed under the
-        # same PrivacyAction/PrivacyNamespace vocabulary as any root field.
-        postcode:
-          classifications: [PII]
-          namespace: ADDRESS
-          action: SYNTHESIZE
+      $.orders[*].note:
+        classifications: [PII]
+        action: REDACT

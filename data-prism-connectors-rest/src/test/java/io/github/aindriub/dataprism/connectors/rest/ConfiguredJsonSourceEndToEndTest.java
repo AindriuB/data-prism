@@ -297,7 +297,7 @@ class ConfiguredJsonSourceEndToEndTest {
 
         assertThatThrownBy(() -> new ConfiguredJsonSource(transport, "v1", "id", fieldsWithNoIdentifier))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("does not name a field");
+                .hasMessageContaining("JSON_SOURCE_SUBJECT_INVALID").hasMessageContaining("must name a field");
     }
 
     @Test

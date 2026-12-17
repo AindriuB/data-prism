@@ -1,0 +1,308 @@
+{
+  "customer-address/array/DEFAULT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/address/*/line1" : "PASS_THROUGH",
+      "/address/*/postcode" : "SYNTHESIZE",
+      "/customerId" : "REMOVE",
+      "/customerName" : "SYNTHESIZE",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "Emery Duarte (7PQBQDFB)",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : [ {
+        "line1" : "1 Example Row",
+        "postcode" : "8 Dovecote Road, Carrowmore (7PR78AEW)"
+      }, {
+        "line1" : "2 Sample Close",
+        "postcode" : "8 Dovecote Road, Carrowmore (7PR78AEW)"
+      } ]
+    }
+  },
+  "customer-address/array/STRICT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/address/*/line1" : "PASS_THROUGH",
+      "/address/*/postcode" : "REDACT",
+      "/customerId" : "REMOVE",
+      "/customerName" : "REDACT",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "[REDACTED]",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : [ {
+        "line1" : "1 Example Row",
+        "postcode" : "[REDACTED]"
+      }, {
+        "line1" : "2 Sample Close",
+        "postcode" : "[REDACTED]"
+      } ]
+    }
+  },
+  "customer-address/empty-array/DEFAULT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/customerId" : "REMOVE",
+      "/customerName" : "SYNTHESIZE",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "Emery Duarte (7PQBQDFB)",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : [ ]
+    }
+  },
+  "customer-address/empty-array/STRICT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/customerId" : "REMOVE",
+      "/customerName" : "REDACT",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "[REDACTED]",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : [ ]
+    }
+  },
+  "customer-address/no-address/DEFAULT" : {
+    "dispositions" : {
+      "/customerId" : "REMOVE",
+      "/customerName" : "SYNTHESIZE",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "Emery Duarte (7PQBQDFB)",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE"
+    }
+  },
+  "customer-address/no-address/STRICT" : {
+    "dispositions" : {
+      "/customerId" : "REMOVE",
+      "/customerName" : "REDACT",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "[REDACTED]",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE"
+    }
+  },
+  "customer-address/null-address/DEFAULT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/customerId" : "REMOVE",
+      "/customerName" : "SYNTHESIZE",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "Emery Duarte (7PQBQDFB)",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : null
+    }
+  },
+  "customer-address/null-address/STRICT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/customerId" : "REMOVE",
+      "/customerName" : "REDACT",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "[REDACTED]",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : null
+    }
+  },
+  "customer-address/object/DEFAULT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/address/line1" : "PASS_THROUGH",
+      "/address/postcode" : "SYNTHESIZE",
+      "/customerId" : "REMOVE",
+      "/customerName" : "SYNTHESIZE",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "Emery Duarte (7PQBQDFB)",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : {
+        "line1" : "1 Example Row",
+        "postcode" : "8 Dovecote Road, Carrowmore (7PR78AEW)"
+      }
+    }
+  },
+  "customer-address/object/STRICT" : {
+    "dispositions" : {
+      "/address" : "PASS_THROUGH",
+      "/address/line1" : "PASS_THROUGH",
+      "/address/postcode" : "REDACT",
+      "/customerId" : "REMOVE",
+      "/customerName" : "REDACT",
+      "/email" : "REDACT",
+      "/status" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "customerName" : "[REDACTED]",
+      "email" : "[REDACTED]",
+      "status" : "ACTIVE",
+      "address" : {
+        "line1" : "1 Example Row",
+        "postcode" : "[REDACTED]"
+      }
+    }
+  },
+  "parcels/billing-object-shipping-array/DEFAULT" : {
+    "dispositions" : {
+      "/billing" : "PASS_THROUGH",
+      "/billing/city" : "PASS_THROUGH",
+      "/billing/line" : "REDACT",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "SYNTHESIZE",
+      "/shipping" : "PASS_THROUGH",
+      "/shipping/*/city" : "PASS_THROUGH",
+      "/shipping/*/line" : "REDACT",
+      "/state" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : "Ellis Tan (B0BK4RXK)",
+      "state" : "IN_TRANSIT",
+      "billing" : {
+        "line" : "[REDACTED]",
+        "city" : "North"
+      },
+      "shipping" : [ {
+        "line" : "[REDACTED]",
+        "city" : "South"
+      } ]
+    }
+  },
+  "parcels/billing-object-shipping-array/STRICT" : {
+    "dispositions" : {
+      "/billing" : "PASS_THROUGH",
+      "/billing/city" : "PASS_THROUGH",
+      "/billing/line" : "REDACT",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "REDACT",
+      "/shipping" : "PASS_THROUGH",
+      "/shipping/*/city" : "PASS_THROUGH",
+      "/shipping/*/line" : "REDACT",
+      "/state" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : "[REDACTED]",
+      "state" : "IN_TRANSIT",
+      "billing" : {
+        "line" : "[REDACTED]",
+        "city" : "North"
+      },
+      "shipping" : [ {
+        "line" : "[REDACTED]",
+        "city" : "South"
+      } ]
+    }
+  },
+  "parcels/scalar-arrays-and-nulls/DEFAULT" : {
+    "dispositions" : {
+      "/billing" : "PASS_THROUGH",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "SYNTHESIZE",
+      "/shipping" : "PASS_THROUGH",
+      "/state" : "PASS_THROUGH",
+      "/stops" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : null,
+      "state" : [ "A", "B" ],
+      "stops" : null,
+      "billing" : null,
+      "shipping" : [ ]
+    }
+  },
+  "parcels/scalar-arrays-and-nulls/STRICT" : {
+    "dispositions" : {
+      "/billing" : "PASS_THROUGH",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "REDACT",
+      "/shipping" : "PASS_THROUGH",
+      "/state" : "PASS_THROUGH",
+      "/stops" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : null,
+      "state" : [ "A", "B" ],
+      "stops" : null,
+      "billing" : null,
+      "shipping" : [ ]
+    }
+  },
+  "parcels/stops-array/DEFAULT" : {
+    "dispositions" : {
+      "/note" : "REMOVE",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "SYNTHESIZE",
+      "/state" : "PASS_THROUGH",
+      "/stops" : "PASS_THROUGH",
+      "/stops/*/contact" : "REDACT",
+      "/stops/*/holder" : "SYNTHESIZE",
+      "/stops/*/place" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : "Ellis Tan (B0BK4RXK)",
+      "state" : "IN_TRANSIT",
+      "stops" : [ {
+        "place" : "North",
+        "contact" : "[REDACTED]",
+        "holder" : "Ellis Tan (B0BK4RXK)"
+      }, {
+        "place" : "South",
+        "contact" : null,
+        "holder" : "Ellis Tan (B0BK4RXK)"
+      } ]
+    }
+  },
+  "parcels/stops-array/STRICT" : {
+    "dispositions" : {
+      "/note" : "REMOVE",
+      "/parcel" : "REMOVE",
+      "/recipientName" : "REDACT",
+      "/state" : "PASS_THROUGH",
+      "/stops" : "PASS_THROUGH",
+      "/stops/*/contact" : "REDACT",
+      "/stops/*/holder" : "REDACT",
+      "/stops/*/place" : "PASS_THROUGH"
+    },
+    "tree" : {
+      "recipientName" : "[REDACTED]",
+      "state" : "IN_TRANSIT",
+      "stops" : [ {
+        "place" : "North",
+        "contact" : "[REDACTED]",
+        "holder" : "[REDACTED]"
+      }, {
+        "place" : "South",
+        "contact" : null,
+        "holder" : "[REDACTED]"
+      } ]
+    }
+  }
+}
