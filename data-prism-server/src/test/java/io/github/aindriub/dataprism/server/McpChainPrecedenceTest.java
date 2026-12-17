@@ -100,8 +100,10 @@ class McpChainPrecedenceTest {
     void the_mcp_chain_matches_the_mcp_path_on_the_mcp_port_and_not_on_the_operator_port() {
         SecurityFilterChain mcp = app.context.getBean("dataPrismMcpSecurityChain", SecurityFilterChain.class);
         MockHttpServletRequest onMcpPort = new MockHttpServletRequest("POST", "/mcp");
+        onMcpPort.setServletPath("/mcp");
         onMcpPort.setLocalPort(app.mcpPort);
         MockHttpServletRequest onOperatorPort = new MockHttpServletRequest("POST", "/mcp");
+        onOperatorPort.setServletPath("/mcp");
         onOperatorPort.setLocalPort(app.operatorPort);
 
         assertThat(mcp.matches(onMcpPort)).isTrue();
@@ -131,8 +133,11 @@ class McpChainPrecedenceTest {
 
         for (String path : List.of("/mcp/x", "/mcp/", "/other")) {
             var request = new MockHttpServletRequest("POST", path);
+            request.setServletPath(path);
             assertThat(rules.authorize(() -> caller, request).isGranted()).as(path).isFalse();
         }
-        assertThat(rules.authorize(() -> caller, new MockHttpServletRequest("POST", "/mcp")).isGranted()).isTrue();
+        var mcp = new MockHttpServletRequest("POST", "/mcp");
+        mcp.setServletPath("/mcp");
+        assertThat(rules.authorize(() -> caller, mcp).isGranted()).isTrue();
     }
 }
