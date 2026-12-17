@@ -236,7 +236,7 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 | Code | State | Release | Source | Docs | Meaning, note |
 |---|---|---|---|---|---|
 | `NESTED_LEAF_NOT_SCALAR` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:304 | yes | from 0.8 (task 249) it also covers a root leaf: a structure at a root leaf refuses with this code, where 0.7 refused it as `UNCLASSIFIED_STRUCTURE`. A root leaf the profile removes (action `REMOVE`) is exempt. From 0.9 (task 275) it is raised by the path coverage walk: an object, or an array holding an object at any depth, where a path declares a scalar or an array of scalars |
-| `NESTED_FIELD_NOT_STRUCTURED` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:307 | yes | from 0.9 (task 275) a scalar where a path descends, a scalar in an array where only objects are declared, or an object inside an array of arrays |
+| `NESTED_FIELD_NOT_STRUCTURED` | shipped | 0.3.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:307 | yes | from 0.9 (task 275) a scalar where a path descends, a scalar in an array where only objects are declared, an object inside an array of arrays, or a form the path does not declare (an object where only `[*]` is declared, or an array of objects where only an object is) |
 | `UNKNOWN_CONFIGURED_SOURCE` | shipped | 0.1.0 | connectors-rest:ConfiguredJsonScrubbingEngine.java:91 | no |  |
 | `CONFIGURED_JSON_RESERVED_KEY` | proposed | 0.9 | connectors-rest:ConfiguredJsonScrubbingEngine.java | task 275 | a response carries the key the connector reserves to hoist a nested subject; the key is never named |
 | `JSON_SOURCE_NESTED_CATALOGUE_RETIRED` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a `json-sources:` catalogue uses `nested:` or `nested-catalogues:`, replaced by path keys in `fields:` |
@@ -259,7 +259,7 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 | `JSON_PATH_OBJECT_IN_NESTED_ARRAY` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal (owner decision, 2026-12-16): a key describing an object inside an array of arrays, such as `$.rows[*][*].name`. Arrays of arrays of scalars stay supported |
 | `JSON_PATH_MIXED_ARRAY_SHAPE` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: one position declares both objects and scalars, for example `$.a.b` with `$.a[*]` |
 | `JSON_PATH_TOO_DEEP` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal (owner decision, 2026-12-17): a key with more than 15 steps after `$`, each name and each `[*]` being one step (the final scan of the whole response gives up past that); the check reads the path, not the action, so a too-deep `REMOVE` path refuses too; names the source, the key and the limit |
-| `JSON_PATH_TOO_MANY_OBJECTS` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: more than 64 distinct object positions in one source; names the source and the bound |
+| `JSON_PATH_TOO_MANY_OBJECTS` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: more than 64 distinct object positions in one source; names the source, the count and the bound |
 | `JSON_PATH_RESERVED_KEY` | proposed | 0.9 | connectors-rest:ConfiguredJsonPaths.java | task 275 | startup refusal: a key declares the root key reserved for the hoisted subject |
 | `JSON_PATH_CHAINABLE_WILDCARD` | proposed | 0.9 | connectors-rest:ConfiguredJsonSources.java | task 275 | startup refusal: a `chainable: true` entry whose path has `[*]` (a link is issued from one value) |
 | `MODEL_NOT_EXPOSED` | shipped | 0.1.0 | core:JsonTreeScrubbingEngine.java:93 | no |  |
@@ -872,7 +872,7 @@ Proposed metrics (closing tables):
 
 ### 6.1 Shipped `dataprism.*` keys
 
-Source of the list: the pinned names file `frozen-property-names.txt` (`PropertyNamesFrozenTest`), 93 leaf keys, plus the one key bound outside it. "Docs" is `full` when the whole key string appears in a shipped document, `name only` when only the last segment appears in `docs/configuration.md` (the document uses relative names inside a group table), and `no` otherwise. The bound groups themselves (`dataprism.audit`, `dataprism.hazelcast`, and so on) are the "bean" lines of the same file.
+Source of the list: the pinned names file `frozen-property-names.txt` (`PropertyNamesFrozenTest`), 142 leaf keys (counted 2026-12-17 from the file; the table below does not yet list every one). "Docs" is `full` when the whole key string appears in a shipped document, `name only` when only the last segment appears in `docs/configuration.md` (the document uses relative names inside a group table), and `no` otherwise. The bound groups themselves (`dataprism.audit`, `dataprism.hazelcast`, and so on) are the "bean" lines of the same file.
 
 | Key | State | Release | Source | Type | Default | Docs |
 |---|---|---|---|---|---|---|
@@ -882,95 +882,95 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.audit.directory` | shipped | 0.4.0 | FZ:6 | String | null | full |
 | `dataprism.audit.entity-types` | shipped | <=0.6.0 | FZ:7 | List<String> | [] | full |
 | `dataprism.audit.file-path` | shipped | 0.3.0 | FZ:8 | String | null | full |
-| `dataprism.audit.listeners.queue-capacity` | shipped | <=0.6.0 | FZ:10 | int | 1024 | full |
-| `dataprism.audit.output.field-names` | shipped | 0.5.0 | FZ:12 | Map<String,String> | {} | full |
-| `dataprism.audit.output.field-preset` | shipped | 0.5.0 | FZ:13 | String | canonical | full |
-| `dataprism.audit.output.json-directory` | shipped | 0.5.0 | FZ:14 | String | null | full |
-| `dataprism.audit.output.routing.data-stream-dataset` | shipped | 0.5.0 | FZ:16 | String | null | full |
-| `dataprism.audit.output.routing.data-stream-namespace` | shipped | 0.5.0 | FZ:17 | String | null | full |
-| `dataprism.audit.output.routing.data-stream-type` | shipped | 0.5.0 | FZ:18 | String | null | full |
-| `dataprism.audit.output.routing.event-dataset` | shipped | 0.5.0 | FZ:19 | String | null | full |
-| `dataprism.audit.retention` | shipped | 0.4.0 | FZ:20 | Period | P6M | full |
-| `dataprism.audit.retention-override` | shipped | 0.4.0 | FZ:21 | boolean | false | full |
-| `dataprism.audit.sink` | shipped | <=0.6.0 | FZ:22 | String | null | full |
-| `dataprism.audit.writer-id` | shipped | <=0.6.0 | FZ:23 | String | null | full |
-| `dataprism.correlation.inbound.format` | shipped | 0.5.0 | FZ:26 | String | opaque | full |
-| `dataprism.correlation.inbound.header` | shipped | 0.5.0 | FZ:27 | String | null | full |
-| `dataprism.correlation.inbound.pattern` | shipped | 0.5.0 | FZ:28 | String | null | full |
-| `dataprism.correlation.inbound.required` | shipped | 0.5.0 | FZ:29 | boolean | false | full |
-| `dataprism.correlation.mdc-key` | shipped | 0.5.0 | FZ:30 | String | null | full |
-| `dataprism.correlation.outbound.header` | shipped | 0.5.0 | FZ:32 | String | null | full |
+| `dataprism.audit.listeners.queue-capacity` | shipped | <=0.6.0 | FZ:14 | int | 1024 | full |
+| `dataprism.audit.output.field-names` | shipped | 0.5.0 | FZ:16 | Map<String,String> | {} | full |
+| `dataprism.audit.output.field-preset` | shipped | 0.5.0 | FZ:17 | String | canonical | full |
+| `dataprism.audit.output.json-directory` | shipped | 0.5.0 | FZ:18 | String | null | full |
+| `dataprism.audit.output.routing.data-stream-dataset` | shipped | 0.5.0 | FZ:20 | String | null | full |
+| `dataprism.audit.output.routing.data-stream-namespace` | shipped | 0.5.0 | FZ:21 | String | null | full |
+| `dataprism.audit.output.routing.data-stream-type` | shipped | 0.5.0 | FZ:22 | String | null | full |
+| `dataprism.audit.output.routing.event-dataset` | shipped | 0.5.0 | FZ:23 | String | null | full |
+| `dataprism.audit.retention` | shipped | 0.4.0 | FZ:24 | Period | P6M | full |
+| `dataprism.audit.retention-override` | shipped | 0.4.0 | FZ:25 | boolean | false | full |
+| `dataprism.audit.sink` | shipped | <=0.6.0 | FZ:30 | String | null | full |
+| `dataprism.audit.writer-id` | shipped | <=0.6.0 | FZ:31 | String | null | full |
+| `dataprism.correlation.inbound.format` | shipped | 0.5.0 | FZ:37 | String | opaque | full |
+| `dataprism.correlation.inbound.header` | shipped | 0.5.0 | FZ:38 | String | null | full |
+| `dataprism.correlation.inbound.pattern` | shipped | 0.5.0 | FZ:39 | String | null | full |
+| `dataprism.correlation.inbound.required` | shipped | 0.5.0 | FZ:40 | boolean | false | full |
+| `dataprism.correlation.mdc-key` | shipped | 0.5.0 | FZ:41 | String | null | full |
+| `dataprism.correlation.outbound.header` | shipped | 0.5.0 | FZ:43 | String | null | full |
 | `dataprism.hazelcast.approval-minimum-members` | shipped* | 0.7.0* | FZ:34 | Integer | null | full |
 | `dataprism.hazelcast.approval-sweep-interval` | shipped* | 0.7.0* | FZ:35 | Duration | PT5M | full |
-| `dataprism.hazelcast.cluster-name` | shipped | <=0.6.0 | FZ:36 | String | null | full |
-| `dataprism.hazelcast.identity-cache-ttl` | shipped | <=0.6.0 | FZ:37 | Duration | null | full |
-| `dataprism.hazelcast.join.kubernetes.namespace` | shipped | <=0.6.0 | FZ:40 | String | null | full |
-| `dataprism.hazelcast.join.kubernetes.service-dns` | shipped | <=0.6.0 | FZ:41 | String | null | full |
-| `dataprism.hazelcast.join.kubernetes.service-name` | shipped | <=0.6.0 | FZ:42 | String | null | full |
-| `dataprism.hazelcast.join.members` | shipped | <=0.6.0 | FZ:43 | List<String> | [] | full |
-| `dataprism.hazelcast.join.mode` | shipped | <=0.6.0 | FZ:44 | String | null | full |
+| `dataprism.hazelcast.cluster-name` | shipped | <=0.6.0 | FZ:47 | String | null | full |
+| `dataprism.hazelcast.identity-cache-ttl` | shipped | <=0.6.0 | FZ:48 | Duration | null | full |
+| `dataprism.hazelcast.join.kubernetes.namespace` | shipped | <=0.6.0 | FZ:51 | String | null | full |
+| `dataprism.hazelcast.join.kubernetes.service-dns` | shipped | <=0.6.0 | FZ:52 | String | null | full |
+| `dataprism.hazelcast.join.kubernetes.service-name` | shipped | <=0.6.0 | FZ:53 | String | null | full |
+| `dataprism.hazelcast.join.members` | shipped | <=0.6.0 | FZ:54 | List<String> | [] | full |
+| `dataprism.hazelcast.join.mode` | shipped | <=0.6.0 | FZ:55 | String | null | full |
 | `dataprism.hazelcast.lock-timeout` | shipped* | 0.7.0* | FZ:45 | Duration | PT2S | full |
-| `dataprism.hazelcast.map-store-enabled` | shipped | <=0.6.0 | FZ:46 | boolean | false | full |
-| `dataprism.hazelcast.member.interface` | shipped | <=0.6.0 | FZ:48 | String | null | full |
-| `dataprism.hazelcast.member.port` | shipped | <=0.6.0 | FZ:49 | Integer | null | full |
-| `dataprism.hazelcast.persistence-enabled` | shipped | <=0.6.0 | FZ:50 | boolean | false | full |
-| `dataprism.hazelcast.reidentification-controls-reference` | shipped | 0.4.0 | FZ:51 | String | null | full |
-| `dataprism.hazelcast.reidentification-enabled` | shipped | 0.4.0 | FZ:52 | boolean | false | full |
-| `dataprism.hazelcast.tls-key-reference` | shipped | <=0.6.0 | FZ:53 | String | null | full |
-| `dataprism.hazelcast.tls-trust-reference` | shipped | <=0.6.0 | FZ:54 | String | null | full |
-| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:55 | String | single-node | full |
-| `dataprism.identity.resolver` | shipped | 0.3.0 | FZ:57 | String | null | full |
+| `dataprism.hazelcast.map-store-enabled` | shipped | <=0.6.0 | FZ:57 | boolean | false | full |
+| `dataprism.hazelcast.member.interface` | shipped | <=0.6.0 | FZ:59 | String | null | full |
+| `dataprism.hazelcast.member.port` | shipped | <=0.6.0 | FZ:60 | Integer | null | full |
+| `dataprism.hazelcast.persistence-enabled` | shipped | <=0.6.0 | FZ:62 | boolean | false | full |
+| `dataprism.hazelcast.reidentification-controls-reference` | shipped | 0.4.0 | FZ:63 | String | null | full |
+| `dataprism.hazelcast.reidentification-enabled` | shipped | 0.4.0 | FZ:64 | boolean | false | full |
+| `dataprism.hazelcast.tls-key-reference` | shipped | <=0.6.0 | FZ:86 | String | null | full |
+| `dataprism.hazelcast.tls-trust-reference` | shipped | <=0.6.0 | FZ:87 | String | null | full |
+| `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:88 | String | single-node | full |
+| `dataprism.identity.resolver` | shipped | 0.3.0 | FZ:91 | String | null | full |
 | `dataprism.limits.max-concurrency` | shipped* | 0.7.0* | FZ:59 | int | 4 | full |
 | `dataprism.limits.max-records` | shipped* | 0.7.0* | FZ:60 | int | 500 | full |
 | `dataprism.limits.max-response-size` | shipped* | 0.7.0* | FZ:61 | org.springframework.util.unit.DataSize | 524288B | full |
 | `dataprism.limits.max-sources` | shipped* | 0.7.0* | FZ:62 | int | 8 | full; from task 254 a value below 8 refuses startup (`INVALID_CATALOG_SETTING`) unless `dataprism.catalog.unselected-source-limit` is lowered to at most this value |
 | `dataprism.limits.per-source-timeout` | shipped* | 0.7.0* | FZ:63 | Duration | PT3S | full |
 | `dataprism.limits.scope-read-budget` | shipped* | 0.7.0* | FZ:64 | int | 100 | full |
-| `dataprism.metrics.registry-reference` | shipped | <=0.6.0 | FZ:66 | String | null | full |
-| `dataprism.metrics.sink` | shipped | <=0.6.0 | FZ:67 | String | null | full |
-| `dataprism.operator.address` | shipped | <=0.6.0 | FZ:69 | String | null | full |
-| `dataprism.operator.enabled` | shipped | 0.4.0 | FZ:70 | boolean | false | full |
-| `dataprism.operator.port` | shipped | <=0.6.0 | FZ:71 | Integer | null | full |
-| `dataprism.operator.required-audience` | shipped | <=0.6.0 | FZ:72 | String | null | full |
-| `dataprism.operator.required-scope` | shipped | <=0.6.0 | FZ:73 | String | null | name only |
-| `dataprism.oversight.approval-required-tools` | shipped | <=0.6.0 | FZ:75 | List<String> | [] | full |
-| `dataprism.oversight.approval-ttl` | shipped | <=0.6.0 | FZ:76 | Duration | PT15M | name only |
-| `dataprism.oversight.caller-rate-limit.requests` | shipped | <=0.6.0 | FZ:78 | Integer | null | name only |
-| `dataprism.oversight.caller-rate-limit.window` | shipped | <=0.6.0 | FZ:79 | Duration | PT1M | name only |
-| `dataprism.oversight.max-pending-per-requester` | shipped | <=0.6.0 | FZ:80 | int | 5 | name only |
-| `dataprism.privacy.descriptor-file` | shipped | <=0.6.0 | FZ:82 | String | null | full |
-| `dataprism.privacy.hmac-key.environment-variable` | shipped | <=0.6.0 | FZ:84 | String | null | full |
-| `dataprism.privacy.hmac-key.key-id` | shipped | <=0.6.0 | FZ:85 | String | null | full |
-| `dataprism.privacy.hmac-key.provider-reference` | shipped | <=0.6.0 | FZ:86 | String | null | full |
-| `dataprism.privacy.hmac-key.value` | shipped | <=0.6.0 | FZ:87 | String | null | full |
-| `dataprism.privacy.locale` | shipped | <=0.6.0 | FZ:88 | String | neutral | full |
-| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:89 | String | DEFAULT | full |
-| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:90 | Duration | PT8H | full |
-| `dataprism.reidentification.approval-ttl` | shipped | <=0.6.0 | FZ:92 | Duration | PT15M | name only |
-| `dataprism.reidentification.enabled` | shipped | 0.4.0 | FZ:93 | boolean | false | full |
-| `dataprism.reidentification.four-eyes` | shipped | <=0.6.0 | FZ:94 | boolean | true | name only |
-| `dataprism.reidentification.max-pending-per-requester` | shipped | <=0.6.0 | FZ:95 | int | 5 | name only |
-| `dataprism.reidentification.purposes` | shipped | <=0.6.0 | FZ:96 | List<String> | [] | name only |
-| `dataprism.reidentification.roles` | shipped | <=0.6.0 | FZ:97 | Map<String,Set<enum[REQUEST, APPROVE]>> | {} | full |
-| `dataprism.security.caller-claims.investigation` | shipped | <=0.6.0 | FZ:100 | String | null | full |
-| `dataprism.security.caller-claims.principal` | shipped | <=0.6.0 | FZ:101 | String | null | full |
-| `dataprism.security.caller-claims.roles` | shipped | <=0.6.0 | FZ:102 | String | null | full |
+| `dataprism.metrics.registry-reference` | shipped | <=0.6.0 | FZ:121 | String | null | full |
+| `dataprism.metrics.sink` | shipped | <=0.6.0 | FZ:122 | String | null | full |
+| `dataprism.operator.address` | shipped | <=0.6.0 | FZ:124 | String | null | full |
+| `dataprism.operator.enabled` | shipped | 0.4.0 | FZ:125 | boolean | false | full |
+| `dataprism.operator.port` | shipped | <=0.6.0 | FZ:126 | Integer | null | full |
+| `dataprism.operator.required-audience` | shipped | <=0.6.0 | FZ:127 | String | null | full |
+| `dataprism.operator.required-scope` | shipped | <=0.6.0 | FZ:128 | String | null | name only |
+| `dataprism.oversight.approval-required-tools` | shipped | <=0.6.0 | FZ:130 | List<String> | [] | full |
+| `dataprism.oversight.approval-ttl` | shipped | <=0.6.0 | FZ:131 | Duration | PT15M | name only |
+| `dataprism.oversight.caller-rate-limit.requests` | shipped | <=0.6.0 | FZ:133 | Integer | null | name only |
+| `dataprism.oversight.caller-rate-limit.window` | shipped | <=0.6.0 | FZ:134 | Duration | PT1M | name only |
+| `dataprism.oversight.max-pending-per-requester` | shipped | <=0.6.0 | FZ:135 | int | 5 | name only |
+| `dataprism.privacy.descriptor-file` | shipped | <=0.6.0 | FZ:142 | String | null | full |
+| `dataprism.privacy.hmac-key.environment-variable` | shipped | <=0.6.0 | FZ:144 | String | null | full |
+| `dataprism.privacy.hmac-key.key-id` | shipped | <=0.6.0 | FZ:145 | String | null | full |
+| `dataprism.privacy.hmac-key.provider-reference` | shipped | <=0.6.0 | FZ:146 | String | null | full |
+| `dataprism.privacy.hmac-key.value` | shipped | <=0.6.0 | FZ:147 | String | null | full |
+| `dataprism.privacy.locale` | shipped | <=0.6.0 | FZ:148 | String | neutral | full |
+| `dataprism.privacy.profile` | shipped | <=0.6.0 | FZ:149 | String | DEFAULT | full |
+| `dataprism.privacy.scope-lifetime` | shipped | <=0.6.0 | FZ:150 | Duration | PT8H | full |
+| `dataprism.reidentification.approval-ttl` | shipped | <=0.6.0 | FZ:152 | Duration | PT15M | name only |
+| `dataprism.reidentification.enabled` | shipped | 0.4.0 | FZ:153 | boolean | false | full |
+| `dataprism.reidentification.four-eyes` | shipped | <=0.6.0 | FZ:154 | boolean | true | name only |
+| `dataprism.reidentification.max-pending-per-requester` | shipped | <=0.6.0 | FZ:155 | int | 5 | name only |
+| `dataprism.reidentification.purposes` | shipped | <=0.6.0 | FZ:156 | List<String> | [] | name only |
+| `dataprism.reidentification.roles` | shipped | <=0.6.0 | FZ:157 | Map<String,Set<enum[REQUEST, APPROVE]>> | {} | full |
+| `dataprism.security.caller-claims.investigation` | shipped | <=0.6.0 | FZ:160 | String | null | full |
+| `dataprism.security.caller-claims.principal` | shipped | <=0.6.0 | FZ:161 | String | null | full |
+| `dataprism.security.caller-claims.roles` | shipped | <=0.6.0 | FZ:162 | String | null | full |
 | `dataprism.security.jwt.audience` | removed | 0.4.0 | FZ:104 | String | null | full |
 | `dataprism.security.jwt.issuer` | removed | <=0.6.0 | FZ:105 | String | null | full |
 | `dataprism.security.jwt.issuer-discovery-uri` | removed | <=0.6.0 | FZ:106 | String | null | full |
 | `dataprism.security.jwt.jwk-set-uri` | removed | 0.1.0 | FZ:107 | String | null | full |
-| `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:109 | List<String> | [] | full |
-| `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:110 | Map<String,List<String>> | {} | full |
-| `dataprism.sources` | shipped | 0.1.0 | FZ:111 | Map<String,bean> | {} | full |
-| `dataprism.sources.*.base-url` | shipped | <=0.6.0 | FZ:112 | String | null | full |
-| `dataprism.sources.*.mtls.key-reference` | shipped | <=0.6.0 | FZ:114 | String | null | full |
-| `dataprism.sources.*.mtls.trust-reference` | shipped | <=0.6.0 | FZ:115 | String | null | full |
-| `dataprism.sources.*.service-credential-reference` | shipped | <=0.6.0 | FZ:116 | String | null | full |
-| `dataprism.sources.*.timeout` | shipped | <=0.6.0 | FZ:117 | Duration | null | full |
-| `dataprism.transport.fixture-development` | shipped | 0.3.0 | FZ:119 | boolean | false | full |
-| `dataprism.transport.http.path` | shipped | <=0.6.0 | FZ:121 | String | /mcp | full |
-| `dataprism.transport.mode` | shipped | <=0.6.0 | FZ:122 | enum[HTTP, STDIO] | HTTP | full |
-| `dataprism.json-sources.config-location` | shipped | 0.1.0 | connectors-rest:ConfiguredJsonSourcesAutoConfiguration.java:98 | String | null | full |
+| `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:168 | List<String> | [] | full |
+| `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:169 | Map<String,List<String>> | {} | full |
+| `dataprism.sources` | shipped | 0.1.0 | FZ:170 | Map<String,bean> | {} | full |
+| `dataprism.sources.*.base-url` | shipped | <=0.6.0 | FZ:171 | String | null | full |
+| `dataprism.sources.*.mtls.key-reference` | shipped | <=0.6.0 | FZ:173 | String | null | full |
+| `dataprism.sources.*.mtls.trust-reference` | shipped | <=0.6.0 | FZ:174 | String | null | full |
+| `dataprism.sources.*.service-credential-reference` | shipped | <=0.6.0 | FZ:175 | String | null | full |
+| `dataprism.sources.*.timeout` | shipped | <=0.6.0 | FZ:176 | Duration | null | full |
+| `dataprism.transport.fixture-development` | shipped | 0.3.0 | FZ:178 | boolean | false | full |
+| `dataprism.transport.http.path` | shipped | <=0.6.0 | FZ:180 | String | /mcp | full |
+| `dataprism.transport.mode` | shipped | <=0.6.0 | FZ:181 | enum[HTTP, STDIO] | HTTP | full |
+| `dataprism.json-sources.config-location` | shipped | 0.1.0 | FZ:93 | List<String> | [] | full |
 
 The release column is a lower bound: `<=0.6.0` means the pinned list or the configuration page first names it in 0.6.0. The keys added in 0.7.0* are `dataprism.limits.*` (six, D-070-4 (a), t189) and `dataprism.hazelcast.lock-timeout` and `dataprism.hazelcast.approval-minimum-members` (t202; D-070-15, D-070-17), and `dataprism.hazelcast.approval-sweep-interval` (t233; OD-200-14). `dataprism.sources.*.…` is written with `*` in the pinned list and `<name>` in `docs/configuration.md`; the register treats them as one pattern. Spelled out, the documents' forms are `dataprism.sources.<name>` with `dataprism.sources.<name>.base-url`, `dataprism.sources.<name>.mtls.key-reference`, `dataprism.sources.<name>.mtls.trust-reference`, `dataprism.sources.<name>.service-credential-reference` and `dataprism.sources.<name>.timeout`; `dataprism.audit.output.field-names.<field>` is one entry of the map `dataprism.audit.output.field-names`; `dataprism.audit.output.*` and `dataprism.security-policy.*` are the groups' wildcard spellings.
 
