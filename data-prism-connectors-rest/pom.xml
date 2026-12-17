@@ -13,13 +13,13 @@
   <artifactId>data-prism-connectors-rest</artifactId>
   <name>Data Prism :: Connectors :: REST</name>
   <description>
-    HTTP sources over Spring RestClient. Nothing in the base standalone server or
-    Spring Boot starter compiles against this module: the configuration-driven
-    JSON REST mode it implements is a separately reviewed adapter extension,
-    loaded only by an operator who opts in, over the same
-    -Dloader.path=&lt;reviewed extension jar&gt; mechanism task 17 built for any
-    other reviewed adapter. That is what keeps the MCP layer unable to reach a
-    source directly by default.
+    HTTP sources over Spring RestClient: the configuration-driven JSON REST mode,
+    a separately reviewed adapter extension. The Spring Boot starter brings this
+    module, and it stays inert until dataprism.json-sources.config-location is
+    set. The standalone server does not include it: an operator opts in with
+    -Dloader.path=&lt;reviewed extension jar&gt;, the mechanism task 17 built for
+    any other reviewed adapter. Either way the MCP layer cannot reach a source
+    directly; every adapter answers through the privacy engine.
   </description>
 
   <dependencies>
