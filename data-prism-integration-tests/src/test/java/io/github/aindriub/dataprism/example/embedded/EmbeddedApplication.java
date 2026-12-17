@@ -76,6 +76,22 @@ class EmbeddedApplication {
         return new OwnClientUser(client);
     }
 
+    /** The application's own {@code Set<String>}, injected by type below; the connector's must not compete. */
+    @Bean
+    @ConditionalOnProperty("embedded.own-string-set")
+    java.util.Set<String> regions() {
+        return java.util.Set.of("eu");
+    }
+
+    @Bean
+    @ConditionalOnProperty("embedded.own-string-set")
+    OwnSetUser ownSetUser(java.util.Set<String> allowed) {
+        return new OwnSetUser(allowed);
+    }
+
+    record OwnSetUser(java.util.Set<String> allowed) {
+    }
+
     /** A bean of the application's that takes a {@code RestClient} by type. */
     record OwnClientUser(RestClient client) {
     }

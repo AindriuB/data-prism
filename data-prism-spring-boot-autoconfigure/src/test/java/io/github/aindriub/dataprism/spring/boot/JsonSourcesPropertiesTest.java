@@ -34,13 +34,18 @@ class JsonSourcesPropertiesTest {
     }
 
     @Test
-    @DisplayName("an indexed list binds in order; unset is empty")
+    @DisplayName("an indexed list binds in order")
     void listBindsInOrder() {
         DataPrismProperties bound = bind(Map.of(
                 "dataprism.json-sources.config-location[0]", "file:/one.yaml",
                 "dataprism.json-sources.config-location[1]", "file:/two.yaml"));
 
         assertThat(bound.getJsonSources().getConfigLocation()).containsExactly("file:/one.yaml", "file:/two.yaml");
+    }
+
+    @Test
+    @DisplayName("unset is empty")
+    void unsetIsEmpty() {
         assertThat(new DataPrismProperties().getJsonSources().getConfigLocation()).isEmpty();
     }
 

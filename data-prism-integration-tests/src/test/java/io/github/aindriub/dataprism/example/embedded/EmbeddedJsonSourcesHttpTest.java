@@ -163,7 +163,14 @@ class EmbeddedJsonSourcesHttpTest {
             Throwable failure = org.assertj.core.api.Assertions.catchThrowable(
                     () -> harness.start(false, null, null, yaml));
             assertThat(failure).hasStackTraceContaining("dataprism.json-sources.confg-location");
+        }
+    }
 
+    @Test
+    @DisplayName("Unknown sibling: a stray key alone refuses startup and names the key")
+    void unknownSiblingAloneRefuses() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            Path one = harness.writeSourceConfig();
             String alone = harness.writeApplicationYaml("""
                     dataprism:
                       json-sources:
@@ -183,6 +190,17 @@ class EmbeddedJsonSourcesHttpTest {
 
             assertThat(harness.context().getBean(EmbeddedApplication.OwnClientUser.class).client())
                     .isSameAs(harness.context().getBean("crmClient"));
+        }
+    }
+
+    @Test
+    @DisplayName("An application's own Set<String> is injected by type beside the connector's names")
+    void ownStringSetIsNotShadowed() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            harness.start(false, harness.writeSourceConfig(), null, "--embedded.own-string-set=true");
+
+            assertThat(harness.context().getBean(EmbeddedApplication.OwnSetUser.class).allowed())
+                    .isSameAs(harness.context().getBean("regions"));
         }
     }
 

@@ -137,7 +137,8 @@ public class ConfiguredJsonSourcesAutoConfiguration {
      * {@code data-prism-spring-boot-autoconfigure}'s {@code pom.xml} keeps no
      * dependency, optional or otherwise, on this module.
      */
-    @Bean(name = CONFIGURED_JSON_SOURCE_NAMES_BEAN)
+    // Not a default candidate: it must not compete with the application's own Set<String>; the validator uses the name.
+    @Bean(name = CONFIGURED_JSON_SOURCE_NAMES_BEAN, defaultCandidate = false)
     @Conditional(LocationConfigured.class)
     Set<String> configuredJsonSourceNames(Environment environment) {
         return ConfiguredJsonSourcesInitializer.loadConfig(environment).sources().keySet();
