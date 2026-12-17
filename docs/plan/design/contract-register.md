@@ -900,8 +900,8 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.correlation.inbound.required` | shipped | 0.5.0 | FZ:40 | boolean | false | full |
 | `dataprism.correlation.mdc-key` | shipped | 0.5.0 | FZ:41 | String | null | full |
 | `dataprism.correlation.outbound.header` | shipped | 0.5.0 | FZ:43 | String | null | full |
-| `dataprism.hazelcast.approval-minimum-members` | shipped* | 0.7.0* | FZ:34 | Integer | null | full |
-| `dataprism.hazelcast.approval-sweep-interval` | shipped* | 0.7.0* | FZ:35 | Duration | PT5M | full |
+| `dataprism.hazelcast.approval-minimum-members` | shipped* | 0.7.0* | FZ:45 | Integer | null | full |
+| `dataprism.hazelcast.approval-sweep-interval` | shipped* | 0.7.0* | FZ:46 | Duration | PT5M | full |
 | `dataprism.hazelcast.cluster-name` | shipped | <=0.6.0 | FZ:47 | String | null | full |
 | `dataprism.hazelcast.identity-cache-ttl` | shipped | <=0.6.0 | FZ:48 | Duration | null | full |
 | `dataprism.hazelcast.join.kubernetes.namespace` | shipped | <=0.6.0 | FZ:51 | String | null | full |
@@ -909,7 +909,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.hazelcast.join.kubernetes.service-name` | shipped | <=0.6.0 | FZ:53 | String | null | full |
 | `dataprism.hazelcast.join.members` | shipped | <=0.6.0 | FZ:54 | List<String> | [] | full |
 | `dataprism.hazelcast.join.mode` | shipped | <=0.6.0 | FZ:55 | String | null | full |
-| `dataprism.hazelcast.lock-timeout` | shipped* | 0.7.0* | FZ:45 | Duration | PT2S | full |
+| `dataprism.hazelcast.lock-timeout` | shipped* | 0.7.0* | FZ:56 | Duration | PT2S | full |
 | `dataprism.hazelcast.map-store-enabled` | shipped | <=0.6.0 | FZ:57 | boolean | false | full |
 | `dataprism.hazelcast.member.interface` | shipped | <=0.6.0 | FZ:59 | String | null | full |
 | `dataprism.hazelcast.member.port` | shipped | <=0.6.0 | FZ:60 | Integer | null | full |
@@ -920,12 +920,12 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.hazelcast.tls-trust-reference` | shipped | <=0.6.0 | FZ:87 | String | null | full |
 | `dataprism.hazelcast.topology` | shipped | 0.4.0 | FZ:88 | String | single-node | full |
 | `dataprism.identity.resolver` | shipped | 0.3.0 | FZ:91 | String | null | full |
-| `dataprism.limits.max-concurrency` | shipped* | 0.7.0* | FZ:59 | int | 4 | full |
-| `dataprism.limits.max-records` | shipped* | 0.7.0* | FZ:60 | int | 500 | full |
-| `dataprism.limits.max-response-size` | shipped* | 0.7.0* | FZ:61 | org.springframework.util.unit.DataSize | 524288B | full |
-| `dataprism.limits.max-sources` | shipped* | 0.7.0* | FZ:62 | int | 8 | full; from task 254 a value below 8 refuses startup (`INVALID_CATALOG_SETTING`) unless `dataprism.catalog.unselected-source-limit` is lowered to at most this value |
-| `dataprism.limits.per-source-timeout` | shipped* | 0.7.0* | FZ:63 | Duration | PT3S | full |
-| `dataprism.limits.scope-read-budget` | shipped* | 0.7.0* | FZ:64 | int | 100 | full |
+| `dataprism.limits.max-concurrency` | shipped* | 0.7.0* | FZ:99 | int | 4 | full |
+| `dataprism.limits.max-records` | shipped* | 0.7.0* | FZ:100 | int | 500 | full |
+| `dataprism.limits.max-response-size` | shipped* | 0.7.0* | FZ:101 | org.springframework.util.unit.DataSize | 524288B | full |
+| `dataprism.limits.max-sources` | shipped* | 0.7.0* | FZ:102 | int | 8 | full; from task 254 a value below 8 refuses startup (`INVALID_CATALOG_SETTING`) unless `dataprism.catalog.unselected-source-limit` is lowered to at most this value |
+| `dataprism.limits.per-source-timeout` | shipped* | 0.7.0* | FZ:103 | Duration | PT3S | full |
+| `dataprism.limits.scope-read-budget` | shipped* | 0.7.0* | FZ:105 | int | 100 | full |
 | `dataprism.metrics.registry-reference` | shipped | <=0.6.0 | FZ:121 | String | null | full |
 | `dataprism.metrics.sink` | shipped | <=0.6.0 | FZ:122 | String | null | full |
 | `dataprism.operator.address` | shipped | <=0.6.0 | FZ:124 | String | null | full |
