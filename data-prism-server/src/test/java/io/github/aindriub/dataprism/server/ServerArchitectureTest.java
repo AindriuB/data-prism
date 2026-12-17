@@ -21,6 +21,8 @@ class ServerArchitectureTest {
         // on Spring Security and are allowlisted here by name, the same way
         // ServerSecurityConfiguration is. JwtDecoderSupport$Configuration is its
         // nested bean holder, exempted by exact name (it is a separate class).
+        // McpSecurityWiring (task 276) declares the auto-configured MCP chain and
+        // is the one more edge class, exempted by exact name, never by package.
         noClasses()
                 .that().doNotHaveFullyQualifiedName(
                         "io.github.aindriub.dataprism.server.ServerSecurityConfiguration")
@@ -30,6 +32,8 @@ class ServerArchitectureTest {
                         "io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration")
                 .and().doNotHaveFullyQualifiedName(
                         "io.github.aindriub.dataprism.spring.boot.jwt.JwtCallerContextExtractor")
+                .and().doNotHaveFullyQualifiedName(
+                        "io.github.aindriub.dataprism.spring.boot.McpSecurityWiring")
                 .should().dependOnClassesThat().resideInAnyPackage("org.springframework.security..")
                 .check(classes);
     }

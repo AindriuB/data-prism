@@ -5,7 +5,13 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -87,5 +93,33 @@ class McpChainPrecedenceTest {
         assertThat(app.operator("POST", "/mcp", app.mcpToken("synthetic-principal", "CASE-1"), "{}").statusCode())
                 .isEqualTo(404);
         assertThat(app.operator("POST", "/mcp", null, "{}").statusCode()).isEqualTo(404);
+    }
+
+    /** HTTP status cannot show an order ahead of the operator chain, so read the proxy's own list. */
+    @Test
+    void the_filter_chain_proxy_lists_the_operator_chain_before_the_mcp_chain() {
+        List<SecurityFilterChain> chains = app.context.getBean(FilterChainProxy.class).getFilterChains();
+        SecurityFilterChain operator = app.context.getBean("operatorFilterChain", SecurityFilterChain.class);
+        SecurityFilterChain mcp = app.context.getBean("dataPrismMcpSecurityChain", SecurityFilterChain.class);
+
+        assertThat(chains).contains(operator, mcp);
+        assertThat(chains.indexOf(operator)).isLessThan(chains.indexOf(mcp));
+    }
+
+    /** The matcher only lets the exact path in; the chain's own rules must still deny anything else. */
+    @Test
+    void the_mcp_chains_own_rules_deny_an_authenticated_request_that_is_not_the_exact_path() {
+        SecurityFilterChain mcp = app.context.getBean("dataPrismMcpSecurityChain", SecurityFilterChain.class);
+        AuthorizationManager<HttpServletRequest> rules = mcp.getFilters().stream()
+                .filter(AuthorizationFilter.class::isInstance)
+                .map(f -> ((AuthorizationFilter) f).getAuthorizationManager())
+                .findFirst().orElseThrow();
+        var caller = UsernamePasswordAuthenticationToken.authenticated("synthetic-principal", "n/a", List.of());
+
+        for (String path : List.of("/mcp/x", "/mcp/", "/other")) {
+            var request = new MockHttpServletRequest("POST", path);
+            assertThat(rules.authorize(() -> caller, request).isGranted()).as(path).isFalse();
+        }
+        assertThat(rules.authorize(() -> caller, new MockHttpServletRequest("POST", "/mcp")).isGranted()).isTrue();
     }
 }
