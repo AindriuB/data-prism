@@ -1,0 +1,30 @@
+json-sources:
+  customer-api-with-address:
+    base-url: https://customer.example.internal
+    path: /customers/{subject}
+    timeout: PT5S
+    model-version: customer-with-address-v1
+    subject-json-path: customerId
+    fields:
+      customerId:
+        identifier: true
+      customerName:
+        classifications: [PII]
+        namespace: PERSON_NAME
+        action: SYNTHESIZE
+      email:
+        classifications: [CONTACT]
+        namespace: EMAIL
+        action: REDACT
+      status:
+        nonSensitive: "enumerated lifecycle state"
+      address:
+        nested: address
+    nested-catalogues:
+      address:
+        line1:
+          nonSensitive: "street address line, reviewed as inert structure"
+        postcode:
+          classifications: [PII]
+          namespace: ADDRESS
+          action: SYNTHESIZE

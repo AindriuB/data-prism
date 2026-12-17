@@ -1,0 +1,44 @@
+json-sources:
+  parcel-service:
+    base-url: https://parcel.example.internal
+    path: /parcels/{subject}
+    timeout: PT2S
+    model-version: parcel-v1
+    subject-json-path: parcel
+    nested-catalogues:
+      stop:
+        place:
+          nonSensitive: "Depot name, no free text"
+        contact:
+          classifications: [CONTACT]
+          namespace: EMAIL
+          action: REDACT
+        holder:
+          classifications: [PII]
+          namespace: PERSON_NAME
+          action: SYNTHESIZE
+      address:
+        line:
+          classifications: [PII]
+          namespace: ADDRESS
+          action: REDACT
+        city:
+          nonSensitive: "Municipality name, no free text"
+    fields:
+      parcel:
+        identifier: true
+      recipientName:
+        classifications: [PII]
+        namespace: PERSON_NAME
+        action: SYNTHESIZE
+      note:
+        classifications: [PII]
+        action: REMOVE
+      state:
+        nonSensitive: "Enumerated lifecycle state"
+      stops:
+        nested: stop
+      billing:
+        nested: address
+      shipping:
+        nested: address

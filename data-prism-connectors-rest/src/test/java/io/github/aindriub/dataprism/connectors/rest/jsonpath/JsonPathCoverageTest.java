@@ -72,7 +72,8 @@ class JsonPathCoverageTest {
     @Test
     void wildcardNeverMatchesObjectMembers() {
         assertThat(described(walk("{\"m\":{\"a\":1,\"b\":2}}", "$.m[*]")))
-                .containsExactly("uncovered $.m.<undeclared>", "uncovered $.m.<undeclared>");
+                .containsExactly("mismatch $.m OBJECT_WHERE_SCALAR", "uncovered $.m.<undeclared>",
+                        "uncovered $.m.<undeclared>");
     }
 
     @Test
@@ -113,7 +114,8 @@ class JsonPathCoverageTest {
 
     @Test
     void emptyContainersAndMissingMembersReportNothing() {
-        assertThat(walk("{\"a\":{},\"b\":[],\"c\":[[],{}]}", "$.a.x", "$.b[*]", "$.c[*][*]", "$.d")).isEmpty();
+        assertThat(described(walk("{\"a\":{},\"b\":[],\"c\":[[],{}]}", "$.a.x", "$.b[*]", "$.c[*][*]", "$.d")))
+                .containsExactly("mismatch $.c[*] OBJECT_WHERE_SCALAR");
         assertThat(walk("{\"a\":{},\"b\":[]}", "$.a", "$.b")).extracting(JsonPathCoverageTest::describe)
                 .containsExactly("mismatch $.a OBJECT_WHERE_SCALAR");
         assertThat(described(walk("{}"))).containsExactly("uncovered $");
@@ -318,6 +320,22 @@ class JsonPathCoverageTest {
             return consumed == path.steps().size();
         }
 
+        /** Only {@code [*]} steps remain, so the position holds scalars or arrays of scalars. */
+        boolean expectsScalars() {
+            return path.steps().subList(consumed, path.steps().size()).stream()
+                    .allMatch(s -> s instanceof JsonPath.Step.Wildcard);
+        }
+
+        /** Some key follows only {@code [*]} steps, so the position also holds objects. */
+        boolean wildcardsThenKey() {
+            for (var step : path.steps().subList(consumed, path.steps().size())) {
+                if (step instanceof JsonPath.Step.Key) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         Progress through(Object step) {
             if (atLeaf()) {
                 return null;
@@ -360,20 +378,22 @@ class JsonPathCoverageTest {
     private static void expect(JsonNode n, List<Progress> state, List<String> out, List<Range> undeclaredKeys) {
         boolean leaf = state.stream().anyMatch(Progress::atLeaf);
         boolean undeclared = state.isEmpty();
+        boolean scalars = state.stream().anyMatch(Progress::expectsScalars)
+                && state.stream().noneMatch(Progress::wildcardsThenKey);
         if (n.isObject()) {
             if (n.isEmpty()) {
                 if (undeclared) {
                     out.add("U");
-                } else if (leaf) {
+                } else if (scalars) {
                     out.add("M OBJECT_WHERE_SCALAR");
                 }
                 return;
             }
-            if (leaf) {
+            if (scalars) {
                 out.add("M OBJECT_WHERE_SCALAR");
             }
             for (String name : n.propertyNames()) {
-                List<Progress> next = leaf ? List.of() : step(state, name);
+                List<Progress> next = scalars ? List.of() : step(state, name);
                 int from = out.size();
                 expect(n.get(name), next, out, undeclaredKeys);
                 if (next.isEmpty()) {

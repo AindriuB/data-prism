@@ -48,7 +48,7 @@ class ConfiguredJsonSpecialCategoryTest {
                         PrivacyNamespace.NONE, null, "", null, String.class, null),
                 "template", new FieldMetadata("template", false, null, List.of(DataClassification.BIOMETRIC),
                         PrivacyNamespace.NONE, PrivacyAction.PASS_THROUGH, "", null, String.class, null));
-        ConfiguredJsonSource source = new ConfiguredJsonSource(transport, "customer-v1", "id", fields, Map.of());
+        ConfiguredJsonSource source = new ConfiguredJsonSource(transport, "customer-v1", "id", fields);
 
         Vocabulary vocabulary = VocabularyRegistry.withBuiltIns().resolve("und");
         ProfilePrivacyPolicyResolver policy;

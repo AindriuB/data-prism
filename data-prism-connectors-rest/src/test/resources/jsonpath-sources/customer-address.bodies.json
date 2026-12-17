@@ -1,0 +1,9 @@
+{
+  "object": {"customerId":"C-1","customerName":"Alice Example","email":"alice@example.invalid","status":"ACTIVE",
+             "address":{"line1":"1 Example Row","postcode":"EX1 1AA"}},
+  "array": {"customerId":"C-1","customerName":"Alice Example","email":"alice@example.invalid","status":"ACTIVE",
+            "address":[{"line1":"1 Example Row","postcode":"EX1 1AA"},{"line1":"2 Sample Close","postcode":"EX2 2BB"}]},
+  "null-address": {"customerId":"C-1","customerName":"Alice Example","email":"alice@example.invalid","status":"ACTIVE","address":null},
+  "no-address": {"customerId":"C-1","customerName":"Alice Example","email":"alice@example.invalid","status":"ACTIVE"},
+  "empty-array": {"customerId":"C-1","customerName":"Alice Example","email":"alice@example.invalid","status":"ACTIVE","address":[]}
+}

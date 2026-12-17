@@ -150,7 +150,7 @@ class ConfiguredJsonSourcesTest {
         String yaml = VALID.replace("subject-json-path: customerId", "subject-json-path: nonExistentField");
         assertThatThrownBy(() -> load(yaml))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("does not name a field");
+                .hasMessageContaining("must name a field");
     }
 
     @Test
@@ -204,10 +204,12 @@ class ConfiguredJsonSourcesTest {
     }
 
     @Test
-    @DisplayName("a field name outside the bounded grammar refuses")
-    void fieldNameMustBeABareName() {
+    @DisplayName("a field key that is neither a bare name nor a restricted path refuses with a path code")
+    void fieldKeyMustBeANameOrAPath() {
         String yaml = VALID.replace("customerName:", "customer.name:");
-        assertThatThrownBy(() -> load(yaml)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> load(yaml))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("JSON_PATH_MALFORMED: json source customer-api field key 'customer.name'");
     }
 
     @Test
@@ -302,219 +304,34 @@ class ConfiguredJsonSourcesTest {
                 .hasMessageContaining("exactly one is required");
     }
 
-    // --- one level of named nested catalogues -----------------------------
-
-    private static final String VALID_WITH_NESTED = """
-            json-sources:
-              customer-api:
-                base-url: https://customer.example
-                path: /v1/customers/{subject}
-                timeout: PT2S
-                model-version: customer-v1
-                subject-json-path: customerId
-                fields:
-                  customerId:
-                    identifier: true
-                  customerName:
-                    classifications: [PII]
-                    namespace: PERSON_NAME
-                    action: SYNTHESIZE
-                  email:
-                    classifications: [CONTACT]
-                    namespace: EMAIL
-                    action: REDACT
-                  status:
-                    nonSensitive: "enumerated lifecycle state"
-                  address:
-                    nested: address
-                nested-catalogues:
-                  address:
-                    line1:
-                      nonSensitive: "street address line, reviewed as inert structure"
-                    postalCode:
-                      classifications: [PII]
-                      namespace: ADDRESS
-                      action: REDACT
-            """;
+    // --- the retired nesting grammar ----------------------------------------
 
     @Test
-    @DisplayName("a field naming a declared nested catalogue parses, and the catalogue holds exactly its declared entries")
-    void nestedCatalogueParses() {
-        ConfiguredJsonSourcesConfig config = load(VALID_WITH_NESTED);
-        ConfiguredJsonSource source = config.sources().get("customer-api");
-
-        assertThat(source.fields()).containsKey("address");
-        assertThat(source.nestedCatalogues()).containsOnlyKeys("address");
-
-        Map<String, FieldMetadata> address = source.nestedCatalogues().get("address");
-        assertThat(address).containsOnlyKeys("line1", "postalCode");
-
-        FieldMetadata line1 = address.get("line1");
-        assertThat(line1.declared()).isTrue();
-        assertThat(line1.nonSensitiveReason()).isEqualTo("street address line, reviewed as inert structure");
-
-        FieldMetadata postalCode = address.get("postalCode");
-        assertThat(postalCode.classifications()).containsExactly(DataClassification.PII);
-        assertThat(postalCode.namespace()).isEqualTo(PrivacyNamespace.ADDRESS);
-    }
-
-    @Test
-    @DisplayName("startup refusal: `nested:` names no declared nested-catalogues entry")
-    void nestedFieldWithNoMatchingCatalogueRefuses() {
-        String yaml = VALID_WITH_NESTED.replace("nested: address", "nested: doesNotExist");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("doesNotExist")
-                .hasMessageContaining("does not name an entry declared");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue is declared but referenced by no field")
-    void nestedCatalogueDeclaredButUnreferencedRefuses() {
-        String yaml = VALID_WITH_NESTED.replace("      address:\n        nested: address\n", "");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("address")
-                .hasMessageContaining("referenced by no field");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue entry states `nested:`, which is not one more level")
-    void nestedCatalogueCannotContainNested() {
-        String yaml = VALID_WITH_NESTED.replace(
-                "      address:\n        line1:\n"
-                        + "          nonSensitive: \"street address line, reviewed as inert structure\"\n",
-                "      address:\n        line1:\n          nested: address\n");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("nested catalogue")
-                .hasMessageContaining("nesting is exactly one level deep");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue entry states more than one shape")
-    void nestedCatalogueEntryMustStateExactlyOneShape() {
-        String yaml = VALID_WITH_NESTED.replace(
-                "        line1:\n"
-                        + "          nonSensitive: \"street address line, reviewed as inert structure\"\n",
-                "        line1:\n"
-                        + "          nonSensitive: \"street address line, reviewed as inert structure\"\n"
-                        + "          classifications: [PII]\n");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("exactly one of");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue entry states none of the three shapes")
-    void nestedCatalogueEntryMustStateSomething() {
-        String yaml = VALID_WITH_NESTED.replace(
-                "        line1:\n"
-                        + "          nonSensitive: \"street address line, reviewed as inert structure\"\n",
-                "        line1: {}\n");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("exactly one of");
-    }
-
-    @Test
-    @DisplayName("startup refusal: an operator nonSensitive reason that begins with the reserved "
-            + "nested-catalogue marker refuses, naming the source and field")
-    void nonSensitiveReasonCannotBeMistakenForANestedPointer() {
-        String yaml = VALID_WITH_NESTED.replace(
-                "      status:\n        nonSensitive: \"enumerated lifecycle state\"\n",
-                "      status:\n        nonSensitive: \"nested catalogue address\"\n");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api, field status")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("status")
-                .hasMessageContaining("reserved marker");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue entry marks identifier: true")
-    void nestedCatalogueEntryCannotBeIdentifier() {
-        String yaml = VALID_WITH_NESTED.replace(
-                "        line1:\n"
-                        + "          nonSensitive: \"street address line, reviewed as inert structure\"\n",
-                "        line1:\n          identifier: true\n");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("nested catalogue")
-                .hasMessageContaining("no identifier of its own");
-    }
-
-    @Test
-    @DisplayName("startup refusal: a nested catalogue name is outside the bounded FIELD_NAME grammar")
-    void nestedCatalogueNameMustBeABareName() {
-        String yaml = VALID_WITH_NESTED.replace("      address:\n        line1:",
-                "      address.sub:\n        line1:");
-        assertThatThrownBy(() -> load(yaml))
-                .as("source customer-api")
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("customer-api")
-                .hasMessageContaining("not a bare property name");
-    }
-
-    @Test
-    @DisplayName("equals/hashCode are identical between two independent parses of identical YAML")
-    void equalsAndHashCodeAreParseIndependent() {
-        // ConfiguredJsonSource no longer carries a second, Class-keyed copy of
-        // the nested catalogue index on its public shape (see docs/plan/tasks/
-        // 60-*.md attempt 1, defect 3); nestedCatalogues() alone determines
-        // equality, so two parses of the same YAML must compare equal.
-        ConfiguredJsonSource first = load(VALID_WITH_NESTED).sources().get("customer-api");
-        ConfiguredJsonSource second = load(VALID_WITH_NESTED).sources().get("customer-api");
-
-        assertThat(first).isEqualTo(second);
-        assertThat(first.hashCode()).isEqualTo(second.hashCode());
-    }
-
-    @Test
-    @DisplayName("startup refusal: a source declaring more nested catalogues than the "
-            + "pre-declared token pool holds is refused, naming the source")
-    void moreNestedCataloguesThanThePoolHoldsRefuses() {
-        int poolSize = ConfiguredJsonNestedCatalogueTokens.POOL.size();
-        StringBuilder yaml = new StringBuilder();
-        yaml.append("json-sources:\n")
-                .append("  overflowing-source:\n")
-                .append("    base-url: https://customer.example\n")
-                .append("    path: /v1/customers/{subject}\n")
-                .append("    timeout: PT2S\n")
-                .append("    model-version: customer-v1\n")
-                .append("    subject-json-path: customerId\n")
-                .append("    fields:\n")
-                .append("      customerId:\n")
-                .append("        identifier: true\n");
-        for (int i = 0; i <= poolSize; i++) {
-            yaml.append("      cat").append(i).append(":\n")
-                    .append("        nested: cat").append(i).append("\n");
+    @DisplayName("a catalogue using nested-catalogues, in any shape, refuses with the retirement code naming the source")
+    void nestedCataloguesAreRetired() {
+        for (String value : new String[] {"", " x", " [a]", "\n      address:\n        line1:\n          nonSensitive: \"x\""}) {
+            assertThatThrownBy(() -> load(VALID.replace("    fields:", "    nested-catalogues:" + value + "\n    fields:")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("JSON_SOURCE_NESTED_CATALOGUE_RETIRED: json source customer-api ");
         }
-        yaml.append("    nested-catalogues:\n");
-        for (int i = 0; i <= poolSize; i++) {
-            yaml.append("      cat").append(i).append(":\n")
-                    .append("        leaf:\n")
-                    .append("          nonSensitive: \"inert\"\n");
-        }
+    }
 
-        assertThatThrownBy(() -> load(yaml.toString()))
-                .as("source overflowing-source")
+    @Test
+    @DisplayName("a field using nested: refuses with the retirement code naming the source and the field")
+    void nestedFieldIsRetired() {
+        assertThatThrownBy(() -> load(VALID.replace("nonSensitive: \"enumerated lifecycle state\"", "nested: address")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("overflowing-source")
-                .hasMessageContaining(String.valueOf(poolSize));
+                .hasMessageStartingWith("JSON_SOURCE_NESTED_CATALOGUE_RETIRED: json source customer-api field status ");
+    }
+
+    @Test
+    @DisplayName("the source name in a retirement refusal is cut to 64 characters, control characters replaced")
+    void retirementMessageTruncatesName() {
+        assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"" + "n".repeat(100) + "\\nx\":")
+                .replace("    fields:", "    nested-catalogues:\n    fields:")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("JSON_SOURCE_NESTED_CATALOGUE_RETIRED: json source " + "n".repeat(64) + " declares")
+                .hasMessageNotContaining("n".repeat(65));
     }
 
     private static void assertRefused(String yaml, String prefix) {
@@ -616,7 +433,7 @@ class ConfiguredJsonSourcesTest {
     void userInfoBaseUrlDoesNotEchoCredentials() {
         assertThatThrownBy(() -> load(VALID.replace("https://customer.example", "https://svc:s3cr3t@customer.example")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("json source customer-api base-url must not carry user-info, a query string or a fragment")
+                .hasMessage("JSON_SOURCE_BASE_URL_INVALID: json source customer-api base-url must not carry user-info, a query string or a fragment")
                 .hasNoCause();
     }
 
@@ -625,15 +442,8 @@ class ConfiguredJsonSourcesTest {
     void unparseableBaseUrlDoesNotEchoCredentials() {
         assertThatThrownBy(() -> load(VALID.replace("https://customer.example", "\"https://svc:s3cr3t@cust omer\"")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("json source customer-api has an unparseable base-url")
+                .hasMessage("JSON_SOURCE_BASE_URL_INVALID: json source customer-api has an unparseable base-url")
                 .hasNoCause();
-    }
-
-    @Test
-    @DisplayName("an empty nested-catalogues value is refused with INVALID_CONFIG_SHAPE")
-    void emptyNestedCatalogues() {
-        assertRefused(VALID.replace("    fields:", "    nested-catalogues:\n    fields:"),
-                "INVALID_CONFIG_SHAPE: json source customer-api nested-catalogues must be a mapping");
     }
 
     @Test
@@ -663,30 +473,9 @@ class ConfiguredJsonSourcesTest {
         assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"" + longName + "\\nx\":")
                 .replace("    timeout: PT2S\n", "")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith("json source " + "n".repeat(64) + " has no timeout")
+                .hasMessageStartingWith("JSON_SOURCE_TIMEOUT_INVALID: json source " + "n".repeat(64) + " has no timeout")
                 .hasMessageNotContaining("n".repeat(65));
         assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"a\\nb\":").replace("    timeout: PT2S\n", "")))
-                .hasMessageStartingWith("json source a?b has no timeout");
-    }
-
-    @Test
-    @DisplayName("nested-catalogues of the wrong shape, empty or non-empty, is refused with INVALID_CONFIG_SHAPE")
-    void wrongShapedNestedCatalogues() {
-        assertRefused(VALID.replace("    fields:", "    nested-catalogues: [a]\n    fields:"),
-                "INVALID_CONFIG_SHAPE: json source customer-api nested-catalogues must be a mapping");
-        assertRefused(VALID.replace("    fields:", "    nested-catalogues: x\n    fields:"),
-                "INVALID_CONFIG_SHAPE: json source customer-api nested-catalogues must be a mapping");
-    }
-
-    @Test
-    @DisplayName("the source name in the nested-catalogues shape refusal is cut to 64 characters, control characters replaced")
-    void nestedCataloguesShapeMessageTruncatesName() {
-        assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"" + "n".repeat(100) + "\\nx\":")
-                .replace("    fields:", "    nested-catalogues:\n    fields:")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("INVALID_CONFIG_SHAPE: json source " + "n".repeat(64) + " nested-catalogues must be a mapping");
-        assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"a\\nb\":")
-                .replace("    fields:", "    nested-catalogues:\n    fields:")))
-                .hasMessage("INVALID_CONFIG_SHAPE: json source a?b nested-catalogues must be a mapping");
+                .hasMessageStartingWith("JSON_SOURCE_TIMEOUT_INVALID: json source a?b has no timeout");
     }
 }
