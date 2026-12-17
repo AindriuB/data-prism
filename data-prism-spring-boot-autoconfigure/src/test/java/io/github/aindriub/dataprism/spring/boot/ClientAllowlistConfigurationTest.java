@@ -38,7 +38,8 @@ class ClientAllowlistConfigurationTest {
 
     /** The case authorisation is decided, so only the allowlist is under test. */
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(SecurityWiringTest.valid())
             .withPropertyValues("dataprism.security-policy.case-authorisation=token-trusted");
 

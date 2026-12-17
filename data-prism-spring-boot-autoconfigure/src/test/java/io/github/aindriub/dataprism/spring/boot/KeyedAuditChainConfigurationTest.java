@@ -57,7 +57,8 @@ class KeyedAuditChainConfigurationTest {
     private static WebApplicationContextRunner runner() {
         KEYS.clear();
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())

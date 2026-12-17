@@ -93,7 +93,8 @@ class ClusterLegacyGaugeTest {
         List<String> all = new ArrayList<>();
         p.forEach((k, v) -> all.add(k + "=" + v));
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(integrations)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
                 .withPropertyValues(all.toArray(String[]::new));
@@ -215,7 +216,8 @@ class ClusterLegacyGaugeTest {
 
     private static WebApplicationContextRunner suppliedRunner(Class<?> integrations) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(integrations, ClusterConfigurationTest.SuppliedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"));
     }
@@ -243,7 +245,8 @@ class ClusterLegacyGaugeTest {
     void anApplicationClusterUnderTheStarterBeanNameStillGetsTheGauge() {
         GAUGES.clear();
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(RecordingMetrics.class, ClusterConfigurationTest.DefaultNamedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
                 .run(result -> {
@@ -260,7 +263,8 @@ class ClusterLegacyGaugeTest {
     void aClusterRegisteredAsABareSingletonStillGetsTheGaugeAndStartupGoesOn() {
         GAUGES.clear();
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(RecordingMetrics.class)
                 .withInitializer(context -> context.getBeanFactory().registerSingleton("bareCluster",
                         new ClusterConfigurationTest.SuppliedCluster().suppliedCluster()))

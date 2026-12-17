@@ -84,7 +84,8 @@ class ApprovalSweepIntervalConfigurationTest {
     @Test void an_application_supplied_cluster_refuses_the_interval() {
         // No cluster-name, join or member settings, so only the interval can be what is refused.
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedHttpIntegrations.class,
                         ClusterConfigurationTest.SuppliedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))

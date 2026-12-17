@@ -37,7 +37,8 @@ class AuditRetentionConfigurationTest {
 
     private static WebApplicationContextRunner runner() {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=hash-chained");

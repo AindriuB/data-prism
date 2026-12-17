@@ -107,7 +107,8 @@ class SharedReadBudgetTest {
     @Test
     void approvedAuditSinkWithNoAuditSinkBeanRefusesAtTheContractValidator() {
         WebApplicationContextRunner runner = new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class)
                 .withPropertyValues(
                         "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
@@ -168,7 +169,8 @@ class SharedReadBudgetTest {
      */
     private static WebApplicationContextRunner runner(String topology, String... extra) {
         WebApplicationContextRunner runner = new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedHttpIntegrations.class)
                 .withPropertyValues(
                         "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",

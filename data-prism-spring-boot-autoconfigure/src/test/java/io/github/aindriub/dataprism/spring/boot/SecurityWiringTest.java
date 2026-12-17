@@ -54,7 +54,8 @@ class SecurityWiringTest {
             Set.of("investigator"), "investigation", "case-1", Instant.parse("2026-01-01T12:00:00Z"));
 
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(valid());
 
     /** The allowlist decision is made, so a test about the case authoriser is not refused for the other. */

@@ -79,7 +79,8 @@ class OversightConfigurationTest {
 
     static WebApplicationContextRunner runner(String topology, String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(RecordingIntegrations.class)
                 .withPropertyValues(base(topology))
                 .withPropertyValues("embedded".equals(topology)

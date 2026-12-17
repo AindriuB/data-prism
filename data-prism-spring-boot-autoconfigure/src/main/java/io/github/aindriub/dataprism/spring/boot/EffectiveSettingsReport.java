@@ -3,6 +3,7 @@ package io.github.aindriub.dataprism.spring.boot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -16,6 +17,8 @@ import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.Ordered;
 import org.springframework.core.PriorityOrdered;
 import org.springframework.core.env.Environment;
+
+import org.springframework.util.ClassUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,7 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
     static final String JWS_ALGORITHMS = "spring.security.oauth2.resourceserver.jwt.jws-algorithms";
     static final String PUBLIC_KEY_LOCATION = "spring.security.oauth2.resourceserver.jwt.public-key-location";
     static final String APPLICATION_NAME = "spring.application.name";
+    static final String METRICS_SINK = "dataprism.metrics.sink";
     static final String TOPOLOGY = "dataprism.hazelcast.topology";
     private static final String KUBERNETES_HOST = "KUBERNETES_SERVICE_HOST";
     private static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
@@ -88,6 +92,9 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
         if (defaultedResolver) {
             lines.add("dataprism.identity.resolver=pass-through (default: one source served)");
         }
+        if (!isSet(METRICS_SINK) && "micrometer".equals(properties.getMetrics().getSink())) {
+            lines.add(METRICS_SINK + "=micrometer (default: Micrometer on the classpath)");
+        }
         String topology = properties.getHazelcast().getTopology();
         lines.add(TOPOLOGY + "=" + topology + (isSet(TOPOLOGY) ? " (set)"
                 : " (default; each replica runs alone, so budgets and limits are per replica)"));
@@ -123,8 +130,15 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
      * Fills the values that come from Spring's properties into the bound {@link DataPrismProperties}, before its
      * {@code @PostConstruct} validation runs: after binding, before initialisation.
      */
-    static final class Derivation implements BeanPostProcessor, PriorityOrdered {
+    static final class Derivation implements BeanPostProcessor, PriorityOrdered, BeanClassLoaderAware {
+        private static final String METER_REGISTRY = "io.micrometer.core.instrument.MeterRegistry";
         private final Environment environment;
+        private ClassLoader classLoader;
+
+        @Override
+        public void setBeanClassLoader(ClassLoader classLoader) {
+            this.classLoader = classLoader;
+        }
 
         Derivation(Environment environment) {
             this.environment = environment;
@@ -157,6 +171,10 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
                     ? JWS_ALGORITHMS
                     : binder.bind(PUBLIC_KEY_LOCATION, Bindable.of(String.class)).isBound()
                             ? PUBLIC_KEY_LOCATION : null);
+            // The default depends on the classpath, so it is applied here and not as a field initialiser.
+            if (blank(properties.getMetrics().getSink()) && ClassUtils.isPresent(METER_REGISTRY, classLoader)) {
+                properties.getMetrics().setSink("micrometer");
+            }
             if (blank(properties.getAudit().getWriterId())) {
                 String name = environment.getProperty(APPLICATION_NAME);
                 if (!blank(name)) {

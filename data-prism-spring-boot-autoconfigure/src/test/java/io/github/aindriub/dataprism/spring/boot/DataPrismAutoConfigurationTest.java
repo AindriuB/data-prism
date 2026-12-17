@@ -40,7 +40,8 @@ class DataPrismAutoConfigurationTest {
      * elsewhere in this class) changed.
      */
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(ReviewedHttpIntegrations.class)
             .withPropertyValues(valid());
 
@@ -57,7 +58,8 @@ class DataPrismAutoConfigurationTest {
      * McpSyncServer} beans and zero MCP {@code ServletRegistrationBean}s.
      */
     @Test void non_web_application_refuses_startup_with_no_usable_mcp_transport() {
-        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedIntegrations.class).withPropertyValues(valid())
                 .run(result -> {
                     assertThat(result).hasFailed();
@@ -74,7 +76,8 @@ class DataPrismAutoConfigurationTest {
      */
     @Test void refusal_happens_before_any_dataprism_singleton_is_constructed() {
         ConstructionMarker.constructed = false;
-        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedIntegrationsWithConstructionMarker.class).withPropertyValues(valid())
                 .run(result -> {
                     assertThat(result).hasFailed();
@@ -88,7 +91,8 @@ class DataPrismAutoConfigurationTest {
         context.run(result -> assertThat(new String(result.getBean(SecretKeyProvider.class).secret("v1"))).isEqualTo("DATAPRISM_HMAC_KEY_REF:v1:resolved-key-material"));
     }
     @Test void creates_the_configured_http_endpoint_and_server_lifecycle() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrations.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.transport.http.path=/protected-mcp").run(result -> {
                     assertThat(result).hasNotFailed();
@@ -110,7 +114,8 @@ class DataPrismAutoConfigurationTest {
      * for the mutation that reproduced that behaviour.
      */
     @Test void stdio_transport_refuses_startup_even_with_fixture_development() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrations.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.transport.mode=stdio",
                         "dataprism.transport.fixture-development=true")
@@ -122,7 +127,8 @@ class DataPrismAutoConfigurationTest {
                 });
     }
     @Test void stdio_transport_refuses_startup_without_fixture_development() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrations.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.transport.mode=stdio",
                         "dataprism.transport.fixture-development=false")
@@ -131,17 +137,19 @@ class DataPrismAutoConfigurationTest {
                     assertThat(rootMessage(result.getStartupFailure())).contains("STDIO_DEVELOPMENT_ONLY");
                 });
     }
-    @Test void http_transport_refuses_a_missing_caller_context_extractor() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+    /** The auto-configured extractor means "no extractor" can only come from a missing chain, now refused first. */
+    @Test void http_transport_refuses_a_missing_mcp_security_chain() {
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedIntegrations.class).withPropertyValues(valid())
                 .run(result -> {
                     assertThat(result).hasFailed();
-                    assertThat(rootMessage(result.getStartupFailure()))
-                            .contains("MISSING_CALLER_CONTEXT_EXTRACTOR");
+                    assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_MCP_SECURITY");
                 });
     }
     @Test void application_secret_provider_cannot_override_the_configured_reference() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(IntegrationsWithCompetingSecretProvider.class).withPropertyValues(valid()).run(result -> {
                     assertThat(result).hasNotFailed();
                     assertThat(new String(result.getBean(SecretKeyProvider.class).secret("v1"))).isEqualTo("DATAPRISM_HMAC_KEY_REF:v1:resolved-key-material");
@@ -159,19 +167,22 @@ class DataPrismAutoConfigurationTest {
     @Test void refuses_a_blank_cluster_topology() { fails("UNSUPPORTED_HAZELCAST_TOPOLOGY", "dataprism.hazelcast.topology="); }
     @Test void refuses_an_unknown_topology() { fails("UNSUPPORTED_HAZELCAST_TOPOLOGY", "dataprism.hazelcast.topology=client-server"); }
     @Test void refuses_weak_key_material() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(WeakKeyIntegrations.class).withPropertyValues(valid()).run(result -> {
                     assertThat(result).hasFailed(); assertThat(rootMessage(result.getStartupFailure())).contains("HMAC_KEY_WEAK");
                 });
     }
     @Test void refuses_an_unresolved_configured_key_reference() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(UnresolvedKeyIntegrations.class).withPropertyValues(valid()).run(result -> {
                     assertThat(result).hasFailed(); assertThat(rootMessage(result.getStartupFailure())).contains("HMAC_KEY_UNRESOLVED");
                 });
     }
     @Test void refuses_an_unresolved_identity_resolver() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(IntegrationsWithoutIdentityTwoSources.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.sources.second.base-url=https://second.example",
                         "dataprism.sources.second.timeout=2s").run(result -> {
@@ -179,7 +190,8 @@ class DataPrismAutoConfigurationTest {
                 });
     }
     @Test void refuses_an_unresolved_source_adapter() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(IntegrationsWithoutAdapter.class).withPropertyValues(valid()).run(result -> {
                     assertThat(result).hasFailed(); assertThat(rootMessage(result.getStartupFailure())).contains("UNRESOLVED_SOURCE_ADAPTER");
                 });
@@ -195,7 +207,8 @@ class DataPrismAutoConfigurationTest {
      */
     @Test void hash_chained_sink_produces_a_file_audit_sink_bound_to_the_configured_path(@TempDir Path tempDir) {
         Path file = tempDir.resolve("audit.log");
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=hash-chained", "dataprism.audit.file-path=" + file)
                 .run(result -> {
@@ -207,7 +220,8 @@ class DataPrismAutoConfigurationTest {
     }
     /** The file path is required only when {@code hash-chained} is selected, and refused at the same phase as the rest of {@link DataPrismProperties#validate()} rather than surfacing as a {@code NullPointerException} once the bean is built. */
     @Test void refuses_hash_chained_sink_without_a_configured_file_path() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=hash-chained")
                 .run(result -> {
@@ -230,7 +244,8 @@ class DataPrismAutoConfigurationTest {
      */
     @Test void refuses_hash_chained_sink_with_an_unopenable_file_path(@TempDir Path tempDir) {
         Path file = tempDir.resolve("no-such-parent-directory").resolve("audit.log");
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=hash-chained", "dataprism.audit.file-path=" + file)
                 .run(result -> {
@@ -249,7 +264,8 @@ class DataPrismAutoConfigurationTest {
      * were somehow active at once.
      */
     @Test void slf4j_sink_produces_slf4j_audit_sink_and_never_a_file_audit_sink() {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class).withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=slf4j")
                 .run(result -> {

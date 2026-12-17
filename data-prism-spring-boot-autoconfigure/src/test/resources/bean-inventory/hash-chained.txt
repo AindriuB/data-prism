@@ -1,5 +1,8 @@
 auditIntegrityHealthIndicator | org.springframework.boot.health.contributor.HealthIndicator
+authenticationManagerBuilder | org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder
+authenticationManagerPostProcessor | org.springframework.security.config.ObjectPostProcessor<org.springframework.security.authentication.AuthenticationManager>
 callerExtractor | io.modelcontextprotocol.server.McpTransportContextExtractor<jakarta.servlet.http.HttpServletRequest>
+conversionServicePostProcessor | org.springframework.security.config.crypto.RsaKeyConversionServicePostProcessor
 customerAdapter | io.github.aindriub.dataprism.core.spi.DataSourceAdapter<io.github.aindriub.dataprism.spring.boot.TestPayload>
 dataPrismApprovalStore | io.github.aindriub.dataprism.oversight.ApprovalStore
 dataPrismAuditCheckpointSink | io.github.aindriub.dataprism.audit.checkpoint.FileAuditCheckpointSink
@@ -14,6 +17,7 @@ dataPrismCaseAuthorizer | io.github.aindriub.dataprism.security.CaseAuthorizer
 dataPrismCatalogPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismCatalogQueries | io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries
 dataPrismCatalogSignals | org.springframework.beans.factory.SmartInitializingSingleton
+dataPrismCatchAllSecurityChain | org.springframework.security.web.SecurityFilterChain
 dataPrismClientAllowlist | io.github.aindriub.dataprism.security.ClientAllowlist
 dataPrismClock | java.time.Clock
 dataPrismCompetitionCheck.CatalogQueries | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
@@ -39,6 +43,8 @@ dataPrismIdentityResolverPreflight | org.springframework.beans.factory.config.Be
 dataPrismJwtDecoder | org.springframework.security.oauth2.jwt.JwtDecoder
 dataPrismLinkLimiterPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismLinkPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
+dataPrismMcpSecurityChain | org.springframework.security.web.SecurityFilterChain
+dataPrismMcpSecurityPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismMcpServlet | org.springframework.boot.web.servlet.ServletRegistrationBean<jakarta.servlet.http.HttpServlet>
 dataPrismMcpSyncServer | io.modelcontextprotocol.server.McpSyncServer
 dataPrismMcpTransportPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
@@ -70,6 +76,17 @@ dataPrismToolAdmission | io.github.aindriub.dataprism.security.ToolAdmission
 dataPrismValueTokenSource | io.github.aindriub.dataprism.core.spi.ValueTokenSource
 dataPrismVocabulary | io.github.aindriub.dataprism.pseudonymisation.vocabulary.Vocabulary
 dataprism-io.github.aindriub.dataprism.spring.boot.DataPrismProperties | io.github.aindriub.dataprism.spring.boot.DataPrismProperties
+delegatingApplicationListener | org.springframework.security.context.DelegatingApplicationListener
+enableGlobalAuthenticationAutowiredConfigurer | org.springframework.security.config.annotation.authentication.configuration.GlobalAuthenticationConfigurerAdapter
+filterChainDecoratorPostProcessor | org.springframework.security.config.ObjectPostProcessor<org.springframework.security.web.FilterChainProxy$FilterChainDecorator>
 identities | io.github.aindriub.dataprism.core.spi.IdentityResolver
+initializeAuthenticationProviderBeanManagerConfigurer | org.springframework.security.config.annotation.authentication.configuration.InitializeAuthenticationProviderBeanManagerConfigurer
+initializeUserDetailsBeanManagerConfigurer | org.springframework.security.config.annotation.authentication.configuration.InitializeUserDetailsBeanManagerConfigurer
 keys | io.github.aindriub.dataprism.spring.boot.HmacKeyReferenceResolver
 metrics | io.github.aindriub.dataprism.core.metrics.PrivacyMetrics
+objectPostProcessor | org.springframework.security.config.ObjectPostProcessor<java.lang.Object>
+privilegeEvaluator | org.springframework.security.web.access.WebInvocationPrivilegeEvaluator
+springSecurityFilterChain | org.springframework.security.config.annotation.web.configuration.WebSecurityConfiguration$CompositeFilterChainProxy
+springSecurityPathPatternParserBeanDefinitionRegistryPostProcessor | org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor
+webAuthorizationManagerPostProcessor | org.springframework.security.config.ObjectPostProcessor<org.springframework.security.authorization.AuthorizationManager<jakarta.servlet.http.HttpServletRequest>>
+webSecurityExpressionHandler | org.springframework.security.access.expression.SecurityExpressionHandler<org.springframework.security.web.FilterInvocation>

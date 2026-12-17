@@ -195,7 +195,8 @@ class LinkAttemptLimiterConfigurationTest {
         List<Class<?>> configurations = new ArrayList<>(List.of(ClusterKeyConfigurationTest.KeyIntegrations.class));
         configurations.addAll(List.of(extra));
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(configurations.toArray(Class<?>[]::new))
                 .withPropertyValues(OversightConfigurationTest.base(topology))
                 .withPropertyValues(all.toArray(String[]::new))
@@ -294,7 +295,8 @@ class LinkAttemptLimiterConfigurationTest {
                 ClusterConfigurationTest.SuppliedCluster.class));
         configurations.addAll(List.of(extra));
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(configurations.toArray(Class<?>[]::new))
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
                 .withPropertyValues(LINKS_ON);

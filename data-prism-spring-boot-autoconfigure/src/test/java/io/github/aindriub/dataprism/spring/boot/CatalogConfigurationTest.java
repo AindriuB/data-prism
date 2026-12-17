@@ -48,7 +48,8 @@ class CatalogConfigurationTest {
     private static final String WIRING = "io.github.aindriub.dataprism.spring.boot.CatalogWiring";
 
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(ReviewedIntegrations.class)
             .withPropertyValues(valid());
 

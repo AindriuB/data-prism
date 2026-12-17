@@ -89,7 +89,7 @@ class DefaultedSettingsConfigurationTest {
 
     static WebApplicationContextRunner runner(Map<String, String> properties) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, JwtDecoderSupport.Configuration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class, JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withPropertyValues(asArray(properties));
     }

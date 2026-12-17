@@ -17,7 +17,8 @@ class LazyInitialisationRefusalTest {
     private final WebApplicationContextRunner lazy = new WebApplicationContextRunner()
             .withInitializer(context -> context.addBeanFactoryPostProcessor(
                     new LazyInitializationBeanFactoryPostProcessor()))
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(valid());
 
     @Test
@@ -29,10 +30,16 @@ class LazyInitialisationRefusalTest {
     }
 
     @Test
-    void a_missing_caller_context_extractor_is_refused_under_lazy_initialisation() {
-        lazy.withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedIntegrations.class)
+    void a_missing_mcp_security_chain_is_refused_under_lazy_initialisation() {
+        new WebApplicationContextRunner()
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(
+                        new LazyInitializationBeanFactoryPostProcessor()))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
+                .withPropertyValues(valid())
+                .withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedIntegrations.class)
                 .run(result -> assertThat(rootMessage(result.getStartupFailure()))
-                        .startsWith("MISSING_CALLER_CONTEXT_EXTRACTOR:"));
+                        .startsWith("MISSING_MCP_SECURITY:"));
     }
 
     @Test

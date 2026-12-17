@@ -54,7 +54,8 @@ class HmacProviderReferenceTest {
         }
         properties.add("dataprism.privacy.hmac-key.provider-reference=vault:hmac");
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(SplitResolver.class)
                 .withPropertyValues(properties.toArray(String[]::new))
                 .run(result -> {

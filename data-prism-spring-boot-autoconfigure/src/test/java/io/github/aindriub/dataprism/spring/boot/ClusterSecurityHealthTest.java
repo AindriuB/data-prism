@@ -177,7 +177,8 @@ class ClusterSecurityHealthTest {
 
     @Test void an_application_supplied_cluster_has_the_contributor() {
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ClusterLegacyGaugeTest.RecordingMetrics.class,
                         ClusterConfigurationTest.SuppliedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
@@ -260,7 +261,8 @@ class ClusterSecurityHealthTest {
                     true);
         });
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ClusterLegacyGaugeTest.RecordingMetrics.class,
                         ClusterConfigurationTest.DefaultNamedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
@@ -270,7 +272,8 @@ class ClusterSecurityHealthTest {
                             "dataPrismPrivacyCluster", false);
                 });
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ClusterLegacyGaugeTest.RecordingMetrics.class,
                         ClusterConfigurationTest.SuppliedCluster.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))

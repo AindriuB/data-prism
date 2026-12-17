@@ -1,2 +1,3 @@
 io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration
 io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration
+io.github.aindriub.dataprism.spring.boot.McpSecurityWiring
