@@ -241,4 +241,54 @@ class EmbeddedJsonSourcesHttpTest {
             assertThat(body).doesNotContain(RAW_NAME).doesNotContain(JAVA_RAW_NAME);
         }
     }
+
+    private static McpSchema.CallToolResult rawCall(EmbeddedHarness harness) throws Exception {
+        harness.upstreamBodies.put("123", """
+                {"id":"123","name":"%s","tier":"GOLD"}""".formatted(RAW_NAME));
+        McpSyncClient client = harness.client();
+        try {
+            return client.callTool(new McpSchema.CallToolRequest(
+                    "get_entity_context", Map.of("entityType", "CUSTOMER", "subjectId", "123")));
+        } finally {
+            client.closeGracefully();
+        }
+    }
+
+    private static String textOf(McpSchema.CallToolResult result) {
+        String text = ((McpSchema.TextContent) result.content().get(0)).text();
+        assertThat(text).doesNotContain(RAW_NAME).doesNotContain(JAVA_RAW_NAME);
+        return text;
+    }
+
+    @Test
+    @DisplayName("Own engine: the application's refusing engine refuses the Java-first record, with config-location set or not")
+    void ownEngineStillRefusesJavaFirstRecords() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("unset")))) {
+            harness.start(true, null, null, "--embedded.refusing-engine=true");
+            McpSchema.CallToolResult result = rawCall(harness);
+            textOf(result);
+            assertThat(result.isError()).isEqualTo(Boolean.TRUE);
+        }
+
+        try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("set")))) {
+            harness.start(true, harness.writeSourceConfig(), null, "--embedded.refusing-engine=true");
+            McpSchema.CallToolResult result = rawCall(harness);
+            String body = textOf(result);
+            JsonNode sources = MAPPER.readTree(body).path("sources");
+            assertThat(sources.size()).isEqualTo(2);
+            long answered = 0;
+            for (JsonNode source : sources) {
+                if (source.path("entity").has("tier")) {
+                    // The configured source is still scrubbed by its own catalogue.
+                    assertThat(source.path("status").asString()).isEqualTo("ANSWERED");
+                    assertThat(source.path("entity").path("name").asString()).isNotBlank().isNotEqualTo(RAW_NAME);
+                    answered++;
+                } else {
+                    assertThat(source.path("status").asString()).isNotEqualTo("ANSWERED");
+                    assertThat(source.path("entity").has("customerName")).isFalse();
+                }
+            }
+            assertThat(answered).isEqualTo(1);
+        }
+    }
 }

@@ -192,25 +192,27 @@ public class ConfiguredJsonSourcesAutoConfiguration {
     }
 
     /**
-     * With {@code dataprism.privacy.descriptor-file} set, the Java-first engine takes the resolver and the
-     * descriptors of the auto-configured engine, which the starter has already checked are the ones built from
-     * that file. Without the starter there is no such engine and startup refuses. Without the file, the injected
-     * resolver and no descriptors, as before.
+     * The Java-first engine is the context's own {@link JsonTreeScrubbingEngine} bean, never a copy rebuilt from its
+     * resolver: setting the location must not change how a Java-first source is scrubbed. Two beans without a primary
+     * fail in Spring's own lookup, or with {@code dataprism.privacy.descriptor-file} set in the refusal below. With
+     * no engine bean (the connector without the starter) one is built from the injected resolver, and with the file
+     * set that refuses, because the starter has not checked the resolver against the file.
      */
     static JsonTreeScrubbingEngine javaFirst(Environment environment,
             ObjectProvider<JsonTreeScrubbingEngine> engines, FieldMetadataResolver metadata,
             PrivacyPolicyResolver policy, SyntheticValueSource synthetics, ValueTokenSource tokens) {
         String file = Binder.get(environment).bind("dataprism.privacy.descriptor-file", String.class).orElse(null);
-        if (file == null || file.isBlank()) {
-            return new JsonTreeScrubbingEngine(metadata, policy, synthetics, tokens);
+        boolean fileSet = file != null && !file.isBlank();
+        JsonTreeScrubbingEngine engine = fileSet ? engines.getIfUnique() : engines.getIfAvailable();
+        if (engine != null) {
+            return engine;
         }
-        JsonTreeScrubbingEngine engine = engines.getIfUnique();
-        if (engine == null) {
+        if (fileSet) {
             throw new IllegalStateException("MODEL_DESCRIPTOR_RESOLVER_REPLACED: dataprism.privacy.descriptor-file is"
                     + " set but the FieldMetadataResolver bean is not the one built from it, or an engine does not"
                     + " use it");
         }
-        return new JsonTreeScrubbingEngine(engine.resolver(), policy, synthetics, tokens, engine.descriptors());
+        return new JsonTreeScrubbingEngine(metadata, policy, synthetics, tokens);
     }
 
     @Bean

@@ -63,6 +63,28 @@ class EmbeddedApplication {
         return new StubCustomerAdapter();
     }
 
+    /** The application's own engine, which exposes no model: it refuses every Java-first record. */
+    @Bean
+    @ConditionalOnProperty("embedded.refusing-engine")
+    io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine ownEngine(
+            io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver policy,
+            io.github.aindriub.dataprism.core.spi.SyntheticValueSource synthetics,
+            io.github.aindriub.dataprism.core.spi.ValueTokenSource tokens) {
+        io.github.aindriub.dataprism.core.spi.FieldMetadataResolver none =
+                new io.github.aindriub.dataprism.core.spi.FieldMetadataResolver() {
+                    @Override
+                    public java.util.List<io.github.aindriub.dataprism.core.model.FieldMetadata> resolve(Class<?> type) {
+                        return java.util.List.of();
+                    }
+
+                    @Override
+                    public boolean exposed(Class<?> type) {
+                        return false;
+                    }
+                };
+        return new io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine(none, policy, synthetics, tokens);
+    }
+
     /** The application's own HTTP client, injected by type below; the connector's must not compete with it. */
     @Bean
     @ConditionalOnProperty("embedded.own-rest-client")
