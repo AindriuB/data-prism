@@ -150,13 +150,13 @@ final class EmbeddedHarness implements AutoCloseable {
             System.setProperty(LOCATION_PROPERTY, "file:" + configLocation);
         }
         try {
-            SpringApplicationBuilder builder = new SpringApplicationBuilder(EmbeddedApplication.class)
+            // The loader goes in at construction: the initializers are read from it there, not later.
+            SpringApplicationBuilder builder = new SpringApplicationBuilder(
+                    classLoader == null ? new DefaultResourceLoader() : new DefaultResourceLoader(classLoader),
+                    EmbeddedApplication.class)
                     .web(WebApplicationType.SERVLET)
                     .initializers(applicationContext ->
                             applicationContext.getBeanFactory().registerSingleton("testJwtDecoder", decoder));
-            if (classLoader != null) {
-                builder.resourceLoader(new DefaultResourceLoader(classLoader));
-            }
             context = builder.run(args.toArray(String[]::new));
         } finally {
             System.clearProperty(LOCATION_PROPERTY);
