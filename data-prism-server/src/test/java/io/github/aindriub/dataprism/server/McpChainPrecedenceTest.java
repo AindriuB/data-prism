@@ -85,6 +85,23 @@ class McpChainPrecedenceTest {
     }
 
     /**
+     * Only the starter's chain matches the decoded path: the server's own chain matches the raw URI, so for
+     * /%6Dcp it would fall to its deny-all (403). Reaching the transport past 401/403 proves our chain decided.
+     */
+    @Test
+    void an_encoded_mcp_path_is_decided_by_the_starter_chain_in_a_real_container() throws Exception {
+        String token = app.mcpToken("synthetic-principal", "CASE-1");
+
+        int noToken = status(app.mcpPort, "POST", "/%6Dcp", null);
+        int withToken = status(app.mcpPort, "POST", "/%6Dcp", token);
+
+        assertThat(noToken).isEqualTo(401);
+        // Observed 404: the transport's own answer, as it checks the raw URI ends with the path. With a raw-URI
+        // matcher in our chain this is 403.
+        assertThat(withToken).isNotIn(401, 403);
+    }
+
+    /**
      * The operator port does not serve the MCP path at all (404, as before this task, whatever the token), so a
      * request there never reaches the transport through our chain. Our matcher also excludes that port itself.
      */
