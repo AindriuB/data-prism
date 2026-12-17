@@ -365,7 +365,7 @@ class ConfiguredJsonPathScrubbingTest {
     }
 
     @Test
-    @DisplayName("a refusal for a wide undeclared response allocates a small, fixed amount")
+    @DisplayName("a refusal for a wide undeclared response allocates only core's per-element cost, not a report per value")
     void wideUndeclaredTreeAllocatesLittle() {
         StringBuilder wide = new StringBuilder("{\"customer\":{\"id\":\"C-1\"},\"stray\":[");
         wide.append("1,".repeat(300_000)).append("1]}");
@@ -378,8 +378,10 @@ class ConfiguredJsonPathScrubbingTest {
         long before = threads.getCurrentThreadAllocatedBytes();
         assertThatThrownBy(() -> engine.scrub(new ConfiguredJsonPayload("shop-api", body), context()))
                 .isInstanceOf(PrivacyRefusedException.class);
-        // A report per value would cost tens of megabytes; one refusal costs well under one.
-        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(8_000_000L);
+        // Measured at 300,000 elements: the connector's own walk allocates about 160 bytes in total, and core
+        // and Jackson about 23 bytes per element (6.8 MB). A finding per value adds at least 80 more, so the
+        // limit (16 MB, about 53 per element) sits roughly twice clear of both.
+        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(16_000_000L);
     }
 
     @Test
