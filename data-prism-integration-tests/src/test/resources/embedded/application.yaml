@@ -1,0 +1,51 @@
+# An application that embeds the starter and owns its own configuration.
+# Nothing here is a secret or a real URL; the tests supply an in-process JWT key.
+server:
+  port: 0
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: data-prism-example
+          audiences: data-prism-mcp
+          jwk-set-uri: https://localhost:0/not-configured/jwks
+
+dataprism:
+  transport:
+    mode: http
+    http:
+      path: /mcp
+  security:
+    caller-claims:
+      principal: sub
+      roles: roles
+      investigation: case_id
+  security-policy:
+    # A real deployment supplies a CaseAuthorizer bean and lists its allowed clients in allowed-clients;
+    # this fixture trusts the token and allows every client.
+    case-authorisation: token-trusted
+    client-allowlist: unrestricted
+    purposes:
+      - investigation
+    roles:
+      investigator:
+        - GET_ENTITY_CONTEXT
+  privacy:
+    profile: DEFAULT
+    locale: neutral
+    scope-lifetime: 8h
+    hmac-key:
+      key-id: embedded-v1
+      environment-variable: EMBEDDED_TEST_HMAC_KEY
+  audit:
+    sink: slf4j
+    writer-id: embedded-test
+    entity-types:
+      - CUSTOMER
+  metrics:
+    sink: micrometer
+  hazelcast:
+    topology: single-node
+    reidentification-enabled: false

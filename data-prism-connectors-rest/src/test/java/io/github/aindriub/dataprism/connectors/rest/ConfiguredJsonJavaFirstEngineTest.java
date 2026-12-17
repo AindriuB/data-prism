@@ -148,15 +148,50 @@ class ConfiguredJsonJavaFirstEngineTest {
     }
 
     @Test
-    @DisplayName("a blank descriptor file is unset: the injected resolver and no descriptors, whatever beans exist")
+    @DisplayName("a blank descriptor file is unset: the context's own engine bean itself is used")
     void blankIsUnset() {
         DescriptorFieldMetadataResolver bean = described("ignored-ref");
+        JsonTreeScrubbingEngine own = engine(bean, bean.descriptors());
         runner.withPropertyValues("dataprism.privacy.descriptor-file= ")
-                .withBean("engine", JsonTreeScrubbingEngine.class, () -> engine(bean, bean.descriptors()))
-                .run(context -> {
-                    JsonTreeScrubbingEngine javaFirst = build(context);
-                    assertThat(javaFirst.resolver()).isInstanceOf(DefaultFieldMetadataResolver.class);
-                    assertThat(javaFirst.descriptors()).isEmpty();
-                });
+                .withBean("engine", JsonTreeScrubbingEngine.class, () -> own)
+                .run(context -> assertThat(build(context)).isSameAs(own));
+    }
+
+    @Test
+    @DisplayName("without the file, a lone engine bean is used itself, not a copy rebuilt from its resolver")
+    void withoutTheFileTheBeanItselfIsUsed() {
+        JsonTreeScrubbingEngine own = engine(new DefaultFieldMetadataResolver(), Map.of());
+        runner.withBean("engine", JsonTreeScrubbingEngine.class, () -> own)
+                .run(context -> assertThat(build(context)).isSameAs(own));
+    }
+
+    @Test
+    @DisplayName("without the file, the primary of two engine beans is used itself")
+    void withoutTheFileThePrimaryIsUsed() {
+        JsonTreeScrubbingEngine primary = engine(new DefaultFieldMetadataResolver(), Map.of());
+        runner.withBean("other", JsonTreeScrubbingEngine.class,
+                        () -> engine(new DefaultFieldMetadataResolver(), Map.of()))
+                .withBean("primary", JsonTreeScrubbingEngine.class, () -> primary,
+                        definition -> definition.setPrimary(true))
+                .run(context -> assertThat(build(context)).isSameAs(primary));
+    }
+
+    @Test
+    @DisplayName("without the file, two engine beans and no primary fail in Spring's own lookup")
+    void withoutTheFileAmbiguityFails() {
+        runner.withBean("a", JsonTreeScrubbingEngine.class, () -> engine(new DefaultFieldMetadataResolver(), Map.of()))
+                .withBean("b", JsonTreeScrubbingEngine.class, () -> engine(new DefaultFieldMetadataResolver(), Map.of()))
+                .run(context -> assertThatThrownBy(() -> build(context))
+                        .isInstanceOf(org.springframework.beans.factory.NoUniqueBeanDefinitionException.class));
+    }
+
+    @Test
+    @DisplayName("without the file and with no engine bean, the engine is built from the injected resolver")
+    void noEngineBuildsFromTheInjectedResolver() {
+        runner.run(context -> {
+            JsonTreeScrubbingEngine javaFirst = build(context);
+            assertThat(javaFirst.resolver()).isInstanceOf(DefaultFieldMetadataResolver.class);
+            assertThat(javaFirst.descriptors()).isEmpty();
+        });
     }
 }

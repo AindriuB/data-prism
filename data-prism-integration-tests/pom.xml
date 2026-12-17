@@ -69,15 +69,6 @@
       <scope>test</scope>
     </dependency>
 
-    <!-- Task 61: proves task 60's nested-catalogue refusals through the real
-         MCP HTTP transport, not just against the engine directly. Test-scoped
-         only: the shipped example server never opts into configured JSON
-         sources on its own. -->
-    <dependency>
-      <groupId>io.github.aindriub</groupId>
-      <artifactId>data-prism-connectors-rest</artifactId>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
 
   <build>

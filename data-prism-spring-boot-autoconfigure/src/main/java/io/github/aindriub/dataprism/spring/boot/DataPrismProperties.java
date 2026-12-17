@@ -53,6 +53,8 @@ public class DataPrismProperties {
     private LinksProperties links = new LinksProperties();
     @NestedConfigurationProperty
     private KeyResolverProperties keyResolvers = new KeyResolverProperties();
+    @NestedConfigurationProperty
+    private JsonSourcesProperties jsonSources = new JsonSourcesProperties();
     /** Named source entries, one per configured Java-first REST adapter, each with base-url, timeout and mTLS or credential references. */
     private Map<String, SourceProperties> sources = new LinkedHashMap<>();
 
@@ -190,6 +192,14 @@ public class DataPrismProperties {
 
     public void setKeyResolvers(KeyResolverProperties v) {
         keyResolvers = v == null ? new KeyResolverProperties() : v;
+    }
+
+    public JsonSourcesProperties getJsonSources() {
+        return jsonSources;
+    }
+
+    public void setJsonSources(JsonSourcesProperties v) {
+        jsonSources = v == null ? new JsonSourcesProperties() : v;
     }
 
     public Map<String, SourceProperties> getSources() {
