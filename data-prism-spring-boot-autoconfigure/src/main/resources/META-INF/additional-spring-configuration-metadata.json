@@ -1,6 +1,12 @@
 {
   "properties": [
     {
+      "name": "dataprism.metrics.sink",
+      "type": "java.lang.String",
+      "description": "Metrics sink; micrometer is the accepted value. Defaults to micrometer when Micrometer is on the classpath, otherwise required.",
+      "defaultValue": "micrometer"
+    },
+    {
       "name": "dataprism.audit.retention",
       "type": "java.time.Period",
       "description": "With directory: segments dated before today minus this period are deleted after a retention anchor is recorded. Defaults to six months.",
@@ -88,7 +94,7 @@
     {
       "name": "dataprism.metrics.sink",
       "values": [
-        { "value": "micrometer", "description": "Publish metrics to a Micrometer registry." }
+        { "value": "micrometer", "description": "Publish metrics to a Micrometer registry. The default when Micrometer is on the classpath." }
       ]
     },
     {
