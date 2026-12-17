@@ -89,6 +89,8 @@ dataprism.hazelcast.topology | java.lang.String | rw | single-node
 dataprism.hazelcast.trusted-network | boolean | rw | false
 dataprism.identity | bean | rw
 dataprism.identity.resolver | java.lang.String | rw | null
+dataprism.json-sources | bean | rw
+dataprism.json-sources.config-location | java.util.List<java.lang.String> | rw | []
 dataprism.key-resolvers | bean | rw
 dataprism.key-resolvers.budget-cost | java.lang.String | rw | 1
 dataprism.key-resolvers.max-targets | java.lang.String | rw | 5
