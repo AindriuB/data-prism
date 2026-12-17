@@ -6,6 +6,8 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.policy.EffectivePrivacyPolicy;
+import io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfile;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfiles;
 import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
@@ -111,7 +113,7 @@ class ConfiguredJsonPathScrubbingTest {
         return new ProfilePrivacyPolicyResolver(Map.of("DEFAULT", profile));
     }
 
-    private static ConfiguredJsonScrubbingEngine engine(String yaml, ProfilePrivacyPolicyResolver policy) {
+    private static ConfiguredJsonScrubbingEngine engine(String yaml, PrivacyPolicyResolver policy) {
         ConfiguredJsonSource source = ConfiguredJsonSources
                 .fromYaml(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
                 .sources().get("shop-api");
@@ -287,6 +289,22 @@ class ConfiguredJsonPathScrubbingTest {
         assertThat(result.tree().toString()).doesNotContain(ConfiguredJsonPaths.HOIST_KEY, "C-1");
         assertThat(result.dispositions().keySet()).noneMatch(k -> k.contains(ConfiguredJsonPaths.HOIST_KEY));
         assertThat(result.dispositions().toString()).doesNotContain("C-1");
+    }
+
+    @Test
+    @DisplayName("the hoisted subject is dropped from the result even under a policy that would let it through")
+    void hoistedKeyIsDroppedWhateverThePolicySays() {
+        ProfilePrivacyPolicyResolver profiles = defaultPolicy();
+        PrivacyPolicyResolver lax = (field, context) -> ConfiguredJsonPaths.HOIST_KEY.equals(field.fieldName())
+                ? new EffectivePrivacyPolicy(PrivacyAction.PASS_THROUGH, field.namespace(), true, "DEFAULT",
+                        EffectivePrivacyPolicy.Decided.ANNOTATION)
+                : profiles.resolve(field, context);
+
+        ScrubResult result = scrub(engine(HEAD + FIELDS, lax), BODY);
+
+        assertThat(result.tree().has(ConfiguredJsonPaths.HOIST_KEY)).isFalse();
+        assertThat(result.dispositions().keySet()).noneMatch(k -> k.contains(ConfiguredJsonPaths.HOIST_KEY));
+        assertThat(result.tree().toString()).doesNotContain("C-1");
     }
 
     @Test
