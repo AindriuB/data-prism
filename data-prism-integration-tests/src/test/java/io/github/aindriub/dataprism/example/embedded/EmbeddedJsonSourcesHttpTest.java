@@ -266,8 +266,9 @@ class EmbeddedJsonSourcesHttpTest {
         try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("unset")))) {
             harness.start(true, null, null, "--embedded.refusing-engine=true");
             McpSchema.CallToolResult result = rawCall(harness);
-            textOf(result);
+            String body = textOf(result);
             assertThat(result.isError()).isEqualTo(Boolean.TRUE);
+            assertThat(body).contains("MODEL_NOT_EXPOSED");
         }
 
         try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("set")))) {
@@ -284,11 +285,42 @@ class EmbeddedJsonSourcesHttpTest {
                     assertThat(source.path("entity").path("name").asString()).isNotBlank().isNotEqualTo(RAW_NAME);
                     answered++;
                 } else {
-                    assertThat(source.path("status").asString()).isNotEqualTo("ANSWERED");
+                    assertThat(source.path("status").asString()).isEqualTo("REFUSED");
                     assertThat(source.path("entity").has("customerName")).isFalse();
                 }
             }
             assertThat(answered).isEqualTo(1);
         }
+    }
+
+    /** The parameter fingerprint of the first {@code get_entity_context} audit line written while the call runs. */
+    private String auditedFingerprint(EmbeddedHarness harness) {
+        String log = EmbeddedHarness.captureLog(sink -> {
+            try {
+                rawCall(harness);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        java.util.regex.Matcher line = java.util.regex.Pattern
+                .compile("tool=get_entity_context .*?params=(\\S+)").matcher(log);
+        assertThat(line.find()).as("the capture holds the audit line").isTrue();
+        return line.group(1);
+    }
+
+    @Test
+    @DisplayName("Own fingerprinter: the audit record's parameter fingerprint is the same with config-location set or not")
+    void ownFingerprinterKeepsItsKey() throws Exception {
+        String unset;
+        try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("unset")))) {
+            harness.start(true, null, null, "--embedded.own-fingerprinter=true");
+            unset = auditedFingerprint(harness);
+        }
+        String set;
+        try (EmbeddedHarness harness = new EmbeddedHarness(java.nio.file.Files.createDirectory(tempDir.resolve("set")))) {
+            harness.start(true, harness.writeSourceConfig(), null, "--embedded.own-fingerprinter=true");
+            set = auditedFingerprint(harness);
+        }
+        assertThat(set).isEqualTo(unset);
     }
 }

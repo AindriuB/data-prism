@@ -224,7 +224,7 @@ public class ConfiguredJsonSourcesAutoConfiguration {
             SecretKeyProvider keys, AuditRecorder audit, ScopeBudget budget, PrivacyMetrics metrics, Clock clock,
             PrivacyPolicyResolver policy, ObjectProvider<CorrelationMdc> correlationMdc,
             ObjectProvider<RequestLimits> limits, ObjectProvider<JsonTreeScrubbingEngine> engines,
-            ObjectProvider<OrchestrationOptions> options) {
+            ObjectProvider<ParameterFingerprinter> fingerprinters, ObjectProvider<OrchestrationOptions> options) {
         ConfiguredJsonSourcesConfig config = ConfiguredJsonSourcesInitializer.loadConfig(environment);
 
         JsonTreeScrubbingEngine javaFirst = javaFirst(environment, engines, metadata, policy, synthetics, tokens);
@@ -232,7 +232,9 @@ public class ConfiguredJsonSourcesAutoConfiguration {
                 new ConfiguredJsonScrubbingEngine(javaFirst, config.sources(), policy, synthetics, tokens);
 
         return new DefaultContextOrchestrator(adapters, scrubber, metadata, List.copyOf(validators), synthetics,
-                new ParameterFingerprinter(keys), audit, identities,
+                // The application's own bean when there is one (two without a primary fail here); built from the keys
+                // only without the starter, so setting the location never changes the audit fingerprint's key.
+                fingerprinters.getIfAvailable(() -> new ParameterFingerprinter(keys)), audit, identities,
                 new SourceFanOut(SourceCircuitBreaker.disabled(), clock, new SourceFanOutOptions(metrics,
                         correlationMdc.getIfAvailable(CorrelationMdc::off))), budget, requestLimits(limits, environment),
                 new NamespaceCorrelationService(metadata), new SourceAliasing(tokens), metrics,

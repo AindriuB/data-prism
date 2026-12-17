@@ -85,6 +85,15 @@ class EmbeddedApplication {
         return new io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine(none, policy, synthetics, tokens);
     }
 
+    /** The application's own fingerprinter, over a key of its own that the framework's key provider does not hold. */
+    @Bean
+    @ConditionalOnProperty("embedded.own-fingerprinter")
+    io.github.aindriub.dataprism.orchestration.ParameterFingerprinter ownFingerprinter() {
+        return new io.github.aindriub.dataprism.orchestration.ParameterFingerprinter(
+                keyId -> "embedded-own-audit-key-material-longer-than-thirty-two-bytes"
+                        .getBytes(StandardCharsets.UTF_8));
+    }
+
     /** The application's own HTTP client, injected by type below; the connector's must not compete with it. */
     @Bean
     @ConditionalOnProperty("embedded.own-rest-client")
