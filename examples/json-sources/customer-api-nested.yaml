@@ -66,7 +66,9 @@ json-sources:
         action: SYNTHESIZE
 
       # `[*]` stands for every element of an array of objects. It matches
-      # array elements only, never the members of an object.
+      # array elements only, never the members of an object. A path covers
+      # only the form it declares: if `orders` may also arrive as one object,
+      # declare `$.orders.sku` and `$.orders.note` as well.
       $.orders[*].sku:
         nonSensitive: "catalogue code, no free text"
 

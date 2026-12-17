@@ -486,11 +486,16 @@ value it may carry:
 A bare name is read as `$.name`, so a flat catalogue needs no change. Every value in a
 response is covered by exactly one path, and a value no path covers is refused
 before anything is returned. `[*]` stands for every element of an array and
-never matches the members of an object. `subject-json-path` takes the same
+never matches the members of an object. A path covers only the form it declares:
+`$.address.postcode` covers an object at `address`, `$.address[*].postcode` covers
+an array of objects there, and a response that may send either declares both. The
+form a catalogue did not declare is refused. `subject-json-path` takes the same
 syntax, but names one value, so it has no `[*]`. The `nested:` and
 `nested-catalogues:` keys of 0.8 are gone: a catalogue that uses them refuses at
 startup with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`, and the same catalogue in
-path form scrubs to the same output. This is loaded and scrubbed below by the
+path form scrubs to the same output. A 0.8 nested catalogue accepted an object or an
+array of objects at its field, so a retired catalogue whose API sent either form
+declares both paths for each of its keys. This is loaded and scrubbed below by the
 real engine, not asserted in prose:
 [`examples/json-sources/NestedResponseWalkthrough.java`](../examples/json-sources/NestedResponseWalkthrough.java)
 is a complete, runnable program, `public` but living in
