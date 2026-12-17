@@ -30,6 +30,14 @@ class LazyInitialisationRefusalTest {
     }
 
     @Test
+    void an_application_extractor_that_yields_none_is_refused_under_lazy_initialisation() {
+        lazy.withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedIntegrations.class,
+                        DataPrismAutoConfigurationTest.NoExtractorYielded.class)
+                .run(result -> assertThat(rootMessage(result.getStartupFailure()))
+                        .startsWith("MISSING_CALLER_CONTEXT_EXTRACTOR:"));
+    }
+
+    @Test
     void a_missing_mcp_security_chain_is_refused_under_lazy_initialisation() {
         new WebApplicationContextRunner()
                 .withInitializer(context -> context.addBeanFactoryPostProcessor(

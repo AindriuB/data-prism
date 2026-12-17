@@ -95,6 +95,19 @@ class McpChainPrecedenceTest {
         assertThat(app.operator("POST", "/mcp", null, "{}").statusCode()).isEqualTo(404);
     }
 
+    /** HTTP status cannot show the port exclusion (404 either way), so ask the chain's own matcher. */
+    @Test
+    void the_mcp_chain_matches_the_mcp_path_on_the_mcp_port_and_not_on_the_operator_port() {
+        SecurityFilterChain mcp = app.context.getBean("dataPrismMcpSecurityChain", SecurityFilterChain.class);
+        MockHttpServletRequest onMcpPort = new MockHttpServletRequest("POST", "/mcp");
+        onMcpPort.setLocalPort(app.mcpPort);
+        MockHttpServletRequest onOperatorPort = new MockHttpServletRequest("POST", "/mcp");
+        onOperatorPort.setLocalPort(app.operatorPort);
+
+        assertThat(mcp.matches(onMcpPort)).isTrue();
+        assertThat(mcp.matches(onOperatorPort)).isFalse();
+    }
+
     /** HTTP status cannot show an order ahead of the operator chain, so read the proxy's own list. */
     @Test
     void the_filter_chain_proxy_lists_the_operator_chain_before_the_mcp_chain() {

@@ -24,6 +24,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurationMetadata;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -293,6 +299,112 @@ class McpSecurityAutoConfigurationTest {
                     assertThat(context).hasFailed();
                     assertThat(rootMessage(context.getStartupFailure())).doesNotContain("MISSING_MCP_SECURITY");
                 });
+    }
+
+    // --- Load order -----------------------------------------------------------------------------------------
+
+    private static final Class<?>[] BOOT_WEB_SECURITY = {ServletWebSecurityAutoConfiguration.class,
+            ManagementWebSecurityAutoConfiguration.class, OAuth2ResourceServerWebSecurityAutoConfiguration.class};
+
+    /** The starter, an extension unordered by name, and optionally Boot's web security, sorted by Boot's sorter. */
+    private static WebApplicationContextRunner withExtension(Class<?> extension, Class<?>... boot) {
+        return runner().withConfiguration(AutoConfigurations.of(boot))
+                .withConfiguration(AutoConfigurations.of(extension));
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {org.acme.OrgAcmeMcp.ConditionalExtractor.class, org.acme.OrgAcmeMcp.UnconditionalExtractor.class,
+            uk.co.UkCoMcp.ConditionalExtractor.class, uk.co.UkCoMcp.UnconditionalExtractor.class})
+    void an_extensions_extractor_is_the_only_one_and_the_transport_exists(Class<?> extension) {
+        withExtension(extension).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBeansOfType(McpTransportContextExtractor.class)).hasSize(1)
+                    .doesNotContainKey("dataPrismJwtCallerContextExtractor");
+            assertThat(context).hasSingleBean(DataPrismMcpServer.HttpTransport.class);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {org.acme.OrgAcmeMcp.ConditionalChain.class, org.acme.OrgAcmeMcp.UnconditionalChain.class})
+    void an_extensions_any_request_chain_removes_our_catch_all_and_the_mcp_path_stays_protected(Class<?> extension) {
+        withExtension(extension, BOOT_WEB_SECURITY).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean("dataPrismCatchAllSecurityChain").hasBean("dataPrismMcpSecurityChain");
+            assertThat(call(context, "POST", MCP, null)).isEqualTo(new Outcome(401, false));
+        });
+    }
+
+    @Test
+    void with_boots_web_security_loaded_and_no_application_chain_only_our_two_chains_exist() {
+        runner().withConfiguration(AutoConfigurations.of(BOOT_WEB_SECURITY)).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBeansOfType(SecurityFilterChain.class).keySet())
+                    .containsExactlyInAnyOrder("dataPrismCatchAllSecurityChain", "dataPrismMcpSecurityChain");
+            assertThat(call(context, "GET", "/health", null)).isEqualTo(new Outcome(200, true));
+            assertThat(call(context, "GET", "/some/application/path", null)).isEqualTo(new Outcome(401, false));
+        });
+    }
+
+    @Test
+    void with_boots_security_not_loaded_the_transport_exists() {
+        runner().run(context -> assertThat(context).hasNotFailed().hasSingleBean(DataPrismMcpServer.HttpTransport.class));
+    }
+
+    /** Boot's sorter, given a stand-in for the OAuth2 client class that is not on this classpath. */
+    @Test
+    void boots_sorter_places_the_wiring_before_the_oauth2_client_web_security_class() throws Exception {
+        String oauth2Client = "org.springframework.boot.security.oauth2.client.autoconfigure.servlet."
+                + "OAuth2ClientWebSecurityAutoConfiguration";
+        AutoConfigurationMetadata standIn = (AutoConfigurationMetadata) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {AutoConfigurationMetadata.class}, (proxy, method, args) ->
+                        switch (method.getName()) {
+                            case "wasProcessed" -> oauth2Client.equals(args[0]);
+                            case "getSet" -> args.length == 3 ? args[2] : java.util.Set.of();
+                            case "getInteger" -> args[2];
+                            default -> null;
+                        });
+        Class<?> sorterType = Class.forName("org.springframework.boot.autoconfigure.AutoConfigurationSorter");
+        var constructor = sorterType.getDeclaredConstructor(
+                org.springframework.core.type.classreading.MetadataReaderFactory.class, AutoConfigurationMetadata.class,
+                java.util.function.UnaryOperator.class);
+        constructor.setAccessible(true);
+        var sorter = constructor.newInstance(
+                new org.springframework.core.type.classreading.SimpleMetadataReaderFactory(), standIn,
+                (java.util.function.UnaryOperator<String>) name -> name);
+        var method = sorterType.getDeclaredMethod("getInPriorityOrder", java.util.Collection.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> order = (List<String>) method.invoke(sorter,
+                List.of(oauth2Client, McpSecurityWiring.class.getName()));
+
+        assertThat(order).containsExactly(McpSecurityWiring.class.getName(), oauth2Client);
+    }
+
+    @ImportAutoConfiguration({DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+            JwtDecoderSupport.Configuration.class})
+    @Configuration(proxyBeanMethods = false)
+    static class ImportsTheStarter {
+    }
+
+    private static final String EXCLUDE = "spring.autoconfigure.exclude=";
+    private static final String STARTER = DataPrismAutoConfiguration.class.getName();
+    private static final String DECODER = JwtDecoderSupport.Configuration.class.getName();
+    private static final String WIRING = McpSecurityWiring.class.getName();
+
+    @Test
+    void with_all_three_classes_excluded_the_context_starts_with_no_bean_of_ours() {
+        new WebApplicationContextRunner().withUserConfiguration(ImportsTheStarter.class)
+                .withPropertyValues(EXCLUDE + STARTER + "," + DECODER + "," + WIRING).run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBeanDefinitionNames()).noneMatch(name -> name.startsWith("dataPrism"));
+                });
+    }
+
+    @Test
+    void with_only_the_first_two_classes_excluded_startup_fails() {
+        runner().withConfiguration(AutoConfigurations.of()).run(context -> assertThat(context).hasNotFailed());
+        new WebApplicationContextRunner().withUserConfiguration(ImportsTheStarter.class, Decoder.class)
+                .withPropertyValues(EXCLUDE + STARTER + "," + DECODER).run(context -> assertThat(context).hasFailed());
     }
 
     /**

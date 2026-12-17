@@ -137,7 +137,10 @@ class DataPrismAutoConfigurationTest {
                     assertThat(rootMessage(result.getStartupFailure())).contains("STDIO_DEVELOPMENT_ONLY");
                 });
     }
-    /** The auto-configured extractor means "no extractor" can only come from a missing chain, now refused first. */
+    /**
+     * With no extractor of the application's own, ours is registered, so a missing extractor shows up as a missing
+     * chain, refused first. The extractor refusal remains for an application bean that yields no extractor.
+     */
     @Test void http_transport_refuses_a_missing_mcp_security_chain() {
         new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class,
                         io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
@@ -145,6 +148,16 @@ class DataPrismAutoConfigurationTest {
                 .run(result -> {
                     assertThat(result).hasFailed();
                     assertThat(rootMessage(result.getStartupFailure())).contains("MISSING_MCP_SECURITY");
+                });
+    }
+    @Test void http_transport_refuses_an_application_extractor_bean_that_yields_none() {
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
+                .withUserConfiguration(ReviewedIntegrations.class, NoExtractorYielded.class).withPropertyValues(valid())
+                .run(result -> {
+                    assertThat(result).hasFailed();
+                    assertThat(rootMessage(result.getStartupFailure()))
+                            .contains("MISSING_CALLER_CONTEXT_EXTRACTOR");
                 });
     }
     @Test void application_secret_provider_cannot_override_the_configured_reference() {
@@ -297,6 +310,11 @@ class DataPrismAutoConfigurationTest {
         @Bean HmacKeyReferenceResolver keys() { return (id, reference) -> (reference+":"+id+":resolved-key-material").getBytes(); }
         @Bean AuditSink audit() { return event -> {}; }
         @Bean PrivacyMetrics metrics() { return PrivacyMetrics.none(); }
+    }
+    /** An application extractor bean that yields no extractor: ours backs off, and the transport refuses. */
+    @Configuration(proxyBeanMethods = false)
+    static class NoExtractorYielded {
+        @Bean McpTransportContextExtractor<HttpServletRequest> noExtractor() { return null; }
     }
     @Configuration(proxyBeanMethods = false)
     static class ReviewedHttpIntegrations extends ReviewedIntegrations {

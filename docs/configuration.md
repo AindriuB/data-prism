@@ -1014,13 +1014,17 @@ Limits, none of them a defect:
   the bean with a type that names `IdentityResolver`. For other beans it is not
   detected.
 - A `PrivacyCluster` bean in a parent context is not seen.
-- Excluding the starter takes both classes: `spring.autoconfigure.exclude` must
-  list `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration` and
-  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration`.
+- Excluding the starter takes three classes, and `spring.autoconfigure.exclude` must list all of them, by name,
+  because `McpSecurityWiring` is package-private:
+  `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration`,
+  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration` and
+  `io.github.aindriub.dataprism.spring.boot.McpSecurityWiring`. The wiring does not step aside by itself.
   With only the first, a servlet application with no `JwtDecoder` bean of its own
   fails at startup with `NoSuchBeanDefinitionException: No bean named
   'dataPrismPropertiesValidated'`, because the decoder is still registered and
-  depends on a bean the excluded class declares.
+  depends on a bean the excluded class declares. With the first two but not the
+  third, the security chains are still registered and fail startup, because the
+  settings and beans they depend on are gone.
 
 ### JWT settings
 
@@ -1060,6 +1064,20 @@ The chain order is `10` because the standalone server's operator chain is `@Orde
 operator port, so it must run first. Application chains without an `@Order` come after `10`. Residual risk: an
 application chain at a precedence above `10` that matches the MCP path decides that path instead of ours. The
 MCP tools still refuse a call that has no authenticated caller, as the backstop.
+
+Load order and its residual risks. The chains register at the lowest auto-configuration order, so an extension's
+own chain or extractor is registered first and ours back off to it; and ahead of Boot's own web-security
+configurations (servlet, management, OAuth2 resource server, OAuth2 client, authorization server and SAML), so
+that their "no `SecurityFilterChain`" conditions see ours. The extractor is registered with the starter itself,
+after extensions. The class never declares `after = DataPrismAutoConfiguration`.
+
+1. "Application chain" includes a chain from an extension auto-configuration. One that matches only its own
+   paths removes our catch-all and leaves the other paths of the host with no chain from us, while the MCP path
+   stays protected.
+2. An extension chain that sorts after Boot's security classes still meets ours first. The extension declares
+   `beforeName` `io.github.aindriub.dataprism.spring.boot.McpSecurityWiring`.
+3. Boot's OAuth2 login, SAML and authorization-server default chains back off to ours, so an application that
+   uses them defines its own chain.
 
 ## Oversight, re-identification and the operator surface
 

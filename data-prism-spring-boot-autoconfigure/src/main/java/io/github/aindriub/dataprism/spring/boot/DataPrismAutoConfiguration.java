@@ -34,8 +34,9 @@ import org.springframework.core.Ordered;
  *       {@link ReidentificationWiring} are the optional-dependency groups (Actuator,
  *       Hazelcast, the re-identification module), registered ahead of the in-memory
  *       fall-backs that yield to them.
- *   <li>{@link Preflights} are the {@code BeanFactoryPostProcessor} refusals, which run
- *       before any singleton exists.
+ *   <li>{@link Preflights} and {@link McpSecurityPreflight} are the {@code BeanFactoryPostProcessor} refusals,
+ *       which run before any singleton exists. {@link MetricsWiring} and {@link McpCallerContextWiring} register
+ *       the Micrometer metrics and the JWT caller-context extractor, ahead of {@link McpTransportWiring}.
  *   <li>{@link PropertiesValidation}, {@link PrivacyEngineWiring}, {@link SecurityWiring},
  *       {@link AuditWiring}, {@link ScopeBudgetWiring}, {@link OversightWiring},
  *       {@link OrchestrationWiring} and {@link McpTransportWiring} are the pipeline itself, in
@@ -47,7 +48,8 @@ import org.springframework.core.Ordered;
 @EnableConfigurationProperties(DataPrismProperties.class)
 @Import({IdentityResolverSelection.class, EffectiveSettingsReport.Wiring.class, AuditSinkSelection.class,
         AuditIntegrityHealth.class, ClusterBackedState.class, ReidentificationWiring.class, Preflights.class,
-        McpSecurityPreflight.class, MetricsWiring.class, PropertiesValidation.class, PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class,
-        ScopeBudgetWiring.class, OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})
+        McpSecurityPreflight.class, MetricsWiring.class, McpCallerContextWiring.class, PropertiesValidation.class,
+        PrivacyEngineWiring.class, SecurityWiring.class, AuditWiring.class, ScopeBudgetWiring.class,
+        OversightWiring.class, OrchestrationWiring.class, McpTransportWiring.class})
 public class DataPrismAutoConfiguration {
 }
