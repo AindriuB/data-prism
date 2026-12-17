@@ -373,6 +373,8 @@ class ConfiguredJsonPathScrubbingTest {
         ConfiguredJsonScrubbingEngine engine = shop();
         com.sun.management.ThreadMXBean threads =
                 (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        // Warm up, so one-off class loading is not counted.
+        refused(engine, "{\"customer\":{\"id\":\"C-1\"},\"stray\":[1,2]}");
         long before = threads.getCurrentThreadAllocatedBytes();
         assertThatThrownBy(() -> engine.scrub(new ConfiguredJsonPayload("shop-api", body), context()))
                 .isInstanceOf(PrivacyRefusedException.class);
