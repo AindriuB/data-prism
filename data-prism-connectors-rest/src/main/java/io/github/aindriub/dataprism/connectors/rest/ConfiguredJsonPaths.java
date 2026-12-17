@@ -44,10 +44,10 @@ final class ConfiguredJsonPaths {
     static final String SUBJECT_INVALID = "JSON_SOURCE_SUBJECT_INVALID";
 
     /**
-     * How deep a path may go: the most object levels below the root, and the most array levels inside one
-     * another at its end. It matches what core's scrubber accepts; a test shows the two agree.
+     * The most steps a path may have after {@code $}; each name and each {@code [*]} is one. The final scan of
+     * the whole response gives up on a tree nested deeper than this allows; a test shows the two agree.
      */
-    static final int MAX_DEPTH = 16;
+    static final int MAX_STEPS = 15;
 
     /** The root key a nested subject is copied to before scrubbing, so every object inherits it. */
     static final String HOIST_KEY = "$dataprism.subject";
@@ -157,10 +157,10 @@ final class ConfiguredJsonPaths {
     }
 
     static Compiled compile(String sourceName, Map<String, FieldMetadata> fields, String subjectKey) {
-        return compile(sourceName, fields, subjectKey, MAX_DEPTH);
+        return compile(sourceName, fields, subjectKey, MAX_STEPS);
     }
 
-    /** @param limit the depth bound; only a test passes anything but {@link #MAX_DEPTH} */
+    /** @param limit the depth bound; only a test passes anything but {@link #MAX_STEPS} */
     static Compiled compile(String sourceName, Map<String, FieldMetadata> fields, String subjectKey, int limit) {
         String where = "json source " + StrictYaml.shown(sourceName);
         List<Entry> entries = new ArrayList<>();
@@ -241,15 +241,9 @@ final class ConfiguredJsonPaths {
                         + " release supports arrays of arrays of scalars only");
             }
         }
-        int objects = (int) steps.stream().filter(s -> s instanceof JsonPath.Step.Key).count() - 1;
-        int arrays = 0;
-        for (int i = steps.size() - 1; i >= 0 && steps.get(i) instanceof JsonPath.Step.Wildcard; i--) {
-            arrays++;
-        }
-        // Core refuses an object below the limit, and arrays inside arrays once depth plus arrays passes it.
-        if (objects > limit || arrays >= 2 && objects + arrays > limit) {
-            throw refusal(TOO_DEEP, at, "is nested too deep: core scrubs at most " + limit + " levels, counting"
-                    + " each object below the root and each array directly inside an array; limit " + limit);
+        if (steps.size() > limit) {
+            throw refusal(TOO_DEEP, at, "is nested too deep: a path may have at most " + limit + " steps after $,"
+                    + " counting each name and each [*]; limit " + limit);
         }
     }
 

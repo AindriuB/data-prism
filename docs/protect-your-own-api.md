@@ -1,7 +1,7 @@
 # Protect your own API: a YAML-only walkthrough
 
 You have a JSON REST API whose response is flat or nests objects and arrays
-(up to 16 objects below the top level), and you want Data Prism to sit in
+(a path may have at most 15 steps), and you want Data Prism to sit in
 front of it and answer MCP callers with a pseudonymised view instead of your
 raw data. This walkthrough takes you from that API to a working
 `get_entity_context` call, writing only YAML. No Java class, no `pom.xml`, no
@@ -20,8 +20,8 @@ nested response" below walks it. It has real limits, stated here so you can
 check them against your own API before going further: recursive descent,
 filters, unions, indexes and slices refuse at startup, as does an object inside
 an array of arrays (`$.rows[*][*].name`); arrays of arrays of scalars work. A
-path may go at most 16 objects below the top level, and arrays directly inside
-arrays count towards that limit; a deeper path refuses at startup. If
+path may have at most 15 steps after `$`, where each name and each `[*]` is
+one step; a longer path refuses at startup with `JSON_PATH_TOO_DEEP`. If
 your response needs custom fetch logic beyond a single templated `GET`, or
 needs a model this catalogue cannot express, stop here and read
 [`docs/extending.md`](extending.md) instead.
