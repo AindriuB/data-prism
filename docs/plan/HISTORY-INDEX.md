@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-17 | 277 | `## 2026-12-17 — 277: configured JSON sources in an embedded starter application` |
+| 2026-12-17 | 275 | `## 2026-12-17 — 275: configured JSON source fields keyed by restricted JSONPath` |
 | 2026-12-16 | 273 | `## 2026-12-16 — 273: defaulted low-stakes settings, JWT and writer id from Spring` |
 | 2026-12-16 | 274 | `## 2026-12-16 — 274: the restricted JSONPath library` |
 | 2026-11-16 | 321, 263 | `## 2026-11-16 — 321 and 263: 0.8.0 released` |

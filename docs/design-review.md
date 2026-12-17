@@ -202,10 +202,10 @@ annotations
         └── orchestration        (ContextOrchestrator; depends on adapter *interfaces* only)
               └── mcp            (tool definitions, transport)
 
-connectors-rest                  (implements DataSourceAdapter; nothing depends on it)
+connectors-rest                  (implements DataSourceAdapter; only spring-boot-starter depends on it, OD-277-1 (a))
 connectors-search                (Elasticsearch)
 spring-boot-autoconfigure        (shared wiring; depends on everything, nothing depends on it)
-spring-boot-starter              (dependency-only embedded entry point)
+spring-boot-starter              (dependency-only embedded entry point; brings connectors-rest)
 server                           (standalone launcher; primary product)
 example/example-sources          (three stub APIs)
 example/example-app

@@ -47,7 +47,7 @@ review.
 | `connectors-search` *(planned)* | `core` | Elasticsearch adapter with index and field allowlists |
 | `reidentification` | `core`, `hazelcast`, `security` | The controlled reverse-lookup library: authenticated, purpose-bound, audited, optional four-eyes. No transport; its HTTP surface is served by the standalone server on a separate port, in the same process. The index it reads lives in `hazelcast`, off by default |
 | `spring-boot-autoconfigure` | the privacy/runtime modules | Shared `dataprism.*` binding (one top-level `*Properties` class per concern, under the root `DataPrismProperties`), validation (`spring.boot.validation`), JWT support (`spring.boot.jwt`), privacy-pipeline wiring (`DataPrismAutoConfiguration` declares no bean and imports package-private configuration classes by concern), MCP lifecycle and servlet registration |
-| `spring-boot-starter` | `spring-boot-autoconfigure` | Dependency-only embedded integration entry point |
+| `spring-boot-starter` | `spring-boot-autoconfigure`, `connectors-rest` | Dependency-only embedded integration entry point. It brings `connectors-rest` so that one dependency also serves configured JSON sources (OD-277-1 (a)); the connector is inert until `dataprism.json-sources.config-location` is set |
 | `server` | `spring-boot-autoconfigure` | Primary executable Streamable HTTP MCP server, JWT boundary, health endpoint, production integrations and privacy metrics |
 | `integration-tests` | everything, and declares `security` directly | The reactor's cross-module integration test suite: 11 test classes exercising three stub sources with divergent representations end to end, including `PiiLogScanTest`, the sole enforcement of boundary 7 below |
 
@@ -105,8 +105,8 @@ consume the single validated `dataprism.*` contract in
 infer classifications, create arbitrary JSON mappings, or let MCP callers
 choose a backend. Java-first adapters and annotated models are the general
 case, supported now. A configuration-driven JSON REST mode also ships today —
-the separately published `connectors-rest` artefact, opted into via
-`-Dloader.path`, no Java required — and its allowlisted `fields:` catalogue
+the separately published `connectors-rest` artefact, which the starter brings and
+the standalone server opts into via `-Dloader.path`, no Java required — and its allowlisted `fields:` catalogue
 covers one level of named nested sub-catalogues: a root field can declare
 `nested: <name>` and point at a `nested-catalogues:` entry that is itself a
 flat catalogue of scalar/classified leaves, using the root's `nonSensitive`
