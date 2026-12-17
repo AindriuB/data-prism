@@ -1,6 +1,8 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.convert.Delimiter;
@@ -60,8 +62,11 @@ public final class ConfiguredJsonSourcesInitializer
         RestClient client = config.tlsConfigured()
                 ? MutualTlsRestClients.build(config.tls())
                 : RestClient.create();
-        // The client is not registered as a bean: nothing looks it up, and a RestClient bean here would compete
-        // with the application's own when it injects one by type.
+        // Not an autowire candidate: it must not compete with the application's own RestClient injected by type.
+        RootBeanDefinition clientDefinition = new RootBeanDefinition(RestClient.class, () -> client);
+        clientDefinition.setAutowireCandidate(false);
+        ((BeanDefinitionRegistry) beanFactory)
+                .registerBeanDefinition("dataPrismConfiguredJsonSourcesRestClient", clientDefinition);
 
         // By name, so the registration order does not depend on the order of the files.
         for (Map.Entry<String, ConfiguredJsonSource> entry : new TreeMap<>(config.sources()).entrySet()) {
