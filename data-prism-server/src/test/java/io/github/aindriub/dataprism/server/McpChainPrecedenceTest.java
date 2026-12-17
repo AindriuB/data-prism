@@ -136,8 +136,8 @@ class McpChainPrecedenceTest {
             request.setServletPath(path);
             assertThat(rules.authorize(() -> caller, request).isGranted()).as(path).isFalse();
         }
-        var mcp = new MockHttpServletRequest("POST", "/mcp");
-        mcp.setServletPath("/mcp");
-        assertThat(rules.authorize(() -> caller, mcp).isGranted()).isTrue();
+        var exactRequest = new MockHttpServletRequest("POST", "/mcp");
+        exactRequest.setServletPath("/mcp");
+        assertThat(rules.authorize(() -> caller, exactRequest).isGranted()).isTrue();
     }
 }
