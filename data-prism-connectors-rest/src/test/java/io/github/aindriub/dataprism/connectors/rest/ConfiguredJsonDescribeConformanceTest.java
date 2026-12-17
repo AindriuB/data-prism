@@ -242,7 +242,7 @@ class ConfiguredJsonDescribeConformanceTest {
     @Test
     @DisplayName("a path of any depth is described once per declared form, not once per combination of forms")
     void describeIsLinearInDepth() {
-        int depth = 40;
+        int depth = ConfiguredJsonPaths.MAX_DEPTH;
         String path = "$" + ".a".repeat(depth) + ".x";
         ConfiguredJsonSource source = ConfiguredJsonSources.fromYaml(new java.io.ByteArrayInputStream(
                 (ConfiguredJsonDescriptionTest.HEAD + "    fields:\n      parcel:\n        identifier: true\n      "

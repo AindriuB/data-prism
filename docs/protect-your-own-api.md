@@ -1,11 +1,11 @@
 # Protect your own API: a YAML-only walkthrough
 
-You have a JSON REST API whose response is either flat or nests objects at
-most one level deep, and you want Data Prism to sit in front of it and answer
-MCP callers with a pseudonymised view instead of your raw data. This
-walkthrough takes you from that API to a working `get_entity_context` call,
-writing only YAML. No Java class, no `pom.xml`, no `META-INF` registration
-step appears anywhere below.
+You have a JSON REST API whose response is flat or nests objects and arrays
+(up to 16 objects below the top level), and you want Data Prism to sit in
+front of it and answer MCP callers with a pseudonymised view instead of your
+raw data. This walkthrough takes you from that API to a working
+`get_entity_context` call, writing only YAML. No Java class, no `pom.xml`, no
+`META-INF` registration step appears anywhere below.
 
 That is `data-prism-connectors-rest`'s configuration-driven JSON REST mode: a
 published artifact
@@ -13,13 +13,15 @@ published artifact
 `data-prism-server` the same way any other reviewed adapter is —
 `-Dloader.path` — but configured entirely by a `json-sources:` catalogue
 instead of compiled Java. A field of that catalogue is keyed by a restricted
-JSONPath, so a response can nest objects to any depth and carry arrays: `$.name`
+JSONPath, so a response can nest objects and carry arrays: `$.name`
 (or the bare name `name`), `$.address.postcode`, `$.orders[*].sku`. The grammar is
 deliberately small (`$`, `.name`, `['odd key']` and `[*]`), and the section "A
 nested response" below walks it. It has real limits, stated here so you can
 check them against your own API before going further: recursive descent,
 filters, unions, indexes and slices refuse at startup, as does an object inside
-an array of arrays (`$.rows[*][*].name`); arrays of arrays of scalars work. If
+an array of arrays (`$.rows[*][*].name`); arrays of arrays of scalars work. A
+path may go at most 16 objects below the top level, and arrays directly inside
+arrays count towards that limit; a deeper path refuses at startup. If
 your response needs custom fetch logic beyond a single templated `GET`, or
 needs a model this catalogue cannot express, stop here and read
 [`docs/extending.md`](extending.md) instead.

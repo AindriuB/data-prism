@@ -38,9 +38,16 @@ final class ConfiguredJsonPaths {
     static final String OBJECT_IN_NESTED_ARRAY = "JSON_PATH_OBJECT_IN_NESTED_ARRAY";
     static final String MIXED_ARRAY_SHAPE = "JSON_PATH_MIXED_ARRAY_SHAPE";
     static final String TOO_MANY_OBJECTS = "JSON_PATH_TOO_MANY_OBJECTS";
+    static final String TOO_DEEP = "JSON_PATH_TOO_DEEP";
     static final String RESERVED_KEY = "JSON_PATH_RESERVED_KEY";
     static final String CHAINABLE_WILDCARD = "JSON_PATH_CHAINABLE_WILDCARD";
     static final String SUBJECT_INVALID = "JSON_SOURCE_SUBJECT_INVALID";
+
+    /**
+     * How deep a path may go: the most object levels below the root, and the most array levels inside one
+     * another at its end. It matches what core's scrubber accepts; a test shows the two agree.
+     */
+    static final int MAX_DEPTH = 16;
 
     /** The root key a nested subject is copied to before scrubbing, so every object inherits it. */
     static final String HOIST_KEY = "$dataprism.subject";
@@ -150,6 +157,11 @@ final class ConfiguredJsonPaths {
     }
 
     static Compiled compile(String sourceName, Map<String, FieldMetadata> fields, String subjectKey) {
+        return compile(sourceName, fields, subjectKey, MAX_DEPTH);
+    }
+
+    /** @param limit the depth bound; only a test passes anything but {@link #MAX_DEPTH} */
+    static Compiled compile(String sourceName, Map<String, FieldMetadata> fields, String subjectKey, int limit) {
         String where = "json source " + StrictYaml.shown(sourceName);
         List<Entry> entries = new ArrayList<>();
         for (Map.Entry<String, FieldMetadata> e : fields.entrySet()) {
@@ -158,7 +170,7 @@ final class ConfiguredJsonPaths {
         entries.sort(Comparator.comparing((Entry e) -> e.path().canonical()).thenComparing(Entry::key));
 
         for (Entry e : entries) {
-            checkShape(where, e);
+            checkShape(where, e, limit);
         }
         conflicts(where, entries);
 
@@ -216,7 +228,7 @@ final class ConfiguredJsonPaths {
                 names(subject), set);
     }
 
-    private static void checkShape(String where, Entry e) {
+    private static void checkShape(String where, Entry e, int limit) {
         List<JsonPath.Step> steps = e.path().steps();
         String at = where + " field key '" + StrictYaml.shown(e.key()) + "'";
         if (steps.isEmpty() || steps.get(0) instanceof JsonPath.Step.Wildcard) {
@@ -228,6 +240,16 @@ final class ConfiguredJsonPaths {
                 throw refusal(OBJECT_IN_NESTED_ARRAY, at, "describes an object inside an array of arrays; this"
                         + " release supports arrays of arrays of scalars only");
             }
+        }
+        int objects = (int) steps.stream().filter(s -> s instanceof JsonPath.Step.Key).count() - 1;
+        int arrays = 0;
+        for (int i = steps.size() - 1; i >= 0 && steps.get(i) instanceof JsonPath.Step.Wildcard; i--) {
+            arrays++;
+        }
+        // Core refuses an object below the limit, and arrays inside arrays once depth plus arrays passes it.
+        if (objects > limit || arrays >= 2 && objects + arrays > limit) {
+            throw refusal(TOO_DEEP, at, "is nested too deep: core scrubs at most " + limit + " levels, counting"
+                    + " each object below the root and each array directly inside an array; limit " + limit);
         }
     }
 

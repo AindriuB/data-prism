@@ -25,6 +25,11 @@ final class ConfiguredJsonFieldMetadataResolver implements FieldMetadataResolver
                 source.subjectField());
     }
 
+    /** For a test that drives core with a plan the startup check did not see. */
+    ConfiguredJsonFieldMetadataResolver(ConfiguredJsonPaths.Compiled compiled) {
+        this.compiled = Objects.requireNonNull(compiled, "compiled");
+    }
+
     /** The compiled plan this resolver answers from. */
     ConfiguredJsonPaths.Compiled compiled() {
         return compiled;

@@ -9,7 +9,8 @@
 # is a property of an object, `$.orders[*].sku` is a property of every object
 # in an array. Every value in a response is covered by exactly one path, and a
 # value no path covers is refused before anything is returned. A path may go
-# as deep as the response does and through any number of arrays. The grammar
+# at most 16 objects below the top level, and arrays directly inside arrays
+# count towards that limit; a deeper path refuses at startup. The grammar
 # is deliberately small: `$`, `.name`, `['odd key']` and `[*]`. Recursive
 # descent (`..`), filters, unions, indexes and slices refuse at startup.
 #
