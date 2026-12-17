@@ -36,7 +36,8 @@ import org.springframework.util.ClassUtils;
  *
  * <ul>
  *   <li>{@code dataPrismMcpSecurityChain} matches exactly {@code dataprism.transport.http.path} and nothing
- *       else, at order {@value #MCP_CHAIN_ORDER}. It never backs off: a chain the application adds can sit beside
+ *       else, compared with the decoded servlet path the container routes on (so {@code /%6Dcp} is {@code /mcp}),
+ *       at order {@value #MCP_CHAIN_ORDER}. It never backs off: a chain the application adds can sit beside
  *       it but cannot remove it. The operator chain of the standalone server is {@code @Order(1)} and matches by
  *       its port, so it runs first; this chain also excludes that port itself.
  *   <li>{@code dataPrismCatchAllSecurityChain} protects every other path (a bearer JWT, except the health probe)
@@ -119,7 +120,7 @@ class McpSecurityWiring {
         String mcpPath = properties.getTransport().getHttp().getPath();
         OperatorProperties operator = properties.getOperator();
         Integer operatorPort = operator.isEnabled() ? operator.getPort() : null;
-        RequestMatcher mcp = exactPath(mcpPath, null);
+        RequestMatcher mcp = decodedPath(mcpPath);
         http.securityMatcher(request -> mcp.matches(request)
                         && (operatorPort == null || request.getLocalPort() != operatorPort))
                 .csrf(csrf -> csrf.disable())
@@ -130,6 +131,12 @@ class McpSecurityWiring {
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(jwtDecoder)));
         return http.build();
+    }
+
+    /** Matches the decoded servlet path plus path info, which is what the container routes on, not the raw URI. */
+    private static RequestMatcher decodedPath(String path) {
+        return request -> path.equals(request.getServletPath()
+                + (request.getPathInfo() == null ? "" : request.getPathInfo()));
     }
 
     private static RequestMatcher exactPath(String path, String method) {

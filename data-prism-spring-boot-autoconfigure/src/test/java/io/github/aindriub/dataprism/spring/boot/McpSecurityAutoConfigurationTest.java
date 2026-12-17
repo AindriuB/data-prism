@@ -193,6 +193,7 @@ class McpSecurityAutoConfigurationTest {
             throws Exception {
         Filter proxy = context.getBean("springSecurityFilterChain", Filter.class);
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setServletPath(path);
         if (bearer != null) {
             request.addHeader("Authorization", "Bearer " + bearer);
         }
@@ -226,6 +227,7 @@ class McpSecurityAutoConfigurationTest {
         runner().run(context -> {
             Filter proxy = context.getBean("springSecurityFilterChain", Filter.class);
             MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setServletPath(path);
             request.setDispatcherType(DispatcherType.ERROR);
             MockHttpServletResponse response = new MockHttpServletResponse();
             response.setStatus(404);
@@ -237,7 +239,7 @@ class McpSecurityAutoConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/", "/*", "/mcp/*", "/mcp/**", "/m*cp", "mcp", "//mcp", "/mcp?x"})
+    @ValueSource(strings = {"/", "/*", "/mcp/*", "/mcp/**", "/mcp*", "/m*cp", "mcp", "//mcp", "/mcp?x"})
     void an_http_path_that_is_not_one_exact_path_is_refused_without_echoing_it(String path) {
         runner().withPropertyValues("dataprism.transport.http.path=" + path).run(context -> {
             assertThat(context).hasFailed();
@@ -248,6 +250,54 @@ class McpSecurityAutoConfigurationTest {
             assertThat(failure).isInstanceOf(DataPrismConfigurationException.class);
             assertThat(((DataPrismConfigurationException) failure).code()).isEqualTo("INVALID_HTTP_PATH");
             assertThat(String.valueOf(failure.getMessage())).doesNotContain(path);
+        });
+    }
+
+    /** The positive side of the refusal above: a valid path is accepted, and the chain then follows it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/mcp", "/api/mcp"})
+    void a_valid_http_path_starts_and_the_chain_protects_it(String path) {
+        runner().withPropertyValues("dataprism.transport.http.path=" + path).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(call(context, "POST", path, null)).isEqualTo(new Outcome(401, false));
+            assertThat(call(context, "POST", path, token("mcp")).reached()).isTrue();
+        });
+    }
+
+    /**
+     * The chain matches the decoded servlet path. The mock chain answers any request that gets past the filter,
+     * as a stand-in servlet would, so a raw-URI matcher shows as {@code reached} with no chain deciding.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/%6Dcp", "/%6dcp", "/m%63p"})
+    void a_percent_encoded_mcp_path_with_no_token_is_decided_by_our_chain(String raw) {
+        runner(AdminOnlyChain.class).run(context -> {
+            Filter proxy = context.getBean("springSecurityFilterChain", Filter.class);
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", raw);
+            request.setServletPath(MCP);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            proxy.doFilter(request, response, chain);
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(chain.getRequest()).isNull();
+        });
+    }
+
+    @Test
+    void a_path_parameter_form_of_the_mcp_path_with_no_token_is_refused() {
+        runner(AdminOnlyChain.class).run(context -> {
+            Filter proxy = context.getBean("springSecurityFilterChain", Filter.class);
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/;/mcp");
+            request.setServletPath("/;/mcp");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            try {
+                proxy.doFilter(request, response, chain);
+            } catch (org.springframework.security.web.firewall.RequestRejectedException refused) {
+                return;
+            }
+            assertThat(response.getStatus()).isIn(400, 401);
+            assertThat(chain.getRequest()).isNull();
         });
     }
 
@@ -479,6 +529,7 @@ class McpSecurityAutoConfigurationTest {
     private static MockHttpServletResponse post(ApplicationContext context, jakarta.servlet.Servlet servlet,
                                                 String body, String session) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", MCP);
+        request.setServletPath(MCP);
         request.setAsyncSupported(true);
         request.setContentType("application/json");
         request.addHeader("Accept", "application/json, text/event-stream");
