@@ -18,6 +18,7 @@ import io.github.aindriub.dataprism.mcp.DataPrismMcpServer;
 import io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
@@ -215,6 +216,38 @@ class McpSecurityAutoConfigurationTest {
             Outcome outcome = call(context, method, path, null);
             assertThat(outcome.status()).isEqualTo(expected);
             assertThat(outcome.reached()).isEqualTo(expected == 200);
+        });
+    }
+
+    /** The ERROR permit is in both chains: /mcp is decided by the MCP chain, the other path by the catch-all. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/mcp", "/some/application/path"})
+    void an_error_dispatch_with_no_token_passes_the_default_chains_and_keeps_its_status(String path) {
+        runner().run(context -> {
+            Filter proxy = context.getBean("springSecurityFilterChain", Filter.class);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setDispatcherType(DispatcherType.ERROR);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setStatus(404);
+            MockFilterChain chain = new MockFilterChain();
+            proxy.doFilter(request, response, chain);
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(response.getStatus()).isEqualTo(404);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/*", "/mcp/*", "/mcp/**", "/m*cp", "mcp", "//mcp", "/mcp?x"})
+    void an_http_path_that_is_not_one_exact_path_is_refused_without_echoing_it(String path) {
+        runner().withPropertyValues("dataprism.transport.http.path=" + path).run(context -> {
+            assertThat(context).hasFailed();
+            Throwable failure = context.getStartupFailure();
+            while (failure.getCause() != null && !(failure instanceof DataPrismConfigurationException)) {
+                failure = failure.getCause();
+            }
+            assertThat(failure).isInstanceOf(DataPrismConfigurationException.class);
+            assertThat(((DataPrismConfigurationException) failure).code()).isEqualTo("INVALID_HTTP_PATH");
+            assertThat(String.valueOf(failure.getMessage())).doesNotContain(path);
         });
     }
 

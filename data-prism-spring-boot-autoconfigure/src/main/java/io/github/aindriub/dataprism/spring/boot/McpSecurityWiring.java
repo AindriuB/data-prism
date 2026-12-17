@@ -43,8 +43,10 @@ import org.springframework.util.ClassUtils;
  *       and backs off when the application defines any {@link SecurityFilterChain}.
  * </ul>
  *
- * <p>Residual risk: an application chain registered at a precedence above {@value #MCP_CHAIN_ORDER} that matches
- * the MCP path decides that path instead. The MCP tools still refuse a call with no authenticated caller.
+ * <p>Residual risk: an application chain registered at a precedence above {@value #MCP_CHAIN_ORDER} whose request
+ * matcher matches the MCP path decides that path instead. An application chain that matches every request must be
+ * ordered after {@value #MCP_CHAIN_ORDER}, or startup fails with {@code UnreachableFilterChainException}. The MCP
+ * tools still refuse a call with no authenticated caller.
  *
  * <p>Loads at {@code LOWEST_PRECEDENCE}, so an extension's own chain is registered first and our catch-all
  * backs off to it. It names, in {@code beforeName}, every Boot configuration that registers a default chain,

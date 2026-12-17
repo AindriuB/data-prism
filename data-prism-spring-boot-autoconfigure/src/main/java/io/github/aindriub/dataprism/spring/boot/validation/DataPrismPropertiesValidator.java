@@ -881,7 +881,9 @@ public final class DataPrismPropertiesValidator {
     }
 
     private static void rootedPath(String v, String p) {
-        if (blank(v) || !v.startsWith("/") || v.contains("//") || v.contains("?")) {
+        // "/" and "*" make the servlet pattern serve URLs the exact-path MCP chain does not match.
+        if (blank(v) || !v.startsWith("/") || v.equals("/") || v.contains("//") || v.contains("?")
+                || v.contains("*")) {
             refuse("INVALID_HTTP_PATH", p);
         }
     }

@@ -165,7 +165,7 @@ Each key below is also described in the group table above. Defaults here are the
 | Property | Default | Meaning |
 |---|---|---|
 | `dataprism.transport.mode` | `http` | The inbound transport. `stdio` is refused |
-| `dataprism.transport.http.path` | `/mcp` | The rooted path of the MCP endpoint |
+| `dataprism.transport.http.path` | `/mcp` | The rooted path of the MCP endpoint: one exact path, so `/` and any path containing `*` are refused (`INVALID_HTTP_PATH`) |
 | `dataprism.transport.fixture-development` | `false` | Local fixture development only; never for a protected deployment |
 | `dataprism.security.jwt` | unset | Retired: any key under it is refused with `JWT_SETTINGS_MOVED`. Use `spring.security.oauth2.resourceserver.jwt.*` |
 | `dataprism.security.caller-claims.principal` | unset | The claim carrying the caller principal |
@@ -1062,8 +1062,11 @@ the missing class or says the chain was not registered, and never a configured v
 
 The chain order is `10` because the standalone server's operator chain is `@Order(1)` and matches by the
 operator port, so it must run first. Application chains without an `@Order` come after `10`. Residual risk: an
-application chain at a precedence above `10` that matches the MCP path decides that path instead of ours. The
-MCP tools still refuse a call that has no authenticated caller, as the backstop.
+application chain at a precedence above `10` that matches the MCP path with a request matcher decides that path
+instead of ours. An application chain that matches every request (no `securityMatcher`) must be ordered after
+`10`: at or before `10` it makes our MCP chain unreachable and startup fails with
+`UnreachableFilterChainException`. The MCP tools still refuse a call that has no authenticated caller, as the
+backstop.
 
 Load order and its residual risks. The chains register at the lowest auto-configuration order, so an extension's
 own chain or extractor is registered first and ours back off to it; and ahead of Boot's own web-security
@@ -1304,7 +1307,7 @@ headings) is listed there, not here.
 |---|---|
 | `INVALID_TRANSPORT` | `dataprism.transport.mode` is not `http` or `stdio` |
 | `FIXTURE_DEVELOPMENT_STDIO_ONLY` | `dataprism.transport.fixture-development` is set with a mode other than `stdio` |
-| `INVALID_HTTP_PATH` | a configured HTTP path does not start with `/`, contains `//`, or contains `?` |
+| `INVALID_HTTP_PATH` | a configured HTTP path does not start with `/`, is exactly `/`, contains `//`, contains `?`, or (for `dataprism.transport.http.path`) contains `*`; the message names the property, never its value |
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | the HTTP transport is on and no `McpTransportContextExtractor<HttpServletRequest>` bean exists |
 | `MISSING_JWT_ISSUER`, `MISSING_JWT_AUDIENCE` | a protected deployment without `spring.security.oauth2.resourceserver.jwt.issuer-uri` or `audiences` |
 | `JWT_SETTINGS_MOVED` | any key under `dataprism.security.jwt` is set; the JWT settings are `spring.security.oauth2.resourceserver.jwt.*` |
