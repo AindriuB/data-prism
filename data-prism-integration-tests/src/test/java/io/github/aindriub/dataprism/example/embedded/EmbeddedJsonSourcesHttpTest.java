@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.example.embedded;
 
+import io.github.aindriub.dataprism.spring.boot.DataPrismProperties;
 import io.modelcontextprotocol.client.McpSyncClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -63,7 +64,125 @@ class EmbeddedJsonSourcesHttpTest {
             assertThat(only.path("entity").path("tier").asString()).isEqualTo("GOLD");
             assertThat(only.path("entity").path("name").asString()).isNotBlank().isNotEqualTo(RAW_NAME);
             assertThat(body[0]).doesNotContain(RAW_NAME);
+            // Non-vacuous: the capture must hold the audit line before its absence of the raw value means anything.
+            assertThat(log).as("the capture holds the audit line").contains("dataprism.audit");
+            if (log.contains(RAW_NAME)) {
+                EmbeddedHarness.preserveCapture("yaml-only", log);
+            }
             assertThat(log).doesNotContain(RAW_NAME);
+        }
+    }
+
+    /** Starts with the given application YAML and returns the sources answered for subject J-1 (keys are pseudonyms). */
+    private java.util.List<JsonNode> answered(EmbeddedHarness harness, String applicationYaml, String... extra)
+            throws Exception {
+        harness.upstreamBodies.put("J-1", """
+                {"id":"J-1","name":"%s","tier":"GOLD"}""".formatted(RAW_NAME));
+        String[] args = new String[extra.length + 1];
+        args[0] = harness.writeApplicationYaml(applicationYaml);
+        System.arraycopy(extra, 0, args, 1, extra.length);
+        harness.start(false, null, null, args);
+        McpSyncClient client = harness.client();
+        String body;
+        try {
+            body = call(client, "J-1");
+        } finally {
+            client.closeGracefully();
+        }
+        assertThat(body).doesNotContain(RAW_NAME);
+        return new java.util.ArrayList<>(MAPPER.readTree(body).path("sources").values());
+    }
+
+    @Test
+    @DisplayName("YAML single value: config-location in the application's own application.yaml is served")
+    void yamlSingleValueIsServed() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            Path one = harness.writeSourceConfig();
+            java.util.List<JsonNode> sources = answered(harness, """
+                    dataprism:
+                      json-sources:
+                        config-location: file:%s
+                    """.formatted(one));
+
+            assertThat(sources).hasSize(1);
+            assertThat(sources.get(0).path("status").asString()).isEqualTo("ANSWERED");
+            assertThat(sources.get(0).path("entity").path("tier").asString()).isEqualTo("GOLD");
+        }
+    }
+
+    @Test
+    @DisplayName("YAML list: the sources of both listed files are served")
+    void yamlListServesBothFiles() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            Path one = harness.writeSourceConfig();
+            Path two = harness.writeSourceConfig("second.yaml", "embedded-second-api", false);
+            java.util.List<JsonNode> sources = answered(harness, """
+                    dataprism:
+                      json-sources:
+                        config-location:
+                          - file:%s
+                          - file:%s
+                    """.formatted(one, two),
+                    "--dataprism.identity.resolver=pass-through");
+
+            assertThat(sources).hasSize(2);
+            sources.forEach(source -> assertThat(source.path("status").asString()).isEqualTo("ANSWERED"));
+        }
+    }
+
+    @Test
+    @DisplayName("Comma: a single YAML value holding a comma is one location, and binds as one entry")
+    void yamlValueWithACommaIsOneLocation() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            Path one = harness.writeSourceConfig("with,comma/json-sources.yaml", "embedded-customer-api", true);
+            java.util.List<JsonNode> sources = answered(harness, """
+                    dataprism:
+                      json-sources:
+                        config-location: file:%s
+                    """.formatted(one));
+
+            assertThat(sources).hasSize(1);
+            assertThat(sources.get(0).path("status").asString()).isEqualTo("ANSWERED");
+            assertThat(harness.context().getBean(DataPrismProperties.class).getJsonSources().getConfigLocation())
+                    .containsExactly("file:" + one);
+        }
+    }
+
+    @Test
+    @DisplayName("Unknown sibling: a stray key under json-sources refuses startup and names the key")
+    void unknownSiblingRefuses() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            Path one = harness.writeSourceConfig();
+            String yaml = harness.writeApplicationYaml("""
+                    dataprism:
+                      json-sources:
+                        config-location: file:%s
+                        confg-location: file:%s
+                    """.formatted(one, one));
+
+            Throwable failure = org.assertj.core.api.Assertions.catchThrowable(
+                    () -> harness.start(false, null, null, yaml));
+            assertThat(failure).hasStackTraceContaining("dataprism.json-sources.confg-location");
+
+            String alone = harness.writeApplicationYaml("""
+                    dataprism:
+                      json-sources:
+                        confg-location: file:%s
+                    """.formatted(one));
+            Throwable failureAlone = org.assertj.core.api.Assertions.catchThrowable(
+                    () -> harness.start(false, null, null, alone));
+            assertThat(failureAlone).hasStackTraceContaining("dataprism.json-sources.confg-location");
+        }
+    }
+
+    @Test
+    @DisplayName("An application's own RestClient is injected by type beside the connector's")
+    void ownRestClientIsNotShadowed() throws Exception {
+        try (EmbeddedHarness harness = new EmbeddedHarness(tempDir)) {
+            harness.start(false, harness.writeSourceConfig(), null, "--embedded.own-rest-client=true");
+
+            assertThat(harness.context().getBean(EmbeddedApplication.OwnClientUser.class).client())
+                    .isSameAs(harness.context().getBean("crmClient"));
         }
     }
 

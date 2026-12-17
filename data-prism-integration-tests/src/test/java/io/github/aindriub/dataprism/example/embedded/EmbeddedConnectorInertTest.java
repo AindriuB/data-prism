@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -46,7 +47,10 @@ class EmbeddedConnectorInertTest {
             harness.start(true, null, loader);
             ConfigurableListableBeanFactory factory = harness.context().getBeanFactory();
             Set<String> names = new TreeSet<>();
-            for (String name : factory.getBeanDefinitionNames()) {
+            // The initializer registers singletons, which carry no bean definition.
+            Set<String> all = new TreeSet<>(List.of(factory.getBeanDefinitionNames()));
+            all.addAll(List.of(factory.getSingletonNames()));
+            for (String name : all) {
                 Class<?> type = factory.getType(name, false);
                 if (type != null && type.getName().startsWith(CONNECTOR_PACKAGE)) {
                     assertThat(type.getSimpleName()).as("bean %s", name).endsWith("AutoConfiguration");

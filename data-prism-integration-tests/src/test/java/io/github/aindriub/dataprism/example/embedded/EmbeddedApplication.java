@@ -18,6 +18,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 
@@ -60,5 +61,22 @@ class EmbeddedApplication {
     @ConditionalOnProperty("embedded.java-adapter")
     DataSourceAdapter<?> customerAdapter() {
         return new StubCustomerAdapter();
+    }
+
+    /** The application's own HTTP client, injected by type below; the connector's must not compete with it. */
+    @Bean
+    @ConditionalOnProperty("embedded.own-rest-client")
+    RestClient crmClient() {
+        return RestClient.create();
+    }
+
+    @Bean
+    @ConditionalOnProperty("embedded.own-rest-client")
+    OwnClientUser ownClientUser(RestClient client) {
+        return new OwnClientUser(client);
+    }
+
+    /** A bean of the application's that takes a {@code RestClient} by type. */
+    record OwnClientUser(RestClient client) {
     }
 }

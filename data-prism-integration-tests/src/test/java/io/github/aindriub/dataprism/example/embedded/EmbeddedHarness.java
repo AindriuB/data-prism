@@ -81,9 +81,15 @@ final class EmbeddedHarness implements AutoCloseable {
 
     /** The {@code json-sources:} document: one source, with the {@code tls:} block for the fixture. */
     Path writeSourceConfig() throws Exception {
+        return writeSourceConfig("json-sources.yaml", "embedded-customer-api", true);
+    }
+
+    /** As {@link #writeSourceConfig()}; only one file of a list may carry the {@code tls:} block. */
+    Path writeSourceConfig(String fileName, String sourceName, boolean withTls) throws Exception {
+        Files.createDirectories(dir.resolve(fileName).getParent());
         String yaml = """
                 json-sources:
-                  embedded-customer-api:
+                  %s:
                     base-url: https://127.0.0.1:%d
                     path: /customer/{subject}
                     timeout: PT2S
@@ -98,24 +104,36 @@ final class EmbeddedHarness implements AutoCloseable {
                         action: SYNTHESIZE
                       tier:
                         nonSensitive: "enumerated service tier, reviewed as inert"
-                tls:
-                  key-store: %s
-                  key-store-password-env: %s
-                  trust-store: %s
-                  trust-store-password-env: %s
-                  store-type: PKCS12
-                """.formatted(upstream.getAddress().getPort(), clientKeyStore, TLS_PASSWORD_ENV, clientTrustStore,
-                TLS_PASSWORD_ENV);
-        Path config = dir.resolve("json-sources.yaml");
+                """.formatted(sourceName, upstream.getAddress().getPort());
+        if (withTls) {
+            yaml += """
+                    tls:
+                      key-store: %s
+                      key-store-password-env: %s
+                      trust-store: %s
+                      trust-store-password-env: %s
+                      store-type: PKCS12
+                    """.formatted(clientKeyStore, TLS_PASSWORD_ENV, clientTrustStore, TLS_PASSWORD_ENV);
+        }
+        Path config = dir.resolve(fileName);
         Files.writeString(config, yaml);
         return config;
+    }
+
+    /** An {@code application.yaml} of the application's own, as a {@code --spring.config.additional-location} argument. */
+    String writeApplicationYaml(String content) throws Exception {
+        Path yaml = dir.resolve("app-config/application.yaml");
+        Files.createDirectories(yaml.getParent());
+        Files.writeString(yaml, content);
+        return "--spring.config.additional-location=file:" + yaml;
     }
 
     /**
      * Starts the application. {@code javaAdapter} adds the Java-first customer adapter and the settings that go
      * with two sources; {@code configLocation} may be null to leave the connector inert.
      */
-    void start(boolean javaAdapter, Path configLocation, ClassLoader classLoader) throws Exception {
+    void start(boolean javaAdapter, Path configLocation, ClassLoader classLoader, String... extraArgs)
+            throws Exception {
         JwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) signingKey.toRSAPublicKey()).build();
         List<String> args = new ArrayList<>(List.of("--spring.config.location=classpath:/embedded/application.yaml"));
         if (javaAdapter) {
@@ -127,6 +145,7 @@ final class EmbeddedHarness implements AutoCloseable {
             // Two sources: the pass-through resolver must be asked for, not defaulted.
             args.add("--dataprism.identity.resolver=pass-through");
         }
+        args.addAll(List.of(extraArgs));
         if (configLocation != null) {
             System.setProperty(LOCATION_PROPERTY, "file:" + configLocation);
         }
@@ -178,6 +197,22 @@ final class EmbeddedHarness implements AutoCloseable {
             System.setErr(original);
         }
         return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    /** Writes what was captured to {@code logs/}, so a failure can be read afterwards (docs/conventions.md). */
+    static void preserveCapture(String name, String text) {
+        try {
+            Path root = Path.of("").toAbsolutePath();
+            while (root != null && !Files.exists(root.resolve(".git"))) {
+                root = root.getParent();
+            }
+            Path logs = (root == null ? Path.of("").toAbsolutePath() : root).resolve("logs");
+            Files.createDirectories(logs);
+            Files.writeString(logs.resolve("embedded-" + name + "-" + System.currentTimeMillis() + ".log"), text,
+                    StandardCharsets.UTF_8);
+        } catch (java.io.IOException unwritable) {
+            throw new java.io.UncheckedIOException("could not preserve the captured output", unwritable);
+        }
     }
 
     @Override

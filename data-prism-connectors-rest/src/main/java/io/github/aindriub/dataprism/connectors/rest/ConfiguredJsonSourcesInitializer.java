@@ -60,7 +60,8 @@ public final class ConfiguredJsonSourcesInitializer
         RestClient client = config.tlsConfigured()
                 ? MutualTlsRestClients.build(config.tls())
                 : RestClient.create();
-        beanFactory.registerSingleton("dataPrismConfiguredJsonSourcesRestClient", client);
+        // The client is not registered as a bean: nothing looks it up, and a RestClient bean here would compete
+        // with the application's own when it injects one by type.
 
         // By name, so the registration order does not depend on the order of the files.
         for (Map.Entry<String, ConfiguredJsonSource> entry : new TreeMap<>(config.sources()).entrySet()) {
