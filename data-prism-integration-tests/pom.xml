@@ -102,10 +102,8 @@
           </environmentVariables>
         </configuration>
         <executions>
-          <!-- The link scans (LinkHttpRun) set the JVM-wide javax.net.ssl.trustStore to their own JWKS certificate, as
-               McpHttpEndToEndTest does to a different one. The JDK builds its default SSLContext once per JVM, so
-               whichever boots second fails its JWKS fetch. These classes therefore run in forks of their own, one
-               per class, and the default execution leaves them out. -->
+          <!-- The link scans run in forks of their own, one per class, for the TRACE loggers set below; the default
+               execution leaves them out. -->
           <execution>
             <id>default-test</id>
             <configuration>
