@@ -119,6 +119,20 @@ class MicrometerMetricsAutoConfigurationTest {
     }
 
     @Test
+    void an_unordered_extension_auto_configuration_supplies_the_metrics_bean_ahead_of_ours() {
+        runner().withUserConfiguration(Registry.class)
+                .withConfiguration(AutoConfigurations.of(org.acme.OrgAcmeMetrics.Conditional.class)).run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(PrivacyMetrics.class);
+                    assertThat(context.getBean(PrivacyMetrics.class)).isSameAs(org.acme.OrgAcmeMetrics.CONDITIONAL);
+                });
+        runner().withUserConfiguration(Registry.class)
+                .withConfiguration(AutoConfigurations.of(org.acme.OrgAcmeMetrics.Unconditional.class)).run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(PrivacyMetrics.class);
+                    assertThat(context.getBean(PrivacyMetrics.class)).isSameAs(org.acme.OrgAcmeMetrics.UNCONDITIONAL);
+                });
+    }
+
+    @Test
     void the_startup_report_names_the_defaulted_sink_and_its_origin() {
         DataPrismProperties properties = new DataPrismProperties();
         properties.getMetrics().setSink("micrometer");
