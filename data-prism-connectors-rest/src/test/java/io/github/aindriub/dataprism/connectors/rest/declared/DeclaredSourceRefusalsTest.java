@@ -79,6 +79,8 @@ class DeclaredSourceRefusalsTest {
                 Arguments.of(Fixtures.OptionalReturn.class, "lookup"),
                 Arguments.of(Fixtures.UnexposedReturn.class, "lookup"),
                 Arguments.of(Fixtures.AbsoluteUrl.class, "lookup"),
+                Arguments.of(Fixtures.JoinedHost.class, "lookup"),
+                Arguments.of(Fixtures.JoinedProtocolRelative.class, "lookup"),
                 // two Spring binding annotations on one parameter (f-1v0h, f-tt23)
                 Arguments.of(Fixtures.RecordBodyAlsoHeader.class, "lookup"),
                 Arguments.of(Fixtures.StackedSessionHeaderParam.class, "lookup"),

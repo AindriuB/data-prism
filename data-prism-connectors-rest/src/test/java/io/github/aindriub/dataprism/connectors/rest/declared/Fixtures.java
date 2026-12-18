@@ -156,6 +156,27 @@ final class Fixtures {
         Loan lookup(@RequestParam("id") String id);
     }
 
+    /** Spring joins "/" and "/evil.example/x" with no slash added: the host must still come from base-url. */
+    @DataPrismSource(name = "loans")
+    @HttpExchange("/")
+    interface JoinedHost {
+        @GetExchange("/evil.example/x")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    @HttpExchange("/")
+    interface JoinedProtocolRelative {
+        @GetExchange("//evil.example/x")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface RootPathVariable {
+        @GetExchange("/{id}")
+        Loan lookup(@PathVariable("id") String id);
+    }
+
     @DataPrismSource(name = "loans")
     interface UnexposedReturn {
         @GetExchange("/loans")

@@ -143,4 +143,27 @@ class OutboundHeaderGuardTest {
         good.getHeaders().add("X-Correlation-Id", "corr-1");
         assertThatCode(good::execute).doesNotThrowAnyException();
     }
+
+    private static void create(String base, String uri) throws Exception {
+        new OutboundHeaderGuard("source loans", new ProbeTransport(), null, null, null, null)
+                .within(URI.create(base)).createRequest(URI.create(uri), HttpMethod.GET);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"https://evil.example/x", "http://api.example.invalid/x", "https://api.example.invalid:8443/x",
+            "https://api.example.invalid@evil.example/x", "https://api.example.invalid/other/x",
+            "https://api.example.invalid/api/../x", "https://api.example.invalid/apix"})
+    @DisplayName("a request URI that leaves base-url's scheme, host, port or path prefix is refused")
+    void outsideBase(String uri) {
+        assertThatThrownBy(() -> create("https://api.example.invalid/api", uri))
+                .hasMessageStartingWith("INVALID_DECLARED_SOURCE:").hasMessageNotContaining("evil");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"https://API.example.invalid/api/x?id=1", "https://api.example.invalid:443/api/x",
+            "https://api.example.invalid/api", "https://api.example.invalid/api/a/../x"})
+    @DisplayName("a request URI under base-url is allowed")
+    void insideBase(String uri) {
+        assertThatCode(() -> create("https://api.example.invalid/api", uri)).doesNotThrowAnyException();
+    }
 }

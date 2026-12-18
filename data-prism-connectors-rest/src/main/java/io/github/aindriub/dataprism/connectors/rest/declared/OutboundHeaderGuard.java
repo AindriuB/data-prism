@@ -40,18 +40,21 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
     private final Set<String> allowed = new HashSet<>();
     /** The probe's fixed headers (lower-case name to values) that every call must repeat; null if not per call. */
     private final Map<String, List<String>> fixed;
+    /** When set, every request URI must keep this URI's scheme, host, port and path prefix. */
+    private final URI base;
     /** When set (the probe), receives the headers other than S, C and Content-Length. */
     private Map<String, List<String>> recorded;
 
     OutboundHeaderGuard(String owner, ClientHttpRequestFactory delegate, String subjectHeader,
             String correlationHeader, String watchedSubject, String watchedCorrelation) {
-        this(owner, delegate, subjectHeader, correlationHeader, watchedSubject, watchedCorrelation, null);
+        this(owner, delegate, subjectHeader, correlationHeader, watchedSubject, watchedCorrelation, null, null);
     }
 
     private OutboundHeaderGuard(String owner, ClientHttpRequestFactory delegate, String subjectHeader,
             String correlationHeader, String watchedSubject, String watchedCorrelation,
-            Map<String, List<String>> fixed) {
+            Map<String, List<String>> fixed, URI base) {
         this.fixed = fixed;
+        this.base = base;
         this.owner = owner;
         this.delegate = delegate;
         this.subjectHeader = lower(subjectHeader);
@@ -74,13 +77,19 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
      */
     OutboundHeaderGuard forCall(String subject, String correlation, Map<String, List<String>> fixed) {
         return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, subject, correlation,
-                java.util.Objects.requireNonNull(fixed, "fixed"));
+                java.util.Objects.requireNonNull(fixed, "fixed"), base);
+    }
+
+    /** The same guard, but it also refuses any request whose URI leaves {@code base} (host, port or path prefix). */
+    OutboundHeaderGuard within(URI base) {
+        return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, watchedSubject,
+                watchedCorrelation, fixed, java.util.Objects.requireNonNull(base, "base"));
     }
 
     /** This guard, but it records the fixed headers it sees; for the startup probe. */
     OutboundHeaderGuard recording() {
         OutboundHeaderGuard guard = new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader,
-                watchedSubject, watchedCorrelation, null);
+                watchedSubject, watchedCorrelation, null, base);
         guard.recorded = new LinkedHashMap<>();
         return guard;
     }
@@ -96,6 +105,7 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
 
     @Override
     public ClientHttpRequest createRequest(URI uri, HttpMethod method) throws IOException {
+        checkWithinBase(uri);
         ClientHttpRequest request = delegate.createRequest(uri, method);
         return new ClientHttpRequest() {
             @Override
@@ -129,6 +139,27 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
                 return request.getAttributes();
             }
         };
+    }
+
+    /** Spring joins the declared urls onto base-url itself, so only the final URI says where the call goes. */
+    private void checkWithinBase(URI uri) {
+        if (base == null) {
+            return;
+        }
+        String path = uri.normalize().getRawPath();
+        String prefix = base.normalize().getRawPath() == null ? "" : base.normalize().getRawPath().replaceAll("/+$", "");
+        boolean inside = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase(base.getScheme())
+                && uri.getHost() != null && uri.getHost().equalsIgnoreCase(base.getHost())
+                && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null
+                && (path.equals(prefix) || path.startsWith(prefix + "/"));
+        if (!inside) {
+            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_DECLARED_SOURCE, owner
+                    + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
+        }
+    }
+
+    private static int portOf(URI uri) {
+        return uri.getPort() >= 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     private void check(HttpHeaders headers) {

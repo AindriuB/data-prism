@@ -9,8 +9,9 @@ import java.io.IOException;
 
 /**
  * Sends the outbound correlation header for one call of an HTTP-interface source. An HTTP interface has no
- * channel for a per-request attribute, so the adapter builds a client for the call that carries this fixed value, the same string the guard checks:
- * nothing is shared between calls. Any existing value of the header is removed first.
+ * channel for a per-request attribute, so the adapter builds a client for the call that carries this fixed
+ * value, the same string the guard checks: nothing is shared between calls. Any existing value of the header is
+ * removed first.
  */
 final class FixedCorrelationInterceptor implements ClientHttpRequestInterceptor {
 

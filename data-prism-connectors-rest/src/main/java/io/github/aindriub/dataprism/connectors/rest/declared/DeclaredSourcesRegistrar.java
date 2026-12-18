@@ -74,15 +74,23 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     private final ResourceLoader resources;
     /** Test seam: when set, these classes are used and nothing is scanned. */
     private final List<Class<?>> explicit;
+    /** Test seam: applied to each interface-route call's client, ahead of the guard, never to the probe. */
+    private final java.util.function.Consumer<RestClient.Builder> callCustomizer;
 
     DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources) {
         this(environment, resources, null);
     }
 
     DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources, List<Class<?>> explicit) {
+        this(environment, resources, explicit, null);
+    }
+
+    DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources, List<Class<?>> explicit,
+            java.util.function.Consumer<RestClient.Builder> callCustomizer) {
         this.environment = environment;
         this.resources = resources;
         this.explicit = explicit;
+        this.callCustomizer = callCustomizer;
     }
 
     @Override
@@ -281,7 +289,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
                 correlationHeader).correlationHeader();
-        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header);
+        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(settings.baseUrl());
         RestClient client = RestClient.builder().requestFactory(guard)
                 .baseUrl(settings.baseUrl().toString()).build();
         Map<String, List<String>> fixed = probe(type, method, at + " (source " + name + ")", argument, header,
@@ -293,6 +301,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             String sent = id == null || header == null ? null : id.childTraceparent().orElseGet(id::value);
             if (sent != null) {
                 call.requestInterceptor(new FixedCorrelationInterceptor(header, sent));
+            }
+            if (callCustomizer != null) {
+                callCustomizer.accept(call);
             }
             return proxyOf(call.requestFactory(guard.forCall(subject, sent, fixed)).build(), type);
         };
@@ -317,7 +328,8 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     + " cannot build its request body from a probe subject; its constructor must accept any String");
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
-                correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION).recording();
+                correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION)
+                .within(baseUrl).recording();
         RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
         invokeProbe(proxyOf(client, type), method, arg, at);
         // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
@@ -337,7 +349,8 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         } catch (java.lang.reflect.InvocationTargetException failure) {
             Throwable cause = failure.getCause();
             if (cause instanceof IllegalStateException refusal && refusal.getMessage() != null
-                    && refusal.getMessage().startsWith(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED + ":")) {
+                    && (refusal.getMessage().startsWith(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED + ":")
+                    || refusal.getMessage().startsWith(INVALID_DECLARED_SOURCE + ":"))) {
                 throw refusal;
             }
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " could not be exercised by the startup probe ("

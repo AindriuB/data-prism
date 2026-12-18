@@ -106,9 +106,15 @@ final class Harness implements AutoCloseable {
     }
 
     ApplicationContextRunner runnerFor(Collection<Class<?>> declared, String timeout) {
+        return runnerFor(declared, timeout, null);
+    }
+
+    /** As above; {@code perCall} sees each interface-route call's client builder, ahead of the guard. */
+    ApplicationContextRunner runnerFor(Collection<Class<?>> declared, String timeout,
+            java.util.function.Consumer<org.springframework.web.client.RestClient.Builder> perCall) {
         ApplicationContextRunner runner = new ApplicationContextRunner()
-                .withInitializer(context -> context.addBeanFactoryPostProcessor(
-                        new DeclaredSourcesRegistrar(context.getEnvironment(), context, List.copyOf(declared))))
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(new DeclaredSourcesRegistrar(
+                        context.getEnvironment(), context, List.copyOf(declared), perCall)))
                 .withPropertyValues("dataprism.transport.fixture-development=true");
         for (Class<?> type : declared) {
             String name = type.getAnnotation(DataPrismSource.class).name();
