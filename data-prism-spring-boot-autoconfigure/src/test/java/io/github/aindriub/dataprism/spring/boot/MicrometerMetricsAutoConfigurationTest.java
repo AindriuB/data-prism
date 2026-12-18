@@ -55,7 +55,7 @@ class MicrometerMetricsAutoConfigurationTest {
 
     private static WebApplicationContextRunner runner(String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, MetricsWiring.class, McpSecurityWiring.class,
                         JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(WithoutMetrics.class)
                 .withPropertyValues(
@@ -100,6 +100,22 @@ class MicrometerMetricsAutoConfigurationTest {
             assertThat(counter.count()).isEqualTo(1.0);
             assertThat(counter.getId().getTags()).extracting(tag -> tag.getKey()).containsExactly("source");
         });
+    }
+
+    @Test
+    void boots_own_meter_registry_auto_configuration_backs_the_metrics_bean_without_a_user_registry() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration.class,
+                        org.springframework.boot.micrometer.metrics.autoconfigure.CompositeMeterRegistryAutoConfiguration.class,
+                        org.springframework.boot.micrometer.metrics.autoconfigure.export.simple.SimpleMetricsExportAutoConfiguration.class,
+                        MetricsWiring.class))
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(PrivacyMetrics.class);
+                    context.getBean(PrivacyMetrics.class).increment(Metric.MCP_DENIED, "customer");
+                    assertThat(context.getBean(MeterRegistry.class).get(Metric.MCP_DENIED.metricName()).counter().count())
+                            .isEqualTo(1.0);
+                });
     }
 
     @Test

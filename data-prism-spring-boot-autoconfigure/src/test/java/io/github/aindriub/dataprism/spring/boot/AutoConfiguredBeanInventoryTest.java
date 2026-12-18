@@ -65,6 +65,7 @@ class AutoConfiguredBeanInventoryTest {
         collectClasses(DataPrismAutoConfiguration.class, classes);
         collectClasses(JwtDecoderSupport.Configuration.class, classes);
         collectClasses(McpSecurityWiring.class, classes);
+        collectClasses(MetricsWiring.class, classes);
         List<String> lines = new ArrayList<>();
         for (Class<?> declaring : classes) {
             for (Method method : declaring.getDeclaredMethods()) {
@@ -162,7 +163,7 @@ class AutoConfiguredBeanInventoryTest {
 
     private static WebApplicationContextRunner runner(String topology, Class<?> integrations, String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class, JwtDecoderSupport.Configuration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, MetricsWiring.class, McpSecurityWiring.class, JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(integrations)
                 .withPropertyValues(OversightConfigurationTest.base(topology))
                 .withPropertyValues("embedded".equals(topology)

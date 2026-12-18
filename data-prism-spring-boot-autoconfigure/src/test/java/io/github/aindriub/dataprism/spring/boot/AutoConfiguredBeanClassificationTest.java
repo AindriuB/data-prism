@@ -43,6 +43,7 @@ class AutoConfiguredBeanClassificationTest {
         // The decoder's own auto-configuration (amendment 4) is a second root of the starter's beans.
         methods.addAll(collectBeanMethods(io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class));
         methods.addAll(collectBeanMethods(McpSecurityWiring.class));
+        methods.addAll(collectBeanMethods(MetricsWiring.class));
         return methods;
     }
 
