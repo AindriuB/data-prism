@@ -54,11 +54,15 @@ class CatalogArchitectureTest {
     }
 
     private static final String CONNECTORS = "io.github.aindriub.dataprism.connectors.rest.";
+    private static final String DECLARED = CONNECTORS + "declared.";
 
     /** "origin -> target": the reviewed adapter compositions inside the connectors. */
     static final Set<String> ALLOWED_COMPOSITIONS = Set.of(
             CONNECTORS + "ConfiguredJsonDataSourceAdapter -> " + CONNECTORS + "RestDataSourceAdapter",
-            CONNECTORS + "ConfiguredJsonSourcesInitializer -> " + CONNECTORS + "ConfiguredJsonDataSourceAdapter");
+            CONNECTORS + "ConfiguredJsonSourcesInitializer -> " + CONNECTORS + "ConfiguredJsonDataSourceAdapter",
+            // The @DataPrismSource registrar builds the adapters for annotated declarations.
+            DECLARED + "DeclaredSourcesRegistrar -> " + DECLARED + "HttpInterfaceDataSourceAdapter",
+            DECLARED + "DeclaredSourcesRegistrar -> " + CONNECTORS + "RestDataSourceAdapter");
 
     private static DescribedPredicate<JavaClass> inMcpOrConnectors() {
         return JavaClass.Predicates.resideInAnyPackage(
