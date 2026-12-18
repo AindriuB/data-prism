@@ -7,6 +7,7 @@ package io.github.aindriub.dataprism.connectors.rest.declared;
 final class DeclaredSourceRefusal {
 
     static final String INVALID_DECLARED_SOURCE = "INVALID_DECLARED_SOURCE";
+    static final String INVALID_SOURCE_NAME = "INVALID_SOURCE_NAME";
     static final String SOURCE_HEADER_NOT_ALLOWED = "SOURCE_HEADER_NOT_ALLOWED";
     static final String UNSUPPORTED_SOURCE_SETTING = "UNSUPPORTED_SOURCE_SETTING";
     static final String INVALID_SOURCE_URL = "INVALID_SOURCE_URL";

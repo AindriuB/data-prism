@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest.declared;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -11,7 +12,7 @@ import java.util.regex.Pattern;
  * so a static header is accepted only if it is on an allowlist (a denylist of credential names is never
  * complete).
  */
-public final class StaticHeaders {
+final class StaticHeaders {
 
     /**
      * The static header names a declared source may set, compared case-insensitively and exactly.
@@ -21,7 +22,7 @@ public final class StaticHeaders {
      *   <li>{@code Api-Version}, {@code X-Api-Version}: select a version of the source's API.</li>
      * </ul>
      */
-    public static final Set<String> ALLOWED = Set.of("Accept", "Accept-Language", "Content-Type", "User-Agent",
+    static final Set<String> ALLOWED = Set.of("Accept", "Accept-Language", "Content-Type", "User-Agent",
             "X-Client-Name", "X-Client-Version", "Api-Version", "X-Api-Version");
 
     private static final Set<String> ALLOWED_LOWER = ALLOWED.stream()
@@ -53,11 +54,16 @@ public final class StaticHeaders {
                 throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
                         owner + " sets a static header that is not on the allowlist: " + safe(name));
             }
-            if (CREDENTIAL_SCHEME.matcher(value).find() || JWT.matcher(value).matches()) {
+            // Spring splits the value on commas before sending, so each element is checked on its own.
+            if (Arrays.stream(value.split(",", -1)).map(String::trim).anyMatch(StaticHeaders::looksLikeCredential)) {
                 throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
                         owner + " sets the static header " + safe(name) + " to a value shaped like a credential");
             }
         }
+    }
+
+    private static boolean looksLikeCredential(String value) {
+        return CREDENTIAL_SCHEME.matcher(value).find() || JWT.matcher(value).matches();
     }
 
     /** A {@code @RequestHeader} parameter carries the subject id: its name must end in {@code -Id} and name no credential. */

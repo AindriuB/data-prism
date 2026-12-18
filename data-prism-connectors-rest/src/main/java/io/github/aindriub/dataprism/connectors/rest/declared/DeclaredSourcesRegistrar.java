@@ -65,7 +65,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
 
     static final String BEAN_PREFIX = "dataPrismDeclaredSource_";
     private static final String OUTBOUND_HEADER_PROPERTY = "dataprism.correlation.outbound.header";
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+    private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,63}");
     private static final String SUBJECT = "{subject}";
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
 
@@ -183,8 +183,8 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         DataPrismSource declaration = type.getAnnotation(DataPrismSource.class);
         String name = declaration.name();
         if (!NAME.matcher(name).matches()) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
-                    type.getName() + " has a @DataPrismSource name that is not letters, digits, '-' and '_'");
+            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_SOURCE_NAME, type.getName()
+                    + " has a @DataPrismSource name that is not lower-case letters, digits and '-', starting with a letter");
         }
         return name;
     }
@@ -307,11 +307,12 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         Class<?> type = parameter.getType();
         boolean body = AnnotatedElementUtils.hasAnnotation(parameter, RequestBody.class);
         if (type == String.class) {
-            if (body || AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class)
-                    || AnnotatedElementUtils.hasAnnotation(parameter, RequestParam.class)) {
+            boolean headerParam = AnnotatedElementUtils.hasAnnotation(parameter, RequestHeader.class);
+            if (!headerParam && (body || AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class)
+                    || AnnotatedElementUtils.hasAnnotation(parameter, RequestParam.class))) {
                 return subject -> subject;
             }
-            if (AnnotatedElementUtils.hasAnnotation(parameter, RequestHeader.class)) {
+            if (headerParam) {
                 MergedAnnotation<RequestHeader> header =
                         org.springframework.core.annotation.MergedAnnotations.from(parameter).get(RequestHeader.class);
                 String headerName = header.getString("name");

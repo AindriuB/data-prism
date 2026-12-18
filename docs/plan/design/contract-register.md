@@ -466,9 +466,9 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `INVALID_CONFIG_SHAPE` | shipped | 0.6.0 | core:StrictYaml.java:55 | yes |  |
 | `INVALID_CORRELATION_FORMAT` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:107 | yes |  |
 | `INVALID_CORRELATION_HEADER` | shipped | 0.5.0 | connectors-rest:OutboundCorrelationHeader.java:23 | yes |  |
-| `INVALID_DECLARED_SOURCE` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java | no | a `@DataPrismSource` declaration is malformed: wrong shape, parameter, return type, path or url, a name declared twice, or a name another adapter also answers to; names the class (and method) and the source, never a value (task 278) |
 | `INVALID_CORRELATION_MDC_KEY` | shipped | 0.5.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:140 | yes |  |
 | `INVALID_CORRELATION_PATTERN` | shipped | 0.5.0 | core:CorrelationIdPolicy.java:45 | yes |  |
+| `INVALID_DECLARED_SOURCE` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java:9 | no | a `@DataPrismSource` declaration is malformed: wrong shape, parameter, return type, path or url, a name declared twice, or a name another adapter also answers to; names the class (and method) and the source, never a value (task 278) |
 | `INVALID_HAZELCAST_TTL` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:552 | yes |  |
 | `INVALID_HTTP_PATH` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:624 | no |  |
 | `INVALID_JWT_LOCATION` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:436 | no |  |
@@ -529,6 +529,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `RESERVED_CALLER_CLAIM` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:456 | no |  |
 | `RESERVED_CLUSTER_NAME` | shipped | 0.4.1 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:243 | yes |  |
 | `RETENTION_REQUIRES_CHECKPOINT` | shipped | 0.4.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:492 | yes |  |
+| `SOURCE_HEADER_NOT_ALLOWED` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java:11 | no | a declared source sets a static header that is not on the allowlist, sets an allowed one to a credential-shaped value, or receives the subject id in a header whose name is not `...-Id` or names a credential; names the interface and header, never the value (task 278) |
 | `SPECIAL_CATEGORY_EXPOSED` | shipped | 0.4.0 | core:PrivacyProfiles.java:95 | yes | a privacy profile maps a special-category classification to anything weaker than REDACT or REMOVE; the profile is refused when loaded (found by E1c) |
 | `STANDALONE_HTTP_ONLY` | shipped | 0.1.0 | server:ServerIntegrationsConfiguration.java:31 | yes |  |
 | `STDIO_DEVELOPMENT_ONLY` | shipped | 0.1.0 | mcp:DataPrismMcpServer.java:108 | yes |  |
@@ -537,7 +538,6 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `UNKNOWN_AUDIT_FIELD` | shipped | 0.5.0 | core:AuditFieldMapping.java:27 | yes |  |
 | `UNKNOWN_AUDIT_SINK` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:473 | yes |  |
 | `UNKNOWN_CAPABILITY` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:597 | no |  |
-| `UNSUPPORTED_SOURCE_SETTING` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java | no | a declared source sets `dataprism.sources.<name>.mtls.*` or `service-credential-reference`, which no reviewed resolver reads; names the property, never the value (task 278) |
 | `UNKNOWN_CONFIG_KEY` | shipped | 0.6.0 | core:StrictYaml.java:50 | yes |  |
 | `UNKNOWN_METRICS_SINK` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:541 | no |  |
 | `UNKNOWN_OVERSIGHT_TOOL` | shipped | 0.4.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:360 | yes |  |
@@ -552,6 +552,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `UNSUPPORTED_HAZELCAST_TOPOLOGY` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:548 | yes |  |
 | `UNSUPPORTED_IDENTITY_RESOLVER` | shipped | 0.3.0 | spring-boot-autoconfigure:Preflights.java:39 | yes |  |
 | `UNSUPPORTED_LOCALE` | shipped | 0.1.0 | spring-boot-autoconfigure:PrivacyEngineWiring.java:121 | no |  |
+| `UNSUPPORTED_SOURCE_SETTING` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java:12 | no | a declared source sets `dataprism.sources.<name>.mtls.*` or `service-credential-reference`, which no reviewed resolver reads; names the property, never the value (task 278) |
 
 Proposed startup refusals (closing tables, then task briefs):
 
@@ -567,7 +568,6 @@ Proposed startup refusals (closing tables, then task briefs):
 | `INVALID_KEY_RESOLVER` | proposed | 0.8 | design/key-resolvers.md:238 | key-resolvers OD-R1..R10 (delegated) | startup refusal code |
 | `INVALID_SOURCE_DESCRIPTION` | proposed | 0.8 | design/catalog.md:834 | catalog OD-C1..C19 (delegated) | startup refusal code. none |
 | `SOURCE_DESCRIPTION_LEAKS_NAME` | proposed | 0.8 | design/catalog.md:835 | catalog OD-C1..C19 (delegated) | startup refusal code. none |
-| `SOURCE_HEADER_NOT_ALLOWED` | shipped | 0.9.0 | connectors-rest:declared/DeclaredSourceRefusal.java | no | a declared source sets a static header that is not on the allowlist, sets an allowed one to a credential-shaped value, or receives the subject id in a header whose name is not `...-Id` or names a credential; names the interface and header, never the value (task 278) |
 | `INVALID_CATALOG_SETTING` | proposed | 0.8 | design/catalog.md:836 | catalog OD-C1..C19 (delegated) | startup refusal code. `INVALID_REQUEST_LIMITS`, `INVALID_LINK_LIMIT` (siblings) |
 | `INVALID_SOURCE_NAME` | proposed | from the 0.9 freeze (OD-C18 (c)) | design/catalog.md:837 | catalog OD-C18 (c) | startup refusal code. none |
 | `INVALID_PAGING_SETTING` | proposed | 0.8 | design/batch-and-bulk-follow.md:1120 | batch OD-B1..B24 (delegated) | startup refusal code. `INVALID_CATALOG_SETTING`, `INVALID_LINK_LIMIT` (siblings) |
@@ -1127,7 +1127,7 @@ Every top-level `public interface` and `public @interface` in `*/src/main` (Outc
 | `HmacKeyReferenceResolver` | interface | shipped | 0.1.0 | spring-boot-autoconfigure:HmacKeyReferenceResolver.java:10 | spring/boot; gains the default method `resolveProviderReference` (default: `resolve`), 0.8, used for every `provider-reference` HMAC, cluster and name key; existing resolvers are unchanged (task 222 review round 2, 2026-10-23) |
 | `LlmResponseValidator` | interface | shipped | 0.1.0 | validation:LlmResponseValidator.java:22 | validation |
 | `@LlmExposedModel` | annotation | shipped | 0.1.0 | annotations:LlmExposedModel.java:21 |  |
-| `@DataPrismSource` | annotation | shipped | 0.9.0 | annotations:DataPrismSource.java | `name`, and `path` on a record only; generates a source adapter from a record or a Spring HTTP interface (task 278) |
+| `@DataPrismSource` | annotation | shipped | 0.9.0 | annotations:DataPrismSource.java:23 | `name`, and `path` on a record only; generates a source adapter from a record or a Spring HTTP interface (task 278) |
 | `@SensitiveData` | annotation | shipped | 0.1.0 | annotations:SensitiveData.java:20 |  |
 | `@SensitiveObject` | annotation | shipped | 0.1.0 | annotations:SensitiveObject.java:25 |  |
 | `@NonSensitive` | annotation | shipped | 0.1.0 | annotations:NonSensitive.java:23 |  |

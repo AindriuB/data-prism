@@ -67,6 +67,13 @@ class StaticHeadersTest {
                 .hasMessageContaining("User-Agent").hasMessageNotContaining(value);
     }
 
+    @Test
+    @DisplayName("a credential in any comma-separated element of a static value is refused")
+    void commaListValue() {
+        assertThatThrownBy(() -> check("User-Agent=agent/1, Bearer abc")).hasMessageStartingWith(CODE + ":")
+                .hasMessageNotContaining("abc");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"X-Loan-Id", "Loan-Id", "x-loan-id"})
     @DisplayName("a subject header named ...-Id with no credential word is accepted")
@@ -109,5 +116,7 @@ class StaticHeadersTest {
         refused(Fixtures.MethodHeaderByValue.class, "User-Agent");
         refused(Fixtures.TypeHeaderByValue.class, "User-Agent");
         refused(Fixtures.SessionHeaderParam.class, "X-Session-Id");
+        refused(Fixtures.StackedSessionHeaderParam.class, "X-Session-Id");
+        refused(Fixtures.CommaListHeader.class, "User-Agent");
     }
 }

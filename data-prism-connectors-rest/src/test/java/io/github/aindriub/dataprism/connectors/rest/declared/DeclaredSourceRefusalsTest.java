@@ -105,6 +105,13 @@ class DeclaredSourceRefusalsTest {
         refused(Fixtures.NotARecord.class, "INVALID_DECLARED_SOURCE", Fixtures.NotARecord.class.getName());
     }
 
+    @Test
+    @DisplayName("a name outside [a-z][a-z0-9-]{0,63} is refused with INVALID_SOURCE_NAME, not by Spring")
+    void nameOutsideGrammar() {
+        refused(Fixtures.UppercaseName.class, "INVALID_SOURCE_NAME", Fixtures.UppercaseName.class.getName());
+        refused(Fixtures.UnderscoreName.class, "INVALID_SOURCE_NAME", Fixtures.UnderscoreName.class.getName());
+    }
+
     static Stream<String> badPaths() {
         return Stream.of("/loans", "/loans/{subject}/{subject}", "loans/{subject}", "/loans/{subject}?x=1",
                 "/loans/{subject}#f", "https://elsewhere.example/{subject}", "//elsewhere.example/{subject}",

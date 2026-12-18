@@ -216,4 +216,28 @@ final class Fixtures {
         @GetExchange("/loans")
         Loan lookup(@RequestHeader("X-Session-Id") String id);
     }
+
+    @DataPrismSource(name = "loans")
+    interface CommaListHeader {
+        @HttpExchange(method = "GET", url = "/loans", headers = "User-Agent=agent/1, Bearer sentinel-secret-value")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface StackedSessionHeaderParam {
+        @GetExchange("/loans/{id}")
+        Loan lookup(@PathVariable @RequestHeader("X-Session-Id") String id);
+    }
+
+    @DataPrismSource(name = "Loans")
+    interface UppercaseName {
+        @GetExchange("/loans")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loan_api")
+    interface UnderscoreName {
+        @GetExchange("/loans")
+        Loan lookup(@RequestParam("id") String id);
+    }
 }
