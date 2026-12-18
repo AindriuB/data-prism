@@ -1,0 +1,381 @@
+package io.github.aindriub.dataprism.connectors.rest.declared;
+
+import io.github.aindriub.dataprism.annotations.DataPrismSource;
+import io.github.aindriub.dataprism.annotations.LlmExposedModel;
+import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
+import io.github.aindriub.dataprism.connectors.rest.RestSource;
+import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.ResolvableType;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.env.Environment;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.support.RestClientAdapter;
+import org.springframework.web.service.annotation.HttpExchange;
+import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+import static io.github.aindriub.dataprism.connectors.rest.declared.DeclaredSourceRefusal.INVALID_DECLARED_SOURCE;
+
+/**
+ * Finds {@link DataPrismSource} declarations and registers one {@link DataSourceAdapter} bean definition each.
+ *
+ * <p>It runs as a registry post-processor added by {@link DeclaredSourcesInitializer}, which Spring runs before
+ * configuration class processing. That is what lets the {@code @ConditionalOnBean(DataSourceAdapter.class)} of
+ * the platform's auto-configuration see these adapters: that condition reads bean definitions, so each
+ * definition states its target type, {@code DataSourceAdapter<Record>}, without anything being initialised.
+ *
+ * <p>Discovery scans the {@code @AutoConfigurationPackage} of the primary sources, which for a
+ * {@code @SpringBootApplication} is its package and below.
+ */
+final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProcessor {
+
+    static final String BEAN_PREFIX = "dataPrismDeclaredSource_";
+    private static final String OUTBOUND_HEADER_PROPERTY = "dataprism.correlation.outbound.header";
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+    private static final String SUBJECT = "{subject}";
+    private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
+
+    private final Environment environment;
+    private final ResourceLoader resources;
+    /** Test seam: when set, these classes are used and nothing is scanned. */
+    private final List<Class<?>> explicit;
+
+    DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources) {
+        this(environment, resources, null);
+    }
+
+    DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources, List<Class<?>> explicit) {
+        this.environment = environment;
+        this.resources = resources;
+        this.explicit = explicit;
+    }
+
+    @Override
+    public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) {
+        List<Class<?>> declared = explicit != null ? explicit : discover(registry);
+        if (declared.isEmpty()) {
+            return;
+        }
+        Map<String, Class<?>> byName = new TreeMap<>();
+        for (Class<?> type : declared.stream().sorted(Comparator.comparing(Class::getName)).toList()) {
+            String name = nameOf(type);
+            if (byName.putIfAbsent(name, type) != null) {
+                throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, "source " + name
+                        + " is declared twice: " + byName.get(name).getName() + " and " + type.getName());
+            }
+        }
+        String correlationHeader = outboundHeader();
+        for (Map.Entry<String, Class<?>> entry : byName.entrySet()) {
+            String name = entry.getKey();
+            Class<?> type = entry.getValue();
+            DataSourceAdapter<?> adapter = type.isInterface()
+                    ? interfaceAdapter(type, name, correlationHeader)
+                    : recordAdapter(type, name, correlationHeader);
+            Class<?> model = adapter.responseType();
+            RootBeanDefinition definition = definitionOf(adapter);
+            definition.setTargetType(ResolvableType.forClassWithGenerics(DataSourceAdapter.class, model));
+            registry.registerBeanDefinition(BEAN_PREFIX + name, definition);
+        }
+        Set<String> names = Set.copyOf(byName.keySet());
+        RootBeanDefinition guard = new RootBeanDefinition(NameClashGuard.class, () -> new NameClashGuard(names));
+        guard.setRole(BeanDefinition.ROLE_INFRASTRUCTURE);
+        registry.registerBeanDefinition("dataPrismDeclaredSourceNameClashGuard", guard);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static RootBeanDefinition definitionOf(DataSourceAdapter<?> adapter) {
+        return new RootBeanDefinition((Class) adapter.getClass(), (java.util.function.Supplier) () -> adapter);
+    }
+
+    @Override
+    public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) {
+        // Everything happens in the registry phase.
+    }
+
+    private String outboundHeader() {
+        String header = Binder.get(environment).bind(OUTBOUND_HEADER_PROPERTY, String.class).orElse(null);
+        return header == null || header.isBlank() ? null : header;
+    }
+
+    // ---- discovery ----
+
+    private List<Class<?>> discover(BeanDefinitionRegistry registry) {
+        Set<String> packages = new LinkedHashSet<>();
+        for (String beanName : registry.getBeanDefinitionNames()) {
+            if (registry.getBeanDefinition(beanName) instanceof AnnotatedBeanDefinition annotated
+                    && annotated.getMetadata().isAnnotated(AutoConfigurationPackage.class.getName())) {
+                MergedAnnotation<AutoConfigurationPackage> scope =
+                        annotated.getMetadata().getAnnotations().get(AutoConfigurationPackage.class);
+                String[] explicitPackages = scope.getStringArray("basePackages");
+                Class<?>[] anchors = scope.getClassArray("basePackageClasses");
+                if (explicitPackages.length == 0 && anchors.length == 0) {
+                    packages.add(ClassUtils.getPackageName(annotated.getMetadata().getClassName()));
+                }
+                packages.addAll(Arrays.asList(explicitPackages));
+                Arrays.stream(anchors).map(ClassUtils::getPackageName).forEach(packages::add);
+            }
+        }
+        if (packages.isEmpty()) {
+            return List.of();
+        }
+        ClassPathScanningCandidateComponentProvider scanner =
+                new ClassPathScanningCandidateComponentProvider(false, environment) {
+                    @Override
+                    protected boolean isCandidateComponent(AnnotatedBeanDefinition definition) {
+                        // Interfaces and records are not "concrete components"; the default filter would drop interfaces.
+                        return definition.getMetadata().isIndependent();
+                    }
+                };
+        scanner.setResourceLoader(resources);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(DataPrismSource.class));
+        ClassLoader loader = resources.getClassLoader();
+        List<Class<?>> found = new ArrayList<>();
+        for (String pkg : packages) {
+            for (BeanDefinition candidate : scanner.findCandidateComponents(pkg)) {
+                try {
+                    found.add(ClassUtils.forName(candidate.getBeanClassName(), loader));
+                } catch (ClassNotFoundException | LinkageError e) {
+                    throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+                            "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
+                }
+            }
+        }
+        return found;
+    }
+
+    // ---- validation shared by both routes ----
+
+    private static String nameOf(Class<?> type) {
+        DataPrismSource declaration = type.getAnnotation(DataPrismSource.class);
+        String name = declaration.name();
+        if (!NAME.matcher(name).matches()) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+                    type.getName() + " has a @DataPrismSource name that is not letters, digits, '-' and '_'");
+        }
+        return name;
+    }
+
+    private static Class<?> requireExposedRecord(Class<?> model, String where, String name) {
+        if (!model.isRecord() || !model.isAnnotationPresent(LlmExposedModel.class)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+                    where + " (source " + name + ") must read an @LlmExposedModel record");
+        }
+        return model;
+    }
+
+    private static void requireRelative(String url, String where, String name) {
+        if (url != null && (SCHEME.matcher(url).find() || url.startsWith("//"))) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+                    + ") names a host in its url; the host comes from dataprism.sources." + name + ".base-url");
+        }
+    }
+
+    /** For tests of the path rule alone. */
+    static void requireSubjectPathForTest(String path) {
+        requireSubjectPath(path, DeclaredSourcesRegistrar.class, "test");
+    }
+
+    /** A path that is relative to the base URL, with {subject} as exactly one whole segment and nothing else. */
+    private static void requireSubjectPath(String path, Class<?> type, String name) {
+        boolean ok = path.startsWith("/") && !path.startsWith("//") && !SCHEME.matcher(path).find()
+                && path.indexOf('?') < 0 && path.indexOf('#') < 0
+                && path.indexOf(SUBJECT) >= 0 && path.indexOf(SUBJECT) == path.lastIndexOf(SUBJECT)
+                && path.replace(SUBJECT, "").indexOf('{') < 0 && path.replace(SUBJECT, "").indexOf('}') < 0
+                && Arrays.asList(path.split("/", -1)).contains("{subject}");
+        if (!ok) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, type.getName() + " (source " + name
+                    + ") has a path that is not a relative path with exactly one {subject} segment, and no query or fragment");
+        }
+    }
+
+    // ---- record route ----
+
+    private DataSourceAdapter<?> recordAdapter(Class<?> type, String name, String correlationHeader) {
+        String where = type.getName();
+        requireExposedRecord(type, where, name);
+        String path = type.getAnnotation(DataPrismSource.class).path();
+        requireSubjectPath(path, type, name);
+        DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
+        RestSource source = new RestSource(name, settings.baseUrl(), path, settings.timeout(), false, correlationHeader);
+        return restAdapter(source, settings.clientBuilder().build(), type);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static DataSourceAdapter<?> restAdapter(RestSource source, RestClient client, Class<?> type) {
+        return new RestDataSourceAdapter(source, client, type);
+    }
+
+    // ---- interface route ----
+
+    private DataSourceAdapter<?> interfaceAdapter(Class<?> type, String name, String correlationHeader) {
+        String where = type.getName();
+        if (!type.getAnnotation(DataPrismSource.class).path().isEmpty()) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+                    + ") is an HTTP interface, so @DataPrismSource must not set a path");
+        }
+        List<Method> methods = Arrays.stream(type.getMethods()).filter(m -> !Modifier.isStatic(m.getModifiers())).toList();
+        if (methods.size() != 1 || !Modifier.isAbstract(methods.get(0).getModifiers())) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+                    + ") must declare exactly one abstract exchange method and no default method");
+        }
+        Method method = methods.get(0);
+        String at = where + "#" + method.getName();
+        HttpExchange exchange = AnnotatedElementUtils.findMergedAnnotation(method, HttpExchange.class);
+        if (exchange == null || !(exchange.method().equals("GET") || exchange.method().equals("POST"))) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+                    at + " (source " + name + ") must be a @GetExchange or @PostExchange method");
+        }
+        Class<?> model = method.getReturnType();
+        if (!method.getGenericReturnType().equals(model)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+                    at + " (source " + name + ") must return the record itself, not a wrapper");
+        }
+        requireExposedRecord(model, at, name);
+        HttpExchange onType = AnnotatedElementUtils.findMergedAnnotation(type, HttpExchange.class);
+        requireRelative(exchange.url(), at, name);
+        List<String> headers = new ArrayList<>(Arrays.asList(exchange.headers()));
+        if (onType != null) {
+            requireRelative(onType.url(), where, name);
+            headers.addAll(Arrays.asList(onType.headers()));
+        }
+        StaticHeaders.checkStatic(at, headers);
+        Function<String, Object> argument = argumentOf(method, at, name);
+
+        DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
+        // Validates the optional correlation header exactly as the record route does.
+        String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
+                correlationHeader).correlationHeader();
+        CallScopedCorrelation correlation = header == null ? null : new CallScopedCorrelation(header);
+        RestClient.Builder builder = settings.clientBuilder().baseUrl(settings.baseUrl().toString());
+        if (correlation != null) {
+            builder.requestInterceptor(correlation);
+        }
+        Object proxy = HttpServiceProxyFactory.builderFor(RestClientAdapter.create(builder.build()))
+                .build().createClient(type);
+        return adapter(name, model, proxy, method, argument, correlation);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static DataSourceAdapter<?> adapter(String name, Class<?> model, Object proxy, Method method,
+            Function<String, Object> argument, CallScopedCorrelation correlation) {
+        return new HttpInterfaceDataSourceAdapter(name, model, proxy, method, argument, correlation);
+    }
+
+    /** How the subject id becomes the method's one argument; any other shape is refused. */
+    private static Function<String, Object> argumentOf(Method method, String at, String name) {
+        Parameter[] parameters = method.getParameters();
+        if (parameters.length != 1) {
+            throw refusedShape(at, name, "must take exactly one parameter, the subject id");
+        }
+        Parameter parameter = parameters[0];
+        Class<?> type = parameter.getType();
+        boolean body = AnnotatedElementUtils.hasAnnotation(parameter, RequestBody.class);
+        if (type == String.class) {
+            if (body || AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class)
+                    || AnnotatedElementUtils.hasAnnotation(parameter, RequestParam.class)) {
+                return subject -> subject;
+            }
+            if (AnnotatedElementUtils.hasAnnotation(parameter, RequestHeader.class)) {
+                MergedAnnotation<RequestHeader> header =
+                        org.springframework.core.annotation.MergedAnnotations.from(parameter).get(RequestHeader.class);
+                String headerName = header.getString("name");
+                StaticHeaders.checkSubjectHeaderName(at, headerName.isEmpty() ? parameter.getName() : headerName);
+                return subject -> subject;
+            }
+            throw refusedShape(at, name, "has a String parameter without @PathVariable, @RequestParam,"
+                    + " @RequestHeader or @RequestBody");
+        }
+        if (type.isRecord() && body) {
+            var components = type.getRecordComponents();
+            if (components.length != 1 || components[0].getType() != String.class) {
+                throw refusedShape(at, name, "has a record body that does not have exactly one String component");
+            }
+            try {
+                Constructor<?> canonical = type.getDeclaredConstructor(String.class);
+                canonical.setAccessible(true);
+                return subject -> {
+                    try {
+                        return canonical.newInstance(subject);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException("could not build the request body for source " + name, e);
+                    }
+                };
+            } catch (NoSuchMethodException e) {
+                throw refusedShape(at, name, "has a record body without a canonical constructor");
+            }
+        }
+        throw refusedShape(at, name, "has a parameter of a type that is not allowed for the subject id");
+    }
+
+    private static IllegalStateException refusedShape(String at, String name, String what) {
+        return DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " (source " + name + ") " + what);
+    }
+
+    /** Refuses a declared name that another adapter, configured or hand-written, also answers to. */
+    static final class NameClashGuard implements SmartInitializingSingleton,
+            org.springframework.beans.factory.BeanFactoryAware {
+
+        private final Set<String> declared;
+        private org.springframework.beans.factory.BeanFactory beanFactory;
+
+        NameClashGuard(Set<String> declared) {
+            this.declared = declared;
+        }
+
+        @Override
+        public void setBeanFactory(org.springframework.beans.factory.BeanFactory beanFactory) {
+            this.beanFactory = beanFactory;
+        }
+
+        @Override
+        public void afterSingletonsInstantiated() {
+            if (!(beanFactory instanceof org.springframework.beans.factory.ListableBeanFactory listable)) {
+                return;
+            }
+            Map<String, Integer> seen = new TreeMap<>();
+            for (DataSourceAdapter<?> adapter : listable.getBeansOfType(DataSourceAdapter.class).values()) {
+                seen.merge(adapter.sourceName(), 1, Integer::sum);
+            }
+            for (String name : declared) {
+                if (seen.getOrDefault(name, 0) > 1) {
+                    throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, "source " + name
+                            + " is declared with @DataPrismSource and also answered by another adapter,"
+                            + " a configured JSON source or a hand-written one");
+                }
+            }
+        }
+    }
+}

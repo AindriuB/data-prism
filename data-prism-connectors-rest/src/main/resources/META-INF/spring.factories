@@ -1,2 +1,3 @@
 org.springframework.context.ApplicationContextInitializer=\
-io.github.aindriub.dataprism.connectors.rest.ConfiguredJsonSourcesInitializer
+io.github.aindriub.dataprism.connectors.rest.ConfiguredJsonSourcesInitializer,\
+io.github.aindriub.dataprism.connectors.rest.declared.DeclaredSourcesInitializer
