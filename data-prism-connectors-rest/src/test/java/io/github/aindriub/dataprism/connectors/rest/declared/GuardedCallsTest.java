@@ -113,23 +113,46 @@ class GuardedCallsTest {
         });
     }
 
+    private static final String PATH_CODE = "SOURCE_PATH_NOT_ALLOWED:";
+
+    private ApplicationContextRunner prefixed(Class<?> declared) {
+        return server.runner(declared).withPropertyValues("dataprism.sources.loans.base-url=" + server.baseUrl() + "/api");
+    }
+
     @ParameterizedTest(name = "subject {0}")
-    @ValueSource(strings = {"/../", "//evil.example/x", "/../../evil.example", "..", "%2F%2Fevil.example"})
-    @DisplayName("a path-variable subject cannot move the request off base-url: it stays one encoded segment")
-    void pathVariableSubjectStaysInside(String subject) {
+    @ValueSource(strings = {"..", "."})
+    @DisplayName("a dot-segment path-variable subject is refused at runtime and nothing is sent")
+    void dotSubjectRefused(String subject) {
         for (Class<?> declared : List.of(Fixtures.GetWithPathVariable.class, Fixtures.RootPathVariable.class)) {
             server.seen.clear();
-            server.runner(declared).run(context -> {
+            prefixed(declared).run(context -> {
+                assertThat(context).hasNotFailed();
+                DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
+                assertThatThrownBy(() -> adapter.fetch(DataRequest.of("LOAN", subject)))
+                        .hasMessageStartingWith(PATH_CODE).hasMessageNotContaining("..");
+                assertThat(server.seen).isEmpty();
+            });
+        }
+    }
+
+    @ParameterizedTest(name = "subject {0}")
+    @ValueSource(strings = {"/../", "//evil.example/x", "/../../evil.example", "%2F%2Fevil.example", "%2E%2E", "%2e%2e",
+            ".%2E", "%2E."})
+    @DisplayName("an escaping or encoded-dot subject is one encoded segment under the prefix, never a dot segment")
+    void encodedSubjectStaysInside(String subject) {
+        for (Class<?> declared : List.of(Fixtures.GetWithPathVariable.class, Fixtures.RootPathVariable.class)) {
+            server.seen.clear();
+            prefixed(declared).run(context -> {
                 assertThat(context).hasNotFailed();
                 DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
                 try {
                     adapter.fetch(DataRequest.of("LOAN", subject));
-                } catch (RuntimeException refusedOrFailed) {
-                    // Refusing is fail-closed and fine; reaching another host is not.
+                } catch (RuntimeException refused) {
+                    assertThat(refused.getMessage()).startsWith(PATH_CODE);
                 }
                 for (Harness.Seen seen : server.seen) {
-                    assertThat(seen.rawPath()).doesNotContain("/../").doesNotStartWith("//");
-                    assertThat(seen.headers().getFirst("Host")).startsWith("127.0.0.1");
+                    assertThat(seen.rawPath()).startsWith("/api/").doesNotContain("/../", "/./", "//");
+                    assertThat(seen.rawPath()).doesNotEndWith("/..");
                 }
             });
         }

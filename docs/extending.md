@@ -84,20 +84,25 @@ header's value. On each call every such header must equal its recorded value,
 so the subject or correlation value cannot ride in any other header (a subject
 that merely equals a fixed value, such as `json` against `Accept:
 application/json`, is served). A call that breaks this is refused at runtime
-with `SOURCE_HEADER_NOT_ALLOWED`, and sends nothing. A
+with `SOURCE_HEADER_NOT_ALLOWED`, and sends nothing. The guard also
+refuses any request whose URI leaves `base-url` (host, port or path prefix) or whose raw
+path differs from its normalized path (a `.` or `..` segment, also percent-encoded, or an
+empty segment): a subject of `..` cannot reach another resource. That is
+`SOURCE_PATH_NOT_ALLOWED`, and it sends nothing. A
 `@RequestBody` record whose constructor rejects the probe's sample subject also
 refuses (`INVALID_DECLARED_SOURCE`). A parameter with more than one Spring
 binding annotation (`@RequestBody @RequestHeader(...)`, say) is refused.
 
 ### Refusals
 
-Each is a startup refusal naming the class and source, never a configured value. The one exception is `SOURCE_HEADER_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime.
+Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime.
 
 | Code | When |
 |---|---|
 | `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to |
 | `INVALID_SOURCE_NAME` | a `name` outside `[a-z][a-z0-9-]{0,63}`, refused before any `dataprism.sources.<name>` lookup |
 | `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, a subject header with a disallowed name, or a final request header the guard refuses (at startup through the probe, or a single call at runtime) |
+| `SOURCE_PATH_NOT_ALLOWED` | a single call at runtime whose request URI leaves `base-url`, or whose raw path has a dot or empty segment (never the subject value); a declaration that does this at startup is `INVALID_DECLARED_SOURCE` |
 | `UNSUPPORTED_SOURCE_SETTING` | `mtls.*` or `service-credential-reference` set on a declared source: no reviewed resolver reads them |
 | `INVALID_SOURCE_URL` | `dataprism.sources.<name>.base-url` missing or not an approved HTTPS URI |
 | `INVALID_SOURCE_TIMEOUT` | `dataprism.sources.<name>.timeout` missing or not positive |

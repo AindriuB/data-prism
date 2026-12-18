@@ -153,15 +153,33 @@ class OutboundHeaderGuardTest {
     @ValueSource(strings = {"https://evil.example/x", "http://api.example.invalid/x", "https://api.example.invalid:8443/x",
             "https://api.example.invalid@evil.example/x", "https://api.example.invalid/other/x",
             "https://api.example.invalid/api/../x", "https://api.example.invalid/apix"})
-    @DisplayName("a request URI that leaves base-url's scheme, host, port or path prefix is refused")
+    @DisplayName("a request URI that leaves base-url's scheme, host, port or path prefix is refused at runtime")
     void outsideBase(String uri) {
         assertThatThrownBy(() -> create("https://api.example.invalid/api", uri))
-                .hasMessageStartingWith("INVALID_DECLARED_SOURCE:").hasMessageNotContaining("evil");
+                .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("evil");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/api/a/../x", "/api/a/./x", "/api/a/..", "/api/a/%2E%2E/x", "/api/a/%2e%2e/x",
+            "/api/a/.%2E/x", "/api/a/%2E./x", "/api/a/%2e/x", "/api/a/%2E", "/api//x"})
+    @DisplayName("a request whose raw path differs from its normalized path is refused, encoded dots included")
+    void dotSegments(String path) {
+        assertThatThrownBy(() -> create("https://api.example.invalid/api", "https://api.example.invalid" + path))
+                .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("/x");
+    }
+
+    @Test
+    @DisplayName("the startup probe's refusal of a URI outside base-url stays INVALID_DECLARED_SOURCE")
+    void probeKeepsStartupCode() {
+        assertThatThrownBy(() -> new OutboundHeaderGuard("source loans", new ProbeTransport(), null, null, null, null)
+                .within(URI.create("https://api.example.invalid/api")).recording()
+                .createRequest(URI.create("https://evil.example/x"), HttpMethod.GET))
+                .hasMessageStartingWith("INVALID_DECLARED_SOURCE:");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"https://API.example.invalid/api/x?id=1", "https://api.example.invalid:443/api/x",
-            "https://api.example.invalid/api", "https://api.example.invalid/api/a/../x"})
+            "https://api.example.invalid/api", "https://api.example.invalid/api/a%2E%2Fb/x"})
     @DisplayName("a request URI under base-url is allowed")
     void insideBase(String uri) {
         assertThatCode(() -> create("https://api.example.invalid/api", uri)).doesNotThrowAnyException();

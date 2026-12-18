@@ -141,19 +141,31 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         };
     }
 
-    /** Spring joins the declared urls onto base-url itself, so only the final URI says where the call goes. */
+    /**
+     * Spring joins the declared urls onto base-url itself, so only the final URI says where the call goes. A raw
+     * path that normalization would change (a dot segment, also percent-encoded, or an empty segment) is refused,
+     * because the upstream may resolve it to another resource.
+     */
     private void checkWithinBase(URI uri) {
         if (base == null) {
             return;
         }
-        String path = uri.normalize().getRawPath();
+        String raw = uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("(?i)%2e", ".");
+        String path = null;
+        try {
+            path = URI.create("x://h" + raw).normalize().getRawPath();
+        } catch (IllegalArgumentException malformed) {
+            // path stays null: refused below
+        }
         String prefix = base.normalize().getRawPath() == null ? "" : base.normalize().getRawPath().replaceAll("/+$", "");
         boolean inside = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase(base.getScheme())
                 && uri.getHost() != null && uri.getHost().equalsIgnoreCase(base.getHost())
-                && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null
+                && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null && path.equals(raw)
                 && (path.equals(prefix) || path.startsWith(prefix + "/"));
         if (!inside) {
-            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_DECLARED_SOURCE, owner
+            // A startup probe refusal is a bad declaration; the same check on a call is a runtime refusal.
+            throw DeclaredSourceRefusal.of(recorded != null ? DeclaredSourceRefusal.INVALID_DECLARED_SOURCE
+                    : DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED, owner
                     + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
         }
     }
