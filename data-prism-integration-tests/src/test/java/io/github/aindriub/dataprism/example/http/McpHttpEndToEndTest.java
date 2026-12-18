@@ -4,13 +4,10 @@ import tools.jackson.databind.JsonNode;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpsConfigurator;
-import com.sun.net.httpserver.HttpsServer;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditSink;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,14 +27,12 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.KeyStore;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -45,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
-import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,64 +75,21 @@ class McpHttpEndToEndTest {
     private static final String CASE_ID = "CASE-JWT-771";
     private static final String OTHER_CASE_ID = "CASE-JWT-772";
 
-    private static final String STORE_PASSWORD = "data-prism-test-only";
     @TempDir
     static Path tempDir;
 
-    private static HttpsServer jwksServer;
+    private static JwksTestServer jwksServer;
     private static RSAKey signingKey;
     private static List<AuditEvent> auditEvents;
     private static ConfigurableApplicationContext context;
     private static int port;
-    private static String previousTrustStore;
-    private static String previousTrustStorePassword;
-    private static String previousTrustStoreType;
 
     @BeforeAll
     static void startJwksAndApplication() throws Exception {
+        // Build the JVM default first: the decoder must not depend on it being built later.
+        SSLContext.getDefault();
         signingKey = new RSAKeyGenerator(2048).keyID("test-signing-key-1").algorithm(JWSAlgorithm.RS256).generate();
-        byte[] jwksBody = new JWKSet(signingKey.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
-
-        Path keyStore = tempDir.resolve("jwks-server.p12");
-        Path trustStore = tempDir.resolve("jwks-trust.p12");
-        Path certificate = tempDir.resolve("jwks-server.cer");
-        keytool("-genkeypair", "-alias", "jwks", "-keyalg", "RSA", "-keysize", "2048",
-                "-validity", "2", "-keystore", keyStore.toString(), "-storetype", "PKCS12",
-                "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
-                "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1");
-        keytool("-exportcert", "-alias", "jwks", "-keystore", keyStore.toString(),
-                "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-file", certificate.toString());
-        keytool("-importcert", "-alias", "jwks", "-file", certificate.toString(),
-                "-keystore", trustStore.toString(), "-storetype", "PKCS12",
-                "-storepass", STORE_PASSWORD, "-noprompt");
-
-        previousTrustStore = System.getProperty("javax.net.ssl.trustStore");
-        previousTrustStorePassword = System.getProperty("javax.net.ssl.trustStorePassword");
-        previousTrustStoreType = System.getProperty("javax.net.ssl.trustStoreType");
-        System.setProperty("javax.net.ssl.trustStore", trustStore.toString());
-        System.setProperty("javax.net.ssl.trustStorePassword", STORE_PASSWORD);
-        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
-
-        SSLContext tls = SSLContext.getInstance("TLS");
-        KeyManagerFactory keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        KeyStore serverKeys = KeyStore.getInstance("PKCS12");
-        try (var input = java.nio.file.Files.newInputStream(keyStore)) {
-            serverKeys.load(input, STORE_PASSWORD.toCharArray());
-        }
-        keyManagers.init(serverKeys, STORE_PASSWORD.toCharArray());
-        tls.init(keyManagers.getKeyManagers(), null, null);
-
-        jwksServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        jwksServer.setHttpsConfigurator(new HttpsConfigurator(tls));
-        jwksServer.createContext("/jwks", exchange -> {
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, jwksBody.length);
-            try (var out = exchange.getResponseBody()) {
-                out.write(jwksBody);
-            }
-        });
-        jwksServer.start();
-        int jwksPort = jwksServer.getAddress().getPort();
+        jwksServer = JwksTestServer.start(tempDir, signingKey);
 
         // Reactor's shared Schedulers.boundedElastic() is a JVM-wide singleton,
         // created lazily on first use. Forcing that creation here, before
@@ -160,6 +111,9 @@ class McpHttpEndToEndTest {
                 .initializers(applicationContext -> {
                     applicationContext.getBeanFactory().registerSingleton("recordingAuditSink", recordingSink);
                     applicationContext.getBeanFactory().registerSingleton("testHmacKeyReferenceResolver", testKeys);
+                    // Backs off SecurityConfig's decoder: same https JWKS fetch, trust from the test's own store.
+                    applicationContext.getBeanFactory().registerSingleton("testJwtDecoder",
+                            jwksServer.decoder(ISSUER, AUDIENCE));
                 })
                 // Command-line args, not .properties(...): SpringApplicationBuilder's
                 // properties() lands as *default* properties, lower priority than
@@ -168,17 +122,14 @@ class McpHttpEndToEndTest {
                 .run(
                         "--server.port=0",
                         "--dataprism.catalog.real-names-scopes[0]=case:" + CASE_ID,
-                        "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:" + jwksPort + "/jwks");
+                        "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=" + jwksServer.jwkSetUri());
         port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
     }
 
     @AfterAll
     static void stopJwksAndApplication() {
         context.close();
-        jwksServer.stop(0);
-        restoreSystemProperty("javax.net.ssl.trustStore", previousTrustStore);
-        restoreSystemProperty("javax.net.ssl.trustStorePassword", previousTrustStorePassword);
-        restoreSystemProperty("javax.net.ssl.trustStoreType", previousTrustStoreType);
+        jwksServer.stop();
 
         // The acceptance bar task 06 was already held to, checked again here:
         // closing the context must actually have released the ephemeral port
@@ -236,25 +187,6 @@ class McpHttpEndToEndTest {
                 .filter(e -> e.instanceId().startsWith("data-prism-example/"))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("orchestrator produced no audit event"));
-    }
-
-    private static void keytool(String... arguments) throws Exception {
-        java.util.List<String> command = new java.util.ArrayList<>();
-        command.add(Path.of(System.getProperty("java.home"), "bin", "keytool").toString());
-        command.addAll(java.util.List.of(arguments));
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (process.waitFor() != 0) {
-            throw new IllegalStateException("keytool failed: " + output);
-        }
-    }
-
-    private static void restoreSystemProperty(String name, String value) {
-        if (value == null) {
-            System.clearProperty(name);
-        } else {
-            System.setProperty(name, value);
-        }
     }
 
     @Test
@@ -427,5 +359,15 @@ class McpHttpEndToEndTest {
             }
         }
         return response.path("sources").path("none").path("entity");
+    }
+
+    @Test
+    @DisplayName("the application's own security chain and metrics are in use, not the starter's")
+    void applicationOwnSecurityChainAndMetricsAreInUse() {
+        assertThat(context.getBeansOfType(org.springframework.security.web.SecurityFilterChain.class).keySet())
+                .containsExactlyInAnyOrder("filterChain", "dataPrismMcpSecurityChain");
+        assertThat(context.getBean(io.github.aindriub.dataprism.core.metrics.PrivacyMetrics.class))
+                .isInstanceOf(MicrometerPrivacyMetrics.class);
+        assertThat(context.containsBean("dataPrismCatchAllSecurityChain")).isFalse();
     }
 }
