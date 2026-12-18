@@ -3,13 +3,10 @@ package io.github.aindriub.dataprism.example.http;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpsConfigurator;
-import com.sun.net.httpserver.HttpsServer;
 import io.github.aindriub.dataprism.spring.boot.HmacKeyReferenceResolver;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -18,11 +15,8 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
-import java.net.InetSocketAddress;
 import java.net.http.HttpRequest;
-import java.security.KeyStore;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.LinkedHashSet;
@@ -1404,7 +1398,6 @@ class PiiLogScanTest {
 
     private static final String LINK_HTTP_ISSUER = "data-prism-example";
     private static final String LINK_HTTP_AUDIENCE = "data-prism-mcp";
-    private static final String LINK_HTTP_PASSWORD = "data-prism-test-only";
 
     /**
      * One run of the example application over HTTP with links enabled and one chainable field
@@ -1457,42 +1450,10 @@ class PiiLogScanTest {
         }
 
         private void drive(Path scratch, AuditSink extraSink) throws Exception {
+            // Build the JVM default first: the decoder must not depend on it being built later.
+            SSLContext.getDefault();
             RSAKey signingKey = new RSAKeyGenerator(2048).keyID("link-scan-key").algorithm(JWSAlgorithm.RS256).generate();
-            byte[] jwks = new JWKSet(signingKey.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
-            Path keyStore = scratch.resolve("jwks-server.p12");
-            Path trustStore = scratch.resolve("jwks-trust.p12");
-            Path certificate = scratch.resolve("jwks-server.cer");
-            keytool("-genkeypair", "-alias", "jwks", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
-                    "-keystore", keyStore.toString(), "-storetype", "PKCS12", "-storepass", LINK_HTTP_PASSWORD,
-                    "-keypass", LINK_HTTP_PASSWORD, "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1");
-            keytool("-exportcert", "-alias", "jwks", "-keystore", keyStore.toString(), "-storetype", "PKCS12",
-                    "-storepass", LINK_HTTP_PASSWORD, "-file", certificate.toString());
-            keytool("-importcert", "-alias", "jwks", "-file", certificate.toString(), "-keystore",
-                    trustStore.toString(), "-storetype", "PKCS12", "-storepass", LINK_HTTP_PASSWORD, "-noprompt");
-            String[] previous = {System.getProperty("javax.net.ssl.trustStore"),
-                    System.getProperty("javax.net.ssl.trustStorePassword"),
-                    System.getProperty("javax.net.ssl.trustStoreType")};
-            System.setProperty("javax.net.ssl.trustStore", trustStore.toString());
-            System.setProperty("javax.net.ssl.trustStorePassword", LINK_HTTP_PASSWORD);
-            System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
-            SSLContext tls = SSLContext.getInstance("TLS");
-            KeyManagerFactory managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            KeyStore serverKeys = KeyStore.getInstance("PKCS12");
-            try (var input = Files.newInputStream(keyStore)) {
-                serverKeys.load(input, LINK_HTTP_PASSWORD.toCharArray());
-            }
-            managers.init(serverKeys, LINK_HTTP_PASSWORD.toCharArray());
-            tls.init(managers.getKeyManagers(), null, null);
-            HttpsServer jwksServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            jwksServer.setHttpsConfigurator(new HttpsConfigurator(tls));
-            jwksServer.createContext("/jwks", exchange -> {
-                exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, jwks.length);
-                try (var out = exchange.getResponseBody()) {
-                    out.write(jwks);
-                }
-            });
-            jwksServer.start();
+            JwksTestServer jwksServer = JwksTestServer.start(scratch, signingKey);
             // Forced before Tomcat's webapp classloader exists: see McpHttpEndToEndTest.
             reactor.core.scheduler.Schedulers.boundedElastic().schedule(() -> { });
             AuditSink recording = event -> {
@@ -1510,10 +1471,11 @@ class PiiLogScanTest {
                     .initializers(c -> {
                         c.getBeanFactory().registerSingleton("recordingAuditSink", recording);
                         c.getBeanFactory().registerSingleton("linkScanKeyResolver", resolver);
+                        c.getBeanFactory().registerSingleton("linkScanJwtDecoder",
+                                jwksServer.decoder(LINK_HTTP_ISSUER, LINK_HTTP_AUDIENCE));
                     })
                     .run("--server.port=0",
-                            "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://127.0.0.1:" + jwksServer.getAddress().getPort()
-                                    + "/jwks",
+                            "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=" + jwksServer.jwkSetUri(),
                             "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
                             "--dataprism.security-policy.roles.investigator[1]=COMPARE_ENTITY_SOURCES",
                             "--dataprism.security-policy.roles.investigator[2]=LIST_SOURCES",
@@ -1534,10 +1496,7 @@ class PiiLogScanTest {
                 }
             } finally {
                 context.close();
-                jwksServer.stop(0);
-                restore("javax.net.ssl.trustStore", previous[0]);
-                restore("javax.net.ssl.trustStorePassword", previous[1]);
-                restore("javax.net.ssl.trustStoreType", previous[2]);
+                jwksServer.stop();
             }
         }
 
@@ -1650,24 +1609,6 @@ class PiiLogScanTest {
             }
         }
 
-        private static void keytool(String... arguments) throws Exception {
-            List<String> command = new ArrayList<>();
-            command.add(Path.of(System.getProperty("java.home"), "bin", "keytool").toString());
-            command.addAll(List.of(arguments));
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (process.waitFor() != 0) {
-                throw new IllegalStateException("keytool failed: " + output);
-            }
-        }
-
-        private static void restore(String name, String value) {
-            if (value == null) {
-                System.clearProperty(name);
-            } else {
-                System.setProperty(name, value);
-            }
-        }
 
         /** Every value a log line, audit record or audit file must never carry. */
         List<String> banned() {
