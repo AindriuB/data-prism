@@ -1,5 +1,88 @@
 # Extending Data Prism: writing a reviewed adapter
 
+## `@DataPrismSource`: no adapter class
+
+Most Java sources need no adapter class. Put `@DataPrismSource` on the
+`@LlmExposedModel` record, or on a Spring HTTP interface that returns it, and
+Data Prism generates the adapter over Spring's `RestClient`. The base URL and
+timeout stay in `dataprism.sources.<name>`; the annotation never carries them.
+A hand-written `DataSourceAdapter`, the rest of this guide, is the advanced
+route for what the annotation cannot express.
+
+Discovery scans the package of your `@SpringBootApplication` and below. The
+generated adapters pass through the privacy engine like any other adapter.
+
+### Route 1: a record
+
+```java
+@DataPrismSource(name = "loans", path = "/loans/{subject}")
+@LlmExposedModel
+public record Loan(
+        @InternalIdentifier String loanId,
+        @SensitiveData(classifications = DataClassification.PII,
+                namespace = PrivacyNamespace.PERSON_NAME,
+                suggestedAction = PrivacyAction.SYNTHESIZE) String borrower,
+        @NonSensitive(reason = "enumerated lifecycle state") String status) {
+}
+```
+
+```yaml
+dataprism:
+  sources:
+    loans:
+      base-url: https://loans.internal.example
+      timeout: 2s
+```
+
+This means `GET <base-url>/loans/<subject>`. `path` is required, relative, and
+holds exactly one `{subject}` segment, with no scheme, host, query or fragment.
+The subject is one encoded path segment, so `../../admin?x=1#f` cannot escape.
+A 404 is "no data" and does not count against the circuit breaker. If the
+upstream JSON names differ from the component names, map them with
+`@JsonAlias`; `@JsonProperty` and `@JsonNaming` on a source record are refused.
+
+### Route 2: a Spring HTTP interface
+
+```java
+@DataPrismSource(name = "loans")
+public interface LoanLookup {
+    @PostExchange("/loans/lookup")
+    Loan lookup(@RequestBody LoanQuery query);
+}
+
+public record LoanQuery(String loanId) {}   // sent as {"loanId":"<subject>"}
+```
+
+`path` is not allowed. The interface has exactly one abstract exchange method
+(`@GetExchange`, `@PostExchange` or `@HttpExchange(method = "GET"|"POST")`) and
+no default method. The method takes one parameter, the subject id:
+
+- a `String` with `@PathVariable`, `@RequestParam` or `@RequestHeader`;
+- a `String` with `@RequestBody`;
+- a record with `@RequestBody` and exactly one `String` component.
+
+It returns the record itself (not `ResponseEntity`, `Optional` or a reactive
+type), and its `url` is relative. A `@RequestHeader` parameter name must end in
+`-Id` and name no credential (`X-Loan-Id` yes, `X-Session-Id` no). Static
+headers (`@HttpExchange(headers = ...)`, on the method or the interface) are
+limited to `Accept`, `Accept-Language`, `Content-Type`, `User-Agent`,
+`X-Client-Name`, `X-Client-Version`, `Api-Version` and `X-Api-Version`, and
+their value may not be a credential. Credentials never go in source code.
+
+### Refusals
+
+Each is a startup refusal naming the class and source, never a configured value.
+
+| Code | When |
+|---|---|
+| `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to |
+| `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, or a subject header with a disallowed name |
+| `UNSUPPORTED_SOURCE_SETTING` | `mtls.*` or `service-credential-reference` set on a declared source: no reviewed resolver reads them |
+| `INVALID_SOURCE_URL` | `dataprism.sources.<name>.base-url` missing or not an approved HTTPS URI |
+| `INVALID_SOURCE_TIMEOUT` | `dataprism.sources.<name>.timeout` missing or not positive |
+
+---
+
 If your source is a JSON REST API whose response is either flat or nests
 objects at most one level deep, you almost certainly do not need this guide.
 Read [`docs/protect-your-own-api.md`](protect-your-own-api.md) instead: a
@@ -27,27 +110,19 @@ reviewed extension (`-Dloader.path`) and writes a YAML catalogue instead:
 `dataprism.json-sources.config-location` names a file whose `json-sources:`
 entries state a transport (`base-url`, a `path` template, `timeout`), a
 `model-version` tag, and an allowlisted `fields:` catalogue — one entry
-per JSON property, each an identifier, `nonSensitive`, classified, or a
-`nested: <name>` pointer into a `nested-catalogues:` entry — the same
+per JSON property or path, each an identifier, `nonSensitive` or classified — the same
 vocabulary `@SensitiveData`/`@NonSensitive`/`@InternalIdentifier` express
 below
 (`data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSource.java:8-34`,
 `.../ConfiguredJsonSourcesAutoConfiguration.java:82`).
 
-That mode has a real limit worth knowing before choosing it: a `nested:`
-field's own catalogue is exactly one level deep, and it carries no identifier
-of its own — it inherits its subject from the enclosing record — so its
-leaves may be `nonSensitive` or classified only; `identifier: true` and a
-further `nested:` are both refused there. `descendable` only ever answers
-true for one of a source's own minted
-nested-catalogue tokens, never recursively
-(`data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFieldMetadataResolver.java`).
-There is also no dotted path or JSONPath anywhere in this grammar: every
-`fields:`/`nested-catalogues:` key, and `subject-json-path` itself, is a
-single bare, exact-match property name. If your source's response nests
-objects two levels or more, needs custom fetch logic beyond a single
-templated `GET`, or needs a model no such catalogue can express, that limit
-is why this guide exists: the Java-first path below has no such ceiling.
+A field key in that mode is a bare property name or a restricted JSONPath,
+at any depth and through arrays, and `subject-json-path` takes the same
+syntax (`nested:` and `nested-catalogues:` are retired and refused with
+`JSON_SOURCE_NESTED_CATALOGUE_RETIRED`). A path covers only the form it
+declares and has at most 15 steps. What the mode cannot do is custom fetch
+logic beyond a single templated `GET`, or a model no such catalogue can
+express; that limit is why this guide exists.
 Configuration for the JSON REST mode is not covered further here —
 see [`docs/protect-your-own-api.md`](protect-your-own-api.md) for the
 worked walkthrough and [`docs/configuration.md`](configuration.md) for its
