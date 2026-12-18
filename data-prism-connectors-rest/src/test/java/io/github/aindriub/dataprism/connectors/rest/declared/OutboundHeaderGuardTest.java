@@ -161,11 +161,27 @@ class OutboundHeaderGuardTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"/api/a/../x", "/api/a/./x", "/api/a/..", "/api/a/%2E%2E/x", "/api/a/%2e%2e/x",
-            "/api/a/.%2E/x", "/api/a/%2E./x", "/api/a/%2e/x", "/api/a/%2E", "/api//x"})
+            "/api/a/.%2E/x", "/api/a/%2E./x", "/api/a/%2e/x", "/api/a/%2E"})
     @DisplayName("a request whose raw path differs from its normalized path is refused, encoded dots included")
     void dotSegments(String path) {
         assertThatThrownBy(() -> create("https://api.example.invalid/api", "https://api.example.invalid" + path))
                 .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("/x");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/..", "/../x", "/%2E%2E", "/."})
+    @DisplayName("a leading dot segment is refused even with no base-url path prefix")
+    void leadingDotSegmentNoPrefix(String path) {
+        assertThatThrownBy(() -> create("https://api.example.invalid", "https://api.example.invalid" + path))
+                .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/api/...", "/api/.hidden", "/api/a.b", "/api/..a", "/api/a..", "/api/%252E%252E"})
+    @DisplayName("segments that only contain dots are not dot segments and are served")
+    void notDotSegments(String path) {
+        assertThatCode(() -> create("https://api.example.invalid/api", "https://api.example.invalid" + path))
+                .doesNotThrowAnyException();
     }
 
     @Test

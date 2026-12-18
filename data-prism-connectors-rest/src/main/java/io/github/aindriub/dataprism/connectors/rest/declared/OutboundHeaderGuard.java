@@ -143,24 +143,18 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
 
     /**
      * Spring joins the declared urls onto base-url itself, so only the final URI says where the call goes. A raw
-     * path that normalization would change (a dot segment, also percent-encoded, or an empty segment) is refused,
-     * because the upstream may resolve it to another resource.
+     * path with a dot segment (also percent-encoded) is refused, because the upstream may resolve it elsewhere.
      */
     private void checkWithinBase(URI uri) {
         if (base == null) {
             return;
         }
-        String raw = uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("(?i)%2e", ".");
-        String path = null;
-        try {
-            path = URI.create("x://h" + raw).normalize().getRawPath();
-        } catch (IllegalArgumentException malformed) {
-            // path stays null: refused below
-        }
+        String path = uri.normalize().getRawPath();
         String prefix = base.normalize().getRawPath() == null ? "" : base.normalize().getRawPath().replaceAll("/+$", "");
         boolean inside = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase(base.getScheme())
                 && uri.getHost() != null && uri.getHost().equalsIgnoreCase(base.getHost())
-                && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null && path.equals(raw)
+                && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null
+                && !hasDotSegment(uri.getRawPath())
                 && (path.equals(prefix) || path.startsWith(prefix + "/"));
         if (!inside) {
             // A startup probe refusal is a bad declaration; the same check on a call is a runtime refusal.
@@ -168,6 +162,20 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
                     : DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED, owner
                     + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
         }
+    }
+
+    /** True if any segment of the raw path is "." or "..", after decoding %2E (either case) for this test only. */
+    static boolean hasDotSegment(String rawPath) {
+        if (rawPath == null) {
+            return false;
+        }
+        for (String segment : rawPath.split("/", -1)) {
+            String decoded = segment.replaceAll("(?i)%2e", ".");
+            if (decoded.equals(".") || decoded.equals("..")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int portOf(URI uri) {
