@@ -1609,7 +1609,6 @@ class PiiLogScanTest {
             }
         }
 
-
         /** Every value a log line, audit record or audit file must never carry. */
         List<String> banned() {
             List<String> all = new ArrayList<>(BANNED_VALUES);
