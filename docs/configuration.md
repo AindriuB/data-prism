@@ -1014,16 +1014,17 @@ Limits, none of them a defect:
   the bean with a type that names `IdentityResolver`. For other beans it is not
   detected.
 - A `PrivacyCluster` bean in a parent context is not seen.
-- Excluding the starter takes three classes, and `spring.autoconfigure.exclude` must list all of them, by name,
-  because `McpSecurityWiring` is package-private:
+- Excluding the starter takes four classes, and `spring.autoconfigure.exclude` must list all of them, by name,
+  because `MetricsWiring` and `McpSecurityWiring` are package-private:
   `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration`,
+  `io.github.aindriub.dataprism.spring.boot.MetricsWiring`,
   `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration` and
   `io.github.aindriub.dataprism.spring.boot.McpSecurityWiring`. The wiring does not step aside by itself.
   With only the first, a servlet application with no `JwtDecoder` bean of its own
   fails at startup with `NoSuchBeanDefinitionException: No bean named
   'dataPrismPropertiesValidated'`, because the decoder is still registered and
-  depends on a bean the excluded class declares. With the first two but not the
-  third, the security chains are still registered and fail startup, because the
+  depends on a bean the excluded class declares. With the starter and decoder classes
+  but not the two wiring classes, the security chains are still registered and fail startup, because the
   settings and beans they depend on are gone.
 
 ### JWT settings

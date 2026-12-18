@@ -463,7 +463,7 @@ class McpSecurityAutoConfigurationTest {
         assertThat(order).containsExactly(McpSecurityWiring.class.getName(), oauth2Client);
     }
 
-    @ImportAutoConfiguration({DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+    @ImportAutoConfiguration({DataPrismAutoConfiguration.class, MetricsWiring.class, McpSecurityWiring.class,
             JwtDecoderSupport.Configuration.class})
     @Configuration(proxyBeanMethods = false)
     static class ImportsTheStarter {
@@ -473,18 +473,35 @@ class McpSecurityAutoConfigurationTest {
     private static final String STARTER = DataPrismAutoConfiguration.class.getName();
     private static final String DECODER = JwtDecoderSupport.Configuration.class.getName();
     private static final String WIRING = McpSecurityWiring.class.getName();
+    private static final String METRICS = MetricsWiring.class.getName();
 
     @Test
-    void with_all_three_classes_excluded_the_context_starts_with_no_bean_of_ours() {
+    void the_fixture_lists_exactly_the_classes_the_starter_registers() throws Exception {
+        java.util.Set<String> registered;
+        try (var in = getClass().getResourceAsStream(
+                "/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports")) {
+            registered = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+                    .map(String::trim).filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .collect(java.util.stream.Collectors.toSet());
+        }
+        java.util.Set<String> fixture = java.util.Arrays
+                .stream(ImportsTheStarter.class.getAnnotation(ImportAutoConfiguration.class).value())
+                .map(Class::getName).collect(java.util.stream.Collectors.toSet());
+        assertThat(fixture).isEqualTo(registered);
+    }
+
+    @Test
+    void with_all_four_classes_excluded_the_context_starts_with_no_bean_of_ours() {
         new WebApplicationContextRunner().withUserConfiguration(ImportsTheStarter.class)
-                .withPropertyValues(EXCLUDE + STARTER + "," + DECODER + "," + WIRING).run(context -> {
+                .withPropertyValues(EXCLUDE + STARTER + "," + METRICS + "," + DECODER + "," + WIRING).run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBeanDefinitionNames()).noneMatch(name -> name.startsWith("dataPrism"));
+                    assertThat(context).doesNotHaveBean("dataPrismPrivacyMetrics");
                 });
     }
 
     @Test
-    void with_only_the_first_two_classes_excluded_startup_fails() {
+    void with_only_some_of_the_classes_excluded_startup_fails() {
         runner().withConfiguration(AutoConfigurations.of()).run(context -> assertThat(context).hasNotFailed());
         new WebApplicationContextRunner().withUserConfiguration(ImportsTheStarter.class, Decoder.class)
                 .withPropertyValues(EXCLUDE + STARTER + "," + DECODER).run(context -> assertThat(context).hasFailed());
