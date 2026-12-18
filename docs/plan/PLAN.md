@@ -56,7 +56,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 
 One further 0.9 task has a brief and is not yet built: 323 (`tasks/323-refuse-unserved-json-sources.md`, wave 18b, filed 2026-12-17). It makes startup refuse `JSON_SOURCES_NOT_SERVED` when `dataprism.json-sources.config-location` is set and its sources are not served, which closes the residual f-at8w accepted in 277. It depends on 275, 276, 277 and 278, must land before the 0.9.0 freeze, and 279 now depends on it.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). The next wave is 17 (276). 323 (wave 18b) was filed on 2026-12-17 to close the residual accepted in 277.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). The next wave is 18 (278). 323 (wave 18b) was filed on 2026-12-17 to close the residual accepted in 277.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -404,7 +404,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 (landed) keyed `json-sources:` fields by restricted JSONPath. 276 auto-configures the security chain, the caller-context extractor and Micrometer metrics. 277 (landed) made configured JSON sources work in an embedded starter application. 323 makes startup refuse when `config-location` is set and its sources are not served. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 (landed) keyed `json-sources:` fields by restricted JSONPath. 276 (landed) auto-configured the security chain, the caller-context extractor and Micrometer metrics. 277 (landed) made configured JSON sources work in an embedded starter application. 323 makes startup refuse when `config-location` is set and its sources are not served. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278 and 279 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -455,7 +455,7 @@ Findings of 277:
 - f-q3nz (NOTE): the YAML-only test (`EmbeddedJsonSourcesHttpTest.java:71`) checks only the raw name for absence; asserting the raw upstream id `J-1` absent as well would cover every sensitive fixture value.
 - Run `StdioCatalogToolsTest` and `StdioProductionProfileTest` in a child process, not in the Surefire JVM (links to 237-7); see the first entry in `known-flakes.md`.
 
-Still open from 273 and listed below: f-0b5z (before the 0.9.0 freeze) and f-3cra. Task 276's Owns overlaps 277's `JsonSourcesPropertiesTest` through its `spring/boot/*.java` glob, and lacks `ArchitectureTest.java` (see the 273 follow-ups below); settle both before 276 starts.
+Still open from 273 and listed below: f-0b5z (before the 0.9.0 freeze) and f-3cra. Task 276's two Owns gaps (`JsonSourcesPropertiesTest`, `ArchitectureTest.java`) were settled in its brief on 2026-12-17.
 
 ##### 273 follow-ups (PR #288, 2026-12-16)
 
@@ -465,7 +465,20 @@ Open findings of 273, none with a brief yet:
 - 275 took f-dq06 (NOTE; the paragraph is gone from `docs/protect-your-own-api.md` after 275, closed): `docs/protect-your-own-api.md:610-613` says `docs/configuration.md` does not document `dataprism.identity.resolver`; it does. 275's Owns lists that page and its brief already names a stale note there, so delete the paragraph in that edit.
 - Notes, no action planned: f-gaz6 (a scalar `dataprism.security.jwt=x` fails binding with `ConverterNotFoundException`, not `JWT_SETTINGS_MOVED`; startup still refuses), f-n0vf (the guard fails open under Spring AOT, which is unsupported; consult `getResolvedFactoryMethod()` if AOT is ever supported), f-0zs8 (fixtures `OrgAcme` and `UkCo` declare packages that do not match their directory, on purpose, for sort order), f-g35n (the application-decoder row in `SpringDerivedSettingsTest` sets only `jws-algorithms`; add `public-key-location` when next edited).
 - For 281's migration input: note n-b45k on 273. An extension bean that is `@ConditionalOnBean` on a starter bean must declare `after = DataPrismAutoConfiguration`; excluding the starter takes two classes (`DataPrismAutoConfiguration` and `JwtDecoderSupport$Configuration`); a lazy Object-typed resolver bean is not seen by the guard.
-- To settle before 276 starts (unchecked observation from the planner, confirmed that 276's Owns does not list it): `ArchitectureTest.java` bans Spring Security use at about :691-696, and 276 adds a Spring Security chain. Add the file to 276's Owns, or an exemption by name as 273 did in `ServerArchitectureTest`.
+
+##### 276 follow-ups (PR #294, 2026-12-18)
+
+Open findings of 276, none with a brief yet:
+
+- f-004g (P3, = 294-1): a blank `dataprism.metrics.sink` with Micrometer and a `MeterRegistry` refuses `MISSING_METRICS_BINDING`, not `MISSING_METRICS_SINK`: the derivation treats blank as unset, `MetricsWiring`'s `@ConditionalOnProperty` sees the blank. It fails closed. `docs/configuration.md:1339` also still says `MISSING_METRICS_SINK` means the key is absent.
+- 294-2: the `McpSecurityWiring.java:63` Javadoc still says three classes; it is four.
+- f-1epa (P3): split the conditional and unconditional cases of `an_unordered_extension_auto_configuration_supplies_the_metrics_bean_ahead_of_ours` into a `@ParameterizedTest`.
+- f-vss9 (P3): delete the unused `UkCoMcp.ConditionalChain` and `UkCoMcp.UnconditionalChain` fixtures and the Javadoc naming an any-request chain.
+- f-e2g4 (NOTE): `docs/configuration.md:1023-1028` does not say that leaving only `MetricsWiring` in starts a stray `dataPrismPrivacyMetrics` bean.
+- Align `ServerSecurityConfiguration` to the decoded servlet path the starter's MCP chain uses (owner decision 2026-12-17, f-6drb).
+- Load the trust store into the JWKS client in `McpHttpEndToEndTest` instead of `javax.net.ssl.trustStore*` system properties (owner decision 2026-12-18); see `known-flakes.md`.
+- `docs/workflow.md:152` names the required check as `build`; it is now `ci-gate`.
+- NOTEs, no action planned: f-s4s6 (standalone server with the sink unset uses the starter's `dataPrismPrivacyMetrics`, not `ServerPrivacyMetrics`; same meters), f-w8aq (`McpSecurityPreflight` checks the MCP chain by bean name only), f-qmsv (`a_non_web_application_does_not_raise_missing_mcp_security` passes without the condition, since `MCP_TRANSPORT_UNAVAILABLE` pre-empts), f-v7xb (`with_only_the_first_two_classes_excluded_startup_fails` asserts no cause), f-s69p (the stdio case of `MISSING_MCP_SECURITY` is covered only indirectly), f-kfm8 (the metrics load-order test does not run full startup with the validator).
 
 #### 0.8 backlog (carried from 0.7)
 
