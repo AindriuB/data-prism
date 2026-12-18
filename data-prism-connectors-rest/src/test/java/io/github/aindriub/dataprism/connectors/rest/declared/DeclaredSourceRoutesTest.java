@@ -164,41 +164,52 @@ class DeclaredSourceRoutesTest {
 
     private static final String CORRELATION = "abcdef0123456789abcd";
 
-    private void placement(Class<?> declared, boolean withCorrelation, String refusedSubject, boolean refusedByCorrelation) {
-        var id = CorrelationIdPolicy.opaque(CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN).validate(CORRELATION)
-                .orElseThrow();
-        var runner = server.runnerFor(List.of(declared), "2s");
-        if (withCorrelation) {
-            runner = runner.withPropertyValues("dataprism.correlation.outbound.header=X-Correlation-Id");
-        }
-        runner.run(context -> {
-            assertThat(context).hasNotFailed();
-            DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
-            DataRequest refused = DataRequest.of("LOAN", refusedSubject);
-            if (refusedByCorrelation) {
-                refused = refused.withContext(SourceCallContext.of(id));
+    @Test
+    @DisplayName("value closure: a subject that coincides with a static header value is served, with and without a correlation header")
+    void coincidenceIsServed() {
+        for (boolean withCorrelation : new boolean[] {false, true}) {
+            server.seen.clear();
+            var runner = server.runnerFor(List.of(Fixtures.GetWithQueryParam.class), "2s");
+            if (withCorrelation) {
+                runner = runner.withPropertyValues("dataprism.correlation.outbound.header=X-Correlation-Id");
             }
-            DataRequest request = refused;
-            assertThatThrownBy(() -> adapter.fetch(request)).hasMessageStartingWith("SOURCE_HEADER_NOT_ALLOWED:")
-                    .hasMessageNotContaining(refusedSubject).hasMessageNotContaining(CORRELATION);
-            assertThat(server.seen).isEmpty();
-            assertThat(adapter.fetch(DataRequest.of("LOAN", "L-1"))).isNotNull();
-            assertThat(server.seen).hasSize(1);
-        });
-    }
-
-    @Test
-    @DisplayName("per call: the subject in a static header other than its own refuses that call, with or without a correlation header")
-    void subjectPlacement() {
-        placement(Fixtures.StaticNameAcme.class, false, "acme-42", false);
+            runner.run(context -> {
+                assertThat(context).hasNotFailed();
+                DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
+                for (String subject : List.of("1", "4", "json", "application/json")) {
+                    assertThat(adapter.fetch(DataRequest.of("LOAN", subject))).isNotNull();
+                }
+                assertThat(server.seen).hasSize(4);
+            });
+        }
         server.seen.clear();
-        placement(Fixtures.StaticNameAcme.class, true, "acme-42", false);
+        server.runnerFor(List.of(Fixtures.StaticNameAcme.class), "2s").run(context -> {
+            assertThat(context.getBean(DataSourceAdapter.class).fetch(DataRequest.of("LOAN", "acme-42"))).isNotNull();
+        });
+        server.seen.clear();
+        server.runnerFor(List.of(Fixtures.StaticNameCorrelationValue.class), "2s")
+                .withPropertyValues("dataprism.correlation.outbound.header=X-Correlation-Id").run(context -> {
+                    var id = CorrelationIdPolicy.opaque(CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN)
+                            .validate(CORRELATION).orElseThrow();
+                    assertThat(context.getBean(DataSourceAdapter.class)
+                            .fetch(DataRequest.of("LOAN", "L-9").withContext(SourceCallContext.of(id)))).isNotNull();
+                });
     }
 
     @Test
-    @DisplayName("per call: a correlation id equal to a static header value refuses that call")
-    void correlationPlacement() {
-        placement(Fixtures.StaticNameCorrelationValue.class, true, "L-9", true);
+    @DisplayName("traceparent mode: the value the guard was given is the C value the server receives, and the call is served")
+    void traceparentSharedWithGuard() {
+        String tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+        var id = CorrelationIdPolicy.traceparent().validate(tp).orElseThrow();
+        server.runnerFor(List.of(Fixtures.GetWithQueryParam.class), "2s")
+                .withPropertyValues("dataprism.correlation.outbound.header=traceparent").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
+                    assertThat(adapter.fetch(DataRequest.of("LOAN", "L-1").withContext(SourceCallContext.of(id))))
+                            .isNotNull();
+                    String sent = server.seen.get(0).headers().getFirst("traceparent");
+                    assertThat(sent).startsWith("00-0af7651916cd43dd8448eb211c80319c-").isNotEqualTo(tp);
+                });
     }
 
     @Test

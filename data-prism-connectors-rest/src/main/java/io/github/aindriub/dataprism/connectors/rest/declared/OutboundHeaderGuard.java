@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,9 +21,10 @@ import java.util.Set;
  * header map, after Spring's own binding and every interceptor, and refuses before anything is sent.
  *
  * <p>The allowed names are the static allowlist, the approved subject header, the correlation header and the
- * framing headers the client sets itself. A value element of any other header may not be credential-shaped, and
- * the watched subject and correlation values (set by the startup probe) may appear only in their own header.
- * A message names the source and the header, never a value.
+ * framing headers the client sets itself. A value element of any other header may not be credential-shaped.
+ * The subject header carries exactly the call's subject and the correlation header exactly the value sent.
+ * At startup the probe records every other header (value closure); on a call, a name or value that differs
+ * from the probe's refuses that single call at runtime. A message names the source and the header, never a value.
  */
 final class OutboundHeaderGuard implements ClientHttpRequestFactory {
 
@@ -36,9 +38,20 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
     private final String watchedSubject;
     private final String watchedCorrelation;
     private final Set<String> allowed = new HashSet<>();
+    /** The probe's fixed headers (lower-case name to values) that every call must repeat; null if not per call. */
+    private final Map<String, List<String>> fixed;
+    /** When set (the probe), receives the headers other than S, C and Content-Length. */
+    private Map<String, List<String>> recorded;
 
     OutboundHeaderGuard(String owner, ClientHttpRequestFactory delegate, String subjectHeader,
             String correlationHeader, String watchedSubject, String watchedCorrelation) {
+        this(owner, delegate, subjectHeader, correlationHeader, watchedSubject, watchedCorrelation, null);
+    }
+
+    private OutboundHeaderGuard(String owner, ClientHttpRequestFactory delegate, String subjectHeader,
+            String correlationHeader, String watchedSubject, String watchedCorrelation,
+            Map<String, List<String>> fixed) {
+        this.fixed = fixed;
         this.owner = owner;
         this.delegate = delegate;
         this.subjectHeader = lower(subjectHeader);
@@ -55,9 +68,26 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         }
     }
 
-    /** The same guard and transport, watching this call's subject value and, if one is sent, its correlation value. */
-    OutboundHeaderGuard forCall(String subject, String correlation) {
-        return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, subject, correlation);
+    /**
+     * The same guard and transport for one call: it watches that call's subject and the correlation value sent
+     * (null if none), and requires every other header to equal the probe's {@code fixed} value.
+     */
+    OutboundHeaderGuard forCall(String subject, String correlation, Map<String, List<String>> fixed) {
+        return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, subject, correlation,
+                java.util.Objects.requireNonNull(fixed, "fixed"));
+    }
+
+    /** This guard, but it records the fixed headers it sees; for the startup probe. */
+    OutboundHeaderGuard recording() {
+        OutboundHeaderGuard guard = new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader,
+                watchedSubject, watchedCorrelation, null);
+        guard.recorded = new LinkedHashMap<>();
+        return guard;
+    }
+
+    /** The headers other than S, C and Content-Length seen by the last checks of a {@link #recording()} guard. */
+    Map<String, List<String>> recordedHeaders() {
+        return recorded;
     }
 
     private static String lower(String name) {
@@ -102,6 +132,7 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
     }
 
     private void check(HttpHeaders headers) {
+        Map<String, List<String>> others = new LinkedHashMap<>();
         for (Map.Entry<String, List<String>> header : headers.headerSet()) {
             String name = header.getKey();
             String key = lower(name);
@@ -110,17 +141,40 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
             }
             boolean ownsSubject = key.equals(subjectHeader);
             boolean ownsCorrelation = key.equals(correlationHeader);
+            if (ownsSubject && watchedSubject != null && !header.getValue().equals(List.of(watchedSubject))) {
+                throw refusal("sends the header " + StaticHeaders.safe(name) + " with a value other than the subject id");
+            }
+            if (ownsCorrelation && (watchedCorrelation != null || fixed != null)
+                    && !header.getValue().equals(watchedCorrelation == null ? List.of() : List.of(watchedCorrelation))) {
+                throw refusal("sends the header " + StaticHeaders.safe(name)
+                        + " with a value other than the correlation id of the call");
+            }
             for (String value : header.getValue()) {
                 if (!ownsSubject && !ownsCorrelation && StaticHeaders.hasCredentialElement(value)) {
                     throw refusal("sends the header " + StaticHeaders.safe(name) + " with a value shaped like a credential");
                 }
-                if (!ownsSubject && watchedSubject != null && value.contains(watchedSubject)) {
+                // Only the probe has no fixed values to compare, so it looks for the sentinels by substring.
+                if (fixed == null && !ownsSubject && watchedSubject != null && value.contains(watchedSubject)) {
                     throw refusal("sends the subject id in the header " + StaticHeaders.safe(name));
                 }
-                if (!ownsCorrelation && watchedCorrelation != null && value.contains(watchedCorrelation)) {
+                if (fixed == null && !ownsCorrelation && watchedCorrelation != null
+                        && value.contains(watchedCorrelation)) {
                     throw refusal("sends the correlation id in the header " + StaticHeaders.safe(name));
                 }
             }
+            if (!ownsSubject && !ownsCorrelation && !FRAMING.contains(key)) {
+                others.put(key, List.copyOf(header.getValue()));
+            }
+        }
+        if (recorded != null) {
+            recorded.clear();
+            recorded.putAll(others);
+        }
+        if (fixed != null && !fixed.equals(others)) {
+            String differing = others.keySet().stream().filter(k -> !others.get(k).equals(fixed.get(k))).findFirst()
+                    .orElseGet(() -> fixed.keySet().stream().filter(k -> !others.containsKey(k)).findFirst().orElse("?"));
+            throw refusal("sends headers that differ from its declaration at startup, at: "
+                    + StaticHeaders.safe(differing));
         }
     }
 

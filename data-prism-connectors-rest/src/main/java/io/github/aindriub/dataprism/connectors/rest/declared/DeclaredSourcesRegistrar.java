@@ -284,15 +284,17 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header);
         RestClient client = RestClient.builder().requestFactory(guard)
                 .baseUrl(settings.baseUrl().toString()).build();
-        probe(type, method, at + " (source " + name + ")", argument, header, settings.baseUrl());
+        Map<String, List<String>> fixed = probe(type, method, at + " (source " + name + ")", argument, header,
+                settings.baseUrl());
         // Every call gets its own client whose guard watches that call's subject and correlation values.
         BiFunction<String, ExternalCorrelationId, Object> perCall = (subject, id) -> {
             RestClient.Builder call = client.mutate();
-            if (id != null && header != null) {
-                call.requestInterceptor(new FixedCorrelationInterceptor(header, id));
-            }
+            // One value per call: the same string goes to the interceptor and to the guard (f-m207).
             String sent = id == null || header == null ? null : id.childTraceparent().orElseGet(id::value);
-            return proxyOf(call.requestFactory(guard.forCall(subject, sent)).build(), type);
+            if (sent != null) {
+                call.requestInterceptor(new FixedCorrelationInterceptor(header, sent));
+            }
+            return proxyOf(call.requestFactory(guard.forCall(subject, sent, fixed)).build(), type);
         };
         return adapter(name, model, method, argument.fn(), perCall);
     }
@@ -305,7 +307,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
      * so a declaration whose final headers break the guard refuses at startup. A body record whose constructor
      * rejects the probe subject refuses too (fail closed).
      */
-    private static void probe(Class<?> type, Method method, String at, Argument argument, String correlationHeader,
+    private static Map<String, List<String>> probe(Class<?> type, Method method, String at, Argument argument, String correlationHeader,
             URI baseUrl) {
         Object arg;
         try {
@@ -315,16 +317,17 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     + " cannot build its request body from a probe subject; its constructor must accept any String");
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
-                correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION);
+                correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION).recording();
         RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
         invokeProbe(proxyOf(client, type), method, arg, at);
+        // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
+        Map<String, List<String>> fixed = Map.copyOf(guard.recordedHeaders());
         if (correlationHeader != null) {
-            var id = io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy
-                    .opaque(io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN)
-                    .validate(PROBE_CORRELATION).orElseThrow();
-            invokeProbe(proxyOf(client.mutate().requestInterceptor(new FixedCorrelationInterceptor(correlationHeader, id))
-                    .build(), type), method, arg, at);
+            invokeProbe(proxyOf(client.mutate().requestInterceptor(
+                    new FixedCorrelationInterceptor(correlationHeader, PROBE_CORRELATION)).build(), type),
+                    method, arg, at);
         }
+        return fixed;
     }
 
     private static void invokeProbe(Object proxy, Method method, Object arg, String at) {

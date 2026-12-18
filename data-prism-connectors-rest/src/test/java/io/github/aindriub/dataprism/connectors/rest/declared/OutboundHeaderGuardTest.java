@@ -82,4 +82,65 @@ class OutboundHeaderGuardTest {
         assertThatThrownBy(request::execute).hasMessageStartingWith(CODE + ":").hasMessageContaining(name)
                 .hasMessageNotContaining("sentinel-x");
     }
+
+    private static final java.util.Map<String, java.util.List<String>> FIXED = java.util.Map.of(
+            "accept", java.util.List.of("application/json"), "x-client-version", java.util.List.of("1.4.0"));
+
+    private static ClientHttpRequest perCall(String subject, String correlation) throws Exception {
+        return new OutboundHeaderGuard("source loans", new ProbeTransport(), "X-Loan-Id", "X-Correlation-Id", null, null)
+                .forCall(subject, correlation, FIXED)
+                .createRequest(URI.create("http://127.0.0.1/loans"), HttpMethod.GET);
+    }
+
+    private static void fixedHeaders(ClientHttpRequest request) {
+        request.getHeaders().add("Accept", "application/json");
+        request.getHeaders().add("X-Client-Version", "1.4.0");
+    }
+
+    @ParameterizedTest(name = "subject {0}")
+    @ValueSource(strings = {"1", "4", "json"})
+    @DisplayName("value closure: a subject that is a substring of a fixed value is served")
+    void coincidenceServed(String subject) throws Exception {
+        ClientHttpRequest request = perCall(subject, null);
+        fixedHeaders(request);
+        request.getHeaders().add("X-Loan-Id", subject);
+        assertThatCode(request::execute).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("value closure: a changed value, an added header or a removed header is refused, without values")
+    void closureRefusals() throws Exception {
+        ClientHttpRequest changed = perCall("L-1", null);
+        changed.getHeaders().add("Accept", "text/plain-sentinel");
+        changed.getHeaders().add("X-Client-Version", "1.4.0");
+        assertThatThrownBy(changed::execute).hasMessageStartingWith(CODE + ":").hasMessageNotContaining("sentinel");
+
+        ClientHttpRequest added = perCall("L-1", null);
+        fixedHeaders(added);
+        added.getHeaders().add("X-Client-Name", "L-1");
+        assertThatThrownBy(added::execute).hasMessageStartingWith(CODE + ":").hasMessageNotContaining("L-1");
+
+        ClientHttpRequest removed = perCall("L-1", null);
+        removed.getHeaders().add("Accept", "application/json");
+        assertThatThrownBy(removed::execute).hasMessageStartingWith(CODE + ":");
+    }
+
+    @Test
+    @DisplayName("S and C must carry exactly the call's values")
+    void subjectAndCorrelationExact() throws Exception {
+        ClientHttpRequest badSubject = perCall("L-1", null);
+        fixedHeaders(badSubject);
+        badSubject.getHeaders().add("X-Loan-Id", "L-1-extra");
+        assertThatThrownBy(badSubject::execute).hasMessageStartingWith(CODE + ":").hasMessageNotContaining("extra");
+
+        ClientHttpRequest badCorrelation = perCall("L-1", "corr-1");
+        fixedHeaders(badCorrelation);
+        badCorrelation.getHeaders().add("X-Correlation-Id", "corr-2-sentinel");
+        assertThatThrownBy(badCorrelation::execute).hasMessageStartingWith(CODE + ":").hasMessageNotContaining("sentinel");
+
+        ClientHttpRequest good = perCall("L-1", "corr-1");
+        fixedHeaders(good);
+        good.getHeaders().add("X-Correlation-Id", "corr-1");
+        assertThatCode(good::execute).doesNotThrowAnyException();
+    }
 }

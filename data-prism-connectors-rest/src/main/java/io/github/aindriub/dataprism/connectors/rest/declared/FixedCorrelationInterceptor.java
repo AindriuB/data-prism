@@ -1,6 +1,5 @@
 package io.github.aindriub.dataprism.connectors.rest.declared;
 
-import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
@@ -10,24 +9,24 @@ import java.io.IOException;
 
 /**
  * Sends the outbound correlation header for one call of an HTTP-interface source. An HTTP interface has no
- * channel for a per-request attribute, so the adapter builds a client for the call that carries this fixed id:
+ * channel for a per-request attribute, so the adapter builds a client for the call that carries this fixed value, the same string the guard checks:
  * nothing is shared between calls. Any existing value of the header is removed first.
  */
 final class FixedCorrelationInterceptor implements ClientHttpRequestInterceptor {
 
     private final String header;
-    private final ExternalCorrelationId id;
+    private final String value;
 
-    FixedCorrelationInterceptor(String header, ExternalCorrelationId id) {
+    FixedCorrelationInterceptor(String header, String value) {
         this.header = java.util.Objects.requireNonNull(header, "header");
-        this.id = java.util.Objects.requireNonNull(id, "id");
+        this.value = java.util.Objects.requireNonNull(value, "value");
     }
 
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
         request.getHeaders().remove(header);
-        request.getHeaders().set(header, id.childTraceparent().orElseGet(id::value));
+        request.getHeaders().set(header, value);
         return execution.execute(request, body);
     }
 }
