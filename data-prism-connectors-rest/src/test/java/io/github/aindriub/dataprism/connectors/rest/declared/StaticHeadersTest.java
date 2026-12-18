@@ -109,6 +109,8 @@ class StaticHeadersTest {
     void probeRefuses() {
         refused(Fixtures.ContentTypeCredential.class, "Content-Type");
         refused(Fixtures.AcceptCredential.class, "Accept");
+        refused(Fixtures.TypeContentTypeCredential.class, "Content-Type");
+        refused(Fixtures.TypeAcceptCredential.class, "Accept");
         assertThat(server.seen).isEmpty();
     }
 
@@ -126,6 +128,8 @@ class StaticHeadersTest {
         refused(Fixtures.TypeHeaderByName.class, "Ocp-Apim-Subscription-Key");
         refused(Fixtures.MethodHeaderByValue.class, "User-Agent");
         refused(Fixtures.TypeHeaderByValue.class, "User-Agent");
+        refused(Fixtures.MethodHeaderJwtMidElement.class, "User-Agent");
+        refused(Fixtures.TypeHeaderJwtMidElement.class, "User-Agent");
         refused(Fixtures.SessionHeaderParam.class, "X-Session-Id");
         refused(Fixtures.CommaListHeader.class, "User-Agent");
     }

@@ -99,6 +99,7 @@ class DeclaredSourceRoutesTest {
             assertThat(seen.method()).isEqualTo("POST");
             assertThat(seen.rawPath()).isEqualTo("/loans/lookup");
             assertThat(seen.body()).isEqualTo("{\"loanId\":\"L-1\"}");
+            assertThat(seen.headers().getFirst("X-Client-Version")).isEqualTo("1.4.0");
         });
     }
 
@@ -228,7 +229,18 @@ class DeclaredSourceRoutesTest {
         server.runnerFor(List.of(Fixtures.RecordLoan.class), "400ms").run(context -> {
             RequestLimits limits = new RequestLimits(8, 500, 512 * 1024, Duration.ofMillis(400), 4, 100,
                     Duration.ofSeconds(5), 50_000);
-            var orchestrator = Harness.orchestrator(Harness.adapters(context), limits);
+            var adapters = Harness.adapters(context);
+            var fetched = new io.github.aindriub.dataprism.orchestration.SourceFanOut(
+                    io.github.aindriub.dataprism.orchestration.SourceCircuitBreaker.disabled(),
+                    java.time.Clock.systemUTC(),
+                    io.github.aindriub.dataprism.orchestration.SourceFanOutOptions.defaults())
+                    .fetchAll(adapters, java.util.Map.of("loans", DataRequest.of("LOAN", "L-1")), limits);
+            assertThat(fetched).singleElement().satisfies(f -> {
+                assertThat(f.outcome().status())
+                        .isEqualTo(io.github.aindriub.dataprism.orchestration.SourceOutcome.Status.TIMED_OUT);
+                assertThat(f.record()).isNull();
+            });
+            var orchestrator = Harness.orchestrator(adapters, limits);
             assertThatThrownBy(() -> orchestrator.buildContext(ContextRequest.of("LOAN", "L-1"),
                     Harness.privacy(), Harness.caller())).hasMessageContaining("NO_SOURCE_DATA");
         });

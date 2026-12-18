@@ -56,7 +56,7 @@ final class Fixtures {
 
     @DataPrismSource(name = "loans")
     interface PostWithRecordBody {
-        @PostExchange("/loans/lookup")
+        @PostExchange(url = "/loans/lookup", headers = "X-Client-Version=1.4.0")
         Loan lookup(@RequestBody LoanQuery query);
     }
 
@@ -241,6 +241,33 @@ final class Fixtures {
     @DataPrismSource(name = "loans")
     interface CommaListHeader {
         @HttpExchange(method = "GET", url = "/loans", headers = "User-Agent=agent/1, Bearer sentinel-secret-value")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface MethodHeaderJwtMidElement {
+        @HttpExchange(method = "GET", url = "/loans", headers = "User-Agent=client/1.0 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    @HttpExchange(headers = "User-Agent=client/1.0 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl")
+    interface TypeHeaderJwtMidElement {
+        @GetExchange("/loans")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    @HttpExchange(contentType = "application/json;note=\"Bearer sentinel-secret-value\"")
+    interface TypeContentTypeCredential {
+        @PostExchange("/loans/lookup")
+        Loan lookup(@RequestBody LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    @HttpExchange(accept = "application/json;note=\"Bearer sentinel-secret-value\"")
+    interface TypeAcceptCredential {
+        @GetExchange("/loans")
         Loan lookup(@RequestParam("id") String id);
     }
 
