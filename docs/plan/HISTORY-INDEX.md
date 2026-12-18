@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-18 | 324 | `## 2026-12-18 — 324: integration-test JWKS clients use their own trust store` |
 | 2026-12-18 | 276 | `## 2026-12-18 — 276: MCP security chain, caller-context extractor and Micrometer metrics auto-configured` |
 | 2026-12-17 | 277 | `## 2026-12-17 — 277: configured JSON sources in an embedded starter application` |
 | 2026-12-17 | 275 | `## 2026-12-17 — 275: configured JSON source fields keyed by restricted JSONPath` |
