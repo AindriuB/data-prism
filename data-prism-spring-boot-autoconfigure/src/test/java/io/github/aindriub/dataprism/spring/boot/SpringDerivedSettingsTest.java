@@ -235,10 +235,11 @@ class SpringDerivedSettingsTest {
     }
 
     @Test
-    void without_the_decoder_class_there_is_no_decoder_bean_and_the_context_starts() {
+    void without_the_decoder_class_the_http_transport_does_not_start_open() {
         runner(derived()).withClassLoader(new FilteredClassLoader(JwtDecoder.class)).run(result -> {
-            assertThat(result).hasNotFailed();
-            assertThat(result).doesNotHaveBean("dataPrismJwtDecoder");
+            assertThat(result).hasFailed();
+            // The chain needs a JwtDecoder; with none it cannot be built, so the context does not start open.
+            assertThat(root(result.getStartupFailure()).getMessage()).contains("JwtDecoder");
         });
     }
 

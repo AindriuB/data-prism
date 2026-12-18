@@ -43,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FactoryBeanPreflightTest {
 
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(ReviewedIntegrations.class)
             .withPropertyValues(valid());
 
@@ -64,7 +65,8 @@ class FactoryBeanPreflightTest {
     }
 
     private final WebApplicationContextRunner bare = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(valid());
 
     /** A raw factory declared by the first configuration class cannot be read when the one-shot check would run. */

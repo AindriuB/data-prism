@@ -66,7 +66,9 @@ class ScrubberDescriptorWiringTest {
     }
 
     private final WebApplicationContextRunner base = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, org.springframework.util.ClassUtils.resolveClassName(
+                        "io.github.aindriub.dataprism.spring.boot.McpSecurityWiring", null),
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(Integrations.class)
             .withPropertyValues(valid());
 

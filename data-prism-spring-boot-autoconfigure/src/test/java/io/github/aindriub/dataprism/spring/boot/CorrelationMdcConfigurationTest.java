@@ -12,7 +12,8 @@ class CorrelationMdcConfigurationTest {
 
     private static WebApplicationContextRunner runner() {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(AuditRetentionConfigurationTest.Integrations.class)
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())
                 .withPropertyValues("dataprism.audit.sink=slf4j");

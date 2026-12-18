@@ -44,7 +44,8 @@ class CaseAuthorisationConfigurationTest {
 
     /** The allowlist is decided, so only the case authoriser is under test. */
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(SecurityWiringTest.valid())
             .withPropertyValues("dataprism.security-policy.client-allowlist=unrestricted");
 

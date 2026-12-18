@@ -47,7 +47,8 @@ class TrustedNetworkConfigurationTest {
         List<String> all = new ArrayList<>();
         properties.forEach((k, v) -> all.add(k + "=" + v));
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ClusterKeyConfigurationTest.KeyIntegrations.class)
                 .withPropertyValues(OversightConfigurationTest.base(topology))
                 .withPropertyValues(all.toArray(String[]::new));

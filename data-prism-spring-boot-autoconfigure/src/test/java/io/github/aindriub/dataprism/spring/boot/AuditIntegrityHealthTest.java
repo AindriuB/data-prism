@@ -68,7 +68,8 @@ class AuditIntegrityHealthTest {
         Recording metrics = new Recording();
 
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean("metrics", PrivacyMetrics.class, () -> metrics)
@@ -101,7 +102,8 @@ class AuditIntegrityHealthTest {
         java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Object>> out =
                 new java.util.concurrent.atomic.AtomicReference<>();
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
@@ -132,7 +134,8 @@ class AuditIntegrityHealthTest {
         java.util.concurrent.atomic.AtomicReference<Health> out =
                 new java.util.concurrent.atomic.AtomicReference<>();
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
@@ -169,7 +172,8 @@ class AuditIntegrityHealthTest {
         new WebApplicationContextRunner()
                 .withClassLoader(new org.springframework.boot.test.context.FilteredClassLoader(
                         "org.springframework.boot.health"))
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Integrations.class)
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))

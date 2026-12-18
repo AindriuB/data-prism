@@ -138,7 +138,7 @@ for the relevant group.
 | `dataprism.paging` | All optional. `list-sources.page-size` is `25`, `list-sources.max-page-size` is `100`, `lifetime` is `PT15M`. See [`dataprism.paging`](#dataprismpaging) | No | Refuse startup for a non-positive value, or a page size above the maximum (`INVALID_PAGING_SETTING`), and for more registered sources than one default page with no `dataprism.links.key-id` (`MISSING_PAGING_KEY`) |
 | `dataprism.links` | `enabled` is `false`: no result carries `_links` and `follow` is not registered. `key-id` and `keys.<key-id>.*` are optional while links are off: the link key that page links need. The other keys have the defaults in [`dataprism.links`](#dataprismlinks) | **Yes, by reference** | Refuse startup for a key that does not resolve, or no key with links enabled (`LINK_KEY_UNRESOLVED`), is under 32 bytes (`LINK_KEY_WEAK`), or has the id or the material of the pseudonymisation key (`LINK_KEY_SHARED`), a lifetime that is not a duration of at least one second or `scope` (`INVALID_LINK_LIFETIME`), a limit out of range or a key id outside 1 to 16 characters of `A-Z`, `a-z`, `0-9`, `_` and `-` (`INVALID_LINK_LIMIT`), a `dataprism.paging.lifetime` above `dataprism.links.lifetime` with links enabled (`INVALID_PAGING_SETTING`), a link-issuing tool in `dataprism.oversight.approval-required-tools` without `follow` (`FOLLOW_NOT_APPROVAL_GATED`), a member that joins a cluster through `tcp-ip` or `kubernetes`, or supplies its own `PrivacyCluster` (even of one member), with sealed links in use and no limiter declared as `ClusterWideLinkAttemptLimiter` (`MISSING_SHARED_LINK_LIMITER`), and, for a cluster or name key with the id or material of a link key, `CLUSTER_KEY_SHARED` or `NAME_KEY_SHARED` |
 | `dataprism.key-resolvers` | All optional. `max-targets` is `5`, `timeout` is `PT2S`, `budget-cost` is `1`. See [`dataprism.key-resolvers`](#dataprismkey-resolvers) | No | Refuse startup for a `max-targets` outside 1 to 16, a non-positive `timeout` or `budget-cost` (`INVALID_KEY_RESOLVER_SETTING`), two `KeyResolver` beans for one pair or one name (`DUPLICATE_KEY_RESOLVER`) and a malformed one (`INVALID_KEY_RESOLVER`) |
-| `dataprism.metrics` | Defaults to the framework's no-op implementation only for fixture development; production requires an approved sink/registry binding | Sink credentials are **yes, by reference** when applicable | Refuse startup in production for an unknown or absent required sink; metrics failures after startup remain fail-safe and cannot change a privacy decision |
+| `dataprism.metrics` | `sink` defaults to `micrometer` when Micrometer is on the classpath; the framework's no-op implementation is for fixture development only; production requires an approved sink/registry binding | Sink credentials are **yes, by reference** when applicable | Refuse startup in production for an unknown or absent required sink; metrics failures after startup remain fail-safe and cannot change a privacy decision |
 | `dataprism.hazelcast` | `topology` defaults to `single-node` and is one of two supported choices: `embedded` shares the read budget, pause state, approvals and rate limits across members that have joined one cluster, and is the one a multi-instance deployment must choose; `single-node` is the default and a real, supported choice, but its state is per process, so each replica runs alone and a configured budget of 100 becomes 100 times the number of running processes. Startup logs a WARN when the topology is defaulted and `KUBERNETES_SERVICE_HOST` is set. With `embedded`, `cluster-name` (never `dev`), `join.mode` (`tcp-ip`, `kubernetes` or `none`), `join.members`, `join.kubernetes.namespace`, `join.kubernetes.service-name` or `service-dns`, `member.port` (default 5701), `member.interface` and `approval-minimum-members` are the cluster properties, `lock-timeout` (default `PT2S`) bounds every cluster lock wait, and `approval-sweep-interval` (default `PT5M`) sets how often each member sweeps pending approvals; see [`dataprism.hazelcast`](#dataprismhazelcast). Identity-cache TTL follows the privacy scope regardless of topology; re-identification index defaults to `false`; persistence/MapStore defaults to disabled | No | Refuse startup for an unknown topology (`UNSUPPORTED_HAZELCAST_TOPOLOGY`), `embedded` with the optional Hazelcast dependency absent from the classpath (`MISSING_SHARED_BUDGET`, never a silent fall back to the per-process budget), persistence/MapStore enablement without an explicit reviewed configuration (`UNSAFE_HAZELCAST_PERSISTENCE`), TLS references (`HAZELCAST_TLS_UNSUPPORTED`: member TLS is not available in the open-source distribution), a missing or reserved cluster name (`MISSING_CLUSTER_NAME`, `RESERVED_CLUSTER_NAME`), a missing or unsupported join mode (`MISSING_CLUSTER_JOIN`, `UNSUPPORTED_CLUSTER_JOIN`), invalid members, Kubernetes join, port or interface (an invalid `member.interface`, or a `hazelcast.*` address property that makes a single member reachable; `INVALID_CLUSTER_MEMBERS`, `INVALID_KUBERNETES_JOIN`, `INVALID_CLUSTER_PORT`, `INVALID_CLUSTER_INTERFACE`), a member port shared with another listener (`CLUSTER_PORT_SHARED`), cluster settings that would be ignored, or an application-supplied `PrivacyCluster` bean without `embedded` (`CLUSTER_SETTINGS_IGNORED`), a non-positive TTL (`INVALID_HAZELCAST_TTL`), a lock timeout outside `PT100MS` to `PT30S` (`INVALID_LOCK_TIMEOUT`), an approval sweep interval outside `PT1S` to `P1D` (`INVALID_APPROVAL_SWEEP_INTERVAL`), an approval minimum that is below 1, above the listed members or set with `none`, or, with approvals in use, a `tcp-ip` member that cannot be counted (`INVALID_APPROVAL_QUORUM`), or, with approvals in use (approval-required tools set or re-identification enabled), `kubernetes` or a `tcp-ip` hostname member and no minimum (`MISSING_APPROVAL_QUORUM`), or an enabled index without its required controls (`MISSING_REIDENTIFICATION_CONTROLS`) |
 | `dataprism.oversight` | All optional. `approval-required-tools` defaults to empty; `approval-ttl` `PT15M`; `caller-rate-limit.requests` unset (no limit); `caller-rate-limit.window` `PT1M`; `max-pending-per-requester` `5` | No | Refuse startup for an unknown tool name (`UNKNOWN_OVERSIGHT_TOOL`), a non-positive limit, window, TTL or cap (`INVALID_OVERSIGHT_LIMIT`), or approval-required tools or a rate limit without `dataprism.operator.enabled` (`OVERSIGHT_REQUIRES_OPERATOR_SURFACE`) |
 | `dataprism.reidentification` | `enabled` defaults to `false`; `four-eyes` defaults to `true`; `approval-ttl` `PT15M`; `max-pending-per-requester` `5`; `purposes` and `roles` are required once enabled | No | Refuse startup for the refusals listed under [`dataprism.reidentification`](#dataprismreidentification) |
@@ -165,7 +165,7 @@ Each key below is also described in the group table above. Defaults here are the
 | Property | Default | Meaning |
 |---|---|---|
 | `dataprism.transport.mode` | `http` | The inbound transport. `stdio` is refused |
-| `dataprism.transport.http.path` | `/mcp` | The rooted path of the MCP endpoint |
+| `dataprism.transport.http.path` | `/mcp` | The rooted path of the MCP endpoint: one exact path, so `/` and any path containing `*` are refused (`INVALID_HTTP_PATH`) |
 | `dataprism.transport.fixture-development` | `false` | Local fixture development only; never for a protected deployment |
 | `dataprism.security.jwt` | unset | Retired: any key under it is refused with `JWT_SETTINGS_MOVED`. Use `spring.security.oauth2.resourceserver.jwt.*` |
 | `dataprism.security.caller-claims.principal` | unset | The claim carrying the caller principal |
@@ -186,7 +186,7 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.audit.sink` | unset | `approved-sink`, `slf4j` or `hash-chained`. Required in production |
 | `dataprism.audit.writer-id` | unset | The writer identity in the audit trail, used by every sink. Derived from `spring.application.name` when unset; with both unset, startup refuses with `MISSING_AUDIT_WRITER` |
 | `dataprism.audit.entity-types` | empty | Optional entity type names; each matches `[A-Za-z][A-Za-z0-9_-]{0,63}` |
-| `dataprism.metrics.sink` | unset | `micrometer`. Required in production |
+| `dataprism.metrics.sink` | `micrometer` | `micrometer`. The default applies only when Micrometer is on the classpath; with it absent and no value set, startup refuses `MISSING_METRICS_SINK` |
 | `dataprism.metrics.registry-reference` | unset | A reference to the approved registry binding |
 | `dataprism.hazelcast.topology` | `single-node` | `embedded` or `single-node`. With `single-node` each replica runs alone |
 | `dataprism.hazelcast.cluster-name` | unset | The cluster name for `embedded`; never `dev` |
@@ -947,6 +947,7 @@ the JWT issuer, and never the JWKS location.
 | `dataprism.identity.resolver` | `pass-through`, only while exactly one source is served | `default: one source served` |
 | `dataprism.hazelcast.topology` | `single-node` | `default; each replica runs alone, so budgets and limits are per replica`, or `set` |
 | `dataprism.transport.mode` | `http` | `default` |
+| `dataprism.metrics.sink` | `micrometer`, only when Micrometer is on the classpath | `default: Micrometer on the classpath` |
 | `dataprism.audit.writer-id` | the value of `spring.application.name`, when `writer-id` is not set | `derived from spring.application.name` |
 | JWT issuer | `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `derived from spring.security.oauth2.resourceserver.jwt.issuer-uri` |
 | JWT audiences | `spring.security.oauth2.resourceserver.jwt.audiences` | `derived from spring.security.oauth2.resourceserver.jwt.audiences` |
@@ -1013,13 +1014,18 @@ Limits, none of them a defect:
   the bean with a type that names `IdentityResolver`. For other beans it is not
   detected.
 - A `PrivacyCluster` bean in a parent context is not seen.
-- Excluding the starter takes both classes: `spring.autoconfigure.exclude` must
-  list `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration` and
-  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration`.
+- Excluding the starter takes four classes, and `spring.autoconfigure.exclude` must list all of them, by name,
+  because `MetricsWiring` and `McpSecurityWiring` are package-private:
+  `io.github.aindriub.dataprism.spring.boot.DataPrismAutoConfiguration`,
+  `io.github.aindriub.dataprism.spring.boot.MetricsWiring`,
+  `io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport$Configuration` and
+  `io.github.aindriub.dataprism.spring.boot.McpSecurityWiring`. The wiring does not step aside by itself.
   With only the first, a servlet application with no `JwtDecoder` bean of its own
   fails at startup with `NoSuchBeanDefinitionException: No bean named
   'dataPrismPropertiesValidated'`, because the decoder is still registered and
-  depends on a bean the excluded class declares.
+  depends on a bean the excluded class declares. With the starter and decoder classes
+  but not the two wiring classes, the security chains are still registered and fail startup, because the
+  settings and beans they depend on are gone.
 
 ### JWT settings
 
@@ -1036,6 +1042,46 @@ The `dataprism.security.jwt` keys are gone. Any key under `dataprism.security.jw
 (for example `issuer`, `audience`, `jwk-set-uri` or `issuer-discovery-uri`, or
 their environment-variable forms) refuses startup with `JWT_SETTINGS_MOVED`; the
 message names the Spring key to use and never a configured value.
+
+### Auto-configured beans
+
+With the HTTP transport (the default) in a servlet application, the starter registers these beans, so an
+application writes none of them. Each is listed with how to replace it.
+
+| Bean | What it does | How to replace it |
+|---|---|---|
+| `dataPrismMcpSecurityChain` | A `SecurityFilterChain` at order `10` (`McpSecurityWiring.MCP_CHAIN_ORDER`) that matches exactly `dataprism.transport.http.path` and nothing else (compared with the decoded servlet path the container routes on, so `/%6Dcp` is `/mcp`), and requires a valid bearer JWT there. Any other request it is offered is denied, and the `ERROR` dispatch is permitted. It never matches the operator port when the operator surface is enabled. | It cannot be replaced or switched off. A chain the application adds is added beside it. |
+| `dataPrismCatchAllSecurityChain` | A stateless `SecurityFilterChain` at the lowest precedence for every other path: a bearer JWT is required, except for `GET /health` and, when Actuator is present, `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness`. Any other Actuator endpoint, health group or component path needs the JWT. | Define any `SecurityFilterChain` bean: this one backs off. The MCP chain stays. |
+| `dataPrismJwtCallerContextExtractor` | The `JwtCallerContextExtractor`, which turns the verified token into the authenticated caller. | Define an `McpTransportContextExtractor<HttpServletRequest>` bean. |
+| `dataPrismPrivacyMetrics` | A `PrivacyMetrics` over the `MeterRegistry` bean; the only tag is `source`, and a failing registry never fails the reported call. Needs Micrometer on the classpath and `dataprism.metrics.sink` unset or `micrometer`. | Define a `PrivacyMetrics` bean. |
+
+The MCP chain and the extractor register when all of these hold: `dataprism.transport.mode` is `http`; the
+application is a servlet web application; and `HttpSecurity` and `JwtAuthenticationProvider` (the OAuth2
+resource server's JWT support, which `spring-boot-starter-oauth2-resource-server` brings) are on the classpath.
+When the first two hold and the chain is still absent, startup refuses `MISSING_MCP_SECURITY`; the message names
+the missing class or says the chain was not registered, and never a configured value.
+
+The chain order is `10` because the standalone server's operator chain is `@Order(1)` and matches by the
+operator port, so it must run first. Application chains without an `@Order` come after `10`. Residual risk: an
+application chain at a precedence above `10` that matches the MCP path with a request matcher decides that path
+instead of ours. An application chain that matches every request (no `securityMatcher`) must be ordered after
+`10`: at or before `10` it makes our MCP chain unreachable and startup fails with
+`UnreachableFilterChainException`. The MCP tools still refuse a call that has no authenticated caller, as the
+backstop.
+
+Load order and its residual risks. The chains register at the lowest auto-configuration order, so an extension's
+own chain or extractor is registered first and ours back off to it; and ahead of Boot's own web-security
+configurations (servlet, management, OAuth2 resource server, OAuth2 client, authorization server and SAML), so
+that their "no `SecurityFilterChain`" conditions see ours. The extractor is registered with the starter itself,
+after extensions. The class never declares `after = DataPrismAutoConfiguration`.
+
+1. "Application chain" includes a chain from an extension auto-configuration. One that matches only its own
+   paths removes our catch-all and leaves the other paths of the host with no chain from us, while the MCP path
+   stays protected.
+2. An extension chain that sorts after Boot's security classes still meets ours first. The extension declares
+   `beforeName` `io.github.aindriub.dataprism.spring.boot.McpSecurityWiring`.
+3. Boot's OAuth2 login, SAML and authorization-server default chains back off to ours, so an application that
+   uses them defines its own chain.
 
 ## Oversight, re-identification and the operator surface
 
@@ -1262,7 +1308,7 @@ headings) is listed there, not here.
 |---|---|
 | `INVALID_TRANSPORT` | `dataprism.transport.mode` is not `http` or `stdio` |
 | `FIXTURE_DEVELOPMENT_STDIO_ONLY` | `dataprism.transport.fixture-development` is set with a mode other than `stdio` |
-| `INVALID_HTTP_PATH` | a configured HTTP path does not start with `/`, contains `//`, or contains `?` |
+| `INVALID_HTTP_PATH` | a configured HTTP path does not start with `/`, is exactly `/`, contains `//`, contains `?`, or (for `dataprism.transport.http.path`) contains `*`; the message names the property, never its value |
 | `MISSING_CALLER_CONTEXT_EXTRACTOR` | the HTTP transport is on and no `McpTransportContextExtractor<HttpServletRequest>` bean exists |
 | `MISSING_JWT_ISSUER`, `MISSING_JWT_AUDIENCE` | a protected deployment without `spring.security.oauth2.resourceserver.jwt.issuer-uri` or `audiences` |
 | `JWT_SETTINGS_MOVED` | any key under `dataprism.security.jwt` is set; the JWT settings are `spring.security.oauth2.resourceserver.jwt.*` |
@@ -1314,7 +1360,8 @@ headings) is listed there, not here.
 |---|---|
 | `MISSING_METRICS_SINK`, `UNKNOWN_METRICS_SINK` | `dataprism.metrics.sink` is absent, or is not `micrometer` |
 | `INVALID_METRICS_REFERENCE` | `dataprism.metrics.registry-reference` is blank |
-| `MISSING_METRICS_BINDING` | no metrics binding bean is available |
+| `MISSING_METRICS_BINDING` | no metrics binding bean is available: with Micrometer on the classpath, there is no `MeterRegistry` bean and no `PrivacyMetrics` bean of the application's own |
+| `MISSING_MCP_SECURITY` | a servlet application on the HTTP transport has no MCP security chain: Spring Security's web classes or the OAuth2 resource server's JWT classes are not on the classpath, or `McpSecurityWiring` was excluded. See [Auto-configured beans](#auto-configured-beans) |
 | `AUDIT_JSON_PROJECTION_WITHOUT_BUILT_IN_SINK` | `dataprism.audit.output.json-directory` is set with `sink: hash-chained` while an application `AuditSink` bean replaces the built-in sink, so nothing would write to the directory. Remove the application sink or the `json-directory`. See [Migrating from 0.5.x to 0.6.0](migration-0.6.md) |
 | `AUDIT_JSON_PROJECTION_MISSING` | `json-directory` is set but the framework's JSON projection bean is not registered, for example because it was overridden. See [Migrating from 0.5.x to 0.6.0](migration-0.6.md) |
 | `LEGACY_OVERSIGHT_STATE` | a Hazelcast member starts and the cluster's oversight map still holds a scope pause written by 0.7.x, which 0.8 does not read. The message names no scope. The fix is a full restart of every member, which clears the cluster state; a rolling upgrade is not supported. See [Migrating from 0.7.x to 0.8.0](migration-0.8.md#breaking-a-hazelcast-cluster-needs-a-full-restart-from-07) |

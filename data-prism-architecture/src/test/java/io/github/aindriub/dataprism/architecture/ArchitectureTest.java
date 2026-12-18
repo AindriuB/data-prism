@@ -14,6 +14,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -687,10 +688,17 @@ class ArchitectureTest {
      * task 159 moved them into {@code ..dataprism.spring.boot.jwt..}. They are
      * still named rather than exempted by package, so a future class added to
      * that package cannot depend on Spring Security unnoticed.
+     *
+     * <p>{@code McpSecurityWiring} is the third such edge (task 276): it declares the MCP and catch-all filter
+     * chains for an application that writes none, which is the same HTTP resource-server edge the example and the
+     * server build by hand. It is package-private, so it is named by its class name, with its nested classes, and
+     * never by package. Its Spring Security use stays in that one class.
      */
     private static final ArchRule ONLY_THE_EXAMPLE_DEPENDS_ON_SPRING_SECURITY = noClasses()
             .that(DescribedPredicate.not(JavaClass.Predicates.belongToAnyOf(
                     JwtDecoderSupport.class, JwtCallerContextExtractor.class)))
+            .and(DescribedPredicate.not(HasName.Predicates.nameMatching(
+                    "io\\.github\\.aindriub\\.dataprism\\.spring\\.boot\\.McpSecurityWiring(\\$.*)?")))
             .and().resideOutsideOfPackages("..dataprism.example..", "..dataprism.server..")
             .should().dependOnClassesThat().resideInAPackage("org.springframework.security..")
             .allowEmptyShould(true);

@@ -58,7 +58,8 @@ class ClusterPauseGaugeWiringTest {
         List<String> all = new ArrayList<>();
         p.forEach((k, v) -> all.add(k + "=" + v));
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(RecordingMetrics.class)
                 .withPropertyValues(OversightConfigurationTest.base("embedded"))
                 .withPropertyValues(all.toArray(String[]::new));

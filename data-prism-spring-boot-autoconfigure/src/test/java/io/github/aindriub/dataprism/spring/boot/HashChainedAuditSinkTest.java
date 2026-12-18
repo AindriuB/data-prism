@@ -42,7 +42,8 @@ class HashChainedAuditSinkTest {
         Path file = tempDir.resolve("audit.log");
 
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class)
                 .withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=hash-chained", "dataprism.audit.file-path=" + file)
@@ -79,7 +80,8 @@ class HashChainedAuditSinkTest {
     @Test
     void a_writer_id_containing_the_instance_id_separator_is_refused_at_startup() {
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class)
                 .withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=slf4j", "dataprism.audit.writer-id=host/1")
@@ -101,7 +103,8 @@ class HashChainedAuditSinkTest {
     @Test
     void a_blank_writer_id_is_refused_at_startup() {
         new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ReviewedHttpIntegrationsWithoutAudit.class)
                 .withPropertyValues(valid())
                 .withPropertyValues("dataprism.audit.sink=slf4j", "dataprism.audit.writer-id=")

@@ -57,7 +57,8 @@ class CorrelationConfigurationTest {
 
     private static WebApplicationContextRunner runner() {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(AuditRetentionConfigurationTest.Integrations.class)
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())
                 .withPropertyValues("dataprism.audit.sink=slf4j");
@@ -300,7 +301,8 @@ class CorrelationConfigurationTest {
         AUDITED.clear();
         INVOKED.clear();
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(ServedIntegrations.class)
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())
                 .withPropertyValues("dataprism.audit.sink=approved-sink",

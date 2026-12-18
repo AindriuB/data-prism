@@ -504,6 +504,7 @@ Surface: `DataPrismConfigurationException` / `PrivacyClusterRefusal` at context 
 | `MISSING_JWT_AUDIENCE` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:434 | no |  |
 | `MISSING_JWT_ISSUER` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:433 | no |  |
 | `MISSING_KEY_PROVIDER` | shipped | 0.1.0 | server:ServerIntegrationsConfiguration.java:54 | no | also raised by the packaged server's environment resolver for a `provider-reference` key (cluster, name or privacy HMAC), naming the property, via `HmacKeyReferenceResolver.resolveProviderReference` (task 222 review round 2, 2026-10-23) |
+| `MISSING_MCP_SECURITY` | shipped | 0.9.0 | spring-boot-autoconfigure:McpSecurityWiring.java | no | a servlet application on the HTTP transport has no `dataPrismMcpSecurityChain`: Spring Security's web or JWT resource-server classes are not on the classpath, or `McpSecurityWiring` was excluded; the message names the class or the bean, never a value (task 276) |
 | `MISSING_METRICS_BINDING` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismContractValidator.java:104 | no |  |
 | `MISSING_METRICS_SINK` | shipped | 0.1.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:539 | no |  |
 | `MISSING_OPERATOR_SECURITY` | shipped | 0.4.0 | spring-boot-autoconfigure:DataPrismPropertiesValidator.java:402 | yes |  |

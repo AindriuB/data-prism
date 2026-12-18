@@ -145,7 +145,8 @@ class ClusterConfigurationTest {
 
     private static WebApplicationContextRunner runner(String topology, String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedHttpIntegrations.class)
                 .withPropertyValues(OversightConfigurationTest.base(topology))
                 .withPropertyValues(extra);

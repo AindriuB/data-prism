@@ -86,7 +86,8 @@ class AuditEventListenerWiringTest {
 
     private static WebApplicationContextRunner runner(String... extra) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(AuditRetentionConfigurationTest.Integrations.class)
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())
                 .withPropertyValues(extra);

@@ -36,7 +36,8 @@ class LinksConfigurationTest {
     private static final String KEY_REF = "dataprism.links.keys.lk1.environment-variable=LINK_REF";
 
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(LinkKeyConfigurationTest.ReviewedIntegrations.class)
             .withPropertyValues(OversightConfigurationTest.base("single-node"));
 

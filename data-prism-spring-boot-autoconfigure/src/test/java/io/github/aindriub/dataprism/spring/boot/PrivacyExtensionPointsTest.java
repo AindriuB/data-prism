@@ -30,6 +30,8 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
@@ -68,7 +70,7 @@ class PrivacyExtensionPointsTest {
      * #callerExtractor()} changed.
      */
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class,
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
                     io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withPropertyValues(valid());
 
@@ -117,6 +119,28 @@ class PrivacyExtensionPointsTest {
             assertThat(result).hasFailed();
             assertThat(result.getStartupFailure().getMessage()).contains("dataPrismIdentityResolverGuard");
         });
+    }
+
+    /** {@code FilterChainProxy} collects chains into a list: an application chain is added and removes nothing. */
+    @Test
+    void an_application_security_chain_is_added_beside_the_mcp_chain_and_cannot_remove_it() {
+        context.withUserConfiguration(DataPrismAutoConfigurationTest.ReviewedHttpIntegrations.class,
+                ApplicationChain.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBeansOfType(SecurityFilterChain.class))
+                    .containsOnlyKeys("dataPrismMcpSecurityChain", "applicationChain");
+            assertThat(PrivacyExtensionPoints.contractOf("dataPrismMcpSecurityChain").guard())
+                    .isEqualTo(PrivacyExtensionPoints.Guard.COMPETING_BEAN_REFUSAL);
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ApplicationChain {
+        @Bean SecurityFilterChain applicationChain(HttpSecurity http) throws Exception {
+            http.securityMatcher(request -> request.getRequestURI().startsWith("/admin/"))
+                    .authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll());
+            return http.build();
+        }
     }
 
     private static String rootMessage(Throwable failure) {

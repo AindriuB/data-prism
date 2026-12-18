@@ -59,7 +59,8 @@ class AuditEntityTypesConfigurationTest {
     private static WebApplicationContextRunner runner(String... extra) {
         AUDITED.clear();
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(Served.class)
                 .withPropertyValues(AuditRetentionConfigurationTest.valid())
                 .withPropertyValues("dataprism.audit.sink=approved-sink")

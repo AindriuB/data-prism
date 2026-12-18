@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class KeyResolverConfigurationTest {
 
     private final WebApplicationContextRunner context = new WebApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
             .withUserConfiguration(LinkKeyConfigurationTest.ReviewedIntegrations.class)
             .withPropertyValues(OversightConfigurationTest.base("single-node"))
             .withPropertyValues("dataprism.links.key-id=lk1", "dataprism.links.keys.lk1.environment-variable=LINK_REF",
@@ -106,7 +107,8 @@ class KeyResolverConfigurationTest {
     void an_out_of_range_value_refuses_startup_with_the_invalid_family_code_naming_only_the_property(String key,
                                                                                                     String value) {
         for (WebApplicationContextRunner runner : List.of(context,
-                new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+                new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                         .withUserConfiguration(LinkKeyConfigurationTest.ReviewedIntegrations.class)
                         .withPropertyValues(OversightConfigurationTest.base("single-node")))) {
             runner.withPropertyValues("dataprism.key-resolvers." + key + "=" + value).run(result -> {
@@ -175,7 +177,8 @@ class KeyResolverConfigurationTest {
 
     @Test
     void with_links_off_application_resolvers_are_not_collected_and_nothing_is_warned(CapturedOutput output) {
-        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class))
+        new WebApplicationContextRunner().withConfiguration(AutoConfigurations.of(DataPrismAutoConfiguration.class, McpSecurityWiring.class,
+                        io.github.aindriub.dataprism.spring.boot.jwt.JwtDecoderSupport.Configuration.class))
                 .withUserConfiguration(LinkKeyConfigurationTest.ReviewedIntegrations.class, TwoForOnePair.class)
                 .withPropertyValues(OversightConfigurationTest.base("single-node")).run(result -> {
                     assertThat(result).hasNotFailed();

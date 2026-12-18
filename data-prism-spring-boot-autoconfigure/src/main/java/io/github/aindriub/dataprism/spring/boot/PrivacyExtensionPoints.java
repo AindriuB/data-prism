@@ -147,7 +147,14 @@ public final class PrivacyExtensionPoints {
             entry("dataPrismReidentificationPolicy", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismReidentificationService", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismReidentificationIndexFeed", Classification.REPLACEABLE, Guard.NONE),
-            entry("dataPrismPassThroughIdentityResolver", Classification.REPLACEABLE, Guard.NONE));
+            entry("dataPrismPassThroughIdentityResolver", Classification.REPLACEABLE, Guard.NONE),
+            entry("dataPrismMcpSecurityPreflight", Classification.REPLACEABLE, Guard.NONE),
+            // FilterChainProxy collects chains into a list: an application chain is added beside ours and cannot
+            // remove it. The catch-all chain and the extractor are replaceable, as the starter-onboarding spec decides.
+            entry("dataPrismMcpSecurityChain", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
+            entry("dataPrismCatchAllSecurityChain", Classification.REPLACEABLE, Guard.NONE),
+            entry("dataPrismJwtCallerContextExtractor", Classification.REPLACEABLE, Guard.NONE),
+            entry("dataPrismPrivacyMetrics", Classification.REPLACEABLE, Guard.NONE));
 
     /** @throws IllegalStateException if {@code beanMethodName} has no checked-in row. */
     public static BeanContract contractOf(String beanMethodName) {

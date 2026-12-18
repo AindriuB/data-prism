@@ -101,7 +101,7 @@ is written to the reverse map.
   unwrapped, so its entries are never written where `ScopeIdentityIndex` reads and every request
   returns `REIDENTIFICATION_NOT_FOUND`.
 - A reverse-map write failure is not reported as a distinct metric. It shows only as one identity
-  cache miss on the application's `PrivacyMetrics` bean, which is indistinguishable from a healthy
+  cache miss on the `PrivacyMetrics` bean, which is indistinguishable from a healthy
   miss, plus a WARN log line ("identity cache unavailable").
 - The reverse map holds subject ids only, keyed by scope, namespace and pseudonym, and the entry ends
   with its scope.
