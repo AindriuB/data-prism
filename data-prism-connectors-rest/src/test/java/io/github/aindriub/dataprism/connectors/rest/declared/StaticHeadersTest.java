@@ -59,7 +59,7 @@ class StaticHeadersTest {
     @ValueSource(strings = {"Basic abc", "Bearer abc", "Digest username=\"a\"", "Token abc",
             "AWS4-HMAC-SHA256 Credential=a", "Negotiate abc", "NTLM abc", "HOBA abc", "Mutual abc", "SCRAM-SHA-1 abc",
             "SCRAM-SHA-256 abc", "vapid abc", "DPoP abc", "ApiKey abc", "Hawk abc", "bearer abc", "BASIC abc",
-            "Bearer", "token",
+            "Bearer", "token", "client/1.0 Bearer x", "agent/1 basic x",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"})
     @DisplayName("an allowed name whose value is a credential is refused, without showing the value")
     void refusedByValue(String value) {
@@ -102,6 +102,14 @@ class StaticHeadersTest {
     }
 
     @Test
+    @DisplayName("a credential in contentType or accept refuses at startup through the probe, with no request sent")
+    void probeRefuses() {
+        refused(Fixtures.ContentTypeCredential.class, "Content-Type");
+        refused(Fixtures.AcceptCredential.class, "Accept");
+        assertThat(server.seen).isEmpty();
+    }
+
+    @Test
     @DisplayName("accepted headers start the context, on the exchange and on the interface")
     void wiredAccepted() {
         server.runner(Fixtures.MethodHeaderAccepted.class).run(context -> assertThat(context).hasNotFailed());
@@ -116,7 +124,6 @@ class StaticHeadersTest {
         refused(Fixtures.MethodHeaderByValue.class, "User-Agent");
         refused(Fixtures.TypeHeaderByValue.class, "User-Agent");
         refused(Fixtures.SessionHeaderParam.class, "X-Session-Id");
-        refused(Fixtures.StackedSessionHeaderParam.class, "X-Session-Id");
         refused(Fixtures.CommaListHeader.class, "User-Agent");
     }
 }

@@ -231,7 +231,8 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         requireSubjectPath(path, type, name);
         DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
         RestSource source = new RestSource(name, settings.baseUrl(), path, settings.timeout(), false, correlationHeader);
-        return restAdapter(source, settings.clientBuilder().build(), type);
+        return restAdapter(source,
+                settings.clientBuilder("source " + name, null, source.correlationHeader()).build(), type);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -273,18 +274,67 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             headers.addAll(Arrays.asList(onType.headers()));
         }
         StaticHeaders.checkStatic(at, headers);
-        Function<String, Object> argument = argumentOf(method, at, name);
+        Argument argument = argumentOf(method, at, name);
 
         DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
                 correlationHeader).correlationHeader();
-        RestClient client = settings.clientBuilder().baseUrl(settings.baseUrl().toString()).build();
+        RestClient client = settings.clientBuilder(at, argument.headerName(), header)
+                .baseUrl(settings.baseUrl().toString()).build();
+        probe(type, method, at + " (source " + name + ")", argument, header, settings.baseUrl());
         Object proxy = proxyOf(client, type);
         Function<ExternalCorrelationId, Object> perCall = header == null ? null
                 : id -> proxyOf(client.mutate().requestInterceptor(new FixedCorrelationInterceptor(header, id)).build(),
                         type);
-        return adapter(name, model, proxy, method, argument, perCall);
+        return adapter(name, model, proxy, method, argument.fn(), perCall);
+    }
+
+    private static final String PROBE_SUBJECT = "probe-subject-3f9a1c";
+    private static final String PROBE_CORRELATION = "ab12cd34ef56ab78cd90";
+
+    /**
+     * Drives one call through the {@link OutboundHeaderGuard} over a transport that never touches the network,
+     * so a declaration whose final headers break the guard refuses at startup. A body record whose constructor
+     * rejects the probe subject refuses too (fail closed).
+     */
+    private static void probe(Class<?> type, Method method, String at, Argument argument, String correlationHeader,
+            URI baseUrl) {
+        Object arg;
+        try {
+            arg = argument.fn().apply(PROBE_SUBJECT);
+        } catch (RuntimeException e) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+                    + " cannot build its request body from a probe subject; its constructor must accept any String");
+        }
+        OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
+                correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION);
+        RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
+        invokeProbe(proxyOf(client, type), method, arg, at);
+        if (correlationHeader != null) {
+            var id = io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy
+                    .opaque(io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN)
+                    .validate(PROBE_CORRELATION).orElseThrow();
+            invokeProbe(proxyOf(client.mutate().requestInterceptor(new FixedCorrelationInterceptor(correlationHeader, id))
+                    .build(), type), method, arg, at);
+        }
+    }
+
+    private static void invokeProbe(Object proxy, Method method, Object arg, String at) {
+        try {
+            method.setAccessible(true);
+            method.invoke(proxy, arg);
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof IllegalStateException refusal && refusal.getMessage() != null
+                    && refusal.getMessage().startsWith(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED + ":")) {
+                throw refusal;
+            }
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " could not be exercised by the startup probe ("
+                    + (cause == null ? "unknown" : cause.getClass().getSimpleName()) + ")");
+        } catch (IllegalAccessException e) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " is not callable by the startup probe");
+        }
     }
 
     private static Object proxyOf(RestClient client, Class<?> type) {
@@ -297,27 +347,41 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         return new HttpInterfaceDataSourceAdapter(name, model, proxy, method, argument, perCall);
     }
 
-    /** How the subject id becomes the method's one argument; any other shape is refused. */
-    private static Function<String, Object> argumentOf(Method method, String at, String name) {
+    /** How the subject id becomes the method's one argument, and the header that carries it, if any. */
+    private record Argument(Function<String, Object> fn, String headerName) {
+    }
+
+    private static final List<Class<? extends java.lang.annotation.Annotation>> BINDINGS = List.of(
+            RequestHeader.class, RequestBody.class, PathVariable.class, RequestParam.class,
+            org.springframework.web.bind.annotation.RequestPart.class,
+            org.springframework.web.bind.annotation.CookieValue.class,
+            org.springframework.web.bind.annotation.RequestAttribute.class);
+
+    /** Any other shape is refused. */
+    private static Argument argumentOf(Method method, String at, String name) {
         Parameter[] parameters = method.getParameters();
         if (parameters.length != 1) {
             throw refusedShape(at, name, "must take exactly one parameter, the subject id");
         }
         Parameter parameter = parameters[0];
+        if (BINDINGS.stream().filter(binding -> AnnotatedElementUtils.hasAnnotation(parameter, binding)).count() > 1) {
+            throw refusedShape(at, name, "has a parameter with more than one Spring binding annotation");
+        }
         Class<?> type = parameter.getType();
         boolean body = AnnotatedElementUtils.hasAnnotation(parameter, RequestBody.class);
         if (type == String.class) {
             boolean headerParam = AnnotatedElementUtils.hasAnnotation(parameter, RequestHeader.class);
             if (!headerParam && (body || AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class)
                     || AnnotatedElementUtils.hasAnnotation(parameter, RequestParam.class))) {
-                return subject -> subject;
+                return new Argument(subject -> subject, null);
             }
             if (headerParam) {
                 MergedAnnotation<RequestHeader> header =
                         org.springframework.core.annotation.MergedAnnotations.from(parameter).get(RequestHeader.class);
                 String headerName = header.getString("name");
-                StaticHeaders.checkSubjectHeaderName(at, headerName.isEmpty() ? parameter.getName() : headerName);
-                return subject -> subject;
+                String resolved = headerName.isEmpty() ? parameter.getName() : headerName;
+                StaticHeaders.checkSubjectHeaderName(at, resolved);
+                return new Argument(subject -> subject, resolved);
             }
             throw refusedShape(at, name, "has a String parameter without @PathVariable, @RequestParam,"
                     + " @RequestHeader or @RequestBody");
@@ -330,13 +394,13 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             try {
                 Constructor<?> canonical = type.getDeclaredConstructor(String.class);
                 canonical.setAccessible(true);
-                return subject -> {
+                return new Argument(subject -> {
                     try {
                         return canonical.newInstance(subject);
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException("could not build the request body for source " + name, e);
                     }
-                };
+                }, null);
             } catch (NoSuchMethodException e) {
                 throw refusedShape(at, name, "has a record body without a canonical constructor");
             }

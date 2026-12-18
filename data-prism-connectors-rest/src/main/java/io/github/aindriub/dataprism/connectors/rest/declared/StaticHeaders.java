@@ -29,10 +29,11 @@ final class StaticHeaders {
             .map(name -> name.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private static final Pattern CREDENTIAL_SCHEME = Pattern.compile(
-            "^(Basic|Bearer|Digest|Token|AWS4-HMAC-SHA256|Negotiate|NTLM|HOBA|Mutual|SCRAM-SHA-1|SCRAM-SHA-256|"
+            "(Basic|Bearer|Digest|Token|AWS4-HMAC-SHA256|Negotiate|NTLM|HOBA|Mutual|SCRAM-SHA-1|SCRAM-SHA-256|"
                     + "vapid|DPoP|ApiKey|Hawk)(\\s|$)", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern JWT = Pattern.compile("^eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$");
+    private static final Pattern JWT = Pattern.compile(
+            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*");
 
     /** Words that make a header name a credential carrier once it is split into tokens. */
     private static final Set<String> CREDENTIAL_TOKENS = Set.of("authorization", "auth", "cookie", "token",
@@ -55,15 +56,17 @@ final class StaticHeaders {
                         owner + " sets a static header that is not on the allowlist: " + safe(name));
             }
             // Spring splits the value on commas before sending, so each element is checked on its own.
-            if (Arrays.stream(value.split(",", -1)).map(String::trim).anyMatch(StaticHeaders::looksLikeCredential)) {
+            if (hasCredentialElement(value)) {
                 throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
                         owner + " sets the static header " + safe(name) + " to a value shaped like a credential");
             }
         }
     }
 
-    private static boolean looksLikeCredential(String value) {
-        return CREDENTIAL_SCHEME.matcher(value).find() || JWT.matcher(value).matches();
+    /** True if any comma-separated element contains a credential scheme or a JWT shape, anywhere in it. */
+    static boolean hasCredentialElement(String value) {
+        return Arrays.stream(value.split(",", -1)).map(String::trim)
+                .anyMatch(element -> CREDENTIAL_SCHEME.matcher(element).find() || JWT.matcher(element).find());
     }
 
     /** A {@code @RequestHeader} parameter carries the subject id: its name must end in {@code -Id} and name no credential. */
@@ -81,7 +84,7 @@ final class StaticHeaders {
     }
 
     /** A header name is shown only if it is a plain token; anything else could carry a value. */
-    private static String safe(String name) {
+    static String safe(String name) {
         return name.matches("[A-Za-z0-9-]{1,64}") ? name : "<not shown>";
     }
 }

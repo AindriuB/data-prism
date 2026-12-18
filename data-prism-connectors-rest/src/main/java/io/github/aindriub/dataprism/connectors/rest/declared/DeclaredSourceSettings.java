@@ -83,12 +83,16 @@ record DeclaredSourceSettings(URI baseUrl, Duration timeout) {
         return uri;
     }
 
-    /** A client whose connect and read both stop at the timeout, and which follows no redirect. */
-    RestClient.Builder clientBuilder() {
+    /**
+     * A client whose connect and read both stop at the timeout, and which follows no redirect. Its request
+     * factory is wrapped in the {@link OutboundHeaderGuard}, the one check of what the source sends.
+     */
+    RestClient.Builder clientBuilder(String owner, String subjectHeader, String correlationHeader) {
         HttpClient http = HttpClient.newBuilder().connectTimeout(timeout)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(timeout);
-        return RestClient.builder().requestFactory(factory);
+        return RestClient.builder()
+                .requestFactory(new OutboundHeaderGuard(owner, factory, subjectHeader, correlationHeader, null, null));
     }
 }

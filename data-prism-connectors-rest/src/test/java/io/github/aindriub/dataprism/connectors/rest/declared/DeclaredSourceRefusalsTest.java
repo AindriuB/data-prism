@@ -78,7 +78,12 @@ class DeclaredSourceRefusalsTest {
                 Arguments.of(Fixtures.MapBody.class, "lookup"),
                 Arguments.of(Fixtures.OptionalReturn.class, "lookup"),
                 Arguments.of(Fixtures.UnexposedReturn.class, "lookup"),
-                Arguments.of(Fixtures.AbsoluteUrl.class, "lookup"));
+                Arguments.of(Fixtures.AbsoluteUrl.class, "lookup"),
+                // two Spring binding annotations on one parameter (f-1v0h, f-tt23)
+                Arguments.of(Fixtures.RecordBodyAlsoHeader.class, "lookup"),
+                Arguments.of(Fixtures.StackedSessionHeaderParam.class, "lookup"),
+                // the probe's sentinel subject is rejected by the record's constructor: fail closed
+                Arguments.of(Fixtures.StrictBody.class, "lookup"));
     }
 
     @ParameterizedTest(name = "{0}")

@@ -34,7 +34,8 @@ dataprism:
       timeout: 2s
 ```
 
-This means `GET <base-url>/loans/<subject>`. `path` is required, relative, and
+This means `GET <base-url>/loans/<subject>`. `name` must match
+`[a-z][a-z0-9-]{0,63}` (so `loans` or `loan-api`, not `Loans` or `loan_api`). `path` is required, relative, and
 holds exactly one `{subject}` segment, with no scheme, host, query or fragment.
 The subject is one encoded path segment, so `../../admin?x=1#f` cannot escape.
 A 404 is "no data" and does not count against the circuit breaker. If the
@@ -67,7 +68,21 @@ type), and its `url` is relative. A `@RequestHeader` parameter name must end in
 headers (`@HttpExchange(headers = ...)`, on the method or the interface) are
 limited to `Accept`, `Accept-Language`, `Content-Type`, `User-Agent`,
 `X-Client-Name`, `X-Client-Version`, `Api-Version` and `X-Api-Version`, and
-their value may not be a credential. Credentials never go in source code.
+their value may not be a credential: no element of it may contain, anywhere,
+a scheme such as `Bearer` or a JWT shape (`client/1.0 Bearer x` is refused).
+Credentials never go in source code.
+
+One guard checks what is actually sent. It wraps the client's request factory
+and, before anything leaves, refuses with `SOURCE_HEADER_NOT_ALLOWED` if a
+header name is not on the allowlist (or the subject header, the correlation
+header or the client's own `Content-Length`), if the subject or correlation
+value appears in any other header, or if any other header value holds a
+credential-shaped element (this covers `contentType` and `accept` too). At
+startup the registrar runs one probe call per declared method through the guard
+over a transport that sends nothing, so a bad declaration refuses at startup. A
+`@RequestBody` record whose constructor rejects the probe's sample subject also
+refuses (`INVALID_DECLARED_SOURCE`). A parameter with more than one Spring
+binding annotation (`@RequestBody @RequestHeader(...)`, say) is refused.
 
 ### Refusals
 
@@ -76,7 +91,8 @@ Each is a startup refusal naming the class and source, never a configured value.
 | Code | When |
 |---|---|
 | `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to |
-| `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, or a subject header with a disallowed name |
+| `INVALID_SOURCE_NAME` | a `name` outside `[a-z][a-z0-9-]{0,63}`, refused before any `dataprism.sources.<name>` lookup |
+| `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, a subject header with a disallowed name, or a final request header the guard refuses (at startup through the probe) |
 | `UNSUPPORTED_SOURCE_SETTING` | `mtls.*` or `service-credential-reference` set on a declared source: no reviewed resolver reads them |
 | `INVALID_SOURCE_URL` | `dataprism.sources.<name>.base-url` missing or not an approved HTTPS URI |
 | `INVALID_SOURCE_TIMEOUT` | `dataprism.sources.<name>.timeout` missing or not positive |

@@ -240,4 +240,39 @@ final class Fixtures {
         @GetExchange("/loans")
         Loan lookup(@RequestParam("id") String id);
     }
+
+    // ---- the outbound guard and the startup probe ----
+
+    @DataPrismSource(name = "loans")
+    interface ContentTypeCredential {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json;note=\"Bearer sentinel-secret-value\"")
+        Loan lookup(@RequestBody LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface AcceptCredential {
+        @GetExchange(url = "/loans", accept = "application/json;note=\"Bearer sentinel-secret-value\"")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface RecordBodyAlsoHeader {
+        @PostExchange("/loans/lookup")
+        Loan lookup(@RequestBody @RequestHeader("Authorization") LoanQuery query);
+    }
+
+    /** A record whose constructor rejects any subject that is not a loan id: the probe's sentinel is not one. */
+    record StrictQuery(String loanId) {
+        StrictQuery {
+            if (!loanId.matches("L-\\d+")) {
+                throw new IllegalArgumentException("not a loan id");
+            }
+        }
+    }
+
+    @DataPrismSource(name = "loans")
+    interface StrictBody {
+        @PostExchange("/loans/lookup")
+        Loan lookup(@RequestBody StrictQuery query);
+    }
 }
