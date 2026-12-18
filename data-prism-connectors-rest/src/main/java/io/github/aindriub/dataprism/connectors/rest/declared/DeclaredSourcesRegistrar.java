@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.DataPrismSource;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
 import io.github.aindriub.dataprism.connectors.rest.RestSource;
+import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
@@ -278,20 +279,22 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
                 correlationHeader).correlationHeader();
-        CallScopedCorrelation correlation = header == null ? null : new CallScopedCorrelation(header);
-        RestClient.Builder builder = settings.clientBuilder().baseUrl(settings.baseUrl().toString());
-        if (correlation != null) {
-            builder.requestInterceptor(correlation);
-        }
-        Object proxy = HttpServiceProxyFactory.builderFor(RestClientAdapter.create(builder.build()))
-                .build().createClient(type);
-        return adapter(name, model, proxy, method, argument, correlation);
+        RestClient client = settings.clientBuilder().baseUrl(settings.baseUrl().toString()).build();
+        Object proxy = proxyOf(client, type);
+        Function<ExternalCorrelationId, Object> perCall = header == null ? null
+                : id -> proxyOf(client.mutate().requestInterceptor(new FixedCorrelationInterceptor(header, id)).build(),
+                        type);
+        return adapter(name, model, proxy, method, argument, perCall);
+    }
+
+    private static Object proxyOf(RestClient client, Class<?> type) {
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client)).build().createClient(type);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static DataSourceAdapter<?> adapter(String name, Class<?> model, Object proxy, Method method,
-            Function<String, Object> argument, CallScopedCorrelation correlation) {
-        return new HttpInterfaceDataSourceAdapter(name, model, proxy, method, argument, correlation);
+            Function<String, Object> argument, Function<ExternalCorrelationId, Object> perCall) {
+        return new HttpInterfaceDataSourceAdapter(name, model, proxy, method, argument, perCall);
     }
 
     /** How the subject id becomes the method's one argument; any other shape is refused. */

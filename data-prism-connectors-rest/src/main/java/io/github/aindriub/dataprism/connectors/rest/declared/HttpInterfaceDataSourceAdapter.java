@@ -8,6 +8,8 @@ import org.springframework.web.client.HttpClientErrorException;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+
 import java.util.function.Function;
 
 /**
@@ -20,19 +22,19 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
 
     private final String name;
     private final Class<T> responseType;
+    private final Function<ExternalCorrelationId, Object> proxies;
     private final Object proxy;
     private final Method exchange;
     private final Function<String, Object> argument;
-    private final CallScopedCorrelation correlation;
 
     HttpInterfaceDataSourceAdapter(String name, Class<T> responseType, Object proxy, Method exchange,
-            Function<String, Object> argument, CallScopedCorrelation correlation) {
+            Function<String, Object> argument, Function<ExternalCorrelationId, Object> proxies) {
         this.name = name;
         this.responseType = responseType;
         this.proxy = proxy;
         this.exchange = exchange;
         this.argument = argument;
-        this.correlation = correlation;
+        this.proxies = proxies;
         exchange.setAccessible(true);
     }
 
@@ -50,10 +52,10 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
     public T fetch(DataRequest request) {
         Object arg = argument.apply(request.subjectId());
         try {
-            if (correlation != null) {
-                request.context().externalCorrelationId().ifPresent(correlation::bind);
-            }
-            return responseType.cast(exchange.invoke(proxy, arg));
+            // With a correlation header and an id, a proxy built for this call alone; otherwise the shared one.
+            Object target = proxies == null ? proxy
+                    : request.context().externalCorrelationId().map(proxies).orElse(proxy);
+            return responseType.cast(exchange.invoke(target, arg));
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof HttpClientErrorException.NotFound) {
                 // Names the source, never the subject.
@@ -69,10 +71,6 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
             throw new IllegalStateException("source " + name + " failed", failure.getCause());
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("source " + name + " exchange method is not callable", e);
-        } finally {
-            if (correlation != null) {
-                correlation.clear();
-            }
         }
     }
 }
