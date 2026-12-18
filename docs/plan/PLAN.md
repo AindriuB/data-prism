@@ -476,7 +476,10 @@ Open findings of 276, none with a brief yet:
 - f-vss9 (P3): delete the unused `UkCoMcp.ConditionalChain` and `UkCoMcp.UnconditionalChain` fixtures and the Javadoc naming an any-request chain.
 - f-e2g4 (NOTE): `docs/configuration.md:1023-1028` does not say that leaving only `MetricsWiring` in starts a stray `dataPrismPrivacyMetrics` bean.
 - Align `ServerSecurityConfiguration` to the decoded servlet path the starter's MCP chain uses (owner decision 2026-12-17, f-6drb).
-- Load the trust store into the JWKS client in `McpHttpEndToEndTest` instead of `javax.net.ssl.trustStore*` system properties (owner decision 2026-12-18); see `known-flakes.md`.
+- Task 324 landed (merge `d03fae4b`): the integration tests' JWKS clients use their own trust store, not `javax.net.ssl.*` properties. Open follow-ups:
+  - f-j1ap (P3): the Javadoc on `LinkHttpRun.shared()` at `PiiLogScanTest.java:1421` still gives the old default-`SSLContext` reason.
+  - f-nmbh (P3): the AC3 test `@DisplayName` at `McpHttpEndToEndTest.java:365` says "not the starter's" but the test asserts the starter's MCP chain is present.
+  - f-cbbt (P3): the comment at `UndeclaredKeyFixture.java:183` says `McpHttpEndToEndTest` sets the default `SSLContext` itself; it no longer does.
 - `docs/workflow.md:152` names the required check as `build`; it is now `ci-gate`.
 - NOTEs, no action planned: f-s4s6 (standalone server with the sink unset uses the starter's `dataPrismPrivacyMetrics`, not `ServerPrivacyMetrics`; same meters), f-w8aq (`McpSecurityPreflight` checks the MCP chain by bean name only), f-qmsv (`a_non_web_application_does_not_raise_missing_mcp_security` passes without the condition, since `MCP_TRANSPORT_UNAVAILABLE` pre-empts), f-v7xb (`with_only_the_first_two_classes_excluded_startup_fails` asserts no cause), f-s69p (the stdio case of `MISSING_MCP_SECURITY` is covered only indirectly), f-kfm8 (the metrics load-order test does not run full startup with the validator).
 
