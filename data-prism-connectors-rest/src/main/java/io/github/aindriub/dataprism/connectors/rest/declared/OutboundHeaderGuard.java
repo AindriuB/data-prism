@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -77,13 +78,13 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
      */
     OutboundHeaderGuard forCall(String subject, String correlation, Map<String, List<String>> fixed) {
         return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, subject, correlation,
-                java.util.Objects.requireNonNull(fixed, "fixed"), base);
+                Objects.requireNonNull(fixed, "fixed"), base);
     }
 
     /** The same guard, but it also refuses any request whose URI leaves {@code base} (host, port or path prefix). */
     OutboundHeaderGuard within(URI base) {
         return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, watchedSubject,
-                watchedCorrelation, fixed, java.util.Objects.requireNonNull(base, "base"));
+                watchedCorrelation, fixed, Objects.requireNonNull(base, "base"));
     }
 
     /** This guard, but it records the fixed headers it sees; for the startup probe. */

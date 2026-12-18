@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest.declared;
 
+import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import org.slf4j.Logger;
@@ -8,8 +9,6 @@ import org.springframework.web.client.HttpClientErrorException;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
-
 import java.util.function.BiFunction;
 import java.util.function.Function;
 

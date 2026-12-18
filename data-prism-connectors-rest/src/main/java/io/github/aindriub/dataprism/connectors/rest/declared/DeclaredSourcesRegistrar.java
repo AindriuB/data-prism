@@ -6,6 +6,9 @@ import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
 import io.github.aindriub.dataprism.connectors.rest.RestSource;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -19,20 +22,26 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.ResolvableType;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.util.ClassUtils;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
@@ -48,6 +57,7 @@ import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static io.github.aindriub.dataprism.connectors.rest.declared.DeclaredSourceRefusal.INVALID_DECLARED_SOURCE;
@@ -108,16 +118,13 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                         + " is declared twice: " + byName.get(name).getName() + " and " + type.getName());
             }
         }
-        String correlationHeader = outboundHeader();
         for (Map.Entry<String, Class<?>> entry : byName.entrySet()) {
             String name = entry.getKey();
             Class<?> type = entry.getValue();
-            DataSourceAdapter<?> adapter = type.isInterface()
-                    ? interfaceAdapter(type, name, correlationHeader)
-                    : recordAdapter(type, name, correlationHeader);
-            Class<?> model = adapter.responseType();
-            RootBeanDefinition definition = definitionOf(adapter);
-            definition.setTargetType(ResolvableType.forClassWithGenerics(DataSourceAdapter.class, model));
+            // Shape checks run now; settings are bound when the singleton is created, after @PropertySource.
+            Plan plan = type.isInterface() ? interfaceAdapter(type, name) : recordAdapter(type, name);
+            RootBeanDefinition definition = definitionOf(plan.build());
+            definition.setTargetType(ResolvableType.forClassWithGenerics(DataSourceAdapter.class, plan.model()));
             registry.registerBeanDefinition(BEAN_PREFIX + name, definition);
         }
         Set<String> names = Set.copyOf(byName.keySet());
@@ -127,8 +134,12 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static RootBeanDefinition definitionOf(DataSourceAdapter<?> adapter) {
-        return new RootBeanDefinition((Class) adapter.getClass(), (java.util.function.Supplier) () -> adapter);
+    private static RootBeanDefinition definitionOf(Supplier<DataSourceAdapter<?>> build) {
+        return new RootBeanDefinition((Class) DataSourceAdapter.class, (Supplier) build);
+    }
+
+    /** The response record, known at registration, and how to build the adapter once settings are readable. */
+    private record Plan(Class<?> model, Supplier<DataSourceAdapter<?>> build) {
     }
 
     @Override
@@ -234,15 +245,18 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
 
     // ---- record route ----
 
-    private DataSourceAdapter<?> recordAdapter(Class<?> type, String name, String correlationHeader) {
+    private Plan recordAdapter(Class<?> type, String name) {
         String where = type.getName();
         requireExposedRecord(type, where, name);
         String path = type.getAnnotation(DataPrismSource.class).path();
         requireSubjectPath(path, type, name);
-        DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
-        RestSource source = new RestSource(name, settings.baseUrl(), path, settings.timeout(), false, correlationHeader);
-        return restAdapter(source,
-                settings.clientBuilder("source " + name, null, source.correlationHeader()).build(), type);
+        return new Plan(type, () -> {
+            DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
+            RestSource source = new RestSource(name, settings.baseUrl(), path, settings.timeout(), false,
+                    outboundHeader());
+            return restAdapter(source,
+                    settings.clientBuilder("source " + name, null, source.correlationHeader()).build(), type);
+        });
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -252,7 +266,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
 
     // ---- interface route ----
 
-    private DataSourceAdapter<?> interfaceAdapter(Class<?> type, String name, String correlationHeader) {
+    private Plan interfaceAdapter(Class<?> type, String name) {
         String where = type.getName();
         if (!type.getAnnotation(DataPrismSource.class).path().isEmpty()) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
@@ -285,7 +299,12 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         }
         StaticHeaders.checkStatic(at, headers);
         Argument argument = argumentOf(method, at, name);
+        return new Plan(model, () -> interfaceAdapter(type, name, method, at, model, argument));
+    }
 
+    private DataSourceAdapter<?> interfaceAdapter(Class<?> type, String name, Method method, String at,
+            Class<?> model, Argument argument) {
+        String correlationHeader = outboundHeader();
         DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
@@ -347,7 +366,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         try {
             method.setAccessible(true);
             method.invoke(proxy, arg);
-        } catch (java.lang.reflect.InvocationTargetException failure) {
+        } catch (InvocationTargetException failure) {
             Throwable cause = failure.getCause();
             if (cause instanceof IllegalStateException refusal && refusal.getMessage() != null
                     && (refusal.getMessage().startsWith(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED + ":")
@@ -375,11 +394,11 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     private record Argument(Function<String, Object> fn, String headerName) {
     }
 
-    private static final List<Class<? extends java.lang.annotation.Annotation>> BINDINGS = List.of(
+    private static final List<Class<? extends Annotation>> BINDINGS = List.of(
             RequestHeader.class, RequestBody.class, PathVariable.class, RequestParam.class,
-            org.springframework.web.bind.annotation.RequestPart.class,
-            org.springframework.web.bind.annotation.CookieValue.class,
-            org.springframework.web.bind.annotation.RequestAttribute.class);
+            RequestPart.class,
+            CookieValue.class,
+            RequestAttribute.class);
 
     /** Any other shape is refused. */
     private static Argument argumentOf(Method method, String at, String name) {
@@ -401,7 +420,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             }
             if (headerParam) {
                 MergedAnnotation<RequestHeader> header =
-                        org.springframework.core.annotation.MergedAnnotations.from(parameter).get(RequestHeader.class);
+                        MergedAnnotations.from(parameter).get(RequestHeader.class);
                 String headerName = header.getString("name");
                 String resolved = headerName.isEmpty() ? parameter.getName() : headerName;
                 StaticHeaders.checkSubjectHeaderName(at, resolved);
@@ -437,24 +456,23 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     }
 
     /** Refuses a declared name that another adapter, configured or hand-written, also answers to. */
-    static final class NameClashGuard implements SmartInitializingSingleton,
-            org.springframework.beans.factory.BeanFactoryAware {
+    static final class NameClashGuard implements SmartInitializingSingleton, BeanFactoryAware {
 
         private final Set<String> declared;
-        private org.springframework.beans.factory.BeanFactory beanFactory;
+        private BeanFactory beanFactory;
 
         NameClashGuard(Set<String> declared) {
             this.declared = declared;
         }
 
         @Override
-        public void setBeanFactory(org.springframework.beans.factory.BeanFactory beanFactory) {
+        public void setBeanFactory(BeanFactory beanFactory) {
             this.beanFactory = beanFactory;
         }
 
         @Override
         public void afterSingletonsInstantiated() {
-            if (!(beanFactory instanceof org.springframework.beans.factory.ListableBeanFactory listable)) {
+            if (!(beanFactory instanceof ListableBeanFactory listable)) {
                 return;
             }
             Map<String, Integer> seen = new TreeMap<>();
