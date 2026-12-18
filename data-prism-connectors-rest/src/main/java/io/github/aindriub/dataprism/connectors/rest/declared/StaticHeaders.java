@@ -33,7 +33,7 @@ final class StaticHeaders {
                     + "vapid|DPoP|ApiKey|Hawk)(\\s|$)", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern JWT = Pattern.compile(
-            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*");
+            "eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*");
 
     /** Words that make a header name a credential carrier once it is split into tokens. */
     private static final Set<String> CREDENTIAL_TOKENS = Set.of("authorization", "auth", "cookie", "token",

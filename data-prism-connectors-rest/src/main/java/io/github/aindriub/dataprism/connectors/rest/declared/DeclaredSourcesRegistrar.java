@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -280,14 +281,20 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
                 correlationHeader).correlationHeader();
-        RestClient client = settings.clientBuilder(at, argument.headerName(), header)
+        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header);
+        RestClient client = RestClient.builder().requestFactory(guard)
                 .baseUrl(settings.baseUrl().toString()).build();
         probe(type, method, at + " (source " + name + ")", argument, header, settings.baseUrl());
-        Object proxy = proxyOf(client, type);
-        Function<ExternalCorrelationId, Object> perCall = header == null ? null
-                : id -> proxyOf(client.mutate().requestInterceptor(new FixedCorrelationInterceptor(header, id)).build(),
-                        type);
-        return adapter(name, model, proxy, method, argument.fn(), perCall);
+        // Every call gets its own client whose guard watches that call's subject and correlation values.
+        BiFunction<String, ExternalCorrelationId, Object> perCall = (subject, id) -> {
+            RestClient.Builder call = client.mutate();
+            if (id != null && header != null) {
+                call.requestInterceptor(new FixedCorrelationInterceptor(header, id));
+            }
+            String sent = id == null || header == null ? null : id.childTraceparent().orElseGet(id::value);
+            return proxyOf(call.requestFactory(guard.forCall(subject, sent)).build(), type);
+        };
+        return adapter(name, model, method, argument.fn(), perCall);
     }
 
     private static final String PROBE_SUBJECT = "probe-subject-3f9a1c";
@@ -342,9 +349,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static DataSourceAdapter<?> adapter(String name, Class<?> model, Object proxy, Method method,
-            Function<String, Object> argument, Function<ExternalCorrelationId, Object> perCall) {
-        return new HttpInterfaceDataSourceAdapter(name, model, proxy, method, argument, perCall);
+    private static DataSourceAdapter<?> adapter(String name, Class<?> model, Method method,
+            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> perCall) {
+        return new HttpInterfaceDataSourceAdapter(name, model, method, argument, perCall);
     }
 
     /** How the subject id becomes the method's one argument, and the header that carries it, if any. */

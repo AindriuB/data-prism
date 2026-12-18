@@ -10,6 +10,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -22,16 +23,14 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
 
     private final String name;
     private final Class<T> responseType;
-    private final Function<ExternalCorrelationId, Object> proxies;
-    private final Object proxy;
+    private final BiFunction<String, ExternalCorrelationId, Object> proxies;
     private final Method exchange;
     private final Function<String, Object> argument;
 
-    HttpInterfaceDataSourceAdapter(String name, Class<T> responseType, Object proxy, Method exchange,
-            Function<String, Object> argument, Function<ExternalCorrelationId, Object> proxies) {
+    HttpInterfaceDataSourceAdapter(String name, Class<T> responseType, Method exchange,
+            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> proxies) {
         this.name = name;
         this.responseType = responseType;
-        this.proxy = proxy;
         this.exchange = exchange;
         this.argument = argument;
         this.proxies = proxies;
@@ -52,9 +51,8 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
     public T fetch(DataRequest request) {
         Object arg = argument.apply(request.subjectId());
         try {
-            // With a correlation header and an id, a proxy built for this call alone; otherwise the shared one.
-            Object target = proxies == null ? proxy
-                    : request.context().externalCorrelationId().map(proxies).orElse(proxy);
+            // A client built for this call alone, whose guard watches this call's subject and correlation values.
+            Object target = proxies.apply(request.subjectId(), request.context().externalCorrelationId().orElse(null));
             return responseType.cast(exchange.invoke(target, arg));
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof HttpClientErrorException.NotFound) {

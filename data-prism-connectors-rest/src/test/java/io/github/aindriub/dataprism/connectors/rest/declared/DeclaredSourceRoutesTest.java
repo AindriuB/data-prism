@@ -162,6 +162,45 @@ class DeclaredSourceRoutesTest {
                 });
     }
 
+    private static final String CORRELATION = "abcdef0123456789abcd";
+
+    private void placement(Class<?> declared, boolean withCorrelation, String refusedSubject, boolean refusedByCorrelation) {
+        var id = CorrelationIdPolicy.opaque(CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN).validate(CORRELATION)
+                .orElseThrow();
+        var runner = server.runnerFor(List.of(declared), "2s");
+        if (withCorrelation) {
+            runner = runner.withPropertyValues("dataprism.correlation.outbound.header=X-Correlation-Id");
+        }
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);
+            DataRequest refused = DataRequest.of("LOAN", refusedSubject);
+            if (refusedByCorrelation) {
+                refused = refused.withContext(SourceCallContext.of(id));
+            }
+            DataRequest request = refused;
+            assertThatThrownBy(() -> adapter.fetch(request)).hasMessageStartingWith("SOURCE_HEADER_NOT_ALLOWED:")
+                    .hasMessageNotContaining(refusedSubject).hasMessageNotContaining(CORRELATION);
+            assertThat(server.seen).isEmpty();
+            assertThat(adapter.fetch(DataRequest.of("LOAN", "L-1"))).isNotNull();
+            assertThat(server.seen).hasSize(1);
+        });
+    }
+
+    @Test
+    @DisplayName("per call: the subject in a static header other than its own refuses that call, with or without a correlation header")
+    void subjectPlacement() {
+        placement(Fixtures.StaticNameAcme.class, false, "acme-42", false);
+        server.seen.clear();
+        placement(Fixtures.StaticNameAcme.class, true, "acme-42", false);
+    }
+
+    @Test
+    @DisplayName("per call: a correlation id equal to a static header value refuses that call")
+    void correlationPlacement() {
+        placement(Fixtures.StaticNameCorrelationValue.class, true, "L-9", true);
+    }
+
     @Test
     @DisplayName("timeout takes effect on both routes, and a source slower than it gets a timed-out status")
     void timeoutTakesEffect() {

@@ -55,6 +55,11 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         }
     }
 
+    /** The same guard and transport, watching this call's subject value and, if one is sent, its correlation value. */
+    OutboundHeaderGuard forCall(String subject, String correlation) {
+        return new OutboundHeaderGuard(owner, delegate, subjectHeader, correlationHeader, subject, correlation);
+    }
+
     private static String lower(String name) {
         return name == null ? null : name.toLowerCase(Locale.ROOT);
     }

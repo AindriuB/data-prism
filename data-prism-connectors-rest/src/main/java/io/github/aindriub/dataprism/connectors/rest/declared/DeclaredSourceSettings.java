@@ -88,11 +88,14 @@ record DeclaredSourceSettings(URI baseUrl, Duration timeout) {
      * factory is wrapped in the {@link OutboundHeaderGuard}, the one check of what the source sends.
      */
     RestClient.Builder clientBuilder(String owner, String subjectHeader, String correlationHeader) {
+        return RestClient.builder().requestFactory(guard(owner, subjectHeader, correlationHeader));
+    }
+
+    OutboundHeaderGuard guard(String owner, String subjectHeader, String correlationHeader) {
         HttpClient http = HttpClient.newBuilder().connectTimeout(timeout)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(timeout);
-        return RestClient.builder()
-                .requestFactory(new OutboundHeaderGuard(owner, factory, subjectHeader, correlationHeader, null, null));
+        return new OutboundHeaderGuard(owner, factory, subjectHeader, correlationHeader, null, null);
     }
 }

@@ -60,7 +60,10 @@ class StaticHeadersTest {
             "AWS4-HMAC-SHA256 Credential=a", "Negotiate abc", "NTLM abc", "HOBA abc", "Mutual abc", "SCRAM-SHA-1 abc",
             "SCRAM-SHA-256 abc", "vapid abc", "DPoP abc", "ApiKey abc", "Hawk abc", "bearer abc", "BASIC abc",
             "Bearer", "token", "client/1.0 Bearer x", "agent/1 basic x",
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"})
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+            "client-eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+            "x_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl",
+            "client/1.0 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"})
     @DisplayName("an allowed name whose value is a credential is refused, without showing the value")
     void refusedByValue(String value) {
         assertThatThrownBy(() -> check("User-Agent=" + value)).hasMessageStartingWith(CODE + ":")

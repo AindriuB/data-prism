@@ -256,6 +256,18 @@ final class Fixtures {
     }
 
     @DataPrismSource(name = "loans")
+    interface StaticNameAcme {
+        @HttpExchange(method = "GET", url = "/loans", headers = "X-Client-Name=acme-42")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface StaticNameCorrelationValue {
+        @HttpExchange(method = "GET", url = "/loans", headers = "X-Client-Name=abcdef0123456789abcd")
+        Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface RecordBodyAlsoHeader {
         @PostExchange("/loans/lookup")
         Loan lookup(@RequestBody @RequestHeader("Authorization") LoanQuery query);
