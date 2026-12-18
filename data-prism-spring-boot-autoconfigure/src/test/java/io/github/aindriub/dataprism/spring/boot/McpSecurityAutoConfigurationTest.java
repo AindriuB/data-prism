@@ -493,6 +493,8 @@ class McpSecurityAutoConfigurationTest {
     @Test
     void with_all_four_classes_excluded_the_context_starts_with_no_bean_of_ours() {
         new WebApplicationContextRunner().withUserConfiguration(ImportsTheStarter.class)
+                .withBean(io.micrometer.core.instrument.MeterRegistry.class,
+                        io.micrometer.core.instrument.simple.SimpleMeterRegistry::new)
                 .withPropertyValues(EXCLUDE + STARTER + "," + METRICS + "," + DECODER + "," + WIRING).run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBeanDefinitionNames()).noneMatch(name -> name.startsWith("dataPrism"));
