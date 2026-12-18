@@ -159,13 +159,21 @@ class OutboundHeaderGuardTest {
                 .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("evil");
     }
 
+    @org.junit.jupiter.api.Test
+    @DisplayName("a request to another host is refused with the base-url wording, not the dot-segment one")
+    void outsideBaseWording() {
+        assertThatThrownBy(() -> create("https://api.example.invalid/api", "https://evil.example/x"))
+                .hasMessageContaining("outside its base-url").hasMessageNotContaining("dot segment");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"/api/a/../x", "/api/a/./x", "/api/a/..", "/api/a/%2E%2E/x", "/api/a/%2e%2e/x",
             "/api/a/.%2E/x", "/api/a/%2E./x", "/api/a/%2e/x", "/api/a/%2E"})
     @DisplayName("a request whose raw path differs from its normalized path is refused, encoded dots included")
     void dotSegments(String path) {
         assertThatThrownBy(() -> create("https://api.example.invalid/api", "https://api.example.invalid" + path))
-                .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("/x");
+                .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("/x")
+                .hasMessageContaining("with a dot segment").hasMessageNotContaining("outside its base-url");
     }
 
     @ParameterizedTest(name = "{0}")

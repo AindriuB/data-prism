@@ -151,16 +151,19 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         }
         String path = uri.normalize().getRawPath();
         String prefix = base.normalize().getRawPath() == null ? "" : base.normalize().getRawPath().replaceAll("/+$", "");
+        boolean dotSegment = hasDotSegment(uri.getRawPath());
         boolean inside = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase(base.getScheme())
                 && uri.getHost() != null && uri.getHost().equalsIgnoreCase(base.getHost())
                 && uri.getUserInfo() == null && portOf(uri) == portOf(base) && path != null
-                && !hasDotSegment(uri.getRawPath())
+                && !dotSegment
                 && (path.equals(prefix) || path.startsWith(prefix + "/"));
         if (!inside) {
             // A startup probe refusal is a bad declaration; the same check on a call is a runtime refusal.
-            throw DeclaredSourceRefusal.of(recorded != null ? DeclaredSourceRefusal.INVALID_DECLARED_SOURCE
-                    : DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED, owner
-                    + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
+            String code = recorded != null ? DeclaredSourceRefusal.INVALID_DECLARED_SOURCE
+                    : DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED;
+            throw DeclaredSourceRefusal.of(code, dotSegment
+                    ? owner + " sends a request path with a dot segment; declare the full path without relative segments"
+                    : owner + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
         }
     }
 
