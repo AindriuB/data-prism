@@ -159,7 +159,7 @@ class OutboundHeaderGuardTest {
                 .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED:").hasMessageNotContaining("evil");
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     @DisplayName("a request to another host is refused with the base-url wording, not the dot-segment one")
     void outsideBaseWording() {
         assertThatThrownBy(() -> create("https://api.example.invalid/api", "https://evil.example/x"))

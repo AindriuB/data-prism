@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -75,7 +76,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     /** Test seam: when set, these classes are used and nothing is scanned. */
     private final List<Class<?>> explicit;
     /** Test seam: applied to each interface-route call's client, ahead of the guard, never to the probe. */
-    private final java.util.function.Consumer<RestClient.Builder> callCustomizer;
+    private final Consumer<RestClient.Builder> callCustomizer;
 
     DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources) {
         this(environment, resources, null);
@@ -86,7 +87,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     }
 
     DeclaredSourcesRegistrar(Environment environment, ResourceLoader resources, List<Class<?>> explicit,
-            java.util.function.Consumer<RestClient.Builder> callCustomizer) {
+            Consumer<RestClient.Builder> callCustomizer) {
         this.environment = environment;
         this.resources = resources;
         this.explicit = explicit;
