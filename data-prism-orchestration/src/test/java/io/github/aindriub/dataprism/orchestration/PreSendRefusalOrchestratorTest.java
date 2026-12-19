@@ -96,6 +96,10 @@ class PreSendRefusalOrchestratorTest {
         final DefaultContextOrchestrator orchestrator;
 
         Harness(DataSourceAdapter<?>... adapters) {
+            this((tree, prohibited, emitted, ctx) -> ValidationResult.ok(), adapters);
+        }
+
+        Harness(LlmResponseValidator ok, DataSourceAdapter<?>... adapters) {
             PrivacyMetrics metrics = new PrivacyMetrics() {
                 @Override
                 public void increment(Metric metric) {
@@ -124,7 +128,6 @@ class PreSendRefusalOrchestratorTest {
                 return new ScrubResult(MAPPER.createObjectNode().put("value", value), Set.of(),
                         Map.of("/value", PrivacyAction.PASS_THROUGH));
             };
-            LlmResponseValidator ok = (tree, prohibited, emitted, ctx) -> ValidationResult.ok();
             var resolver = new DefaultFieldMetadataResolver();
             orchestrator = new DefaultContextOrchestrator(List.of(adapters), scrubber, resolver, List.of(ok),
                     (subjectId, namespace, ctx) -> "SUBJ-1", new ParameterFingerprinter(KEYS),
@@ -206,6 +209,22 @@ class PreSendRefusalOrchestratorTest {
             assertThat(e.policyDecision()).isEqualTo("DENY:SCRUB_CODE");
             assertThat(e.fieldDispositions()).containsEntry("alpha-api:<refused>", "REFUSED:SOURCE_PATH_NOT_ALLOWED")
                     .containsEntry("beta-api:<refused>", "REFUSED:SCRUB_CODE");
+        });
+    }
+
+    @Test
+    void aValidationRefusalBesideThePreSendRefusalWinsTheCallsCode() {
+        LlmResponseValidator rejecting = (tree, prohibited, emitted, ctx) -> ValidationResult.failed(
+                List.of(new io.github.aindriub.dataprism.validation.Violation("/value", "X", "TEST")));
+        var h = new Harness(rejecting, refusing("alpha-api", "SOURCE_PATH_NOT_ALLOWED"),
+                answering("beta-api", "b"));
+
+        assertThatThrownBy(h::run).isInstanceOfSatisfying(PrivacyRefusedException.class,
+                e -> assertThat(e.code()).isEqualTo("VALIDATION_FAILED"));
+        assertThat(h.events).singleElement().satisfies(e -> {
+            assertThat(e.policyDecision()).isEqualTo("DENY:VALIDATION_FAILED");
+            assertThat(e.fieldDispositions()).containsEntry("alpha-api:<refused>", "REFUSED:SOURCE_PATH_NOT_ALLOWED")
+                    .containsEntry("beta-api:<refused>", "REFUSED:VALIDATION_FAILED");
         });
     }
 

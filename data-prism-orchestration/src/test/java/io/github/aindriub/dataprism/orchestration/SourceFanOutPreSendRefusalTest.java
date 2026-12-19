@@ -184,4 +184,51 @@ class SourceFanOutPreSendRefusalTest {
         assertThat(outcome.detail()).isEqualTo("RuntimeException");
         assertThat(breaker.open("loans")).isTrue();
     }
+
+    private static final class LatencyCapture implements PrivacyMetrics {
+        final List<Metric> latencies = new ArrayList<>();
+
+        @Override
+        public void increment(Metric metric) {
+        }
+
+        @Override
+        public void increment(Metric metric, String sourceName) {
+        }
+
+        @Override
+        public void record(Metric metric, String sourceName, Duration duration) {
+            latencies.add(metric);
+        }
+    }
+
+    private static SourceFanOut.Execution execute(SourceFanOut fanOut, DataSourceAdapter<?> adapter) {
+        var limits = TestLimits.defaults().perSourceTimeout(Duration.ofSeconds(5)).build();
+        var plan = fanOut.plan(List.of(adapter), Map.of(adapter.sourceName(), DataRequest.of("THING", "s-1")), limits);
+        return fanOut.execute(plan, limits);
+    }
+
+    @Test
+    void aRefusedCallWasStartedSoItsReadStaysCharged() {
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), java.time.Clock.systemUTC(),
+                SourceFanOutOptions.defaults());
+
+        var execution = execute(fanOut, new Thrower(SourceFanOutPreSendRefusalTest::refusal));
+
+        assertThat(execution.results().get(0).outcome().status()).isEqualTo(SourceOutcome.Status.REFUSED);
+        assertThat(execution.notStarted()).isZero();
+    }
+
+    @Test
+    void aRefusedCallRecordsNoLatencySampleWhereAnAnsweredCallDoes() {
+        var capture = new LatencyCapture();
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), java.time.Clock.systemUTC(),
+                SourceFanOutOptions.defaults().withMetrics(capture));
+
+        statusOf(fanOut, new Thrower(SourceFanOutPreSendRefusalTest::refusal));
+        assertThat(capture.latencies).as("a refusal is no timing of the source").isEmpty();
+
+        statusOf(fanOut, new Thrower(SourceFanOutPreSendRefusalTest::failure));
+        assertThat(capture.latencies).as("control: a failed call records one").containsExactly(Metric.SOURCE_LATENCY);
+    }
 }
