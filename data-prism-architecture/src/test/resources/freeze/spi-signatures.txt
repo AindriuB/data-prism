@@ -1,5 +1,13 @@
 # Public and protected signatures of core.spi, validation, security, audit and every type in register section 7.1 (register section 15).
 # Regenerate: ./mvnw -pl data-prism-architecture -am test -Dtest=SpiSignaturesFreezeTest -Dfreeze.write=<dir> -Dsurefire.failIfNoSpecifiedTests=false
+annotations.DataPrismSource | attribute | name default (none)
+annotations.DataPrismSource | attribute | path default ""
+annotations.DataPrismSource | implements | java.lang.annotation.Annotation
+annotations.DataPrismSource | meta | @java.lang.annotation.Retention(RUNTIME)
+annotations.DataPrismSource | meta | @java.lang.annotation.Target({TYPE})
+annotations.DataPrismSource | method | public abstract java.lang.String annotations.DataPrismSource.name()
+annotations.DataPrismSource | method | public abstract java.lang.String annotations.DataPrismSource.path()
+annotations.DataPrismSource | type | public abstract @interface annotations.DataPrismSource
 annotations.InternalIdentifier | implements | java.lang.annotation.Annotation
 annotations.InternalIdentifier | meta | @java.lang.annotation.Retention(RUNTIME)
 annotations.InternalIdentifier | meta | @java.lang.annotation.Target({FIELD, RECORD_COMPONENT, METHOD, PARAMETER})
