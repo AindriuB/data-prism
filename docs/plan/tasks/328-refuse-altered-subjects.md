@@ -1,0 +1,104 @@
+# 328 — Refuse a subject that would reach a source altered
+
+**Repo:** `.`
+**Priority:** high (wrong-subject defect; owner decision 2026-12-19: a separate task, required before 0.9.0, and the outcome is refusal, not silent re-encoding)
+**Base branch:** `origin/main` once 325 and 327 have merged
+**Depends on:** 325 (Owns overlap on `RestDataSourceAdapter.java` and `docs/extending.md`), 327 (adds `SOURCE_SUBJECT_NOT_ALLOWED` and the header predicate this task adds to; Owns overlap on `OutboundHeaderGuard.java`, `DeclaredSourcesRegistrar.java`, the register, `docs/extending.md` and `docs/tools.md`)
+**Decisions:** D1 to D8 below are the planner's recommendations. D4, D5 and D8 need the owner's answer before the task starts.
+**Owns:**
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/RestDataSourceAdapter.java *(the check before the call, and its Javadoc)*
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/declared/OutboundHeaderGuard.java
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/declared/DeclaredSourcesRegistrar.java *(`Argument`, `argumentOf`, `interfaceAdapter` and `probe` only)*
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/declared/DeclaredSourceSettings.java *(`guard` and `clientBuilder` only)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/AlteredSubjectTest.java *(new)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/declared/AlteredSubjectDeclaredTest.java *(new; its fixtures and its raw-byte server are nested in it)*
+- docs/plan/design/contract-register.md *(§3.1 only: the `SOURCE_SUBJECT_NOT_ALLOWED` and `SOURCE_HEADER_NOT_ALLOWED` rows)*
+- docs/extending.md *(the declared-source section and the hand-written adapter's `fetch` paragraph only)*
+- docs/tools.md *(the `REFUSED` status row only)*
+
+## Goal
+Some subjects are changed on the way to a source, so the source is asked about a different subject and can return another person's data under this caller's request. Over HTTP/1.1, for example, the header subjects `Lé1` and `Lè1` both arrive as `L?1`. Refuse such a call before anything is sent, through `SourceCallRefusedException`, on every route Data Prism itself sends. A subject that arrives unchanged today is still served, apart from the one case in D4.
+
+## Context
+**What was run** (2026-12-19, at 326's head 84770992; JDK 25.0.4, spring-web 7.0.9; scratch programs outside the repository). Each declared shape ran against a loopback server that shows the raw bytes. Characters U+0000 to U+02FF and 13 boundary values were placed first, inside and last in the subject. The header, default `String` body and path shapes also ran over TLS against Tomcat, with HTTP/2 and with HTTP/1.1.
+
+| Route | Altered today | Sent unchanged |
+|---|---|---|
+| `@RequestHeader` | Outer spaces and tabs are dropped by the JDK request builder itself, not by the receiver, so on HTTP/2 too. U+0080 to U+00FF become `?` on HTTP/1.1 only; on HTTP/2 they arrive intact. | U+0021 to U+007E; inner spaces and tabs |
+| `@PathVariable`, `@RequestParam` as query or form, record route, `RestDataSourceAdapter` | a lone surrogate becomes `?` (`%3F`) | everything else |
+| `String` `@RequestBody` | whatever the body's charset cannot encode becomes `?` (U+FFFD in UTF-16) | everything else, outer spaces included |
+| record `@RequestBody` | a lone surrogate, when the body is not UTF-8 JSON: U+FFFD in `application/json;charset=UTF-16BE`, U+2431 in `application/yaml` | in UTF-8 JSON, everything: a lone surrogate goes out as the JSON escape `\uD800` |
+| `@PathVariable` whose name is not in the url, or only after `#` | the subject is **never sent**: `/loans` is requested for every subject, and startup accepts the declaration | — |
+
+- **The charset of a `String` body** (run): the one the final `Content-Type` names; else UTF-8 for `application/json`; else ISO-8859-1. With no `contentType` declared, the client sends `text/plain;charset=ISO-8859-1`. With `contentType = "text/plain"` the bytes are the same but no charset is named.
+- **Only read, not run.** Link follows and both tools reach an adapter through the one call at `SourceFanOut.java:684`, so they take the routes above. `ConfiguredJsonDataSourceAdapter.java:59` delegates to `RestDataSourceAdapter`, which was run directly with `ObjectNode` and a default client; the mTLS client was not run. A blank subject cannot reach a source from a tool call or an identity resolver (`ContextRequest.java:71`, `IdentityResolver.SourceRef`). A link key can be all spaces (`LinkBuilder.java:307-311`); the outer-space rule covers it.
+- **Where the guard sits.** `OutboundHeaderGuard.execute()` sees the final headers of every interface-route call, and `forCall` gives it the subject. The record route also passes through it, but without a subject, and configured JSON sources do not use it.
+- `Harness` decodes bodies as UTF-8, so the body rows need a server that keeps the raw bytes. `RuntimeRefusalTypeTest` is the pattern to follow.
+- Mutations run in a scratch copy, never in the shared worktree (`docs/conventions.md:322-343`). Build with `-am`. Fixtures are invented; domains are `.invalid` or `.example`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
+
+## The rule
+A refused call sends nothing. "Well-formed" means no lone surrogate.
+
+| Route | Refuse when the subject | Code |
+|---|---|---|
+| `@RequestHeader` | starts or ends with a space or tab, or holds U+0080 to U+00FF (327 already refuses what the JDK refuses) | `SOURCE_HEADER_NOT_ALLOWED` |
+| `@PathVariable`, `@RequestParam` (query and form) | is not well-formed | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| `String` `@RequestBody` | cannot be encoded in the body's charset, as in Context | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| record `@RequestBody`, JSON in UTF-8 | never | — |
+| record `@RequestBody`, any other `Content-Type` | is not well-formed | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| record route, configured JSON, direct use of `RestDataSourceAdapter` | is not well-formed | `SOURCE_SUBJECT_NOT_ALLOWED` |
+
+## Decisions (recommendation first)
+| | Question | Recommended | Alternatives, and why not |
+|---|---|---|---|
+| D1 | Code on the header route | Reuse `SOURCE_HEADER_NOT_ALLOWED`, as 327's D1 does for an illegal value. One bad header subject then has one code. | `SOURCE_SUBJECT_NOT_ALLOWED`: U+00E9 and U+0141 in the same header would get different codes. |
+| D2 | Code on every other route | Reuse 327's `SOURCE_SUBJECT_NOT_ALLOWED`: this source cannot be asked about this subject. `codes.txt` is unchanged. | A new code: a second frozen code with the same meaning and remedy. |
+| D3 | Where the check sits | Two points. (1) `OutboundHeaderGuard.execute()` for every interface shape: it has the call's subject and the final `Content-Type`. Each accepted shape names its binding kind, chosen in `argumentOf`, never null, and the rule switches over the kinds with no default, so a new shape does not compile without a rule. (2) `RestDataSourceAdapter.fetch`, before the URI is built: the record route, configured JSON and direct users all pass there. | In `SourceFanOut`: it does not know the route, so it would refuse subjects that a JSON body or a hand-written adapter carries correctly. Only in the guard: configured JSON sources do not use it, and an encoded `%3F` no longer shows whether the subject held `?`. |
+| D4 **(owner)** | Header characters U+0080 to U+00FF, which HTTP/2 delivers intact | Refuse them always. This newly refuses subjects that an HTTP/2 source is served today. The protocol is only settled while connecting, can differ between two calls to one source, and is not known when the check runs. On HTTP/1.1, two people can become one subject. | Serve them over `https`: the defect stays for every HTTP/1.1 source. Percent-encode the header: the source must then decode it, which is the silent re-encoding the owner ruled out. |
+| D5 **(owner)** | A `String` body outside ISO-8859-1 when no `contentType` is declared | Refuse, and document the remedy: `contentType = "text/plain;charset=UTF-8"` on the exchange serves every well-formed subject (run). | Data Prism sends UTF-8 by default and declares it. Correct encoding serves more subjects than refusing, and the interface route is unreleased. But it changes the bytes sent for U+0080 to U+00FF, which a source that ignores the charset would misread. |
+| D6 | A `String` body whose `Content-Type` names no charset | Keep serving what the charset in use can encode. No information is lost, and a source that reads ISO-8859-1 is right today. Document that the charset should be named. | Refuse all non-ASCII there: newly refuses subjects served correctly today. |
+| D7 | A lone surrogate in a UTF-8 JSON record body | Serve it: the JSON escape carries it unchanged. | One well-formedness rule for all routes: simpler, but newly refuses a subject sent correctly today. |
+| D8 **(owner)** | A `@PathVariable` that never reaches the request | Refuse startup with the existing `INVALID_DECLARED_SOURCE`: the probe requires its subject in the final raw path or raw query. No subject can be served correctly by such a declaration, and the route is unreleased. | Refuse each call: the operator learns only from callers. Leave it to a follow-up: every caller keeps getting one fixed record as their subject's. |
+
+The refusal names the code, the source or declaration, the header name (through `StaticHeaders.safe`) where there is one, and a fixed sentence. It never shows the subject, a character of it, its position, a header value or a body. It has no cause and no log line.
+
+## Acceptance
+"Refused" means: `fetch` throws exactly `SourceCallRefusedException` with the code in "The rule", and the server receives no request. "Served" means: one request arrives and the subject decoded from its raw bytes equals the subject.
+- [ ] AC1 `RestDataSourceAdapter` and `ConfiguredJsonDataSourceAdapter` each refuse `L\uD8001`, `L\uDC001` and `L1\uD800`, and each serve `L\uD83D\uDE00` and ` Lé 1 `.
+- [ ] AC2 A `@RequestHeader` source refuses ` L1`, `L1 `, `\tL1`, `L1\t`, `L\u00801`, `L\u00E91` and `L\u00FF1`, and serves `L 1`, `L\t1`, `L~1` and `"L\1"`. One more test puts each of U+0000 to U+00FF first, inside and last: every subject is either refused or served.
+- [ ] AC3 `@PathVariable`, query `@RequestParam` and form `@RequestParam` sources each refuse `L\uD8001` and `L\uDC001`, and serve ` Lé+1&\uD83D\uDE00 `.
+- [ ] AC4 A `String` `@RequestBody` source, one row each: no `contentType` serves `Lé1` and refuses `L\u01411` and `L\uD83D\uDE00`; `text/plain` serves `Lé1` and refuses `L\u01411`; `text/plain;charset=UTF-8` and `application/json` each serve `L\u01411` and refuse `L\uD8001`; `text/plain;charset=US-ASCII` refuses `Lé1`.
+- [ ] AC5 A record `@RequestBody` source serves `L\uD8001` and `L\uD83D\uDE00` as `application/json`, and refuses `L\uD8001` as `application/json;charset=UTF-16BE`.
+- [ ] AC6 A `@PathVariable("id")` method with url `/loans`, and one with `/loans#{id}`, refuse startup with `INVALID_DECLARED_SOURCE`. One with `/loans?ref={id}` starts and serves `L-1`.
+- [ ] AC7 For one refusal of each interface binding kind and one of `RestDataSourceAdapter`, with a sentinel in the subject, neither the message nor the captured log holds the sentinel, and there is no cause. The interface test iterates over the binding kinds, so a new kind without a row fails.
+- [ ] AC8 Through `SourceFanOut` with a breaker of threshold N, 3N refusals by a header source, and 3N by a configured JSON source, are `REFUSED` with the code as detail, and the next ordinary subject reaches the server.
+- [ ] AC9 The existing tests in `connectors/rest/**` pass unmodified, 325's and 327's included. `codes.txt` and `spi-signatures.txt` are unchanged.
+- [ ] AC10 The two register rows state the rule and its surface per route. `docs/extending.md` states the rule, the remedy of D5, the advice of D6 and the startup refusal of D8, and tells a hand-written adapter to check that its own encoding keeps the subject. The `docs/tools.md` `REFUSED` row says that a configured JSON source can refuse before sending too.
+- [ ] AC11 Red first and non-vacuous. Every refused row of AC1 to AC8 fails on the base. In a scratch copy, each mutation fails at least one named row. M1: the `RestDataSourceAdapter` check removed (AC1). M2: the outer space and tab rule removed (AC2). M3: U+0080 to U+00FF allowed in a header (AC2). M4: every `String` body checked as UTF-8 (AC4). M5: well-formedness required of UTF-8 JSON record bodies (AC5). M6: the startup check also accepts the subject in the fragment (AC6).
+- [ ] AC12 `./mvnw -B -pl data-prism-connectors-rest,data-prism-architecture -am verify` passes, then `./mvnw -B verify`.
+
+## Checks
+- `altered-subjects` test — AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8
+  run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest='AlteredSubjectTest,AlteredSubjectDeclaredTest' -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-connectors-rest/target/surefire-reports/TEST-*AlteredSubject*Test.xml`
+  min-passing: 51  max-skipped: 0
+  (AC1 10, AC2 12, AC3 9, AC4 10, AC5 3, AC6 3, AC7 2, AC8 2.)
+- `existing-tests-and-freeze-unmodified` command — AC9
+  run: `git diff --exit-code --diff-filter=MD origin/main...HEAD -- data-prism-connectors-rest/src/test data-prism-architecture/src/test/resources/freeze`
+- `register-and-docs` read — AC10
+  how: the reviewer reads the two register rows and the doc passages against "The rule" and D1 to D8.
+- `red-first-and-mutations` read — AC11
+  how: the Outcome shows the refused rows failing before the fix and M1 to M6 each failing a named row; the reviewer re-runs M5 in a clone.
+- `module-verify` command — AC9, AC12
+  run: `./mvnw -B -pl data-prism-connectors-rest,data-prism-architecture -am verify`
+- `full-verify` command — AC12
+  run: `./mvnw -B verify`
+
+## Out of scope
+- A subject that arrives unchanged but that the source reads as syntax. A `String` body declared `application/json` or `application/x-www-form-urlencoded` is the raw subject, so `{"loanId":"L-2"}` is a whole JSON document and `+` in a form means a space. It needs its own decision (PLAN follow-up).
+- What the request record does to the subject in its constructor or accessor: that mapping is the application's.
+- A hand-written adapter, `QuickstartCustomerAdapter` included, and a custom `RestClient` that rewrites the request.
+- A subject the source rejects after it is sent: 327's Out of scope.
+- `SourceFanOut`, the breaker, `SourceCallRefusedException` (326), `SourcePathCheck` (325) and 327's two refusals.
+- The other `docs/tools.md` passages, `docs/operations.md` and `CHANGELOG.md` (281). Give the CHANGELOG line in the Outcome.
+- `RefusalGuide` (279): this task adds no startup code.
