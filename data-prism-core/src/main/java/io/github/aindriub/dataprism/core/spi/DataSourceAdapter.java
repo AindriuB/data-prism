@@ -13,6 +13,13 @@ public interface DataSourceAdapter<T> {
 
     Class<T> responseType();
 
+    /**
+     * Reads the record for one request, or returns {@code null} for none.
+     *
+     * <p>To refuse a call before anything is sent, throw {@link SourceCallRefusedException} with a code: the
+     * source is reported {@code REFUSED} with that code and its circuit breaker is told nothing. Any other
+     * exception is a failure of the source and counts toward its breaker.
+     */
     T fetch(DataRequest request);
 
     /**

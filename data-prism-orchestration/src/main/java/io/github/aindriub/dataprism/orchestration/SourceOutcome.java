@@ -32,7 +32,9 @@ public record SourceOutcome(String sourceName, Status status, Duration took, Str
         CIRCUIT_OPEN,
         /**
          * The source answered, and the answer was withheld: scrubbing or validating it refused. Nothing of
-         * the record is returned. The call itself is refused only when no source is left to answer.
+         * the record is returned. Also a call the adapter refused before sending, by throwing
+         * {@code SourceCallRefusedException}: the detail is its code, and the breaker is told nothing. The
+         * call itself is refused only when no source is left to answer.
          */
         REFUSED,
         /**
