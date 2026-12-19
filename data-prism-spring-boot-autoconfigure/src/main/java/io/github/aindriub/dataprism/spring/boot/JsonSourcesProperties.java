@@ -12,7 +12,8 @@ import java.util.List;
 public class JsonSourcesProperties {
     /**
      * Location of a {@code json-sources:} YAML file, or a list of locations. A single value is never split at
-     * commas. Read only when the connector is on the classpath.
+     * commas. Read only when the connector is on the classpath; set without it, or only through
+     * {@code @PropertySource}, startup refuses with {@code JSON_SOURCES_NOT_SERVED}.
      */
     @Delimiter(Delimiter.NONE)
     private List<String> configLocation = new ArrayList<>();

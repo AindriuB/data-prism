@@ -15,12 +15,14 @@ import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.util.ClassUtils;
 
 import java.util.Arrays;
+import java.util.List;
 
 
 
@@ -114,6 +116,38 @@ class Preflights {
                 throw new DataPrismConfigurationException("REIDENTIFICATION_MODULE_MISSING",
                         "dataprism.reidentification.enabled=true requires data-prism-reidentification"
                                 + " on the classpath");
+            }
+        };
+    }
+
+    /**
+     * {@code JSON_SOURCES_NOT_SERVED}: {@code dataprism.json-sources.config-location} is set but the connector did not
+     * serve exactly those locations. The connector's initializer publishes the locations it served under a fixed name
+     * (a literal here: this module does not depend on it); it is absent when the connector is not on the classpath or
+     * the property was not yet set when the initializer ran, and different when the property changed since. Compared
+     * on locations, not source names. Reads the {@code Environment} (see {@link #dataPrismSharedBudgetPreflight}).
+     * The message never shows a location: it can carry a token.
+     */
+    @Bean
+    static BeanFactoryPostProcessor dataPrismJsonSourcesServedPreflight(Environment environment) {
+        return factory -> {
+            List<String> configured = Binder.get(environment)
+                    .bind("dataprism.json-sources", JsonSourcesProperties.class)
+                    .map(JsonSourcesProperties::getConfigLocation).orElse(List.of()).stream()
+                    .filter(location -> location != null && !location.isBlank())
+                    .map(String::trim)
+                    .toList();
+            if (configured.isEmpty()) {
+                return;
+            }
+            Object served = factory.containsBean("dataPrismConfiguredJsonSourceLocations")
+                    ? factory.getBean("dataPrismConfiguredJsonSourceLocations") : null;
+            if (!configured.equals(served)) {
+                throw new DataPrismConfigurationException("JSON_SOURCES_NOT_SERVED",
+                        "dataprism.json-sources.config-location is set but its sources are not served: put "
+                                + "data-prism-connectors-rest on the classpath, and set the property where Spring Boot "
+                                + "reads it before the context starts (application.yaml, a system property or an "
+                                + "environment variable), not through @PropertySource");
             }
         };
     }
