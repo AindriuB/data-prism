@@ -48,10 +48,14 @@ public final class ConfiguredJsonSourcesInitializer
     /** The optional global default for the outbound correlation header; a source's own key wins. */
     private static final String OUTBOUND_HEADER_PROPERTY = "dataprism.correlation.outbound.header";
 
+    /** The name the auto-configuration's {@code dataPrismJsonSourcesServedPreflight} reads, as a literal. */
+    static final String SERVED_LOCATIONS_BEAN = "dataPrismConfiguredJsonSourceLocations";
+
     @Override
     public void initialize(ConfigurableApplicationContext context) {
         Environment environment = context.getEnvironment();
-        if (locations(environment).isEmpty()) {
+        List<String> locations = locations(environment);
+        if (locations.isEmpty()) {
             return;
         }
 
@@ -73,6 +77,12 @@ public final class ConfiguredJsonSourcesInitializer
             beanFactory.registerSingleton("dataPrismConfiguredJsonSource_" + entry.getKey(),
                     new ConfiguredJsonDataSourceAdapter(entry.getValue(), client));
         }
+
+        // What the auto-configuration's preflight compares the property against. Not an autowire candidate, so it
+        // cannot compete with the application's own List<String>.
+        RootBeanDefinition served = new RootBeanDefinition(List.class, () -> locations);
+        served.setAutowireCandidate(false);
+        ((BeanDefinitionRegistry) beanFactory).registerBeanDefinition(SERVED_LOCATIONS_BEAN, served);
     }
 
     @Delimiter(Delimiter.NONE)
