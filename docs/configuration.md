@@ -1352,6 +1352,7 @@ headings) is listed there, not here.
 | `INVALID_SOURCE_MTLS` | a source states a key reference or a trust reference of its mutual TLS, but not both |
 | `INVALID_SOURCE_CREDENTIAL_REFERENCE` | a source's service credential reference contains a space |
 | `UNREVIEWED_SOURCE_ADAPTER` | a `DataSourceAdapter` bean is named neither under `dataprism.sources` nor in a configured JSON source's catalogue |
+| `JSON_SOURCES_NOT_SERVED` | `dataprism.json-sources.config-location` is set but its sources are not all served: either `data-prism-connectors-rest` is not on the classpath, or the property reached the environment after the connector read it (for example through `@PropertySource`). Add the connector, and set the property where Spring Boot reads it before the context starts (`application.yaml`, a system property or an environment variable). No location is shown |
 | `INVALID_SOURCE_DESCRIPTION`, `SOURCE_DESCRIPTION_LEAKS_NAME`, `INVALID_CHAINABLE_FIELD`, `DUPLICATE_JSON_SOURCE` | see [`dataprism.catalog`](#dataprismcatalog) and [`dataprism.json-sources.config-location`](#dataprismjson-sourcesconfig-location). A message that ends "description failed" means the description could not be built; its text is never shown |
 
 **Metrics, audit and plain-Java entry points**

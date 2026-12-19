@@ -120,6 +120,22 @@ class EmbeddedApplication {
         return new OwnSetUser(allowed);
     }
 
+    /** The application's own {@code List<String>}, injected by type below; the connector's list must not compete. */
+    @Bean
+    @ConditionalOnProperty("embedded.own-string-list")
+    java.util.List<String> channels() {
+        return java.util.List.of("web");
+    }
+
+    @Bean
+    @ConditionalOnProperty("embedded.own-string-list")
+    OwnListUser ownListUser(java.util.List<String> allowed) {
+        return new OwnListUser(allowed);
+    }
+
+    record OwnListUser(java.util.List<String> allowed) {
+    }
+
     record OwnSetUser(java.util.Set<String> allowed) {
     }
 

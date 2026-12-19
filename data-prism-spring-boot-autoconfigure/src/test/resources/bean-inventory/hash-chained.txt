@@ -40,6 +40,7 @@ dataPrismHttpTransport | io.github.aindriub.dataprism.mcp.DataPrismMcpServer$Htt
 dataPrismHttpTransportValidated | java.lang.Object
 dataPrismIdentityResolverGuard | io.github.aindriub.dataprism.spring.boot.IdentityResolverGuard
 dataPrismIdentityResolverPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
+dataPrismJsonSourcesServedPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismJwtDecoder | org.springframework.security.oauth2.jwt.JwtDecoder
 dataPrismLinkLimiterPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismLinkPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
