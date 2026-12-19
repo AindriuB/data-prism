@@ -78,3 +78,8 @@ When `dataprism.json-sources.config-location` is set but its sources are not all
 - Serving a location that arrives through `@PropertySource`. It refuses; it is not loaded late.
 - The exception type, the hint and the doc anchor (279, which must cover this code in its `RefusalGuide`).
 - The `config-location` section of `docs/configuration.md` and `CHANGELOG.md` (281).
+
+## Outcome (2026-12-19)
+Landed as merge `95e1d16d`, verified at `d6fa15d5`, after one review round. `ConfiguredJsonSourcesInitializer` publishes the served locations as a non-autowire `List<String>` bean named `dataPrismConfiguredJsonSourceLocations`, and `Preflights.dataPrismJsonSourcesServedPreflight` refuses `JSON_SOURCES_NOT_SERVED` when the property differs from it or the list is absent. Red before the preflight existed: the 4 refusal tests in `JsonSourcesServedPreflightTest` and 3 embedded refusal tests. The bean-method count in `AutoConfiguredBeanInventoryTest` changed from 86 to 87, an edit outside Owns the orchestrator accepted (n-2j7y).
+
+Residuals: f-31jr (P2, accepted by the owner on 2026-12-19, note n-45e5): a `config-location` supplied only by a `PropertySourcesPlaceholderConfigurer` bean is not refused; recorded in `docs/plan/DECISIONS.md`. f-m5fd (NOTE): an application bean with the published name can satisfy the check. For 279: `JSON_SOURCES_NOT_SERVED` needs a hint in `RefusalGuide`. For 281: the `config-location` section of `docs/configuration.md` and the `CHANGELOG.md` line.
