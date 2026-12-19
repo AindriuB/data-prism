@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.orchestration;
 
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import io.github.aindriub.dataprism.core.spi.SourceCallRefusedException;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
@@ -857,6 +858,13 @@ public final class SourceFanOut {
         if (!call.finishedAt.isBefore(deadline)) {
             return new Resolution(new Fetched(new SourceOutcome(name, SourceOutcome.Status.TIMED_OUT, took,
                     "no answer before the request deadline"), null), false, false, true, false);
+        }
+        if (call.failure instanceof SourceCallRefusedException refused) {
+            // The adapter refused before sending: the source was not asked and did not fail. Only this exact
+            // type counts, never a message prefix or a cause. No breaker verdict (a trial goes back), no
+            // error or latency sample; the read stays charged.
+            return new Resolution(new Fetched(new SourceOutcome(name, SourceOutcome.Status.REFUSED, took,
+                    refused.code()), null), false, false, false, false);
         }
         Fetched fetched;
         if (call.succeeded) {
