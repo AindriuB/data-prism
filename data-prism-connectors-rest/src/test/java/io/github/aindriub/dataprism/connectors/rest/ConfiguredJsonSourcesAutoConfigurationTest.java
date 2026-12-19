@@ -86,6 +86,36 @@ class ConfiguredJsonSourcesAutoConfigurationTest {
     }
 
     @Test
+    @DisplayName("the served locations are published under a fixed name and never compete with the "
+            + "application's own List<String>")
+    void publishesTheServedLocationsWithoutCompetingByType() {
+        runner.withUserConfiguration(OwnStrings.class)
+                .withPropertyValues(
+                        "dataprism.json-sources.config-location=classpath:/task20-json-sources.yaml")
+                .run((AssertableApplicationContext context) -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(ConfiguredJsonSourcesInitializer.SERVED_LOCATIONS_BEAN, java.util.List.class))
+                            .containsExactly("classpath:/task20-json-sources.yaml");
+                    assertThat(context.getBean(ConsumesStrings.class).strings()).containsExactly("mine");
+                });
+    }
+
+    @Test
+    @DisplayName("with the property unset, no served locations are published")
+    void publishesNothingWithoutTheProperty() {
+        runner.run(context -> assertThat(context.containsBean(
+                ConfiguredJsonSourcesInitializer.SERVED_LOCATIONS_BEAN)).isFalse());
+    }
+
+    record ConsumesStrings(java.util.List<String> strings) { }
+
+    @Configuration(proxyBeanMethods = false)
+    static class OwnStrings {
+        @Bean java.util.List<String> ownStrings() { return java.util.List.of("mine"); }
+        @Bean ConsumesStrings consumesStrings(java.util.List<String> strings) { return new ConsumesStrings(strings); }
+    }
+
+    @Test
     @DisplayName("with a descriptor file set and no auto-configured engine, startup refuses rather than building a bare engine")
     void descriptorFileWithoutAnEngineRefuses() {
         runner.withPropertyValues(
