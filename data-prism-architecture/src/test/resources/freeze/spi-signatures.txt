@@ -351,6 +351,10 @@ core.spi.SourceCallContext | method | public java.util.Optional<core.correlation
 core.spi.SourceCallContext | method | public static core.spi.SourceCallContext core.spi.SourceCallContext.none()
 core.spi.SourceCallContext | method | public static core.spi.SourceCallContext core.spi.SourceCallContext.of(core.correlation.ExternalCorrelationId)
 core.spi.SourceCallContext | type | public final record core.spi.SourceCallContext
+core.spi.SourceCallRefusedException | constructor | public core.spi.SourceCallRefusedException(java.lang.String,java.lang.String)
+core.spi.SourceCallRefusedException | extends | java.lang.IllegalStateException
+core.spi.SourceCallRefusedException | method | public java.lang.String core.spi.SourceCallRefusedException.code()
+core.spi.SourceCallRefusedException | type | public final class core.spi.SourceCallRefusedException
 core.spi.SourceDescription | constructor | public core.spi.SourceDescription(java.util.Set<java.lang.String>,java.lang.String,java.lang.String,java.util.List<core.spi.KeyNamespace>,core.spi.CostHint,core.spi.FreshnessHint)
 core.spi.SourceDescription | constructor | public core.spi.SourceDescription(java.util.Set<java.lang.String>,java.lang.String,java.lang.String,java.util.List<core.spi.KeyNamespace>,core.spi.CostHint,core.spi.FreshnessHint,java.util.Map<core.spi.KeyNamespace, java.lang.String>)
 core.spi.SourceDescription | field | public static final int core.spi.SourceDescription.MAX_INPUT_KEYS
