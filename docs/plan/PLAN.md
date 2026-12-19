@@ -56,7 +56,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 
 One further 0.9 task has a brief and is not yet built: 323 (`tasks/323-refuse-unserved-json-sources.md`, wave 18b, filed 2026-12-17). It makes startup refuse `JSON_SOURCES_NOT_SERVED` when `dataprism.json-sources.config-location` is set and its sources are not served, which closes the residual f-at8w accepted in 277. It depends on 275, 276, 277 and 278, must land before the 0.9.0 freeze, and 279 now depends on it.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). The next wave is 18 (278). 323 (wave 18b) was filed on 2026-12-17 to close the residual accepted in 277.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). The next wave is 18b (323). 323 (wave 18b) was filed on 2026-12-17 to close the residual accepted in 277.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -103,7 +103,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 (0.9) | 275, 277 (done 2026-12-17: 275 PR #291, merge `96ccea4f`, verified at `251d54ae`; 277 PR #292, merge `33446032`, verified at `064476dd`; `tasks/retired/275-*.md`, `tasks/retired/277-*.md`) |
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
-| 18 (0.9) | 278 (after 276, on `freeze/codes.txt`) |
+| 18 (0.9) | 278 (done 2026-12-19: merge `d205ed82`, verified at `43225aba`; `tasks/retired/278-*.md`) |
 | 18b (0.9) | 323 (after 278, before 279; filed 2026-12-17; depends on 275, 276, 277 and 278; must land before the 0.9.0 freeze; closes the residual f-at8w accepted in 277) |
 | 19 (0.9) | 279 (now depends on 323, added 2026-12-17) |
 | 20 (0.9) | 280 |
@@ -404,7 +404,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 (landed) keyed `json-sources:` fields by restricted JSONPath. 276 (landed) auto-configured the security chain, the caller-context extractor and Micrometer metrics. 277 (landed) made configured JSON sources work in an embedded starter application. 323 makes startup refuse when `config-location` is set and its sources are not served. 278 adds `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 (landed) keyed `json-sources:` fields by restricted JSONPath. 276 (landed) auto-configured the security chain, the caller-context extractor and Micrometer metrics. 277 (landed) made configured JSON sources work in an embedded starter application. 323 makes startup refuse when `config-location` is set and its sources are not served. 278 (landed) added `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278 and 279 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -482,6 +482,20 @@ Open findings of 276, none with a brief yet:
   - f-cbbt (P3): the comment at `UndeclaredKeyFixture.java:183` says `McpHttpEndToEndTest` sets the default `SSLContext` itself; it no longer does.
 - `docs/workflow.md:152` names the required check as `build`; it is now `ci-gate`.
 - NOTEs, no action planned: f-s4s6 (standalone server with the sink unset uses the starter's `dataPrismPrivacyMetrics`, not `ServerPrivacyMetrics`; same meters), f-w8aq (`McpSecurityPreflight` checks the MCP chain by bean name only), f-qmsv (`a_non_web_application_does_not_raise_missing_mcp_security` passes without the condition, since `MCP_TRANSPORT_UNAVAILABLE` pre-empts), f-v7xb (`with_only_the_first_two_classes_excluded_startup_fails` asserts no cause), f-s69p (the stdio case of `MISSING_MCP_SECURITY` is covered only indirectly), f-kfm8 (the metrics load-order test does not run full startup with the validator).
+
+##### 278 follow-ups (merge `d205ed82`, 2026-12-19)
+
+Open findings of 278 (`tasks/retired/278-*.md`). Residuals owned by briefs: f-dk84 and f-45cr by 326, f-2tqz (the `docs/extending.md:40` sentence) by 325. Open, none with a brief yet:
+
+- f-2fdp (NOTE): `ConfiguredJsonSourcesInitializer.java:99` reads `dataprism.sources` too early, so a JSON source set only through `@PropertySource` is not seen. Pre-existing and outside 278's Owns.
+- f-nrvt (P3): nested auto-configuration packages give a false "declared twice" `INVALID_DECLARED_SOURCE` refusal (`DeclaredSourcesRegistrar.java:170`). Collect found classes in a `LinkedHashSet`.
+- f-syph (P3): a composed annotation gives an uncoded `NullPointerException` at `DeclaredSourcesRegistrar.java:193`. Scan with `new AnnotationTypeFilter(DataPrismSource.class, false)` and refuse with `INVALID_DECLARED_SOURCE`.
+- f-82pg (P3): the register still lists `INVALID_SOURCE_NAME` as proposed (`contract-register.md:572`), though connectors-rest now emits it.
+- f-7y04 (P3): the `SOURCE_HEADER_NOT_ALLOWED` register row (`contract-register.md:532`) describes only the early checks, not the outbound guard.
+- f-axyb (P3): the four new register rows mark Docs "no", though `docs/extending.md:101-105` lists each code; the `SOURCE_PATH_NOT_ALLOWED` row sits among the core rows, not the connectors-rest rows.
+- f-h6p9 (P3): two new register Source cells cite the wrong line (`contract-register.md:556`, `:283`).
+- f-74fy (P3): `DeclaredSourceRoutesTest.java:233` writes fully qualified names the file could import.
+- NOTEs, no action planned: f-gf3r (no test in `declared/**` for `MISSING_IDENTITY_RESOLVER` with two generated adapters, since `IdentityResolverGuard` is not reachable from connectors-rest), f-15kd (`hasDotSegment` does not catch a declared matrix parameter such as `/loans/{id};v=1` with subject `..`; worth a row in 325 or a later hardening), f-6gr2 (the TIMED_OUT row alone does not prove the source timeout; the JWT rows of the wired `refused()` helper do not assert the token is absent from the message).
 
 #### 0.8 backlog (carried from 0.7)
 
