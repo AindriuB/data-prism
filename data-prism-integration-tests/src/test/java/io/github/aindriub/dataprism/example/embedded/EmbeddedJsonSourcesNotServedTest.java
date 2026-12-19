@@ -67,6 +67,11 @@ class EmbeddedJsonSourcesNotServedTest {
                     + "/sources.yaml?token=" + SENTINEL, true, failure);
 
             assertThat(chain(failure[0])).contains("JSON_SOURCES_NOT_SERVED").doesNotContain(SENTINEL);
+            // Non-vacuous: the capture must hold the refusal before its absence of the sentinel means anything.
+            assertThat(log).as("the capture holds the refusal").contains("JSON_SOURCES_NOT_SERVED");
+            if (log.contains(SENTINEL)) {
+                EmbeddedHarness.preserveCapture("json-sources-not-served", log);
+            }
             assertThat(log).doesNotContain(SENTINEL);
         }
     }

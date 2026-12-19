@@ -107,6 +107,30 @@ class ConfiguredJsonSourcesAutoConfigurationTest {
                 ConfiguredJsonSourcesInitializer.SERVED_LOCATIONS_BEAN)).isFalse());
     }
 
+    @Test
+    @DisplayName("the served-locations bean is not an autowire candidate, so a raw List injection point "
+            + "still resolves to the application's own list")
+    @SuppressWarnings("rawtypes")
+    void servedLocationsDoNotCompeteForRawListInjection() {
+        runner.withUserConfiguration(OwnStrings.class, ConsumesRawListConfig.class)
+                .withPropertyValues(
+                        "dataprism.json-sources.config-location=classpath:/task20-json-sources.yaml")
+                .run((AssertableApplicationContext context) -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(ConsumesRawList.class).list()).containsExactly("mine");
+                });
+    }
+
+    @SuppressWarnings("rawtypes")
+    record ConsumesRawList(java.util.List list) { }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ConsumesRawListConfig {
+        @Bean
+        @SuppressWarnings("rawtypes")
+        ConsumesRawList consumesRawList(java.util.List raw) { return new ConsumesRawList(raw); }
+    }
+
     record ConsumesStrings(java.util.List<String> strings) { }
 
     @Configuration(proxyBeanMethods = false)
