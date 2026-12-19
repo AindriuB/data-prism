@@ -84,17 +84,20 @@ header's value. On each call every such header must equal its recorded value,
 so the subject or correlation value cannot ride in any other header (a subject
 that merely equals a fixed value, such as `json` against `Accept:
 application/json`, is served). A call that breaks this is refused at runtime
-with `SOURCE_HEADER_NOT_ALLOWED`, and sends nothing. The guard also
+with `SOURCE_HEADER_NOT_ALLOWED` (a `SourceCallRefusedException`), and sends nothing. The guard also
 refuses any request whose URI leaves `base-url` (host, port or path prefix) or whose raw
 path has a `.` or `..` segment, also percent-encoded (`%2E`): a subject of `..` cannot reach another resource. That is
-`SOURCE_PATH_NOT_ALLOWED`, and it sends nothing. A
+`SOURCE_PATH_NOT_ALLOWED`, and it sends nothing. Either runtime refusal makes that source `REFUSED` with its code,
+which is also in the audit as `<source>:<refused>`; the source's circuit breaker is told nothing. The caller sees
+the code (`refused: <code> at $`) only when no other source answered. A
 `@RequestBody` record whose constructor rejects the probe's sample subject also
 refuses (`INVALID_DECLARED_SOURCE`). A parameter with more than one Spring
 binding annotation (`@RequestBody @RequestHeader(...)`, say) is refused.
 
 ### Refusals
 
-Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime.
+Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime. A runtime refusal is a `SourceCallRefusedException`: the source is
+`REFUSED` with the code and no breaker verdict (see `fetch(DataRequest request)` below).
 
 | Code | When |
 |---|---|
@@ -250,6 +253,13 @@ public interface DataSourceAdapter<T> {
   only `entityType`, `subjectId` and a parameters map your adapter chooses to
   read — never a caller-supplied URL, path or query
   (`data-prism-core/src/main/java/io/github/aindriub/dataprism/core/spi/DataRequest.java:6-12`).
+  To refuse a call before anything is sent, throw `SourceCallRefusedException` with a code (an upper-case
+  token such as `SOURCE_PATH_NOT_ALLOWED`) and a message that names the source and the rule, never a value from
+  the request or an upstream. The source is then reported `REFUSED` with that code, nothing of it is returned,
+  and its circuit breaker is told nothing: a caller cannot open a healthy source's breaker with a request the
+  adapter would never send. The call itself is refused with that code only when no source is left to answer.
+  Any other exception, including a plain `IllegalStateException` that begins with a code, is a failure of the
+  source and counts toward its breaker.
 
 - `description()` is optional. It tells the catalog what the source holds:
   `entityTypes`, the `inputKeys` it accepts as a subject key (a `KeyNamespace`

@@ -160,11 +160,12 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
                 && (path.equals(prefix) || path.startsWith(prefix + "/"));
         if (!inside) {
             // A startup probe refusal is a bad declaration; the same check on a call is a runtime refusal.
-            String code = recorded != null ? DeclaredSourceRefusal.INVALID_DECLARED_SOURCE
-                    : DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED;
-            throw DeclaredSourceRefusal.of(code, dotSegment
+            String message = dotSegment
                     ? owner + " sends a request path with a dot segment; declare the full path without relative segments"
-                    : owner + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url");
+                    : owner + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url";
+            throw recorded != null
+                    ? DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_DECLARED_SOURCE, message)
+                    : DeclaredSourceRefusal.atCall(DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED, message);
         }
     }
 
@@ -233,7 +234,10 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         }
     }
 
+    /** The probe's refusal stays a startup refusal; a call's is the SPI type. */
     private IllegalStateException refusal(String what) {
-        return DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, owner + " " + what);
+        return recorded != null
+                ? DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, owner + " " + what)
+                : DeclaredSourceRefusal.atCall(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, owner + " " + what);
     }
 }
