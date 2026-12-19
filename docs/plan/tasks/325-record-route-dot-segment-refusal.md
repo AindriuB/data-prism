@@ -2,7 +2,7 @@
 
 **Repo:** `.`
 **Priority:** high (security, owner-approved 2026-12-18)
-**Base branch:** `origin/main` once 278 has merged
+**Base branch:** `origin/main` once 278 and 326 have merged
 **Depends on:** 278 (introduces `SOURCE_PATH_NOT_ALLOWED` in `freeze/codes.txt` and the register, and the same rule on the interface route, finding f-f5xg; this task reuses the code and adds no new one), 326 (adds `core.spi.SourceCallRefusedException`, which extends `IllegalStateException`. Throw it for the refusal, not a plain `IllegalStateException`, so the source is `REFUSED` for that call and not counted toward the breaker. This replaces "so the source is `FAILED`" in Context and the breaker line in Out of scope. Owns overlap on `docs/extending.md`)
 **Decisions:** the rule and the code are the owner's, made on f-f5xg for 278's interface route: refuse any request whose raw path differs from its normalised path (dot segments anywhere, percent-encoded forms included), before anything is sent, with `SOURCE_PATH_NOT_ALLOWED`. This task applies it to `RestDataSourceAdapter`. Where the check lives is the planner's, below.
 **Owns:**

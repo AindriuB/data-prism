@@ -31,6 +31,8 @@ Record, with a reason each, the review follow-ups from 303, 305 and wave 14b tha
 | 303: the deterministic test never asserts the card was stale before release (`MemberCardTest` ~:1841) | 303 review | Test strength; no product code involved. |
 | 303: `aSecondWrapperUsesTheSameMainDocument...` (:1901) waits on `pauseDigest() != null` | 303 review | Same weak wait 303 fixed elsewhere, but not seen to flake; if it does during the cut, it gets a `known-flakes.md` row. |
 | 14b (d): load-test `SourceStatuses.java` and tests still list `SKIPPED_OVER_LIMIT` | PR #262 review | The load test is not published and product code never emits the status; no effect on the 263 soak. |
+| Stop integration tests that start the stdio server in the Surefire JVM from reading the real `System.in` | 326 verify, `known-flakes.md` fork rows (exit, task 277; hang, task 278) | A thread dump during 326's verify showed the Surefire fork blocked on the `System.in` lock held by a leftover `data-prism-stdio-inbound-guard` thread. It is a local verify problem; no product path reads Surefire's stream. |
+| Make the `PiiLogScanTest` link scan ignore startup timings without weakening what it catches, and keep the capture on failure | 326 verify, `known-flakes.md` row for `linkSurfaceLeaksNothingIntoTheLog` (rig notes n-7g4e, n-gz7v) | Seen once, locally, and not reproduced. The likely cause (Spring Boot startup timings that can read `123` or `456`) is inferred, since the failing capture was not kept. The change must not loosen the check that the subject never reaches the log. |
 
 ## Acceptance (for the split tasks)
 - [ ] AC1 Each row above is either filed as a task with its own Owns and Checks, or dropped in PLAN.md with a
