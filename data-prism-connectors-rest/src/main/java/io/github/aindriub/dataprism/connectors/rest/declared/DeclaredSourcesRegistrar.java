@@ -55,6 +55,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -327,7 +328,16 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             }
             return proxyOf(call.requestFactory(guard.forCall(subject, sent, fixed)).build(), type);
         };
-        return adapter(name, model, method, argument.fn(), perCall);
+        // Run again after a record body fails: if the fixed probe subject still passes, this subject was rejected.
+        BooleanSupplier stillWorks = () -> {
+            try {
+                probe(type, method, at + " (source " + name + ")", argument, header, settings.baseUrl());
+                return true;
+            } catch (RuntimeException broken) {
+                return false;
+            }
+        };
+        return adapter(name, model, method, argument.fn(), perCall, stillWorks);
     }
 
     private static final String PROBE_SUBJECT = "probe-subject-3f9a1c";
@@ -386,8 +396,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static DataSourceAdapter<?> adapter(String name, Class<?> model, Method method,
-            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> perCall) {
-        return new HttpInterfaceDataSourceAdapter(name, model, method, argument, perCall);
+            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> perCall,
+            BooleanSupplier stillWorks) {
+        return new HttpInterfaceDataSourceAdapter(name, model, method, argument, perCall, stillWorks);
     }
 
     /** How the subject id becomes the method's one argument, and the header that carries it, if any. */
