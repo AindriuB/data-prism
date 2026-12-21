@@ -121,13 +121,17 @@ class RestDataSourceAdapterDotSegmentTest {
     }
 
     @Test
-    @DisplayName("a configured JSON source refuses .. and serves L-1")
-    void configuredJsonSource() {
+    @DisplayName("a configured JSON source refuses .. and sends nothing")
+    void configuredJsonSourceRefuses() {
         assertThatThrownBy(() -> jsonAdapter().fetch(DataRequest.of("LOAN", "..")))
                 .isInstanceOf(SourceCallRefusedException.class)
                 .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED: ");
         assertThat(rawPaths).isEmpty();
+    }
 
+    @Test
+    @DisplayName("a configured JSON source serves L-1")
+    void configuredJsonSourceServes() {
         assertThat(jsonAdapter().fetch(DataRequest.of("LOAN", "L-1"))).isNotNull();
         assertThat(rawPaths).containsExactly("/api/loans/L-1/history");
     }

@@ -64,8 +64,8 @@ class RecordRouteDotSegmentTest {
     }
 
     @Test
-    @DisplayName("the record route refuses subject .. and sends nothing, and serves L-1")
-    void refusesDotSegmentAndServes() {
+    @DisplayName("the record route refuses subject .. and sends nothing")
+    void refusesDotSegment() {
         new ApplicationContextRunner()
                 .withInitializer(new DeclaredSourcesInitializer())
                 .withUserConfiguration(App.class)
@@ -80,7 +80,22 @@ class RecordRouteDotSegmentTest {
                             .isInstanceOf(SourceCallRefusedException.class)
                             .hasMessageStartingWith("SOURCE_PATH_NOT_ALLOWED: ");
                     assertThat(rawPaths).isEmpty();
+                });
+    }
 
+    @Test
+    @DisplayName("the record route serves L-1")
+    void servesLoan() {
+        new ApplicationContextRunner()
+                .withInitializer(new DeclaredSourcesInitializer())
+                .withUserConfiguration(App.class)
+                .withPropertyValues("dataprism.transport.fixture-development=true",
+                        "dataprism.sources.loans.base-url=http://127.0.0.1:" + server.getAddress().getPort() + "/api",
+                        "dataprism.sources.loans.timeout=2s")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    DataSourceAdapter<?> adapter = context.getBeansOfType(DataSourceAdapter.class)
+                            .values().iterator().next();
                     assertThat(adapter.fetch(DataRequest.of("LOAN", "L-1"))).isNotNull();
                     assertThat(rawPaths).containsExactly("/api/loans/L-1/history");
                 });
