@@ -495,3 +495,12 @@ When `PLAN.md` was cut to open work, every line of the cut text that records an 
 ## Owner decisions of 2026-12-21 (wave 18d)
 
 - **f-42qb (task 325, AC7): settled, no fix round.** The first acceptance review asked for AC7's red-first and mutation evidence in an Outcome. The owner chose no code change: the evidence is recorded in rig note n-mbgw, and the Outcome was written from it at record time (`tasks/retired/325-*.md`). A second acceptance review (e-2k2h) re-ran the `normalize()` mutation in a fresh clone and saw 6 of 37 fail.
+
+## Owner decisions of 2026-12-21 (task 328)
+
+The owner accepted D4, D5 and D8 as the planner recommended (note n-bgtj) and decided D9 (note n-bz3w). The full table, with the rejected alternatives, is in `tasks/328-refuse-altered-subjects.md`. Declared interface sources are not in v0.8.0, so no released user is affected by these.
+
+- **D4: a header subject with U+0080 to U+00FF is always refused, HTTP/2 included.** The protocol is settled only while connecting and is not known when the check runs, and on HTTP/1.1 two people can become one subject.
+- **D5: a `String` body with no declared `contentType` refuses what ISO-8859-1 cannot hold.** The documented remedy is `contentType = "text/plain;charset=UTF-8"`. Sending UTF-8 by default was rejected: it changes the bytes sent for U+0080 to U+00FF, which a source that ignores the charset would misread.
+- **D8: a `@PathVariable` that never reaches the request refuses startup** with `INVALID_DECLARED_SOURCE`. No subject can be served correctly by such a declaration.
+- **D9: a `String` `@RequestBody` whose final `Content-Type` is not `text/plain` (any charset) refuses startup** with `INVALID_DECLARED_SOURCE`. The subject would be the whole document, so a caller could add fields, get a second pseudonym for one person and reset the per-subject read budget. The remedies are a record body for JSON, `@RequestParam` for form data, and a hand-written adapter for a bare JSON value. Rejected: checking each call for syntax, encoding the subject for the format, and documenting only. The analysis comes from reading the code and was not run.

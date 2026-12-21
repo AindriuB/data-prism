@@ -45,6 +45,6 @@ Bring the reference documentation into line with what 273 to 279 changed, from t
 
 ## Out of scope
 - The getting-started guide and the `application.yaml` template (282).
-- `docs/extending.md` (278 owns it) and `docs/protect-your-own-api.md` (275 owns it).
+- `docs/extending.md` apart from the breaker note in Owns (278 owns the rest) and `docs/protect-your-own-api.md` (275 owns it).
 - The startup-refusal index section of `docs/configuration.md` (279).
 - Any code change, apart from the parser change allowed above.

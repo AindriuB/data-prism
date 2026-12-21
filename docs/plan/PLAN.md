@@ -56,9 +56,9 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 
 Task 323 landed on 2026-12-19 (merge `95e1d16d`): startup now refuses `JSON_SOURCES_NOT_SERVED`, which closes the residual f-at8w accepted in 277.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). Wave 18d is complete: 325 landed on 2026-12-21 (merge `4a01ed36`, verified at `721af6da`). The next wave is 18e (327). The owner's order is 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). Wave 18d is complete: 325 landed on 2026-12-21 (merge `4a01ed36`, verified at `721af6da`). Wave 18e is complete: 327 landed on 2026-12-21 (merge `a9954dc0`, verified at `d4ab6616`). The next wave is 18f (328). The owner's order is 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
 
-**Undecided, needed before 0.9.0.** A `String` `@RequestBody` declared as JSON or form is the raw subject, so a caller's subject can be a whole JSON document such as `{"loanId":"L-2"}`. No task owns this yet. 328 waits for the owner's decisions D4, D5 and D8 before it starts. 306 also expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
+306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -109,8 +109,8 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 18b (0.9) | 323 (done 2026-12-19: merge `95e1d16d`, verified at `d6fa15d5`; `tasks/retired/323-*.md`) |
 | 18c (0.9) | 326 (done 2026-12-19: merge `7688922b`, verified at `84770992`; `tasks/retired/326-*.md`) |
 | 18d (0.9) | 325 (done 2026-12-21: merge `4a01ed36`, verified at `721af6da`; `tasks/retired/325-*.md`) |
-| 18e (0.9) | 327 (depends on 326 and 325; owner accepted D2 and D3, 2026-12-19) |
-| 18f (0.9) | 328 (depends on 325 and 327; waits for owner decisions D4, D5 and D8) |
+| 18e (0.9) | 327 (done 2026-12-21: merge `a9954dc0`, verified at `d4ab6616`; `tasks/retired/327-*.md`) |
+| 18f (0.9) | 328 (next; depends on 325 and 327, both landed; no open owner decisions: D4, D5, D8 and D9 settled 2026-12-21) |
 | 19 (0.9) | 279 (depends on 323, added 2026-12-17, and on 325, 327 and 328, added 2026-12-19) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
@@ -504,9 +504,15 @@ Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281):
 - f-mwkn (P3): the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
 - f-d4xs (P3): the `SOURCE_PATH_NOT_ALLOWED` register row (`contract-register.md:284`) should say it also covers the record route and configured JSON sources. The register is not in 281's Owns, so this is its own edit; 279 also edits the register and could take it.
 
+##### 327 follow-ups (merge `a9954dc0`, 2026-12-21)
+
+Open, none with a brief yet:
+
+- f-w9t5 (NOTE): `HttpInterfaceDataSourceAdapter.java:68`: only `HttpMessageNotWritableException` from the exchange is read as a rejected subject. A custom serializer on the request record that calls `SerializationContext.reportBadDefinition` for one subject gives `HttpMessageConversionException`, so that subject is still a breaker-counted failure with nothing sent. It is contrived, and it is the residual of D3 as written.
+
 ##### 326 follow-ups (merge `7688922b`, 2026-12-19)
 
-Open, none with a brief yet (f-n706 is in 281, f-9pe8 in 327):
+Open, none with a brief yet (f-n706 is in 281; f-9pe8 landed with 327):
 
 - f-4svw (P3): `SourceCallRefusedException` repeats the `RefusalCodes` token pattern, though `core.spi` already imports `core.refusal` and no cycle results. Use `RefusalCodes`.
 - f-wjsb (P3): `aRefusedCallRecordsNoLatencySampleWhereAnAnsweredCallDoes` uses a failed call as its control (rename to `...WhereAFailedCallDoes`), and a `Harness` parameter named `ok` receives a rejecting validator (`PreSendRefusalOrchestratorTest.java:219`).

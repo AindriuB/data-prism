@@ -78,7 +78,8 @@ and, before anything leaves, refuses with `SOURCE_HEADER_NOT_ALLOWED` if a
 header name is not on the allowlist (or the subject header, the correlation
 header or the client's own `Content-Length`), if the subject header or the
 correlation header does not carry exactly the call's value, if the subject is not
-a legal header value (only tab and U+0020 to U+00FF, without U+007F, are), or if any other
+a legal header value for the subject header (only tab and U+0020 to U+00FF,
+without U+007F, are), or if any other
 header value holds a credential-shaped element (this covers `contentType` and
 `accept` too). At startup the registrar runs one probe call per declared method
 through the guard over a transport that sends nothing, and records every other

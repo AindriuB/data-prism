@@ -98,3 +98,25 @@ On a `@DataPrismSource` HTTP interface, some subjects make the call fail inside 
 - A static header value the JDK client refuses: it fails every call, so no subject causes it.
 - The other `docs/tools.md` passages, its code tables and `docs/operations.md` (281, finding f-n706), and `CHANGELOG.md` (281). Give the CHANGELOG line in the Outcome.
 - Startup refusals and `RefusalGuide` (279): a `call` code needs no hint there.
+
+## Outcome
+Landed 2026-12-21 as merge `a9954dc0`, verified at `d4ab6616c05ad8650c9df6071ad990158278d97e` (build e-0b52, code review clean e-7zme, acceptance pass e-qj7s, test pass e-5z3b). On a `@DataPrismSource` HTTP interface, a subject that is not a legal header value is now refused with `SOURCE_HEADER_NOT_ALLOWED`, and a subject that the request record rejects, in its constructor or while it is written as the body, with the new `call` code `SOURCE_SUBJECT_NOT_ALLOWED`. Both are thrown as `SourceCallRefusedException` before anything is sent, so the source is `REFUSED` and the breaker is not told. A class that also fails for the startup probe's subject stays a breaker-counted failure (D4). One round.
+
+**Checks (from n-7t5p).** `subject-refusals`: 25 passed, 0 skipped (min 25; AC1 1, AC2 8, AC3 4, AC4 3, AC5 2, AC6 4, AC7 3). `freeze`: 5 passed (min 2). `codes.txt` gained one line and `spi-signatures.txt` is unchanged. Module verify and full verify exited 0; Surefire printed the known self-fork hang line and no rerun was needed.
+
+**Red first (n-7t5p, corrected by n-jdfw).** With the base `src/main` and a stub `isLegalHeaderValue` returning true, 17 of 25 tests fail: all 16 refusal rows and the predicate test. The other 8 pass on the base: `L-1`, the three AC4 rows, the two AC5 rows, the broken-record breaker row and the tab row. The tab row (`L\t1`) passes on the base and shows only that the call is sent, not that the tab arrives intact: the in-test server reads a header tab as a space, and the row expects a space.
+
+**Mutations, each in a scratch copy, with the rows that catch each (f-v06g).**
+- M1, header check removed: `anIllegalHeaderSubjectIsRefusedAndNothingIsSent[1-6]`.
+- M2a (U+007F allowed) and M2b (U+0100 and above allowed): `theHeaderPredicateAgreesWithTheJdkClientForEveryChar`.
+- M3, second probe always passes: `aConstructorThatFails...`, `anAccessorThatFails...` and `aRecordBrokenForEverySubjectOpensTheBreaker`.
+- M4, every `RuntimeException` from the exchange refused: `aFailureAfterSendingIsNotARefusal[1,2]`.
+- M5, application message appended: `aRefusalSaysNothing...[2,3]`.
+
+**CHANGELOG line (for 281).** "A declared HTTP-interface source now refuses, before sending, a subject that is not a legal header value (`SOURCE_HEADER_NOT_ALLOWED`) or that its request record rejects (`SOURCE_SUBJECT_NOT_ALLOWED`, new). Neither counts toward the circuit breaker."
+
+**Open findings.**
+- f-w9t5 (NOTE): a custom serializer that calls `reportBadDefinition` for one subject only is still a breaker-counted failure with nothing sent. It is a `PLAN.md` follow-up.
+- f-v06g (NOTE): the evidence correction, applied above.
+- f-bfmb (P3): the `docs/extending.md` guard sentence did not limit the header rule to the subject header. Fixed in the record commit.
+
