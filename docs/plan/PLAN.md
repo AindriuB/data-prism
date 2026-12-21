@@ -56,7 +56,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 
 Task 323 landed on 2026-12-19 (merge `95e1d16d`): startup now refuses `JSON_SOURCES_NOT_SERVED`, which closes the residual f-at8w accepted in 277.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). The next wave is 18d (325). The owner's order is 325, 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). Wave 18d is complete: 325 landed on 2026-12-21 (merge `4a01ed36`, verified at `721af6da`). The next wave is 18e (327). The owner's order is 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
 
 **Undecided, needed before 0.9.0.** A `String` `@RequestBody` declared as JSON or form is the raw subject, so a caller's subject can be a whole JSON document such as `{"loanId":"L-2"}`. No task owns this yet. 328 waits for the owner's decisions D4, D5 and D8 before it starts. 306 also expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -108,7 +108,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 18 (0.9) | 278 (done 2026-12-19: merge `d205ed82`, verified at `43225aba`; `tasks/retired/278-*.md`) |
 | 18b (0.9) | 323 (done 2026-12-19: merge `95e1d16d`, verified at `d6fa15d5`; `tasks/retired/323-*.md`) |
 | 18c (0.9) | 326 (done 2026-12-19: merge `7688922b`, verified at `84770992`; `tasks/retired/326-*.md`) |
-| 18d (0.9) | 325 (next; depends on 278 and 326) |
+| 18d (0.9) | 325 (done 2026-12-21: merge `4a01ed36`, verified at `721af6da`; `tasks/retired/325-*.md`) |
 | 18e (0.9) | 327 (depends on 326 and 325; owner accepted D2 and D3, 2026-12-19) |
 | 18f (0.9) | 328 (depends on 325 and 327; waits for owner decisions D4, D5 and D8) |
 | 19 (0.9) | 279 (depends on 323, added 2026-12-17, and on 325, 327 and 328, added 2026-12-19) |
@@ -495,6 +495,14 @@ Open, none with a brief yet:
 
 - Startup checks in `Preflights.java` that read only the `Environment` share the limit the owner accepted for `JSON_SOURCES_NOT_SERVED` (f-31jr, `DECISIONS.md`): a property supplied only by the own properties of a `PropertySourcesPlaceholderConfigurer` bean is not seen. Confirmed by reading the file: `dataPrismIdentityResolverPreflight` (`dataprism.identity.resolver`), `dataPrismSecurityPolicyPreflight` (`SecurityPolicyProperties.decisionsFrom(environment)`), `dataPrismReidentificationModulePreflight`, `dataPrismJsonSourcesServedPreflight`, `dataPrismSharedBudgetPreflight`, `dataPrismMcpTransportPreflight` and `dataPrismLinkLimiterPreflight` (through `LinkWiring`). Decide whether to read the bound settings, document the limit once, or leave it.
 - f-m5fd (NOTE): `Preflights.java:143`: an application bean named `dataPrismConfiguredJsonSourceLocations` that returns the configured locations satisfies the check when the connector is absent. It needs a deliberate bean in the `dataPrism` namespace, so it is not raised as a defect.
+
+##### 325 follow-ups (merge `4a01ed36`, 2026-12-21)
+
+Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281):
+
+- f-2nny (P3): `SourcePathCheck.hasDotSegment` duplicates `declared/OutboundHeaderGuard.hasDotSegment`; 278's guard could call `SourcePathCheck`.
+- f-mwkn (P3): the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
+- f-d4xs (P3): the `SOURCE_PATH_NOT_ALLOWED` register row (`contract-register.md:284`) should say it also covers the record route and configured JSON sources. The register is not in 281's Owns, so this is its own edit; 279 also edits the register and could take it.
 
 ##### 326 follow-ups (merge `7688922b`, 2026-12-19)
 

@@ -61,3 +61,24 @@
 - Whether this refusal should count against the source's circuit breaker. It counts as any source error does, as on 278's interface route; changing that is a separate decision.
 - The 0.8.1 backport and release.
 - Changes to `RestDataSourceAdapterHttpTest.java`; its four tests must stay green unchanged.
+
+## Outcome
+Landed 2026-12-21 as merge `4a01ed36`, verified at `721af6da6d729bfdb4364d19c247cf7174805d10` (acceptance pass e-2k2h, code review clean, test pass e-hfdr: `dot-segment-tests` 37 passed, 0 skipped; full verify BUILD SUCCESS). The branch's top commit and `2eeb1a61` are empty PARTIAL commits and stay in history. `RestDataSourceAdapter.fetch` now refuses, before anything is sent, a request whose path has a whole `.` or `..` segment, `%2E` forms included, with `SOURCE_PATH_NOT_ALLOWED` thrown as `SourceCallRefusedException` (326), so the source is `REFUSED` and the breaker is not told. This covers the `@DataPrismSource` record route and configured JSON sources. No new code: `freeze/codes.txt` is unchanged. The predicate is `SourcePathCheck` in `connectors.rest`, because 278's guard is package-private in `declared`. The 0.8 exposure of configured JSON sources ships fixed in 0.9 (no 0.8.1, note n-fmfz).
+
+**Rounds: 2.** Round 1 fixed f-qs4c by splitting two tests so the `dot-segment-tests` check reaches its minimum of 37. The first acceptance review asked for this Outcome (f-42qb, AC7). The owner settled that on 2026-12-21 with no code change (n-jz32): AC7's evidence is written here from the recorded evidence in note n-mbgw.
+
+**AC7, red first and mutations (from n-mbgw).** Red first: the tests were committed at `b9614fe7` before the fix. 10 of 10 `SourcePathCheckTest` refused rows and 7 `RestDataSourceAdapterDotSegmentTest` rows failed (5 refused-subject rows, the leak row, the configured-JSON row); the accepted rows passed. The acceptance reviewer, on the pre-fix tree with the tests applied, saw 18 of 37 fail, including every AC1 refused row, every AC2 row, the AC5 refusal and the AC6 record-route refusal. So 278 did not already cover the record route. Mutations, each in a scratch copy, seen by the implementer and again by the acceptance reviewer:
+1. Check removed from `fetch`: `RestDataSourceAdapterDotSegmentTest.refusesADotSegmentSubject` (5 rows), `refusalLeaksNothing`, `configuredJsonSourceRefuses` and `RecordRouteDotSegmentTest.refusesDotSegment` fail.
+2. `normalize()` comparison: the `SourcePathCheckTest.refusesADotSegment` rows and `RestDataSourceAdapterDotSegmentTest.refusesADotSegmentSubject[5]` (`/{subject}`, no base path, subject `..`) fail. The second acceptance reviewer re-ran this mutation in a fresh clone, and 6 of 37 failed as n-mbgw says (eval e-2k2h).
+3. No `%2E` decoding: `SourcePathCheckTest.refusesADotSegment[7-10]` (the `%2E` and `%2e` rows) fail.
+4. Any segment containing `..` refused: `SourcePathCheckTest.acceptsAnythingElse[2,5,6,8]` (`...`, `..a`, `a..`, `..%2F..%2Fadmin`), `RestDataSourceAdapterDotSegmentTest.servesAnythingElseAsOneSegment[1,5]` and `traversalDoesNotEscapeOverTheWire` fail.
+
+**For the scribe and 281.**
+- Register: the `SOURCE_PATH_NOT_ALLOWED` row (`contract-register.md:284`) and the `REFUSED` row at `docs/tools.md:157` name only the declared interface route. They should say the code also covers the record route and configured JSON sources (f-d4xs). 281 owns `docs/tools.md` and takes that row; the register has no owner, so its row is a `PLAN.md` follow-up.
+- Suggested CHANGELOG line for 281: "A REST source request whose path has a whole `.` or `..` segment, including its `%2E` forms, is now refused before sending with `SOURCE_PATH_NOT_ALLOWED` on the record route and on configured JSON sources, as declared interface sources already were."
+
+**Open findings.**
+- f-2nny: `SourcePathCheck.hasDotSegment` duplicates `declared/OutboundHeaderGuard.hasDotSegment`, as the brief's Context (`:24`) allowed. 278's guard could call `SourcePathCheck`.
+- f-mwkn: the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
+- f-psxf: the brief's Out of scope (`:59`) lists `docs/extending.md`, while Owns (`:14`) grants the record-route sentence. The Owns line governed and the sentence was corrected. This retired file's scope lines are left as filed.
+- f-d4xs: see "For the scribe and 281".
