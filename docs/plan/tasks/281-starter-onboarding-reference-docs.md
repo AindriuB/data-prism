@@ -8,9 +8,12 @@
 **Owns:**
 - docs/configuration.md *(the group table at about :119-148, the property reference at about :150-225, and the JSON section at about :709-795)*
 - docs/migration-0.9.md *(new)*
-- docs/architecture.md *(the configured-JSON grammar paragraph at about :105-125 only)*
+- docs/architecture.md *(the configured-JSON grammar paragraph at about :105-125, and the breaker mention in the Concurrency paragraph at about :136-137)*
 - mkdocs.yml *(`nav` and `llmstxt` insertions for `migration-0.9.md` only)*
 - CHANGELOG.md *(`[Unreleased]` only)*
+- docs/tools.md *(finding f-n706 only: the `NO_SOURCE_DATA` row, the introduction of "Scrub and validation refusals", and rows for the missing source-refusal codes; and, for the breaker item below, the `CIRCUIT_OPEN` row)*
+- docs/extending.md *(breaker item below only: one note where the breaker is first mentioned, at about :41)*
+- docs/operations.md *(finding f-n706 only: the `dataprism.privacy.source.withheld` row at about :150)*
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ConfigurationMetadataDocumentedTest.java *(only if the split table needs a parser change; the test's rules must not weaken)*
 
 ## Goal
@@ -35,6 +38,8 @@ Bring the reference documentation into line with what 273 to 279 changed, from t
 - [ ] The topology reference and the migration page state the cost of the single-node default: replicas with no `dataprism.hazelcast` settings each run alone, so read budgets, link limits and pseudonym state are per replica, not shared. They also name 273's startup WARN for Kubernetes.
 - [ ] `CHANGELOG.md` `[Unreleased]` has Added, Changed, Removed (`MISSING_CLUSTER_TOPOLOGY`) and Breaking entries for 273 to 280, including that the examples are not published. Added includes the public `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`, from 273's "Public API added in 0.9"). Changed includes the rules that, with a defaulted resolver, a custom `ContextOrchestrator` refuses startup, and so does a context with no `ContextOrchestrator` at all ("no ContextOrchestrator found (usually: no data source is configured)"), until a resolver or an explicit `pass-through` is configured.
 - [ ] `ConfigurationMetadataDocumentedTest` passes. `mkdocs build --strict` passes, if the docs build is part of CI (`pages.yml`); otherwise the Outcome shows a local strict build.
+- [ ] Finding f-n706 (from 326) is closed. In `docs/tools.md`, the `NO_SOURCE_DATA` row (about :777) and the "Scrub and validation refusals" introduction (about :783-785) say that, when no source returned a record, the call carries the first scrub refusal's code, else the first validation refusal's, else the first code of a source refused before sending. The code tables there have a row for `SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED` and the `call` code 327 adds. `docs/operations.md`'s `dataprism.privacy.source.withheld` row (about :150) says it also counts a source refused before sending. Each statement is checked against `DefaultContextOrchestrator`.
+- [ ] The docs describe the circuit breaker as it ships (owner decision, 2026-12-19: no behaviour change in 0.9.0). The `CIRCUIT_OPEN` row in `docs/tools.md`, the Concurrency paragraph in `docs/architecture.md` and one note in `docs/extending.md` say that every shipped wiring uses `SourceCircuitBreaker.disabled()`, that no property turns a breaker on, and that `CIRCUIT_OPEN` is therefore seen only where an embedder builds `SourceFanOut` with its own breaker. The `docs/extending.md` note also says that such a breaker is shared by all callers and counts timeouts and every upstream error except a 404, so a caller who repeats a subject the source rejects can open it; a refusal before sending (326) does not count. `docs/migration-0.8.md:296-297` already says it is disabled.
 - [ ] No owned page states a default or a required setting that the code contradicts. The Outcome lists the claims checked and the source line for each.
 
 ## Out of scope

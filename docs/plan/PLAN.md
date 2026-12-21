@@ -56,7 +56,9 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 
 Task 323 landed on 2026-12-19 (merge `95e1d16d`): startup now refuses `JSON_SOURCES_NOT_SERVED`, which closes the residual f-at8w accepted in 277.
 
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). The next wave is 19 (279).
+The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). The next wave is 18d (325). The owner's order is 325, 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
+
+**Undecided, needed before 0.9.0.** A `String` `@RequestBody` declared as JSON or form is the raw subject, so a caller's subject can be a whole JSON document such as `{"loanId":"L-2"}`. No task owns this yet. 328 waits for the owner's decisions D4, D5 and D8 before it starts. 306 also expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -105,7 +107,11 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 17 (0.9) | 276 (moved from 16 on 2026-10-24: it now adds `MISSING_MCP_SECURITY`, so it follows 275 on `freeze/codes.txt`) |
 | 18 (0.9) | 278 (done 2026-12-19: merge `d205ed82`, verified at `43225aba`; `tasks/retired/278-*.md`) |
 | 18b (0.9) | 323 (done 2026-12-19: merge `95e1d16d`, verified at `d6fa15d5`; `tasks/retired/323-*.md`) |
-| 19 (0.9) | 279 (depends on 323, added 2026-12-17, and on 325, added 2026-12-19) |
+| 18c (0.9) | 326 (done 2026-12-19: merge `7688922b`, verified at `84770992`; `tasks/retired/326-*.md`) |
+| 18d (0.9) | 325 (next; depends on 278 and 326) |
+| 18e (0.9) | 327 (depends on 326 and 325; owner accepted D2 and D3, 2026-12-19) |
+| 18f (0.9) | 328 (depends on 325 and 327; waits for owner decisions D4, D5 and D8) |
+| 19 (0.9) | 279 (depends on 323, added 2026-12-17, and on 325, 327 and 328, added 2026-12-19) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -490,9 +496,19 @@ Open, none with a brief yet:
 - Startup checks in `Preflights.java` that read only the `Environment` share the limit the owner accepted for `JSON_SOURCES_NOT_SERVED` (f-31jr, `DECISIONS.md`): a property supplied only by the own properties of a `PropertySourcesPlaceholderConfigurer` bean is not seen. Confirmed by reading the file: `dataPrismIdentityResolverPreflight` (`dataprism.identity.resolver`), `dataPrismSecurityPolicyPreflight` (`SecurityPolicyProperties.decisionsFrom(environment)`), `dataPrismReidentificationModulePreflight`, `dataPrismJsonSourcesServedPreflight`, `dataPrismSharedBudgetPreflight`, `dataPrismMcpTransportPreflight` and `dataPrismLinkLimiterPreflight` (through `LinkWiring`). Decide whether to read the bound settings, document the limit once, or leave it.
 - f-m5fd (NOTE): `Preflights.java:143`: an application bean named `dataPrismConfiguredJsonSourceLocations` that returns the configured locations satisfies the check when the connector is absent. It needs a deliberate bean in the `dataPrism` namespace, so it is not raised as a defect.
 
+##### 326 follow-ups (merge `7688922b`, 2026-12-19)
+
+Open, none with a brief yet (f-n706 is in 281, f-9pe8 in 327):
+
+- f-4svw (P3): `SourceCallRefusedException` repeats the `RefusalCodes` token pattern, though `core.spi` already imports `core.refusal` and no cycle results. Use `RefusalCodes`.
+- f-wjsb (P3): `aRefusedCallRecordsNoLatencySampleWhereAnAnsweredCallDoes` uses a failed call as its control (rename to `...WhereAFailedCallDoes`), and a `Harness` parameter named `ok` receives a rejecting validator (`PreSendRefusalOrchestratorTest.java:219`).
+- f-3wkr (P3): `docs/audit.md:276` gives one code order for a refused call, but a one-to-many follow uses the first refused item (`sealed-links.md:406`, outside 326's Owns, which also omits an item refused before sending). One clause in each doc.
+- f-b685 (NOTE): the Javadoc says the exception never has a cause, but `initCause` stays open; `super(message, null)` would make it true. No leak today.
+- f-ecav (NOTE): the register rows cite `DeclaredSourceRefusal.java:11` and `SourceOutcome.java:36`, which moved; drop the line numbers.
+
 ##### 278 follow-ups (merge `d205ed82`, 2026-12-19)
 
-Open findings of 278 (`tasks/retired/278-*.md`). Residuals owned by briefs: f-dk84 and f-45cr by 326, f-2tqz (the `docs/extending.md:40` sentence) by 325. Open, none with a brief yet:
+Open findings of 278 (`tasks/retired/278-*.md`). Residuals owned by briefs: f-dk84 and f-45cr by 326 (landed), f-2tqz (the `docs/extending.md:40` sentence) by 325. Open, none with a brief yet:
 
 - f-2fdp (NOTE): `ConfiguredJsonSourcesInitializer.java:99` reads `dataprism.sources` too early, so a JSON source set only through `@PropertySource` is not seen. Pre-existing and outside 278's Owns.
 - f-nrvt (P3): nested auto-configuration packages give a false "declared twice" `INVALID_DECLARED_SOURCE` refusal (`DeclaredSourcesRegistrar.java:170`). Collect found classes in a `LinkedHashSet`.

@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-19 | 326 | `## 2026-12-19 — 326: a coded pre-send source refusal is a refusal, not a breaker failure` |
 | 2026-12-19 | 323 | `## 2026-12-19 — 323: startup refuses when configured JSON sources are not served` |
 | 2026-12-19 | 278 | `## 2026-12-19 — 278: source adapters generated from @DataPrismSource` |
 | 2026-12-18 | 324 | `## 2026-12-18 — 324: integration-test JWKS clients use their own trust store` |

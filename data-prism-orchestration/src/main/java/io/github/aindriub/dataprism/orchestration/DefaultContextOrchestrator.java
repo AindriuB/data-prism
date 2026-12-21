@@ -291,6 +291,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     allSourcesRefused[0] = true;
                     throw fetched.validationRefusals().get(0);
                 }
+                if (!fetched.preSendRefusals().isEmpty()) {
+                    allSourcesRefused[0] = true;
+                    throw fetched.preSendRefusals().get(0);
+                }
                 throw new PrivacyRefusedException("NO_SOURCE_DATA", request.entityType(),
                         "no source returned a record for this subject");
             }
@@ -527,7 +531,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private record FetchOutcome(List<EntityCorrelationService.SourceRecord> raw, Map<String, ObjectNode> trees,
                                 Set<String> emitted, Set<String> declared,
                                 List<PrivacyRefusedException> scrubRefusals,
-                                List<PrivacyRefusedException> validationRefusals) {
+                                List<PrivacyRefusedException> validationRefusals,
+                                List<PrivacyRefusedException> preSendRefusals) {
     }
 
     /** One source's scrub, held until it has been validated. */
@@ -564,11 +569,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                           SourceLabels labels, List<SourceOutcome> sources,
                                           Set<String> prohibited, Map<String, String> dispositions) {
         List<PrivacyRefusedException> scrubRefusals = new ArrayList<>();
+        List<PrivacyRefusedException> preSendRefusals = new ArrayList<>();
         List<Scrubbed> scrubbed = new ArrayList<>();
         for (SourceFanOut.Fetched fetched : fetchedAll) {
             Object record = fetched.record();
             if (record == null) {
                 sources.add(fetched.outcome());
+                if (fetched.outcome().status() == SourceOutcome.Status.REFUSED) {
+                    // The adapter refused before sending: its code is the outcome's detail. Nothing to scrub.
+                    String code = RefusalCodes.sanitise(fetched.outcome().detail());
+                    dispositions.put(fetched.outcome().sourceName() + ":<refused>", "REFUSED:" + code);
+                    preSendRefusals.add(new PrivacyRefusedException(code, "$", "source refused the call"));
+                }
                 continue;
             }
             prohibited.addAll(SourceValues.prohibited(record, resolver));
@@ -619,7 +631,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             declared.addAll(s.result().dispositions().keySet());
             trees.put(sourceName, s.result().tree());
         }
-        return new FetchOutcome(raw, trees, emitted, declared, scrubRefusals, validationRefusals);
+        return new FetchOutcome(raw, trees, emitted, declared, scrubRefusals, validationRefusals,
+                preSendRefusals);
     }
 
     /**
@@ -913,7 +926,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             state.sources.add(outcome);
             if (outcome.status() == SourceOutcome.Status.REFUSED && firstRefusal == null) {
                 firstRefusal = !done.scrubRefusals().isEmpty() ? done.scrubRefusals().get(0)
-                        : done.validationRefusals().get(0);
+                        : !done.validationRefusals().isEmpty() ? done.validationRefusals().get(0)
+                        : done.preSendRefusals().get(0);
             }
             items.add(new FollowItem(i, outcome, done.trees().get(name),
                     done.raw().isEmpty() ? null : done.raw().get(0).record()));

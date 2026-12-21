@@ -95,3 +95,14 @@ A source adapter can refuse a call before anything is sent (278's `SOURCE_PATH_N
 - A new `SourceOutcome.Status` value, a change to the breaker's own rules, and refunding the read budget.
 - `CHANGELOG.md` and `docs/configuration.md` (281, 323). Name the CHANGELOG line in the Outcome for 281.
 - 278's open P3 and STYLE findings other than the register rows AC10 names.
+
+## Outcome
+Landed 2026-12-19 as merge `7688922b`, verified at `8477099287f5badab37e452727d9b1c8d5bc1ccc` (acceptance pass, code review clean, test pass). The owner accepted D1 to D4 as recommended (rig note n-13bh). A source adapter that throws `SourceCallRefusedException` is now a per-source `REFUSED` with its code as detail, audited as `<source>:<refused>` = `REFUSED:<code>`, and never reaches `SourceCircuitBreaker.record`. When no tree is left the call is refused with that code at path `$`, after scrub and validation. The declared runtime guard throws the type for `SOURCE_PATH_NOT_ALLOWED` and per-call `SOURCE_HEADER_NOT_ALLOWED`. `freeze/codes.txt` gained `call SOURCE_HEADER_NOT_ALLOWED`. Finding f-9pe8 (two uncoded pre-send failures that still count toward the breaker) goes to 327; 326 landed as briefed (n-v4mt).
+
+**Red first (AC11, finding f-d44v).** With only the new type added to base 254f881c, 18 of the 21 AC2 to AC8 rows fail. The 3 that pass are guard rows, because AC4 and the AC8 probe clause require base behaviour to stay: `aPlainIllegalStateExceptionWithACodePrefixIsStillAFailureAndCounts`, `anExceptionCausedByTheTypeIsStillAFailureAndCounts` and `aProbeRefusalAtStartupIsNotTheType`. Each of the three fails under its own mutation, so none is vacuous. M1 to M5 each failed their named rows, seen by the implementer and again by the acceptance reviewer, in scratch copies.
+
+**For 281.** Suggested CHANGELOG line: "A source adapter's pre-send refusal (`SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED`) is now a per-source `REFUSED` with its code, audited, and never counts toward the circuit breaker." Owner decision, 2026-12-19: no breaker behaviour change in 0.9.0; 281 corrects the docs (every shipped wiring uses `SourceCircuitBreaker.disabled()`). Finding f-n706 is in 281.
+
+**Open findings.** f-4svw, f-wjsb, f-3wkr (P3), f-b685, f-ecav (NOTE): listed in `PLAN.md`, "326 follow-ups".
+
+**Flakes seen in the verify.** `PiiLogScanTest.linkSurfaceLeaksNothingIntoTheLog` once (`Expecting empty but was: ["456"]`), and the integration-tests Surefire fork exit once after 246 tests passed. Both passed on rerun and the owner accepted them as unrelated to 326 (n-gz7v). Both are in `docs/plan/known-flakes.md`, with the follow-ups in 322.
