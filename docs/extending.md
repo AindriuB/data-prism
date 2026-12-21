@@ -37,7 +37,8 @@ dataprism:
 This means `GET <base-url>/loans/<subject>`. `name` must match
 `[a-z][a-z0-9-]{0,63}` (so `loans` or `loan-api`, not `Loans` or `loan_api`). `path` is required, relative, and
 holds exactly one `{subject}` segment, with no scheme, host, query or fragment.
-The subject is one encoded path segment, so `../../admin?x=1#f` cannot escape.
+The subject is one encoded path segment, so `../../admin?x=1#f` cannot escape. A subject that is a whole `.` or `..`
+segment is refused with `SOURCE_PATH_NOT_ALLOWED` before anything is sent.
 A 404 is "no data" and does not count against the circuit breaker. If the
 upstream JSON names differ from the component names, map them with
 `@JsonAlias`; `@JsonProperty` and `@JsonNaming` on a source record are refused.

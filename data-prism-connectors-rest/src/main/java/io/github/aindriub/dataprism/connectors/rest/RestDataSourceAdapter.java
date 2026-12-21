@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.connectors.rest;
 
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import io.github.aindriub.dataprism.core.spi.SourceCallRefusedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.HttpClientErrorException;
@@ -18,7 +19,9 @@ import java.util.Objects;
  * subject substituted as a URI variable, so Spring encodes it. A subject of
  * {@code ../../admin} becomes a single encoded path segment rather than a
  * traversal, and one containing {@code ?} or {@code #} cannot start a query or a
- * fragment.
+ * fragment. Spring leaves {@code .} alone, so a subject that is a whole segment
+ * {@code .} or {@code ..} is refused before anything is sent, with
+ * {@code SOURCE_PATH_NOT_ALLOWED}, and the source's circuit breaker gets no verdict.
  *
  * <p>A 404 is data, not a failure: it means this source holds nothing for this
  * subject, which is a legitimate and common answer when a person exists in some
@@ -56,7 +59,9 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
      * <p>Package-private so the encoding can be tested directly. The property
      * worth testing is not that a normal id works but that a hostile one cannot
      * escape: the subject is a single URI variable, so traversal, an injected
-     * query string and a swapped host all become one encoded path segment.
+     * query string and a swapped host all become one encoded path segment. The
+     * exception is a whole-segment {@code .} or {@code ..}: this method returns it,
+     * and {@link #fetch} refuses it with {@code SOURCE_PATH_NOT_ALLOWED}.
      */
     URI uriFor(String subjectId) {
         return uris.uriString(source.pathTemplate()).build(subjectId);
@@ -76,7 +81,13 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
     public T fetch(DataRequest request) {
         Objects.requireNonNull(request, "request");
         try {
-            RestClient.RequestHeadersSpec<?> call = client.get().uri(uriFor(request.subjectId()));
+            URI uri = uriFor(request.subjectId());
+            if (SourcePathCheck.hasDotSegment(uri.getRawPath())) {
+                // Names the source only: neither the subject nor the path is carried.
+                throw new SourceCallRefusedException("SOURCE_PATH_NOT_ALLOWED",
+                        "source " + source.name() + " refused a request path with a dot segment");
+            }
+            RestClient.RequestHeadersSpec<?> call = client.get().uri(uri);
             if (source.correlationHeader() != null) {
                 // A per-request attribute, not ambient state: fetches run concurrently.
                 request.context().externalCorrelationId()
