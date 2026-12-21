@@ -5,11 +5,13 @@ import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.client.HttpClientErrorException;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -25,14 +27,17 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
     private final BiFunction<String, ExternalCorrelationId, Object> proxies;
     private final Method exchange;
     private final Function<String, Object> argument;
+    private final BooleanSupplier stillWorks;
 
     HttpInterfaceDataSourceAdapter(String name, Class<T> responseType, Method exchange,
-            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> proxies) {
+            Function<String, Object> argument, BiFunction<String, ExternalCorrelationId, Object> proxies,
+            BooleanSupplier stillWorks) {
         this.name = name;
         this.responseType = responseType;
         this.exchange = exchange;
         this.argument = argument;
         this.proxies = proxies;
+        this.stillWorks = stillWorks;
         exchange.setAccessible(true);
     }
 
@@ -48,7 +53,7 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
 
     @Override
     public T fetch(DataRequest request) {
-        Object arg = argument.apply(request.subjectId());
+        Object arg = argumentFor(request.subjectId());
         try {
             // A client built for this call alone, whose guard watches this call's subject and correlation values.
             Object target = proxies.apply(request.subjectId(), request.context().externalCorrelationId().orElse(null));
@@ -58,6 +63,11 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
                 // Names the source, never the subject.
                 LOG.debug("source {} holds no record for the requested subject", name);
                 return null;
+            }
+            // Writing the application's record as the body is the last step before sending.
+            if (failure.getCause() instanceof HttpMessageNotWritableException && recordBody()
+                    && stillWorks.getAsBoolean()) {
+                throw subjectRefused();
             }
             if (failure.getCause() instanceof RuntimeException runtime) {
                 throw runtime;
@@ -69,5 +79,29 @@ final class HttpInterfaceDataSourceAdapter<T> implements DataSourceAdapter<T> {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("source " + name + " exchange method is not callable", e);
         }
+    }
+
+    /** A request record whose constructor rejects this subject is a refusal; any other Error stays a failure. */
+    private Object argumentFor(String subject) {
+        try {
+            return argument.apply(subject);
+        } catch (IllegalStateException failure) {
+            if (failure.getCause() instanceof InvocationTargetException thrown
+                    && (thrown.getCause() instanceof Exception || thrown.getCause() instanceof StackOverflowError)
+                    && stillWorks.getAsBoolean()) {
+                throw subjectRefused();
+            }
+            throw failure;
+        }
+    }
+
+    private boolean recordBody() {
+        return exchange.getParameterTypes()[0].isRecord();
+    }
+
+    /** No cause and a fixed sentence: the application's message may carry the subject. */
+    private RuntimeException subjectRefused() {
+        return DeclaredSourceRefusal.atCall(DeclaredSourceRefusal.SOURCE_SUBJECT_NOT_ALLOWED,
+                "source " + name + " cannot be asked about this subject; its request record rejected it");
     }
 }
