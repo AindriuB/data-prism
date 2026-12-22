@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.DataPrismSource;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
 import io.github.aindriub.dataprism.connectors.rest.RestSource;
+import io.github.aindriub.dataprism.connectors.rest.declared.OutboundHeaderGuard.Binding;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import org.springframework.beans.factory.BeanFactory;
@@ -26,6 +27,7 @@ import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.MediaType;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +54,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
@@ -310,7 +313,8 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Validates the optional correlation header exactly as the record route does.
         String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
                 correlationHeader).correlationHeader();
-        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(settings.baseUrl());
+        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(settings.baseUrl())
+                .binding(argument.binding());
         RestClient client = RestClient.builder().requestFactory(guard)
                 .baseUrl(settings.baseUrl().toString()).build();
         Map<String, List<String>> fixed = probe(type, method, at + " (source " + name + ")", argument, header,
@@ -359,17 +363,38 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
                 correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION)
-                .within(baseUrl).recording();
+                .within(baseUrl).binding(argument.binding()).recording();
         RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
         invokeProbe(proxyOf(client, type), method, arg, at);
         // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
         Map<String, List<String>> fixed = Map.copyOf(guard.recordedHeaders());
+        requireSubjectSentAsOneValue(argument.binding(), guard.recordedUri(), fixed, at);
         if (correlationHeader != null) {
             invokeProbe(proxyOf(client.mutate().requestInterceptor(
                     new FixedCorrelationInterceptor(correlationHeader, PROBE_CORRELATION)).build(), type),
                     method, arg, at);
         }
         return fixed;
+    }
+
+    /** Refuses a declaration under which no subject, or a whole document, would reach the source. */
+    private static void requireSubjectSentAsOneValue(Binding binding, URI sent, Map<String, List<String>> headers,
+            String at) {
+        // A fragment is never sent, so only the path and the query count.
+        if (binding instanceof Binding.Path && !(sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+                    + " has a @PathVariable that reaches neither the path nor the query of its url");
+        }
+        if (binding instanceof Binding.StringBody && !isPlainText(headers.get("content-type"))) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+                    + " sends a String @RequestBody that is not text/plain, so the subject would be the whole"
+                    + " document; use a record body for JSON, or @RequestParam for form data");
+        }
+    }
+
+    private static boolean isPlainText(List<String> contentType) {
+        return contentType != null && contentType.size() == 1
+                && MediaType.TEXT_PLAIN.equalsTypeAndSubtype(MediaType.parseMediaType(contentType.get(0)));
     }
 
     private static void invokeProbe(Object proxy, Method method, Object arg, String at) {
@@ -401,8 +426,15 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         return new HttpInterfaceDataSourceAdapter(name, model, method, argument, perCall, stillWorks);
     }
 
-    /** How the subject id becomes the method's one argument, and the header that carries it, if any. */
-    private record Argument(Function<String, Object> fn, String headerName) {
+    /**
+     * How the subject id becomes the method's one argument, how it is bound, and the header that carries it,
+     * if any.
+     */
+    private record Argument(Function<String, Object> fn, Binding binding, String headerName) {
+
+        private Argument {
+            Objects.requireNonNull(binding, "binding");
+        }
     }
 
     private static final List<Class<? extends Annotation>> BINDINGS = List.of(
@@ -427,7 +459,10 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             boolean headerParam = AnnotatedElementUtils.hasAnnotation(parameter, RequestHeader.class);
             if (!headerParam && (body || AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class)
                     || AnnotatedElementUtils.hasAnnotation(parameter, RequestParam.class))) {
-                return new Argument(subject -> subject, null);
+                Binding binding = body ? new Binding.StringBody()
+                        : AnnotatedElementUtils.hasAnnotation(parameter, PathVariable.class) ? new Binding.Path()
+                        : new Binding.QueryOrForm();
+                return new Argument(subject -> subject, binding, null);
             }
             if (headerParam) {
                 MergedAnnotation<RequestHeader> header =
@@ -435,7 +470,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                 String headerName = header.getString("name");
                 String resolved = headerName.isEmpty() ? parameter.getName() : headerName;
                 StaticHeaders.checkSubjectHeaderName(at, resolved);
-                return new Argument(subject -> subject, resolved);
+                return new Argument(subject -> subject, new Binding.Header(), resolved);
             }
             throw refusedShape(at, name, "has a String parameter without @PathVariable, @RequestParam,"
                     + " @RequestHeader or @RequestBody");
@@ -454,7 +489,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException("could not build the request body for source " + name, e);
                     }
-                }, null);
+                }, new Binding.RecordBody(), null);
             } catch (NoSuchMethodException e) {
                 throw refusedShape(at, name, "has a record body without a canonical constructor");
             }

@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-22 | 328 | `## 2026-12-22 — 328: a subject that would reach a source altered is refused before sending` |
 | 2026-12-21 | 327 | `## 2026-12-21 — 327: a subject a declared source cannot send is refused, not counted as a source failure` |
 | 2026-12-21 | 325 | `## 2026-12-21 — 325: a REST source request with a dot segment is refused before sending` |
 | 2026-12-19 | 326 | `## 2026-12-19 — 326: a coded pre-send source refusal is a refusal, not a breaker failure` |
