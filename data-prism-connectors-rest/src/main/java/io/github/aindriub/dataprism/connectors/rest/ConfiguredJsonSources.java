@@ -13,6 +13,8 @@ import io.github.aindriub.dataprism.core.spi.FreshnessHint;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
 
+import tools.jackson.core.JacksonException;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -141,8 +143,9 @@ public final class ConfiguredJsonSources {
         try {
             root = coded(location, () -> StrictYaml.readMapping(bytes, KIND));
         } catch (UncheckedIOException e) {
-            // No cause: the parser's message quotes the file.
-            throw new StartupRefusalException(CONFIG_INVALID, location, KIND + " could not be read as a YAML mapping");
+            // No cause: the parser's message quotes the file. Only its line number is kept.
+            throw new StartupRefusalException(CONFIG_INVALID, location,
+                    KIND + " could not be read as a YAML mapping" + syntaxErrorAt(e));
         }
         if (root == null) {
             throw new StartupRefusalException(CONFIG_INVALID, location, KIND + " has no `json-sources` section");
@@ -170,6 +173,16 @@ public final class ConfiguredJsonSources {
                     defaultCorrelationHeader, bytes));
         }
         return new ConfiguredJsonSourcesConfig(Map.copyOf(out), tls);
+    }
+
+    private static String syntaxErrorAt(UncheckedIOException failure) {
+        for (Throwable t = failure.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof JacksonException parser && parser.getLocation() != null
+                    && parser.getLocation().getLineNr() > 0) {
+                return "; syntax error near line " + parser.getLocation().getLineNr();
+            }
+        }
+        return "";
     }
 
     /** {@link RestSources#tls}, with every condition refused here first so that it carries a code. */

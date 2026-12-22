@@ -29,6 +29,7 @@ import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -50,6 +51,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -65,6 +67,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static io.github.aindriub.dataprism.connectors.rest.declared.DeclaredSourceRefusal.INVALID_DECLARED_SOURCE;
 
@@ -197,7 +200,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     found.add(ClassUtils.forName(candidate.getBeanClassName(), loader));
                 } catch (ClassNotFoundException | LinkageError e) {
                     throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
-                            StrictYaml.shown(candidate.getBeanClassName()), "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
+                            shownEnd(candidate.getBeanClassName()), "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
                 }
             }
         }
@@ -408,18 +411,56 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         return fixed;
     }
 
-    /** Refuses a declaration under which no subject, or a whole document, would reach the source. */
+    /**
+     * Refuses a declaration under which no subject, or a whole document, would reach the source, or under which
+     * the request would not be what its {@code Content-Type} says. Any recorded value counts.
+     */
     private static void requireSubjectSentAsOneValue(Binding binding, URI sent, Map<String, List<String>> headers,
             String at, String where) {
-        // A fragment is never sent, so only the path and the query count.
-        if (binding instanceof Binding.Path && !(sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT)) {
+        if (binding instanceof Binding.Path && !inUrl(sent)) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " has a @PathVariable that reaches neither the path nor the query of its url");
         }
         if (binding instanceof Binding.StringBody && !isPlainText(headers.get("content-type"))) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " sends a String @RequestBody that is not text/plain, so the subject would be the whole"
-                    + " document; use a record body for JSON, or @RequestParam for form data");
+                    + " document; use a record body for JSON, or @RequestParam for form data, whose content type"
+                    + " takes no charset parameter");
+        }
+        // Spring puts form parameters in the body only when the content type is exactly the bare form type.
+        if (binding instanceof Binding.QueryOrForm && inUrl(sent) && values(headers).anyMatch(
+                DeclaredSourcesRegistrar::isForm)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " declares a form but the subject would go in the URL; remove the parameter from the content"
+                    + " type and declare it once. Spring sends forms as UTF-8 without it");
+        }
+        // Jackson's converters write US-ASCII as UTF-8 and keep the label.
+        if (binding instanceof Binding.RecordBody && values(headers).anyMatch(DeclaredSourcesRegistrar::isUsAscii)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " labels its record body US-ASCII, but the body is written as UTF-8; remove the charset, and"
+                    + " the bytes stay the same");
+        }
+    }
+
+    /** A fragment is never sent, so only the path and the query count. */
+    private static boolean inUrl(URI sent) {
+        return (sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT);
+    }
+
+    private static Stream<String> values(Map<String, List<String>> headers) {
+        return headers.getOrDefault("content-type", List.of()).stream();
+    }
+
+    private static boolean isForm(String contentType) {
+        return contentType.split(";", 2)[0].trim().equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+    }
+
+    private static boolean isUsAscii(String contentType) {
+        try {
+            return StandardCharsets.US_ASCII.equals(MediaType.parseMediaType(contentType).getCharset());
+        } catch (InvalidMediaTypeException unreadable) {
+            // Java resolves no charset from it, and the exception's message repeats the value.
+            return false;
         }
     }
 

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -314,6 +315,96 @@ class JsonSourceStartupRefusalTest {
             }
         })).isNotInstanceOf(UncheckedIOException.class)
                 .satisfies(e -> assertRefusal(e, "JSON_SOURCE_FILE_UNREADABLE", ""));
+    }
+
+    // ---- task 330 ----
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "classpath:https://h.invalid/PLANTED|<location not shown>",
+            "file:https://h.invalid/PLANTED|<location not shown>",
+            "file://h.invalid/PLANTED|<location not shown>",
+            "//h.invalid/PLANTED|<location not shown>",
+            "\\\\h.invalid\\PLANTED|<location not shown>",
+            "file:///etc/x.yaml|file:///etc/x.yaml"})
+    void describeHidesARemoteForm(String location, String shown) {
+        assertThat(ConfiguredJsonSourcesInitializer.describe(location)).isEqualTo(shown);
+    }
+
+    @Test
+    @DisplayName("a store type this runtime does not know is what where names")
+    void unknownStoreType() throws Exception {
+        emptyStore(directory.resolve("key.p12"));
+        emptyStore(directory.resolve("trust.p12"));
+        String file = written("tls.yaml", TLS.replace("/nowhere/PLANTED-key.p12", directory + "/key.p12")
+                .replace("/nowhere/PLANTED-trust.p12", directory + "/trust.p12")
+                .replace("PKCS12", "BOGUS") + SOURCE);
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.code()).isEqualTo("JSON_SOURCE_TLS_UNUSABLE");
+        assertThat(refusal.where()).endsWith(" tls.store-type");
+    }
+
+    @Test
+    @DisplayName("the refusal of an unusable name says how a name starts")
+    void unusableNameSaysHowANameStarts() throws IOException {
+        String file = written("name.yaml", source("customers:", "-a:"));
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.code()).isEqualTo("INVALID_SOURCE_NAME");
+        assertThat(refusal.getMessage()).contains("starting with a letter");
+    }
+
+    @Test
+    @DisplayName("a YAML syntax error gives its line and nothing the file holds")
+    void syntaxErrorGivesTheLine() throws IOException {
+        String good = written("good.yaml", SOURCE);
+        String bad = written("bad.yaml", "json-sources:\n  others:\n    PLANTED: PLANTED: PLANTED\n");
+        StartupRefusalException refusal = refusal(List.of(
+                "dataprism.json-sources.config-location[0]=" + good,
+                "dataprism.json-sources.config-location[1]=" + bad));
+        assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
+        assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(bad));
+        assertThat(refusal.getMessage()).contains("line 3");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"missing,the file cannot be read", "wrong-password,the password is wrong or the store is damaged"})
+    @DisplayName("a key store that cannot be loaded says why, naming no path and no other store")
+    void keyStoreReason(String kind, String reason) throws Exception {
+        Path keyStore = directory.resolve("PLANTED-key.p12");
+        if (kind.equals("wrong-password")) {
+            KeyStore store = KeyStore.getInstance("PKCS12");
+            store.load(null, null);
+            try (OutputStream out = Files.newOutputStream(keyStore)) {
+                store.store(out, "invented-other-password".toCharArray());
+            }
+        }
+        String file = written("tls.yaml", TLS.replace("/nowhere/PLANTED-key.p12", keyStore.toString()) + SOURCE);
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.where()).endsWith(" tls.key-store");
+        assertThat(refusal.getMessage())
+                .isEqualTo("JSON_SOURCE_TLS_UNUSABLE: tls.key-store could not be loaded: " + reason);
+    }
+
+    private String written(String name, String yaml) throws IOException {
+        Path file = directory.resolve(name);
+        Files.writeString(file, yaml);
+        return file.toUri().toString();
+    }
+
+    /** The refusal that startup raises, checked for the type, no cause and no planted text. */
+    private static StartupRefusalException refusal(List<String> properties) {
+        StartupRefusalException[] found = new StartupRefusalException[1];
+        runner().withPropertyValues(properties.toArray(String[]::new)).run(context -> {
+            assertThat(context).hasFailed();
+            Throwable t = context.getStartupFailure();
+            while (!(t instanceof StartupRefusalException) && t.getCause() != null) {
+                t = t.getCause();
+            }
+            assertThat(t).isExactlyInstanceOf(StartupRefusalException.class).hasNoCause();
+            assertThat(t.getMessage()).doesNotContain(PLANTED);
+            found[0] = (StartupRefusalException) t;
+        });
+        return found[0];
     }
 
     private static ApplicationContextRunner runner() {

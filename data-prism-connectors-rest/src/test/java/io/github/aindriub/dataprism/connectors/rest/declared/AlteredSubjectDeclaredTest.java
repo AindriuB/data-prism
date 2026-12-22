@@ -175,6 +175,80 @@ class AlteredSubjectDeclaredTest {
         Fixtures.Loan lookup(@RequestBody String id);
     }
 
+    @DataPrismSource(name = "loans")
+    interface FormCharset {
+        @PostExchange(url = "/loans/lookup", contentType = "application/x-www-form-urlencoded;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface FormOtherParameter {
+        @PostExchange(url = "/loans/lookup", contentType = "application/x-www-form-urlencoded;v=1")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface FormCharsetHeader {
+        @PostExchange(url = "/loans/lookup", headers = "Content-Type=application/x-www-form-urlencoded;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface FormCharsetSecondValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json",
+                headers = "Content-Type=application/x-www-form-urlencoded;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface JsonUsAscii {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=US-ASCII")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface JsonAsciiAlias {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=ascii")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface HalUsAscii {
+        @PostExchange(url = "/loans/lookup", contentType = "application/hal+json;charset=US-ASCII")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface YamlUsAscii {
+        @PostExchange(url = "/loans/lookup", contentType = "application/yaml;charset=US-ASCII")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UsAsciiSecondValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json",
+                headers = "Content-Type=application/json;charset=US-ASCII")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface HalRecord {
+        @PostExchange(url = "/loans/lookup", contentType = "application/hal+json")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface Utf8Record {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface TwoTypesStringBody {
+        @PostExchange(url = "/loans/lookup", contentType = "text/plain", headers = "Content-Type=application/json")
+        Fixtures.Loan lookup(@RequestBody String id);
+    }
+
     /** One received request, byte for byte: the head as ISO-8859-1, so each byte is one char. */
     private record Received(String head, byte[] body) {
 
@@ -468,6 +542,36 @@ class AlteredSubjectDeclaredTest {
     @Test
     void aRecordBodyCarriesADocumentShapedSubjectAsOneValue() {
         assertServed(JsonRecord.class, "{\"loanId\":\"L-2\"}", AlteredSubjectDeclaredTest::recordSubject);
+    }
+
+    // ---- task 330: a declaration that would send other than its Content-Type says ----
+
+    @ParameterizedTest
+    @CsvSource({"parameter-free-charset", "other-parameter", "header", "second-value"})
+    void aFormSubjectThatWouldGoInTheUrlRefusesStartup(String row) {
+        assertStartupRefused(Map.of("parameter-free-charset", FormCharset.class,
+                "other-parameter", FormOtherParameter.class, "header", FormCharsetHeader.class,
+                "second-value", FormCharsetSecondValue.class).get(row), "would go in the URL");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"us-ascii", "alias", "hal", "yaml", "second-value"})
+    void aRecordBodyLabelledUsAsciiRefusesStartup(String row) {
+        assertStartupRefused(Map.of("us-ascii", JsonUsAscii.class, "alias", JsonAsciiAlias.class,
+                "hal", HalUsAscii.class, "yaml", YamlUsAscii.class,
+                "second-value", UsAsciiSecondValue.class).get(row), "written as UTF-8");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"hal", "utf8"})
+    void anotherUtf8JsonRecordBodyCarriesALoneSurrogate(String row) {
+        assertServed(row.equals("hal") ? HalRecord.class : Utf8Record.class, "L\uD8001",
+                AlteredSubjectDeclaredTest::recordSubject);
+    }
+
+    @Test
+    void aStringBodyWithASecondContentTypeRefusesStartup() {
+        assertStartupRefused(TwoTypesStringBody.class, "a record body for JSON");
     }
 
     // ---- AC7 ----
