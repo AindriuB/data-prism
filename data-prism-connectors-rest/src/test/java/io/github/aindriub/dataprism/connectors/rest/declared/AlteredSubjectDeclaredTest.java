@@ -547,9 +547,9 @@ class AlteredSubjectDeclaredTest {
     // ---- task 330: a declaration that would send other than its Content-Type says ----
 
     @ParameterizedTest
-    @CsvSource({"parameter-free-charset", "other-parameter", "header", "second-value"})
+    @CsvSource({"charset", "other-parameter", "header", "second-value"})
     void aFormSubjectThatWouldGoInTheUrlRefusesStartup(String row) {
-        assertStartupRefused(Map.of("parameter-free-charset", FormCharset.class,
+        assertStartupRefused(Map.of("charset", FormCharset.class,
                 "other-parameter", FormOtherParameter.class, "header", FormCharsetHeader.class,
                 "second-value", FormCharsetSecondValue.class).get(row), "would go in the URL");
     }
