@@ -121,9 +121,11 @@ final class ConfiguredJsonPaths {
                 case FUNCTION_CALL -> UNSUPPORTED;
                 default -> MALFORMED;
             };
-            throw refusal(code, ConfiguredJsonSources.at(sourceName, what.equals("field key") ? text : what),
-                    where + " " + what + " '" + StrictYaml.shown(text) + "'", "is not a supported path: "
-                    + refused.message());
+            // A field key is a name and is repeated; any other path is a configured value and is not.
+            boolean fieldKey = what.equals("field key");
+            throw refusal(code, ConfiguredJsonSources.at(sourceName, fieldKey ? text : what),
+                    where + " " + what + (fieldKey ? " '" + StrictYaml.shown(text) + "'" : ""),
+                    "is not a supported path: " + refused.message());
         }
         return ((JsonPath.ParseResult.Parsed) parsed).path();
     }

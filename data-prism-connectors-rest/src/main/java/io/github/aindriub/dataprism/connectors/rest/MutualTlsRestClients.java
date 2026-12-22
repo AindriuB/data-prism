@@ -44,24 +44,26 @@ public final class MutualTlsRestClients {
     private static SSLContext sslContext(TlsSettings settings) {
         char[] keyStorePassword = settings.keyStorePassword();
         char[] trustStorePassword = settings.trustStorePassword();
+        String failing = "tls.key-store";
         try {
             KeyStore keyStore = loadStore(settings.keyStore(), settings.storeType(), keyStorePassword);
-            KeyStore trustStore = loadStore(settings.trustStore(), settings.storeType(), trustStorePassword);
-
             KeyManagerFactory keyManagerFactory =
                     KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             keyManagerFactory.init(keyStore, keyStorePassword);
 
+            failing = "tls.trust-store";
+            KeyStore trustStore = loadStore(settings.trustStore(), settings.storeType(), trustStorePassword);
             TrustManagerFactory trustManagerFactory =
                     TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             trustManagerFactory.init(trustStore);
 
+            failing = "tls";
             SSLContext context = SSLContext.getInstance("TLSv1.3");
             context.init(keyManagerFactory.getKeyManagers(), trustManagerFactory.getTrustManagers(), null);
             return context;
         } catch (GeneralSecurityException | IOException e) {
             // No path and no cause: either can name where the key material lives.
-            throw new StartupRefusalException(ConfiguredJsonSources.TLS_UNUSABLE, "",
+            throw new StartupRefusalException(ConfiguredJsonSources.TLS_UNUSABLE, failing,
                     "mTLS material could not be loaded from the configured key store and trust store");
         } finally {
             Arrays.fill(keyStorePassword, '\0');

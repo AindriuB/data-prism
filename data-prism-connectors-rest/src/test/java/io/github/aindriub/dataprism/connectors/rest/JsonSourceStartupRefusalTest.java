@@ -11,10 +11,12 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -56,7 +58,8 @@ class JsonSourceStartupRefusalTest {
 
     /**
      * @param where expected {@code where}; {@code $0} is the first file's location as {@code describe()} shows it,
-     *              {@code $1} the second's
+     *              {@code $1} the second's; {@code $end1} is the end of the second's, marked as cut;
+     *              {@code @DIR@} in a file is the directory holding it, where {@code key.p12} is an empty store
      * @param files the json-sources files
      * @param properties further properties
      */
@@ -219,29 +222,69 @@ class JsonSourceStartupRefusalTest {
                 row("tls variable not set", "JSON_SOURCE_TLS_UNUSABLE", "$0 tls.key-store-password-env",
                         replaced(TLS, "key-store-password-env: PATH",
                                 "key-store-password-env: PLANTED_NOT_SET_329") + SOURCE),
-                row("tls store cannot be loaded", "JSON_SOURCE_TLS_UNUSABLE", "$0 tls", TLS + SOURCE));
+                row("tls store cannot be loaded", "JSON_SOURCE_TLS_UNUSABLE", "$0 tls.key-store", TLS + SOURCE));
+    }
+
+    /** Conditions found by the review of the first build. */
+    static Stream<Row> review() {
+        String location = "dataprism.json-sources.config-location=";
+        return Stream.of(
+                row("name with an underscore", "INVALID_SOURCE_NAME", "my_source", source("customers:", "my_source:")),
+                row("name with an upper-case letter", "INVALID_SOURCE_NAME", "Customers",
+                        source("customers:", "Customers:")),
+                row("location port out of range", "JSON_SOURCE_FILE_UNREADABLE", "http://config.invalid:99999")
+                        .with(location + "http://config.invalid:99999/PLANTED.yaml"),
+                row("malformed subject-json-path", "JSON_PATH_MALFORMED", "customers subject-json-path",
+                        source("subject-json-path: ref", "subject-json-path: \"$.PLANTED[\"")),
+                row("trust store cannot be loaded", "JSON_SOURCE_TLS_UNUSABLE", "$0 tls.trust-store",
+                        replaced(TLS, "/nowhere/PLANTED-key.p12", "@DIR@/key.p12") + SOURCE),
+                row("long path keeps the file name", "JSON_SOURCE_CONFIG_INVALID", "$end1", SOURCE, "- PLANTED\n"),
+                row("remote location in quotes", "JSON_SOURCE_FILE_UNREADABLE", "<location not shown>")
+                        .with(location + "\"https://config.invalid/PLANTED\""));
     }
 
     @TempDir
     Path directory;
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource({"codes", "strictYaml", "raw"})
+    @MethodSource({"codes", "strictYaml", "raw", "review"})
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
-    void startupRefuses(Row row) throws IOException {
+    void startupRefuses(Row row) throws Exception {
+        Path files = Files.createDirectory(directory.resolve("an-invented-directory-name-long-enough-to-force-the-cut-329"));
+        emptyStore(files.resolve("key.p12"));
         List<String> locations = new ArrayList<>();
         List<String> properties = new ArrayList<>(row.properties());
         for (int i = 0; i < row.files().size(); i++) {
-            Path file = directory.resolve(i + ".yaml");
-            Files.writeString(file, row.files().get(i));
+            Path file = files.resolve(i + ".yaml");
+            Files.writeString(file, row.files().get(i).replace("@DIR@", files.toString()));
             locations.add(file.toUri().toString());
             properties.add("dataprism.json-sources.config-location[" + i + "]=" + locations.get(i));
         }
         String where = row.where();
         for (int i = 0; i < locations.size(); i++) {
+            String whole = locations.get(i);
+            where = where.replace("$end" + i, "..." + whole.substring(Math.max(0, whole.length() - 61)));
             where = where.replace("$" + i, ConfiguredJsonSourcesInitializer.describe(locations.get(i)));
         }
         assertRefused(properties, row.code(), where);
+    }
+
+    /** A PKCS12 store whose password is the value of PATH, which the {@code tls:} fixture names. */
+    private static void emptyStore(Path file) throws Exception {
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        try (OutputStream out = Files.newOutputStream(file)) {
+            store.store(out, System.getenv("PATH").toCharArray());
+        }
+    }
+
+    @Test
+    @DisplayName("a source name that starts with a digit still starts")
+    void digitFirstNameStillStarts() throws IOException {
+        Path file = directory.resolve("digit.yaml");
+        Files.writeString(file, source("customers:", "9customers:"));
+        runner().withPropertyValues("dataprism.json-sources.config-location=" + file.toUri())
+                .run(context -> assertThat(context).hasNotFailed());
     }
 
     @Test
@@ -273,11 +316,15 @@ class JsonSourceStartupRefusalTest {
                 .satisfies(e -> assertRefusal(e, "JSON_SOURCE_FILE_UNREADABLE", ""));
     }
 
-    private static void assertRefused(List<String> properties, String code, String where) {
-        new ApplicationContextRunner()
+    private static ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
                 .withInitializer(new ConfiguredJsonSourcesInitializer())
                 .withUserConfiguration(ConfiguredJsonSourcesAutoConfigurationTest.RequiredCollaborators.class)
-                .withConfiguration(AutoConfigurations.of(ConfiguredJsonSourcesAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(ConfiguredJsonSourcesAutoConfiguration.class));
+    }
+
+    private static void assertRefused(List<String> properties, String code, String where) {
+        runner()
                 .withPropertyValues(properties.toArray(String[]::new))
                 .run(context -> {
                     assertThat(context).hasFailed();

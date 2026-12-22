@@ -2,10 +2,15 @@ package io.github.aindriub.dataprism.connectors.rest.declared;
 
 import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.junit.jupiter.api.AfterEach;
+import io.github.aindriub.dataprism.annotations.DataPrismSource;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.service.annotation.GetExchange;
+import org.springframework.web.service.annotation.PostExchange;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -64,20 +69,45 @@ class DeclaredStartupRefusalTest {
                         "dataprism.correlation.outbound.header=PLANTED header"),
                 row("correlation header, interface route", Fixtures.GetWithQueryParam.class,
                         "INVALID_CORRELATION_HEADER", "dataprism.correlation.outbound.header",
-                        "dataprism.correlation.outbound.header=PLANTED header"));
+                        "dataprism.correlation.outbound.header=PLANTED header"),
+                row("unparseable contentType", UnparseableContentType.class, "INVALID_DECLARED_SOURCE", "loans"),
+                row("unparseable accept", UnparseableAccept.class, "INVALID_DECLARED_SOURCE", "loans"),
+                row("refused subject header name", CredentialSubjectHeader.class, "SOURCE_HEADER_NOT_ALLOWED",
+                        "loans"),
+                // A blank name leaves only the class to name; its end is what tells classes apart.
+                row("blank name", BlankName.class, "INVALID_SOURCE_NAME",
+                        "..." + BlankName.class.getName().substring(BlankName.class.getName().length() - 61)));
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnparseableContentType {
+        @PostExchange(url = "/loans/lookup", contentType = "not a PLANTED type")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnparseableAccept {
+        @GetExchange(url = "/loans", accept = "PLANTED")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface CredentialSubjectHeader {
+        @GetExchange("/loans")
+        Fixtures.Loan lookup(@RequestHeader("Authorization") String id);
+    }
+
+    @DataPrismSource(name = "")
+    interface BlankName {
+        @GetExchange("/loans")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("codes")
+    @MethodSource({"codes", "other"})
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
     void startupRefuses(Row row) {
         assertRefused(row);
-    }
-
-    @Test
-    @DisplayName("the other declared refusals that configuration reaches are the same type")
-    void otherRefusals() {
-        other().forEach(this::assertRefused);
     }
 
     private void assertRefused(Row row) {

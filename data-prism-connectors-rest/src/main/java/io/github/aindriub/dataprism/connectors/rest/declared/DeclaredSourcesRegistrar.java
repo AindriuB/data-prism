@@ -210,10 +210,17 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         DataPrismSource declaration = type.getAnnotation(DataPrismSource.class);
         String name = declaration.name();
         if (!NAME.matcher(name).matches()) {
-            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_SOURCE_NAME, StrictYaml.shown(name), type.getName()
+            // A blank name would leave nothing to say which class to fix.
+            String where = name.isBlank() ? shownEnd(type.getName()) : StrictYaml.shown(name);
+            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_SOURCE_NAME, where, type.getName()
                     + " has a @DataPrismSource name that is not lower-case letters, digits and '-', starting with a letter");
         }
         return name;
+    }
+
+    /** At most 64 characters, keeping the end, which is what tells two classes apart. */
+    private static String shownEnd(String className) {
+        return className.length() <= 64 ? className : "..." + className.substring(className.length() - 61);
     }
 
     private static Class<?> requireExposedRecord(Class<?> model, String where, String name) {
@@ -389,7 +396,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                 correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION)
                 .within(baseUrl).binding(argument.binding()).recording();
         RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
-        invokeProbe(proxyOf(client, type), method, arg, at, where);
+        invokeProbe(probeProxy(client, type, at, where), method, arg, at, where);
         // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
         Map<String, List<String>> fixed = Map.copyOf(guard.recordedHeaders());
         requireSubjectSentAsOneValue(argument.binding(), guard.recordedUri(), fixed, at, where);
@@ -435,6 +442,16 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     + (cause == null ? "unknown" : cause.getClass().getSimpleName()) + ")");
         } catch (IllegalAccessException e) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at + " is not callable by the startup probe");
+        }
+    }
+
+    /** Building the proxy parses the declared media types, and Spring's refusal repeats the value. */
+    private static Object probeProxy(RestClient client, Class<?> type, String at, String where) {
+        try {
+            return proxyOf(client, type);
+        } catch (RuntimeException e) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " could not be exercised by the startup probe (" + e.getClass().getSimpleName() + ")");
         }
     }
 

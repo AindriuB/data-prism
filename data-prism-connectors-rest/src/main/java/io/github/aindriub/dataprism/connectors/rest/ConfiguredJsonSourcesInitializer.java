@@ -7,6 +7,7 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.convert.Delimiter;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -138,7 +139,8 @@ public final class ConfiguredJsonSourcesInitializer
         try {
             return MutualTlsRestClients.build(tls);
         } catch (StartupRefusalException e) {
-            throw new StartupRefusalException(e.code(), ConfiguredJsonSources.tlsAt(location, ""),
+            // e.where() names the block or the store: "tls", "tls.key-store" or "tls.trust-store".
+            throw new StartupRefusalException(e.code(), location + " " + e.where(),
                     e.getMessage().substring(e.code().length() + 2));
         }
     }
@@ -155,7 +157,7 @@ public final class ConfiguredJsonSourcesInitializer
         String tlsLocation = "";
         for (String location : locations) {
             ConfiguredJsonSourcesConfig one;
-            try (InputStream in = new DefaultResourceLoader().getResource(location).getInputStream()) {
+            try (InputStream in = open(location)) {
                 one = ConfiguredJsonSources.read(in, fixtureDevelopment, outboundHeader, describe(location));
             } catch (IOException e) {
                 // The cause is not chained (its message repeats the raw location) and the location is
@@ -196,13 +198,24 @@ public final class ConfiguredJsonSourcesInitializer
         return new Loaded(new ConfiguredJsonSourcesConfig(merged, tls), tlsLocation);
     }
 
+    /** A bad location can also fail unchecked (a port over 65535); parsing is outside this, so keeps its code. */
+    private static InputStream open(String location) throws IOException {
+        try {
+            return new DefaultResourceLoader().getResource(location).getInputStream();
+        } catch (IllegalArgumentException e) {
+            throw new IOException("unusable location");
+        }
+    }
+
     /**
      * A config location safe to name in a message, safe by construction:
      * <ul>
      *   <li>anything containing {@code @} is never shown (credentials can hide in a form no parser
      *       can be trusted to split);</li>
      *   <li>a {@code classpath:} or {@code file:} location, or a plain path, is cut at the first
-     *       {@code ?} or {@code #} and cut to 64 characters;</li>
+     *       {@code ?} or {@code #}; over 64 characters it keeps its end, marked with {@code ...};</li>
+     *   <li>any location but {@code classpath:} or {@code file:} with a {@code ://} other than after its
+     *       leading scheme (a quoted URL, say) is never shown;</li>
      *   <li>any other scheme is reduced to {@code scheme://host[:port]}, never a path (it can embed
      *       a token), user-info, query or fragment.</li>
      * </ul>
@@ -213,12 +226,15 @@ public final class ConfiguredJsonSourcesInitializer
             return LOCATION_NOT_SHOWN;
         }
         java.util.regex.Matcher scheme = SCHEME.matcher(location);
-        boolean otherScheme = scheme.lookingAt() && scheme.group(1).length() > 1
-                && !scheme.group(1).equalsIgnoreCase("classpath") && !scheme.group(1).equalsIgnoreCase("file");
-        if (!otherScheme) {
+        boolean hasScheme = scheme.lookingAt() && scheme.group(1).length() > 1;
+        boolean local = hasScheme
+                && (scheme.group(1).equalsIgnoreCase("classpath") || scheme.group(1).equalsIgnoreCase("file"));
+        if (!local && location.indexOf("://", hasScheme ? scheme.end() : 0) >= 0) {
+            return LOCATION_NOT_SHOWN;
+        }
+        if (!hasScheme || local) {
             int cut = indexOfAny(location, '?', '#');
-            return StrictYaml.shown(
-                    cut < 0 ? location : location.substring(0, cut));
+            return shownEnd(cut < 0 ? location : location.substring(0, cut));
         }
         try {
             URI uri = new URI(location);
@@ -230,6 +246,14 @@ public final class ConfiguredJsonSourcesInitializer
         } catch (URISyntaxException e) {
             return LOCATION_NOT_SHOWN;
         }
+    }
+
+    /** As {@link StrictYaml#shown}, but a long path keeps its end, where the file name is. */
+    private static String shownEnd(String path) {
+        if (path.codePointCount(0, path.length()) <= 64) {
+            return StrictYaml.shown(path);
+        }
+        return "..." + StrictYaml.shown(path.substring(path.offsetByCodePoints(path.length(), -61)));
     }
 
     private static final java.util.regex.Pattern SCHEME = java.util.regex.Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");
@@ -265,6 +289,12 @@ public final class ConfiguredJsonSourcesInitializer
         for (Map.Entry<String, ConfiguredJsonSource> entry : config.sources().entrySet()) {
             String name = entry.getKey();
             URI declaredHere = entry.getValue().transport().baseUrl();
+            // Exactly the names the bind below cannot take, so no name that starts is refused (D9).
+            if (!ConfigurationPropertyName.isValid("dataprism.sources." + name + ".base-url")) {
+                throw new StartupRefusalException("INVALID_SOURCE_NAME", ConfiguredJsonSources.at(name),
+                        "json source " + StrictYaml.shown(name) + " has a name that cannot be used in a property"
+                                + " name; use lower-case letters, digits and '-'");
+            }
             String declaredElsewhereRaw = bindString(environment, "dataprism.sources." + name + ".base-url");
             if (declaredElsewhereRaw == null || declaredElsewhereRaw.isBlank()) {
                 continue;
