@@ -111,7 +111,7 @@ different one. Such a call is refused before anything is sent:
 |---|---|---|
 | `@RequestHeader` | starts or ends with a space or tab, or holds U+0080 to U+00FF (besides what is not a legal header value) | `SOURCE_HEADER_NOT_ALLOWED` |
 | `@PathVariable`, `@RequestParam` (query and form) | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
-| `String` `@RequestBody` | cannot be encoded in the body's charset | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| `String` `@RequestBody` | would not read back the same from the body's charset: the charset cannot hold a character, or writes it as another one | `SOURCE_SUBJECT_NOT_ALLOWED` |
 | record `@RequestBody`, not UTF-8 JSON | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
 | record route (`path = ...`), configured JSON source | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
 
@@ -123,7 +123,8 @@ A `String` body with no `contentType` is sent as ISO-8859-1, so a subject
 outside it is refused. Set `contentType = "text/plain;charset=UTF-8"` on the
 exchange to serve every well-formed subject. With `contentType = "text/plain"`
 the body is ISO-8859-1 and no charset is named: name the charset, so the source
-does not have to guess it.
+does not have to guess it. Some charsets write one character as another
+(Shift_JIS sends U+00A5 as a backslash), and such a subject is refused too.
 
 Two declarations refuse startup with `INVALID_DECLARED_SOURCE`:
 

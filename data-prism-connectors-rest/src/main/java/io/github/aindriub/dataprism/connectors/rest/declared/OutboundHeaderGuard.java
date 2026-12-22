@@ -244,8 +244,7 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
             case Binding.Header header -> keptInHeader(watchedSubject);
             case Binding.Path path -> wellFormed;
             case Binding.QueryOrForm queryOrForm -> wellFormed;
-            case Binding.StringBody body ->
-                    textCharset(headers.getContentType()).newEncoder().canEncode(watchedSubject);
+            case Binding.StringBody body -> keptInText(watchedSubject, textCharset(headers.getContentType()));
             // UTF-8 JSON escapes a lone surrogate, so it arrives as itself.
             case Binding.RecordBody body -> wellFormed || isUtf8Json(headers.getContentType());
         };
@@ -263,6 +262,11 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
     private static boolean keptInHeader(String value) {
         return !value.startsWith(" ") && !value.startsWith("\t") && !value.endsWith(" ") && !value.endsWith("\t")
                 && value.chars().noneMatch(c -> c >= 0x80 && c <= 0xff);
+    }
+
+    /** canEncode is not enough: Shift_JIS writes U+00A5 as the byte of a backslash. */
+    private static boolean keptInText(String value, Charset charset) {
+        return new String(value.getBytes(charset), charset).equals(value);
     }
 
     /** A text/plain body with no charset is written as ISO-8859-1; startup admits no other String body. */
