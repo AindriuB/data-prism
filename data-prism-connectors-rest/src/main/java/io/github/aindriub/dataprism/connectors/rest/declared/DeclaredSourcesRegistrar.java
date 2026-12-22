@@ -6,6 +6,8 @@ import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
 import io.github.aindriub.dataprism.connectors.rest.RestSource;
 import io.github.aindriub.dataprism.connectors.rest.declared.OutboundHeaderGuard.Binding;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+import io.github.aindriub.dataprism.core.model.StrictYaml;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
@@ -118,7 +120,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         for (Class<?> type : declared.stream().sorted(Comparator.comparing(Class::getName)).toList()) {
             String name = nameOf(type);
             if (byName.putIfAbsent(name, type) != null) {
-                throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, "source " + name
+                throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name), "source " + name
                         + " is declared twice: " + byName.get(name).getName() + " and " + type.getName());
             }
         }
@@ -195,7 +197,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     found.add(ClassUtils.forName(candidate.getBeanClassName(), loader));
                 } catch (ClassNotFoundException | LinkageError e) {
                     throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
-                            "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
+                            StrictYaml.shown(candidate.getBeanClassName()), "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
                 }
             }
         }
@@ -208,15 +210,22 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         DataPrismSource declaration = type.getAnnotation(DataPrismSource.class);
         String name = declaration.name();
         if (!NAME.matcher(name).matches()) {
-            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_SOURCE_NAME, type.getName()
+            // A blank name would leave nothing to say which class to fix.
+            String where = name.isBlank() ? shownEnd(type.getName()) : StrictYaml.shown(name);
+            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_SOURCE_NAME, where, type.getName()
                     + " has a @DataPrismSource name that is not lower-case letters, digits and '-', starting with a letter");
         }
         return name;
     }
 
+    /** At most 64 characters, keeping the end, which is what tells two classes apart. */
+    private static String shownEnd(String className) {
+        return className.length() <= 64 ? className : "..." + className.substring(className.length() - 61);
+    }
+
     private static Class<?> requireExposedRecord(Class<?> model, String where, String name) {
         if (!model.isRecord() || !model.isAnnotationPresent(LlmExposedModel.class)) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name),
                     where + " (source " + name + ") must read an @LlmExposedModel record");
         }
         return model;
@@ -224,7 +233,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
 
     private static void requireRelative(String url, String where, String name) {
         if (url != null && (SCHEME.matcher(url).find() || url.startsWith("//"))) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name) + " url", where + " (source " + name
                     + ") names a host in its url; the host comes from dataprism.sources." + name + ".base-url");
         }
     }
@@ -242,8 +251,17 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                 && path.replace(SUBJECT, "").indexOf('{') < 0 && path.replace(SUBJECT, "").indexOf('}') < 0
                 && Arrays.asList(path.split("/", -1)).contains("{subject}");
         if (!ok) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, type.getName() + " (source " + name
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name) + " path", type.getName() + " (source " + name
                     + ") has a path that is not a relative path with exactly one {subject} segment, and no query or fragment");
+        }
+    }
+
+    /** Adds the source to the {@code where} of a refusal raised by a check that does not know it. */
+    private static void aboutSource(String name, Runnable check) {
+        try {
+            check.run();
+        } catch (StartupRefusalException refusal) {
+            throw DeclaredSourceRefusal.at(StrictYaml.shown(name), refusal);
         }
     }
 
@@ -256,11 +274,24 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         requireSubjectPath(path, type, name);
         return new Plan(type, () -> {
             DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
-            RestSource source = new RestSource(name, settings.baseUrl(), path, settings.timeout(), false,
-                    outboundHeader());
+            RestSource source = restSource(name, settings, path, outboundHeader());
             return restAdapter(source,
                     settings.clientBuilder("source " + name, null, source.correlationHeader()).build(), type);
         });
+    }
+
+    /** The settings and path are checked before this, which leaves the header name for RestSource to refuse. */
+    private static RestSource restSource(String name, DeclaredSourceSettings settings, String path, String header) {
+        try {
+            return new RestSource(name, settings.baseUrl(), path, settings.timeout(), false, header);
+        } catch (IllegalArgumentException e) {
+            String prefix = "INVALID_CORRELATION_HEADER: ";
+            if (e.getMessage() == null || !e.getMessage().startsWith(prefix)) {
+                throw e;
+            }
+            throw DeclaredSourceRefusal.of("INVALID_CORRELATION_HEADER", OUTBOUND_HEADER_PROPERTY,
+                    e.getMessage().substring(prefix.length()));
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -273,24 +304,24 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     private Plan interfaceAdapter(Class<?> type, String name) {
         String where = type.getName();
         if (!type.getAnnotation(DataPrismSource.class).path().isEmpty()) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name), where + " (source " + name
                     + ") is an HTTP interface, so @DataPrismSource must not set a path");
         }
         List<Method> methods = Arrays.stream(type.getMethods()).filter(m -> !Modifier.isStatic(m.getModifiers())).toList();
         if (methods.size() != 1 || !Modifier.isAbstract(methods.get(0).getModifiers())) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " (source " + name
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name), where + " (source " + name
                     + ") must declare exactly one abstract exchange method and no default method");
         }
         Method method = methods.get(0);
         String at = where + "#" + method.getName();
         HttpExchange exchange = AnnotatedElementUtils.findMergedAnnotation(method, HttpExchange.class);
         if (exchange == null || !(exchange.method().equals("GET") || exchange.method().equals("POST"))) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name),
                     at + " (source " + name + ") must be a @GetExchange or @PostExchange method");
         }
         Class<?> model = method.getReturnType();
         if (!method.getGenericReturnType().equals(model)) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name),
                     at + " (source " + name + ") must return the record itself, not a wrapper");
         }
         requireExposedRecord(model, at, name);
@@ -301,7 +332,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             requireRelative(onType.url(), where, name);
             headers.addAll(Arrays.asList(onType.headers()));
         }
-        StaticHeaders.checkStatic(at, headers);
+        aboutSource(name, () -> StaticHeaders.checkStatic(at, headers));
         Argument argument = argumentOf(method, at, name);
         return new Plan(model, () -> interfaceAdapter(type, name, method, at, model, argument));
     }
@@ -311,14 +342,12 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         String correlationHeader = outboundHeader();
         DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
         // Validates the optional correlation header exactly as the record route does.
-        String header = new RestSource(name, settings.baseUrl(), "/{subject}", settings.timeout(), false,
-                correlationHeader).correlationHeader();
+        String header = restSource(name, settings, "/{subject}", correlationHeader).correlationHeader();
         OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(settings.baseUrl())
                 .binding(argument.binding());
         RestClient client = RestClient.builder().requestFactory(guard)
                 .baseUrl(settings.baseUrl().toString()).build();
-        Map<String, List<String>> fixed = probe(type, method, at + " (source " + name + ")", argument, header,
-                settings.baseUrl());
+        Map<String, List<String>> fixed = probe(type, method, at, name, argument, header, settings.baseUrl());
         // Every call gets its own client whose guard watches that call's subject and correlation values.
         BiFunction<String, ExternalCorrelationId, Object> perCall = (subject, id) -> {
             RestClient.Builder call = client.mutate();
@@ -335,7 +364,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Run again after a record body fails: if the fixed probe subject still passes, this subject was rejected.
         BooleanSupplier stillWorks = () -> {
             try {
-                probe(type, method, at + " (source " + name + ")", argument, header, settings.baseUrl());
+                probe(type, method, at, name, argument, header, settings.baseUrl());
                 return true;
             } catch (RuntimeException broken) {
                 return false;
@@ -352,41 +381,43 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
      * so a declaration whose final headers break the guard refuses at startup. A body record whose constructor
      * rejects the probe subject refuses too (fail closed).
      */
-    private static Map<String, List<String>> probe(Class<?> type, Method method, String at, Argument argument, String correlationHeader,
-            URI baseUrl) {
+    private static Map<String, List<String>> probe(Class<?> type, Method method, String owner, String name,
+            Argument argument, String correlationHeader, URI baseUrl) {
+        String at = owner + " (source " + name + ")";
+        String where = StrictYaml.shown(name);
         Object arg;
         try {
             arg = argument.fn().apply(PROBE_SUBJECT);
         } catch (RuntimeException e) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " cannot build its request body from a probe subject; its constructor must accept any String");
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
                 correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION)
                 .within(baseUrl).binding(argument.binding()).recording();
         RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
-        invokeProbe(proxyOf(client, type), method, arg, at);
+        invokeProbe(probeProxy(client, type, at, where), method, arg, at, where);
         // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
         Map<String, List<String>> fixed = Map.copyOf(guard.recordedHeaders());
-        requireSubjectSentAsOneValue(argument.binding(), guard.recordedUri(), fixed, at);
+        requireSubjectSentAsOneValue(argument.binding(), guard.recordedUri(), fixed, at, where);
         if (correlationHeader != null) {
             invokeProbe(proxyOf(client.mutate().requestInterceptor(
                     new FixedCorrelationInterceptor(correlationHeader, PROBE_CORRELATION)).build(), type),
-                    method, arg, at);
+                    method, arg, at, where);
         }
         return fixed;
     }
 
     /** Refuses a declaration under which no subject, or a whole document, would reach the source. */
     private static void requireSubjectSentAsOneValue(Binding binding, URI sent, Map<String, List<String>> headers,
-            String at) {
+            String at, String where) {
         // A fragment is never sent, so only the path and the query count.
         if (binding instanceof Binding.Path && !(sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT)) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " has a @PathVariable that reaches neither the path nor the query of its url");
         }
         if (binding instanceof Binding.StringBody && !isPlainText(headers.get("content-type"))) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " sends a String @RequestBody that is not text/plain, so the subject would be the whole"
                     + " document; use a record body for JSON, or @RequestParam for form data");
         }
@@ -397,21 +428,30 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                 && MediaType.TEXT_PLAIN.equalsTypeAndSubtype(MediaType.parseMediaType(contentType.get(0)));
     }
 
-    private static void invokeProbe(Object proxy, Method method, Object arg, String at) {
+    private static void invokeProbe(Object proxy, Method method, Object arg, String at, String where) {
         try {
             method.setAccessible(true);
             method.invoke(proxy, arg);
         } catch (InvocationTargetException failure) {
             Throwable cause = failure.getCause();
-            if (cause instanceof IllegalStateException refusal && refusal.getMessage() != null
-                    && (refusal.getMessage().startsWith(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED + ":")
-                    || refusal.getMessage().startsWith(INVALID_DECLARED_SOURCE + ":"))) {
-                throw refusal;
+            if (cause instanceof StartupRefusalException refusal) {
+                throw DeclaredSourceRefusal.at(where, refusal);
             }
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " could not be exercised by the startup probe ("
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " could not be exercised by the startup probe ("
                     + (cause == null ? "unknown" : cause.getClass().getSimpleName()) + ")");
         } catch (IllegalAccessException e) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " is not callable by the startup probe");
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at + " is not callable by the startup probe");
+        }
+    }
+
+    /** Building the proxy parses the declared media types, and Spring's refusal repeats the value. */
+    private static Object probeProxy(RestClient client, Class<?> type, String at, String where) {
+        try {
+            return proxyOf(client, type);
+        } catch (RuntimeException e) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " could not be exercised by the startup probe (" + e.getClass().getSimpleName() + ")");
         }
     }
 
@@ -469,7 +509,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                         MergedAnnotations.from(parameter).get(RequestHeader.class);
                 String headerName = header.getString("name");
                 String resolved = headerName.isEmpty() ? parameter.getName() : headerName;
-                StaticHeaders.checkSubjectHeaderName(at, resolved);
+                aboutSource(name, () -> StaticHeaders.checkSubjectHeaderName(at, resolved));
                 return new Argument(subject -> subject, new Binding.Header(), resolved);
             }
             throw refusedShape(at, name, "has a String parameter without @PathVariable, @RequestParam,"
@@ -497,8 +537,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         throw refusedShape(at, name, "has a parameter of a type that is not allowed for the subject id");
     }
 
-    private static IllegalStateException refusedShape(String at, String name, String what) {
-        return DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, at + " (source " + name + ") " + what);
+    private static StartupRefusalException refusedShape(String at, String name, String what) {
+        return DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name),
+                at + " (source " + name + ") " + what);
     }
 
     /** Refuses a declared name that another adapter, configured or hand-written, also answers to. */
@@ -527,7 +568,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             }
             for (String name : declared) {
                 if (seen.getOrDefault(name, 0) > 1) {
-                    throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, "source " + name
+                    throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, StrictYaml.shown(name), "source " + name
                             + " is declared with @DataPrismSource and also answered by another adapter,"
                             + " a configured JSON source or a hand-written one");
                 }

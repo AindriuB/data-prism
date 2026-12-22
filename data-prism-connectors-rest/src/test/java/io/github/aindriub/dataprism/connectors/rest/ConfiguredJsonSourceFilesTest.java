@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -86,7 +87,7 @@ class ConfiguredJsonSourceFilesTest {
     void duplicateRefuses() {
         for (StandardEnvironment env : List.of(environment(A, DUP), environment(DUP, A), environment(A, B, DUP))) {
             assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(env))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isInstanceOf(StartupRefusalException.class)
                     .hasMessageStartingWith("DUPLICATE_JSON_SOURCE:")
                     .hasMessageContaining("zeta-service")
                     .hasMessageNotContaining("task249")
@@ -99,8 +100,9 @@ class ConfiguredJsonSourceFilesTest {
     void unreadable() {
         assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(
                 environment(A, "classpath:/missing.yaml?token=SECRET-VALUE")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("dataprism.json-sources.config-location 'classpath:/missing.yaml' could not be read")
+                .isInstanceOf(StartupRefusalException.class)
+                .hasMessage("JSON_SOURCE_FILE_UNREADABLE: dataprism.json-sources.config-location"
+                        + " 'classpath:/missing.yaml' could not be read")
                 .hasNoCause();
     }
 
@@ -129,8 +131,8 @@ class ConfiguredJsonSourceFilesTest {
                 .containsExactly(credentialed);
         assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(
                 environment(Map.of(PROPERTY, credentialed))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(PROPERTY + " '<location not shown>' could not be read")
+                .isInstanceOf(StartupRefusalException.class)
+                .hasMessage("JSON_SOURCE_FILE_UNREADABLE: " + PROPERTY + " '<location not shown>' could not be read")
                 .hasMessageNotContaining("svc")
                 .hasMessageNotContaining("123");
 
@@ -139,8 +141,8 @@ class ConfiguredJsonSourceFilesTest {
                 .containsExactly(commaInPath);
         assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(
                 environment(Map.of(PROPERTY, commaInPath))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(PROPERTY + " '" + commaInPath + "' could not be read");
+                .isInstanceOf(StartupRefusalException.class)
+                .hasMessage("JSON_SOURCE_FILE_UNREADABLE: " + PROPERTY + " '" + commaInPath + "' could not be read");
     }
 
     @Test
@@ -182,8 +184,9 @@ class ConfiguredJsonSourceFilesTest {
     @DisplayName("`tls:` declared in two files refuses, naming neither file")
     void tlsInTwoFilesRefuses() {
         assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(environment(TLS_A, TLS_B)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("json-sources `tls:` is declared in more than one file; declare it in exactly one");
+                .isInstanceOf(StartupRefusalException.class)
+                .hasMessage("JSON_SOURCE_TLS_INVALID: json-sources `tls:` is declared in more than one file;"
+                        + " declare it in exactly one");
     }
 
     @Test
@@ -192,7 +195,7 @@ class ConfiguredJsonSourceFilesTest {
         for (String[] order : new String[][] {{TLS_A, PLAIN}, {PLAIN, TLS_A}}) {
             assertThatThrownBy(() -> ConfiguredJsonSourcesInitializer.loadConfig(
                     environment(indexed(true, order))))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isInstanceOf(StartupRefusalException.class)
                     .hasMessageContaining("plain-one")
                     .hasMessageContaining("base-url must be https when any json-sources file configures `tls:`")
                     .hasMessageNotContaining("task249")

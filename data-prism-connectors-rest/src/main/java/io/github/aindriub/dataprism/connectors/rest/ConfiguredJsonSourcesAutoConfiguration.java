@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
 import io.github.aindriub.dataprism.audit.AuditRecorder;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
@@ -167,7 +168,8 @@ public class ConfiguredJsonSourcesAutoConfiguration {
             return bean;
         }
         if (limitsConfigured(environment)) {
-            throw new IllegalStateException("INVALID_REQUEST_LIMITS: dataprism.limits.* is set but no RequestLimits"
+            throw new StartupRefusalException("INVALID_REQUEST_LIMITS", "dataprism.limits",
+                    "dataprism.limits.* is set but no RequestLimits"
                     + " bean is available; the data-prism auto-configuration that binds it is not active");
         }
         return STANDALONE_LIMITS;
@@ -208,7 +210,8 @@ public class ConfiguredJsonSourcesAutoConfiguration {
             return engine;
         }
         if (fileSet) {
-            throw new IllegalStateException("MODEL_DESCRIPTOR_RESOLVER_REPLACED: dataprism.privacy.descriptor-file is"
+            throw new StartupRefusalException("MODEL_DESCRIPTOR_RESOLVER_REPLACED", "dataprism.privacy.descriptor-file",
+                    "dataprism.privacy.descriptor-file is"
                     + " set but the FieldMetadataResolver bean is not the one built from it, or an engine does not"
                     + " use it");
         }
