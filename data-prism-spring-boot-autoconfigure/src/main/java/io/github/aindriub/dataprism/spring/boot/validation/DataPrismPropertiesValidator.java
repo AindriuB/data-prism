@@ -867,6 +867,9 @@ public final class DataPrismPropertiesValidator {
             if (source == null) {
                 refuse("INVALID_SOURCE", name);
             }
+            if (source.getBaseUrl() == null) {
+                refuse("INVALID_SOURCE_URL", name);
+            }
             trustedUri(source.getBaseUrl(), "INVALID_SOURCE_URL", fixture);
             if (source.getTimeout() == null || source.getTimeout().isZero() || source.getTimeout().isNegative()) {
                 refuse("INVALID_SOURCE_TIMEOUT", name);

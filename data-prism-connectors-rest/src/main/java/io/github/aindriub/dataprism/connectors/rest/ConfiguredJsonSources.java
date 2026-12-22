@@ -144,8 +144,12 @@ public final class ConfiguredJsonSources {
             root = coded(location, () -> StrictYaml.readMapping(bytes, KIND));
         } catch (UncheckedIOException e) {
             // No cause: the parser's message quotes the file. Only its line number is kept.
-            throw new StartupRefusalException(CONFIG_INVALID, location,
-                    KIND + " could not be read as a YAML mapping" + syntaxErrorAt(e));
+            int line = syntaxErrorLine(e);
+            // The line goes into where(), which the failure analyzer prints; the message is not printed.
+            throw new StartupRefusalException(CONFIG_INVALID,
+                    line == 0 || location.isEmpty() ? location : location + ", at or after line " + line,
+                    KIND + " could not be read as a YAML mapping"
+                            + (line == 0 ? "" : "; syntax error at or after line " + line));
         }
         if (root == null) {
             throw new StartupRefusalException(CONFIG_INVALID, location, KIND + " has no `json-sources` section");
@@ -175,14 +179,14 @@ public final class ConfiguredJsonSources {
         return new ConfiguredJsonSourcesConfig(Map.copyOf(out), tls);
     }
 
-    private static String syntaxErrorAt(UncheckedIOException failure) {
+    private static int syntaxErrorLine(UncheckedIOException failure) {
         for (Throwable t = failure.getCause(); t != null; t = t.getCause()) {
             if (t instanceof JacksonException parser && parser.getLocation() != null
                     && parser.getLocation().getLineNr() > 0) {
-                return "; syntax error at or after line " + parser.getLocation().getLineNr();
+                return parser.getLocation().getLineNr();
             }
         }
-        return "";
+        return 0;
     }
 
     /** {@link RestSources#tls}, with every condition refused here first so that it carries a code. */

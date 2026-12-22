@@ -204,7 +204,7 @@ class JsonSourceStartupRefusalTest {
                         source("PT2S", "PT-2S")),
                 row("model-version missing", "JSON_SOURCE_CONFIG_INVALID", "customers model-version",
                         source("    model-version: PLANTED-v1\n", "")),
-                row("file is not YAML", "JSON_SOURCE_CONFIG_INVALID", "$0", "json-sources: [PLANTED\n"),
+                row("file is not YAML", "JSON_SOURCE_CONFIG_INVALID", "$0, at or after line 1", "json-sources: [PLANTED\n"),
                 row("root is not a mapping", "JSON_SOURCE_CONFIG_INVALID", "$0", "- PLANTED\n"),
                 row("subject-json-path missing", "JSON_SOURCE_SUBJECT_INVALID", "customers subject-json-path",
                         source("    subject-json-path: ref\n", "")),
@@ -373,7 +373,11 @@ class JsonSourceStartupRefusalTest {
                 "dataprism.json-sources.config-location[0]=" + good,
                 "dataprism.json-sources.config-location[1]=" + bad));
         assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
-        assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(bad));
+        assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(bad) + ", at or after line 3");
+        assertThatThrownBy(() -> ConfiguredJsonSources.fromYaml(
+                new ByteArrayInputStream("a: b: c".getBytes(StandardCharsets.UTF_8)), false))
+                .isInstanceOfSatisfying(StartupRefusalException.class,
+                        noLocation -> assertThat(noLocation.where()).isEmpty());
         assertThat(refusal.getMessage()).contains("at or after line 3");
     }
 
@@ -391,6 +395,7 @@ class JsonSourceStartupRefusalTest {
         String file = written("number.yaml", "a: " + "9".repeat(1001) + "\n");
         StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
         assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
+        assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(file));
         assertThat(refusal.getMessage()).endsWith("could not be read as a YAML mapping");
     }
 
