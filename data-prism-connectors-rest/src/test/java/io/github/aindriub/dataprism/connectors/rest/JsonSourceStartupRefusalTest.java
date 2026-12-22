@@ -332,7 +332,10 @@ class JsonSourceStartupRefusalTest {
             "/\\h.invalid/PLANTED|<location not shown>",
             "file:///etc/x.yaml|file:///etc/x.yaml",
             "file:https:\\\\h.invalid\\PLANTED|<location not shown>",
-            "FILE://h.invalid/PLANTED|<location not shown>"})
+            "FILE://h.invalid/PLANTED|<location not shown>",
+            "file://?PLANTED|file://",
+            "file://#PLANTED|file://",
+            "profile://h.invalid/PLANTED|profile://h.invalid"})
     void describeHidesARemoteForm(String location, String shown) {
         assertThat(ConfiguredJsonSourcesInitializer.describe(location)).isEqualTo(shown);
     }
@@ -348,6 +351,8 @@ class JsonSourceStartupRefusalTest {
         StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
         assertThat(refusal.code()).isEqualTo("JSON_SOURCE_TLS_UNUSABLE");
         assertThat(refusal.where()).endsWith(" tls.store-type");
+        assertThat(refusal.getMessage()).isEqualTo("JSON_SOURCE_TLS_UNUSABLE: mTLS material could not be loaded"
+                + " from the configured key store and trust store");
     }
 
     @Test
@@ -370,6 +375,14 @@ class JsonSourceStartupRefusalTest {
         assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
         assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(bad));
         assertThat(refusal.getMessage()).contains("at or after line 3");
+    }
+
+    @Test
+    @DisplayName("a YAML file whose root is not a mapping is refused with no line")
+    void rootThatIsNotAMappingGivesNoLine() throws IOException {
+        String file = written("list.yaml", "- PLANTED\n");
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.getMessage()).endsWith("could not be read as a YAML mapping");
     }
 
     @ParameterizedTest

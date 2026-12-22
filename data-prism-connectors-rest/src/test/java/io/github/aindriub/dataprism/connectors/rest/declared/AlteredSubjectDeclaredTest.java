@@ -256,6 +256,25 @@ class AlteredSubjectDeclaredTest {
     }
 
     @DataPrismSource(name = "loans")
+    interface UsAsciiWithUnreadableValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=US-ASCII",
+                headers = "Content-Type=application/json;charset=nope-1")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface PathWithFormType {
+        @PostExchange(url = "/loans/{id}", headers = "Content-Type=application/x-www-form-urlencoded")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface QueryWithJsonType {
+        @PostExchange(url = "/loans", headers = "Content-Type=application/json")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface Latin1SecondValue {
         @PostExchange(url = "/loans/lookup", contentType = "application/json",
                 headers = "Content-Type=application/json;charset=ISO-8859-1")
@@ -604,11 +623,12 @@ class AlteredSubjectDeclaredTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"us-ascii", "alias", "hal", "yaml", "second-value"})
+    @CsvSource({"us-ascii", "alias", "hal", "yaml", "second-value", "beside-unreadable"})
     void aRecordBodyLabelledUsAsciiRefusesStartup(String row) {
         assertStartupRefused(Map.of("us-ascii", JsonUsAscii.class, "alias", JsonAsciiAlias.class,
                 "hal", HalUsAscii.class, "yaml", YamlUsAscii.class,
-                "second-value", UsAsciiSecondValue.class).get(row), "written as UTF-8");
+                "second-value", UsAsciiSecondValue.class, "beside-unreadable", UsAsciiWithUnreadableValue.class)
+                .get(row), "written as UTF-8");
     }
 
     @ParameterizedTest
@@ -625,6 +645,13 @@ class AlteredSubjectDeclaredTest {
             }
         });
         assertThat(server.received).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"path-with-form-type", "query-with-json-type"})
+    void aSubjectInTheUrlStartsUnlessItIsAParameterDeclaredAsAForm(String row) {
+        withAdapter(row.equals("path-with-form-type") ? PathWithFormType.class : QueryWithJsonType.class,
+                adapter -> assertThat(adapter).isNotNull());
     }
 
     @Test
