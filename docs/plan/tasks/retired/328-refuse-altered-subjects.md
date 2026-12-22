@@ -106,3 +106,20 @@ The refusal names the code, the source or declaration, the header name (through 
 - `SourceFanOut`, the breaker, `SourceCallRefusedException` (326), `SourcePathCheck` (325) and 327's two refusals.
 - The other `docs/tools.md` passages, `docs/operations.md` and `CHANGELOG.md` (281). Give the CHANGELOG line in the Outcome.
 - `RefusalGuide` (279): this task adds no startup code.
+
+## Outcome
+Landed 2026-12-22 as merge `f8590077`, verified at `a79f3fd188e52c3e4aae8fc5cd2bb772f27fdc4d`. A call whose subject would reach a source altered is now refused through `SourceCallRefusedException` before anything is sent, on every route Data Prism itself sends, and two declarations that could never send a subject correctly refuse startup with `INVALID_DECLARED_SOURCE` (D8, D9). The first code review found that a charset can encode a character to the bytes of another one (f-r043); the owner added D10, and the fix is in the final head. The D10 text of this brief was added on `main` after the branch was cut.
+
+**Checks (from n-accw).** `altered-subjects` at `a79f3fd1`: 58 passed, 0 skipped (AC1 10, AC2 12, AC3 9, AC4 12, AC5 3, AC6 8, AC7 2, AC8 2). Module verify and full verify passed. `existing-tests-and-freeze-unmodified` exited 0 at `13fd218f` (n-66zm). The AC4 test is now `aStringBodyIsRefusedExactlyWhenItsCharsetWouldNotKeepTheSubject`.
+
+**Red first.** At the final head 38 of 58 tests fail on the base, every refused row among them; the acceptance reviewer re-ran this. 36 of 54 was the count at `13fd218f`, before D10 (n-66zm). With `src/main` as at `13fd218f`, only the two new refused rows fail: Shift_JIS `L\u00A51` (row 9) and EUC-JP `L\u203E1` (row 12) (n-accw).
+
+**Mutations, each in a scratch copy.**
+- Run at `13fd218f` only (n-66zm): M1 (adapter check removed) fails 8; M2 (outer space and tab rule removed) fails 5; M3 (U+0080 to U+00FF allowed in a header) fails 6; M5 (well-formedness required of UTF-8 JSON record bodies) fails row 1 of `aUtf8JsonRecordBodyCarriesTheSubjectUnchanged`; M6 (the startup check accepts the fragment) fails row 2 of the never-reaches test; M7 (any `Content-Type` starts) fails the four not-plain-text rows. The reviewer re-ran M5 at `a79f3fd1`.
+- Run at `a79f3fd1` (n-accw): M4 (every `String` body checked as UTF-8) fails AC4 rows 2, 3, 5, 8, 9, 12 and `noRefusalOfAnyBindingKindShowsTheSubject`; M8 (`canEncode` only) fails AC4 rows 9 and 12.
+
+**Decisions.** D4, D5 and D8 were accepted and D9 added by the owner on 2026-12-21 (n-bgtj, n-bz3w); D10 on 2026-12-22 (n-8b6e). The binding kinds are a sealed interface, not an enum, because `freeze/enums.txt` is outside Owns.
+
+**CHANGELOG line (for 281).** "A subject that would reach a source altered is now refused before anything is sent. On a declared HTTP-interface source, a `@RequestHeader` subject that starts or ends with a space or tab, or holds U+0080 to U+00FF (on HTTP/2 too), is refused with `SOURCE_HEADER_NOT_ALLOWED`. A subject with a lone surrogate is refused with `SOURCE_SUBJECT_NOT_ALLOWED` as a path variable, a query or form parameter, in a record body that is not UTF-8 JSON, on the record route, on a configured JSON source and through `RestDataSourceAdapter` directly. A `String` `@RequestBody` subject is refused with `SOURCE_SUBJECT_NOT_ALLOWED` unless it equals itself after encoding and decoding in the body's charset; with no `contentType` that charset is ISO-8859-1, and `contentType = "text/plain;charset=UTF-8"` serves every well-formed subject. Startup now refuses with `INVALID_DECLARED_SOURCE` a `@PathVariable` that never reaches the request, and a `String` `@RequestBody` whose `Content-Type` is not `text/plain`."
+
+**Open findings.** f-vf5z (P3), f-prx9 (P3) and f-nqhn (NOTE) are follow-ups in `PLAN.md`. f-vfxq (NOTE) is undecided there and needs a decision before 0.9.0.

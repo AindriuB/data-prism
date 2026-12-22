@@ -504,3 +504,18 @@ The owner accepted D4, D5 and D8 as the planner recommended (note n-bgtj) and de
 - **D5: a `String` body with no declared `contentType` refuses what ISO-8859-1 cannot hold.** The documented remedy is `contentType = "text/plain;charset=UTF-8"`. Sending UTF-8 by default was rejected: it changes the bytes sent for U+0080 to U+00FF, which a source that ignores the charset would misread.
 - **D8: a `@PathVariable` that never reaches the request refuses startup** with `INVALID_DECLARED_SOURCE`. No subject can be served correctly by such a declaration.
 - **D9: a `String` `@RequestBody` whose final `Content-Type` is not `text/plain` (any charset) refuses startup** with `INVALID_DECLARED_SOURCE`. The subject would be the whole document, so a caller could add fields, get a second pseudonym for one person and reset the per-subject read budget. The remedies are a record body for JSON, `@RequestParam` for form data, and a hand-written adapter for a bare JSON value. Rejected: checking each call for syntax, encoding the subject for the format, and documenting only. The analysis comes from reading the code and was not run.
+
+## Decisions of 2026-12-22 (tasks 328, 329 and 279)
+
+- **328 D10 (owner; notes n-8b6e, f-r043): a `String` body subject must equal its own encode-then-decode in the body's charset.** Rejected: admitting only named charsets at startup, and keeping "cannot be encoded". The full row is in `tasks/retired/328-refuse-altered-subjects.md`.
+
+The rejected options for the rest are in `tasks/329-connector-refusals-coded.md` (D2, D3, D4, D5, D8) and `tasks/279-startup-refusals-name-the-fix.md` (D1, D4, D6, D7), or in those files' `retired/` copies once they land.
+
+- **D1 (owner):** split the work: 329 gives the connector's refusals codes and a type, then 279 writes the guide, the rendered text and the docs.
+- **D2 (orchestrator, delegated):** the type is `core.refusal.StartupRefusalException extends IllegalArgumentException`, with `code()` and no cause.
+- **D3 (owner):** five new codes; every other condition reuses a code.
+- **D4 (owner):** a refusal names the source and key in a separate `where`, cut to 64 characters, and 279 prints it.
+- **D5 (orchestrator, delegated):** the connector translates the 8 `StrictYaml` codes; core's public readers keep their type.
+- **D6 (orchestrator, delegated):** the 4 codes only an application's own code can raise get a hint and an anchor, with no change of type.
+- **D7 (orchestrator, delegated):** `dataprism.sources.<name>` with no `base-url` refuses with the existing `INVALID_SOURCE_URL`.
+- **D8 (orchestrator, delegated):** where no single source is at fault, `where` holds the file's location as `describe()` shows it, then the `tls:` key if there is one.

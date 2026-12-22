@@ -39,7 +39,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 
 
-### Open work and execution state (updated 2026-12-15)
+### Open work and execution state (updated 2026-12-22)
 
 0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
@@ -54,11 +54,13 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Task 323 landed on 2026-12-19 (merge `95e1d16d`): startup now refuses `JSON_SOURCES_NOT_SERVED`, which closes the residual f-at8w accepted in 277.
-
-The owner decisions that 273, 275, 276 and 277 waited on were made on 2026-12-15 (see "0.9 starter onboarding plan" below), so wave 15 has no open decision. Wave 15 is complete: 274 landed on 2026-12-16 (PR #286) and 273 the same day (PR #288). Wave 16 is complete: 275 landed on 2026-12-17 (PR #291) and 277 the same day (PR #292). Wave 17 is complete: 276 landed on 2026-12-18 (PR #294). Wave 18 is complete: 278 landed on 2026-12-19 (merge `d205ed82`). Wave 18b is complete: 323 landed on 2026-12-19 (merge `95e1d16d`). Wave 18c is complete: 326 landed on 2026-12-19 (merge `7688922b`, verified at `84770992`). Wave 18d is complete: 325 landed on 2026-12-21 (merge `4a01ed36`, verified at `721af6da`). Wave 18e is complete: 327 landed on 2026-12-21 (merge `a9954dc0`, verified at `d4ab6616`). The next wave is 18f (328). The owner's order is 327, 328, 279, 280, 281, one at a time. This also closes review item 298-1 of PR #298: 279's brief now lists 325, 327 and 328 on its Base branch line.
+The next task is 329. The owner's order is 329, 279, 280, 281, one at a time.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
+
+##### Undecided, needed before 0.9.0 (f-vfxq)
+
+A `@RequestParam` source declared `application/x-www-form-urlencoded` with a charset parameter starts, but Spring sends the subject in the query with an empty body, so the subject id reaches the URL and access logs. The right record is fetched. 328 did not cause it, but its startup message and `docs/extending.md` point to `@RequestParam` for form data.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -110,8 +112,9 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 18c (0.9) | 326 (done 2026-12-19: merge `7688922b`, verified at `84770992`; `tasks/retired/326-*.md`) |
 | 18d (0.9) | 325 (done 2026-12-21: merge `4a01ed36`, verified at `721af6da`; `tasks/retired/325-*.md`) |
 | 18e (0.9) | 327 (done 2026-12-21: merge `a9954dc0`, verified at `d4ab6616`; `tasks/retired/327-*.md`) |
-| 18f (0.9) | 328 (next; depends on 325 and 327, both landed; no open owner decisions: D4, D5, D8 and D9 settled 2026-12-21) |
-| 19 (0.9) | 279 (depends on 323, added 2026-12-17, and on 325, 327 and 328, added 2026-12-19) |
+| 18f (0.9) | 328 (done 2026-12-22: merge `f8590077`, verified at `a79f3fd1`; `tasks/retired/328-*.md`) |
+| 19 (0.9) | 329 (next; depends on 328, landed; no open owner decisions) |
+| 19b (0.9) | 279 (depends on 329) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -381,7 +384,6 @@ Open follow-ups on security, privacy, audit or fail-closed behaviour that no ope
 - archive:229, archive:230, archive:231: from 293's review (172-9 to 172-11). `fromJsonLine` does not reject `bootWaived` on other kinds; no test asserts the recorder and retention share one checkpoint sink, and a split sink would make the waiver routine; `bootWaived` needs a caveat that it is only as trustworthy as the store.
 - archive:1514: a whole deleted boot is detectable only if that boot wrote a checkpoint past sequence 0; consider a periodic checkpoint soon after boot.
 - archive:485, archive:486, archive:487: from 245. Operator read endpoints write `ALLOW` before a read that can then fail; `pause` and `resume` can race and leave state and audit disagreeing; `collect` can spend the approval and then answer `AUDIT_UNAVAILABLE`.
-- archive:442, archive:473, archive:478: done. `AuditChainVerifier` now pairs writers by instance id and reports a writer that verifies under no key as broken; under `--allow-unkeyed-writers` only an unkeyed-verifying writer is counted as `unkeyedAllowed` (`AuditChainVerifier.java:459-461`). Kept as history.
 - archive:1095: audit verifier wording for unterminated and truncation-equivalent tails should read "unverified, tampering not ruled out"; consider covering a writer's tail with `--checkpoints`.
 - archive:1121: a failed JSON-projection purge only logs; it should surface through `auditIntegrity` health.
 - archive:1106, archive:1428: the PII log scan misses the tool-level `toolAudit` recorder's events, and `UndeclaredNameToolResultScanTest` never plants an `AuditEvent`, so neither scan proves it can fail on an audit leak.
@@ -410,23 +412,17 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 (landed) defaulted the low-stakes settings and derived the JWT settings and writer id from Spring. 274 added the restricted JSONPath library (landed, uncalled until 275). 275 (landed) keyed `json-sources:` fields by restricted JSONPath. 276 (landed) auto-configured the security chain, the caller-context extractor and Micrometer metrics. 277 (landed) made configured JSON sources work in an embedded starter application. 323 (landed) made startup refuse when `config-location` is set and its sources are not served. 278 (landed) added `@DataPrismSource`. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
-- The order is mostly serial because 273, 275, 276, 278 and 279 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
+- 273 to 278 and 323 have landed (`HISTORY.md`). 329 gives the connector's startup refusals a code and a core type. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
 
-Owner decisions (each brief carries the options; only OD-283-1 is open):
+Owner decisions: only OD-283-1 is open. OD-273-1, OD-273-2, OD-273-3, OD-275-1, OD-276-1 and OD-277-1 are decided and recorded in `DECISIONS.md`.
 
-- OD-273-1: **decided by the owner, 2026-12-15.** `dataprism.privacy.scope-lifetime` defaults to `PT8H`.
-- OD-273-3: **decided (a) by the owner, 2026-10-24.** `dataprism.identity.resolver` defaults to pass-through only when exactly one source is configured. With two or more sources and no resolver configured, startup refuses `MISSING_IDENTITY_RESOLVER`, as today. Found in the external review of PR #162. Mechanism (rewritten 2026-10-26, for a robust fix): a marked default bean, plus a startup guard over the orchestrator's served sources. The earlier definition-time count is removed.
 - Topology default (coordinator decision 2026-10-24, second external review of PR #162): `single-node` stays the default.
   - Any `dataprism.hazelcast` member, join, security or trusted-network setting without an explicit `topology: embedded` refuses `CLUSTER_SETTINGS_IGNORED`.
   - `MISSING_CLUSTER_TOPOLOGY` is retired, with a migration line and a CHANGELOG entry (281).
   - The effective topology is logged once at INFO. 273 carries the rows.
-- OD-273-2: **decided (a) by the owner, 2026-12-15.** Spring's JWT keys only; a `dataprism.security.jwt.*` key refuses with a coded migration refusal. This is breaking for server operators and touches `server.json`, docker, compose and the quickstart.
-- OD-275-1: **decided (a) by the owner, 2026-12-15.** Bare names keep working as `$.<name>`, and `nested-catalogues:` is retired with a coded refusal and a migration note.
-- OD-276-1: **decided (a) by the owner, 2026-12-15.** When the host application has no chain of its own, every request needs a JWT except the health probe, so the host application fails closed.
-- OD-277-1: **decided (a) by the owner, 2026-12-15.** The starter depends on `data-prism-connectors-rest`. It stays inert until configured, and no artifact is added.
 - OD-283-1: when to create the template repository, its name and visibility. Recommended: after 0.9.0 is on Central (the spec said after 0.8.0, but the example needs 0.9 features), named `data-prism-starter-template`, public. Creating it needs the owner's own go.
 
 ##### 274 follow-ups (PR #286, 2026-12-16)
@@ -439,7 +435,6 @@ Open findings of 274, all for 275 to take in when it wires the library in (rig n
 - f-54pj (NOTE, n-29zx): the walker builds one location string per scalar, so a deep, wide, undeclared body can use gigabytes. Stop at the first refusing finding or share one location per array, and test with a deep and wide tree.
 - f-xhpw (NOTE, n-k2p1): the walk recurses per level; keep the default Jackson nesting limit on the feeding mapper.
 - f-e6k3 (NOTE): the result records' `toString()` prints enum names; 275 uses `message()` in any log or exception.
-- f-pdpz (NOTE): closed by this record; the Outcome is refreshed.
 
 ##### 275 and 277 follow-ups (PRs #291 and #292, 2026-12-17)
 
@@ -451,7 +446,7 @@ Open findings, none with a brief yet. Findings of 275, all P3 or NOTE:
 - f-pdsv (P3): `deepArrayUnderALeafIsLinear` and `wideUndeclaredTreeRefusesPromptly` cannot fail for what their names claim; both pass against their 5 s limit with the per-level rescan restored. Drop the timing assertions and keep the refusal-code checks (`ConfiguredJsonPathScrubbingTest.java:388`).
 - f-srmk (NOTE): `JSON_PATH_NULL_KEY` cannot be reached from YAML: a key written `null` is accepted as the property `$.null`, and `~` refuses `JSON_PATH_MALFORMED`. It fails closed, as before.
 - f-d5hx (NOTE): an identifier that arrives as an array of scalars (`{"id":["X"]}`) passes the shape check and then throws an uncoded Jackson `JsonNodeException` from core `subjectValue` (`JsonTreeScrubbingEngine.java`). The message holds no value and nothing is emitted.
-- f-2sck (NOTE, candidate for 279): some `json-sources` startup refusals are still uncoded because they are thrown by `RestSources.required` and the `RestSource` constructor, both outside 275's Owns. For example a source with no `base-url`.
+- f-2sck (NOTE, taken by 329): some `json-sources` startup refusals are still uncoded because they are thrown by `RestSources.required` and the `RestSource` constructor, both outside 275's Owns. For example a source with no `base-url`.
 
 Findings of 277:
 
@@ -467,8 +462,7 @@ Still open from 273 and listed below: f-0b5z (before the 0.9.0 freeze) and f-3cr
 
 Open findings of 273, none with a brief yet:
 
-- One small follow-up, before the 0.9.0 freeze: f-0b5z (P3, code): an empty `dataprism.privacy.scope-lifetime` silently becomes `PT8H` and is missing from the startup report (it used to refuse `INVALID_SCOPE_LIFETIME`); refuse a blank value or report it as defaulted, with a test. f-sgb7 (P3), closed: line 17 of the example env file named `.audience`, where the Spring key is `audiences`; fixed by PR #290 (merge `50d4b221`). f-3cra (NOTE, `README.md:233-236`): says an extension jar declares "an explicit reviewed `IdentityResolver`" without saying one source needs none; `README.md:139-141` already does.
-- 275 took f-dq06 (NOTE; the paragraph is gone from `docs/protect-your-own-api.md` after 275, closed): `docs/protect-your-own-api.md:610-613` says `docs/configuration.md` does not document `dataprism.identity.resolver`; it does. 275's Owns lists that page and its brief already names a stale note there, so delete the paragraph in that edit.
+- One small follow-up, before the 0.9.0 freeze: f-0b5z (P3, code): an empty `dataprism.privacy.scope-lifetime` silently becomes `PT8H` and is missing from the startup report (it used to refuse `INVALID_SCOPE_LIFETIME`); refuse a blank value or report it as defaulted, with a test. f-3cra (NOTE, `README.md:233-236`): says an extension jar declares "an explicit reviewed `IdentityResolver`" without saying one source needs none; `README.md:139-141` already does.
 - Notes, no action planned: f-gaz6 (a scalar `dataprism.security.jwt=x` fails binding with `ConverterNotFoundException`, not `JWT_SETTINGS_MOVED`; startup still refuses), f-n0vf (the guard fails open under Spring AOT, which is unsupported; consult `getResolvedFactoryMethod()` if AOT is ever supported), f-0zs8 (fixtures `OrgAcme` and `UkCo` declare packages that do not match their directory, on purpose, for sort order), f-g35n (the application-decoder row in `SpringDerivedSettingsTest` sets only `jws-algorithms`; add `public-key-location` when next edited).
 - For 281's migration input: note n-b45k on 273. An extension bean that is `@ConditionalOnBean` on a starter bean must declare `after = DataPrismAutoConfiguration`; excluding the starter takes two classes (`DataPrismAutoConfiguration` and `JwtDecoderSupport$Configuration`); a lazy Object-typed resolver bean is not seen by the guard.
 
@@ -498,11 +492,18 @@ Open, none with a brief yet:
 
 ##### 325 follow-ups (merge `4a01ed36`, 2026-12-21)
 
-Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281):
+Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281 and its register part in 329):
 
 - f-2nny (P3): `SourcePathCheck.hasDotSegment` duplicates `declared/OutboundHeaderGuard.hasDotSegment`; 278's guard could call `SourcePathCheck`.
 - f-mwkn (P3): the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
-- f-d4xs (P3): the `SOURCE_PATH_NOT_ALLOWED` register row (`contract-register.md:284`) should say it also covers the record route and configured JSON sources. The register is not in 281's Owns, so this is its own edit; 279 also edits the register and could take it.
+
+##### 328 follow-ups (merge `f8590077`, 2026-12-22)
+
+Open, none with a brief yet (f-vfxq is under "Undecided, needed before 0.9.0" above):
+
+- f-vf5z (P3): no test covers the `+json` suffix or an explicit `charset=UTF-8` in `OutboundHeaderGuard.isUtf8Json` (`:273`). It fails closed. Add two served rows to the AC5 test.
+- f-prx9 (P3): no test covers the one-value half of `isPlainText` (`DeclaredSourcesRegistrar.java:396`), which closes a second `Content-Type` header. Add one refused row to `aStringBodyThatIsNotPlainTextRefusesStartup`.
+- f-nqhn (NOTE): a record body declared `application/json;charset=US-ASCII` starts and is written as UTF-8 (`OutboundHeaderGuard.java:250`). A source that trusts the label can read two subjects as one; none that misreads it was run.
 
 ##### 327 follow-ups (merge `a9954dc0`, 2026-12-21)
 
@@ -522,7 +523,7 @@ Open, none with a brief yet (f-n706 is in 281; f-9pe8 landed with 327):
 
 ##### 278 follow-ups (merge `d205ed82`, 2026-12-19)
 
-Open findings of 278 (`tasks/retired/278-*.md`). Residuals owned by briefs: f-dk84 and f-45cr by 326 (landed), f-2tqz (the `docs/extending.md:40` sentence) by 325. Open, none with a brief yet:
+Open findings of 278 (`tasks/retired/278-*.md`). Open, none with a brief yet:
 
 - f-2fdp (NOTE): `ConfiguredJsonSourcesInitializer.java:99` reads `dataprism.sources` too early, so a JSON source set only through `@PropertySource` is not seen. Pre-existing and outside 278's Owns.
 - f-nrvt (P3): nested auto-configuration packages give a false "declared twice" `INVALID_DECLARED_SOURCE` refusal (`DeclaredSourcesRegistrar.java:170`). Collect found classes in a `LinkedHashSet`.
