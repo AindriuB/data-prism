@@ -54,13 +54,9 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-The next task is 330. The order is 330, 279 (depends on 330), then 331 and 332 (both depend on 279 and may run in parallel), then 280, 281 and 282.
+The next task is 279. The order is 279, then 331 and 332 (both depend on 279; either order or in parallel), then 280, 281 and 282.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
-
-##### OD-331-1, open, owner: the source-name gauge
-
-What happens to the gauge `dataprism.catalog.source_names.nonconforming` once 331 refuses such names? 331 cannot start before this is answered. The options are in `tasks/331-refuse-nonconforming-source-names.md`; the planner recommends (a), remove it.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -105,10 +101,9 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
-| 16 to 19 (0.9) | landed 2026-12-17 to 2026-12-22: 275, 276, 277, 278, 323, 325, 326, 327, 328, 329 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19a (0.9) | 330 (next; depends on 329, landed) |
-| 19b (0.9) | 279 (depends on 330) |
-| 19c (0.9) | 331 (depends on 279; blocked on OD-331-1), 332 (depends on 279) |
+| 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-22: 275, 276, 277, 278, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
+| 19b (0.9) | 279 (next; depends on 330, landed) |
+| 19c (0.9) | 331 (depends on 279), 332 (depends on 279) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -406,12 +401,12 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 278 and 323 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 278, 323 and 330 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
 
-Owner decisions: OD-331-1 (above) and OD-283-1 are open. OD-273-1, OD-273-2, OD-273-3, OD-275-1, OD-276-1 and OD-277-1 are decided and recorded in `DECISIONS.md`.
+Owner decisions: OD-283-1 is open. OD-273-1, OD-273-2, OD-273-3, OD-275-1, OD-276-1, OD-277-1 and OD-331-1 are decided and recorded in `DECISIONS.md`.
 
 - Topology default (coordinator decision 2026-10-24, second external review of PR #162): `single-node` stays the default.
   - Any `dataprism.hazelcast` member, join, security or trusted-network setting without an explicit `topology: embedded` refuses `CLUSTER_SETTINGS_IGNORED`.
@@ -490,9 +485,19 @@ Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281; its regist
 - f-2nny (P3): `SourcePathCheck.hasDotSegment` duplicates `declared/OutboundHeaderGuard.hasDotSegment`; 278's guard could call `SourcePathCheck`.
 - f-mwkn (P3): the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
 
+##### 330 follow-ups (merge `c60b5300`, 2026-12-22)
+
+Open, none with a brief yet:
+
+- f-w93e (P3): one `Content-Type` value that names two charsets passes the startup check, since Spring keeps the last.
+- f-2bq3 (P3): a record `@RequestBody` source with a second `Content-Type` of another media type still starts.
+- f-0ff9 (NOTE): the US-ASCII refusal says the body is "written as UTF-8" also when the first recorded value names another charset.
+- f-enhp (NOTE): `file:///%2Fhost` is still shown.
+- f-26d4 (NOTE, for 279): contract register section 3.5 does not list every location that is hidden.
+
 ##### 329 follow-ups (merge `f13b1168`, 2026-12-22)
 
-- In briefs: f-6e7a, f-q4c0, f-3w5h and f-pmtt in 330, with 328's f-vf5z, f-prx9 and f-nqhn; f-643c (moot once 331 refuses those names) in 331; f-d2n9 in 332.
+- In briefs: f-643c (moot once 331 refuses those names) in 331; f-d2n9 in 332.
 - f-ryjr (NOTE), no brief: a `fields:` key is the one configured text a `JSON_PATH_*` refusal repeats, and a filter key can hold data; 279 will print it.
 
 ##### 327 follow-ups (merge `a9954dc0`, 2026-12-21)

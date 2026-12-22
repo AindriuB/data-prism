@@ -4,8 +4,12 @@ import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.junit.jupiter.api.AfterEach;
 import io.github.aindriub.dataprism.annotations.DataPrismSource;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
+import org.springframework.boot.test.context.FilteredClassLoader;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -108,6 +112,38 @@ class DeclaredStartupRefusalTest {
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
     void startupRefuses(Row row) {
         assertRefused(row);
+    }
+
+    /** Task 330: a class the scan finds but the class loader refuses. */
+    @Test
+    @DisplayName("a class that cannot be loaded keeps the end of its name in where")
+    void unloadableClassKeepsTheEndOfItsName() {
+        new ApplicationContextRunner()
+                .withClassLoader(new FilteredClassLoader(TheSourceWhoseSimpleNameMustSurviveTheCut.class))
+                .withUserConfiguration(ScansThisPackage.class)
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(
+                        new DeclaredSourcesRegistrar(context.getEnvironment(), context)))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    Throwable thrown = context.getStartupFailure();
+                    while (!(thrown instanceof StartupRefusalException) && thrown.getCause() != null) {
+                        thrown = thrown.getCause();
+                    }
+                    assertThat(thrown).isExactlyInstanceOf(StartupRefusalException.class).hasNoCause()
+                            .hasMessageStartingWith("INVALID_DECLARED_SOURCE: ");
+                    assertThat(((StartupRefusalException) thrown).where()).startsWith("...")
+                            .endsWith("TheSourceWhoseSimpleNameMustSurviveTheCut");
+                });
+    }
+
+    @AutoConfigurationPackage(basePackageClasses = DeclaredStartupRefusalTest.class)
+    static class ScansThisPackage {
+    }
+
+    @DataPrismSource(name = "unloadable")
+    interface TheSourceWhoseSimpleNameMustSurviveTheCut {
+        @GetExchange("/loans")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
     }
 
     private void assertRefused(Row row) {

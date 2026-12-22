@@ -126,14 +126,26 @@ the body is ISO-8859-1 and no charset is named: name the charset, so the source
 does not have to guess it. Some charsets write one character as another
 (Shift_JIS sends U+00A5 as a backslash), and such a subject is refused too.
 
-Two declarations refuse startup with `INVALID_DECLARED_SOURCE`:
+Five declarations refuse startup with `INVALID_DECLARED_SOURCE`:
 
 - a `@PathVariable` that reaches neither the path nor the query of the url (its
   name is missing, or only after `#`), because the subject would never be sent;
 - a `String` `@RequestBody` whose `Content-Type` is not `text/plain`, because the
   subject would be the whole document and a caller could add fields to it. Use a
   record body for JSON, `@RequestParam` for form data, and a hand-written
-  adapter for a bare JSON value.
+  adapter for a bare JSON value. The form content type,
+  `application/x-www-form-urlencoded`, takes no charset parameter;
+- a `@RequestParam` form (`application/x-www-form-urlencoded` or
+  `multipart/form-data`) whose subject would go in the URL, where access logs
+  keep it. Spring puts it in the body only for
+  `application/x-www-form-urlencoded` with no parameter, so declare the content
+  type once, as that: Spring sends forms as UTF-8 without a charset;
+- a record `@RequestBody` labelled `charset=US-ASCII`, by any alias and whatever
+  the content type, because the body is written as UTF-8. Remove the charset:
+  the bytes stay the same;
+- a record `@RequestBody` with `Content-Type` values that disagree on the charset
+  (one that names none counts as UTF-8), or one that cannot be read, because the
+  body is written as the first says. Declare the content type once.
 
 ### Refusals
 
@@ -142,7 +154,7 @@ Each is a startup refusal naming the class and source, never a configured value.
 
 | Code | When |
 |---|---|
-| `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to; a `@PathVariable` that never reaches the request; a `String` `@RequestBody` that is not `text/plain` |
+| `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to; a `@PathVariable` that never reaches the request; a `String` `@RequestBody` that is not `text/plain`; a `@RequestParam` form (urlencoded or multipart) that would put the subject in the URL; a record `@RequestBody` labelled US-ASCII, or with `Content-Type` values that disagree on the charset or cannot be read |
 | `INVALID_SOURCE_NAME` | a `name` outside `[a-z][a-z0-9-]{0,63}`, refused before any `dataprism.sources.<name>` lookup |
 | `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, a subject header with a disallowed name, or a final request header the guard refuses (at startup through the probe, or a single call at runtime) |
 | `SOURCE_PATH_NOT_ALLOWED` | a single call at runtime whose request URI leaves `base-url`, or whose raw path has a dot segment (never the subject value); a declaration that does this at startup is `INVALID_DECLARED_SOURCE` |

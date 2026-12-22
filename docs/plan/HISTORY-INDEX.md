@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-22 | 330 | `## 2026-12-22 — 330: a declared source that mislabels what it sends refuses at startup` |
 | 2026-12-22 | 329 | `## 2026-12-22 — 329: every connector startup refusal has a code and a type` |
 | 2026-12-22 | 328 | `## 2026-12-22 — 328: a subject that would reach a source altered is refused before sending` |
 | 2026-12-21 | 327 | `## 2026-12-21 — 327: a subject a declared source cannot send is refused, not counted as a source failure` |

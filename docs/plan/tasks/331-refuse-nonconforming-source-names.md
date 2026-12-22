@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 279 has merged
 **Depends on:** 279 (creates `RefusalGuide.java`; edits `docs/configuration.md` and the register)
 **Blocks:** 281; also runs before 280
-**Decisions:** f-82pg (stale register row) closes here. The refusal is OD-C18 (c) and the 64 cap is OD-200-4, both long decided. **OD-331-1 below is open and must be answered before this task starts.**
+**Decisions:** f-82pg (stale register row) closes here. The refusal is OD-C18 (c) and the 64 cap is OD-200-4, both long decided. OD-331-1 below was decided by the owner on 2026-12-22. None is open.
 **Owns:**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceCatalog.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceNames.java
@@ -16,10 +16,10 @@
 - data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/list_sources.output.json
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/CatalogWiring.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java *(the `INVALID_SOURCE_NAME` entry only)*
-- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/metrics/Metric.java *(OD-331-1 (a) or (c) only)*
-- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/metrics/PrivacyMetricsTest.java *(OD-331-1 (a) only)*
-- data-prism-architecture/src/test/resources/freeze/enums.txt *(OD-331-1 (a) only: one line)*
-- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/LinkKeysHealthTest.java *(OD-331-1 (a) only)*
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/metrics/Metric.java *(the gauge's constant only: OD-331-1)*
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/metrics/PrivacyMetricsTest.java *(the gauge only: OD-331-1)*
+- data-prism-architecture/src/test/resources/freeze/enums.txt *(OD-331-1: the constant leaves the `Metric` line, :29)*
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/LinkKeysHealthTest.java *(the gauge only: OD-331-1)*
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/SourceCatalogTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/CatalogPagingTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/CatalogQueriesTest.java
@@ -59,10 +59,7 @@ Line numbers are at 8c0a2601 (329's head, which adds `core.refusal.StartupRefusa
 | D3 | A lazy start refuses too: resolve the catalog outside the `catch`. Other catalog refusals (`MISSING_PAGING_KEY`, `SOURCE_DESCRIPTION_LEAKS_NAME`) then also refuse at a lazy startup, not at first use. | Leaving it: "refuses startup" would be false. |
 | D4 | The 64 cap is in this task. `DECISIONS.md:182` ties it to the refusal, it is safe only once longer names cannot start, and both changes rewrite the same tests. | A task of its own: same files edited twice; if it slipped, the freeze would fix 128. |
 
-**OD-331-1 (open; owner).** `dataprism.catalog.source_names.nonconforming` can only read 0 once such names are refused. No document says what happens to it.
-- (a) **Recommended.** Remove the gauge, its `Metric` constant and `nonconformingNameCount()`. 0.9.0 is the last release where a name can go without breaking the frozen surface. Cost: a dashboard that reads it loses a series.
-- (b) Keep it, always 0, and freeze it. Nothing breaks, but it stays for good and tells nobody anything.
-- (c) Keep it, documented as deprecated, and remove it in 1.0 as an announced exception to the freeze.
+**OD-331-1 (decided by the owner, 2026-12-22): (a).** Remove the gauge `dataprism.catalog.source_names.nonconforming`, its `Metric` constant and `nonconformingNameCount()`. It can only read 0 once such names are refused, and 0.9.0 is the last release where a name can go without breaking the frozen surface. Cost: a dashboard that reads it loses a series. Rejected: (b) keep it, always 0, and freeze it; (c) keep it as deprecated and remove it in 1.0 as an announced exception to the freeze.
 
 ## Existing tests that change
 | Test | Change and reason |
@@ -74,7 +71,7 @@ Line numbers are at 8c0a2601 (329's head, which adds `core.refusal.StartupRefusa
 | `LabelsAndTargetingTest`, `ListSourcesToolTest`, `TargetSourcesToolTest` | The cap becomes 64. `longLegacyNameIsSelectable`: 67 characters becomes 64. `outputOverTheSchemaIsRefusedBeforeTheAudit`: names of 128 and 129 become aliases of 64 and 65. `schema`, `invalidArgumentsAreRejected`, `longLegacyLabelsAreAccepted`, `limitCountsCodePoints`: 128 becomes 64. |
 | `JsonSourceStartupRefusalTest` | `digitFirstNameStillStarts`: now refused; two rows. |
 | `CatalogConfigurationTest` | The fixture `Plain_Name` gets a conforming name (four tests); the WARN assertion goes. |
-| `PrivacyMetricsTest`, `LinkKeysHealthTest` | Only under OD-331-1 (a): the gauge's name and assertion go. |
+| `PrivacyMetricsTest`, `LinkKeysHealthTest` | The gauge's name and assertion go (OD-331-1). |
 
 ## Acceptance
 - [ ] AC1 `SourceCatalog.build` refuses with a `StartupRefusalException`, code `INVALID_SOURCE_NAME`, a name of 65 characters, one with an upper-case letter, one with a leading digit and one with an underscore. It accepts one of 64 characters.
@@ -82,14 +79,14 @@ Line numbers are at 8c0a2601 (329's head, which adds `core.refusal.StartupRefusa
 - [ ] AC3 A context with a hand-written adapter bean of such a name fails with `DataPrismConfigurationException`, code `INVALID_SOURCE_NAME`, on a normal start and with `spring.main.lazy-initialization=true`.
 - [ ] AC4 A `json-sources:` file with the source `9customers`, or one of 65 letters, fails with `StartupRefusalException`, that code and `where` the shown name, in a context without the starter.
 - [ ] AC5 Every source label in the three schemas and in the `targetSources` items has `maxLength` 64, with no "64 from 0.9" comment. A label of 65 code points is refused as an argument and is never served; one of 64 is served and selected. The golden file differs only in those lines.
-- [ ] AC6 No WARN line counts source names, whatever OD-331-1 says: its text ("serves them all the same") would be false. The gauge is as OD-331-1 decides, in the code, `enums.txt`, `docs/operations.md` and the register alike.
+- [ ] AC6 No WARN line counts source names: its text ("serves them all the same") would be false. The gauge, its `Metric` constant and `nonconformingNameCount()` are gone from the code, `enums.txt` and `docs/operations.md`; the register's row says that it was removed in 0.9.0. The other catalog gauges are registered as before.
 - [ ] AC7 The user pages in Owns state the refusal and the 64 cap and no longer speak of 0.8 or of a warning. The guide entry and its index row name all three places: `@DataPrismSource`, `DataSourceAdapter.sourceName()` and the `json-sources:` key. The register row is `shipped`, 0.9.0, for every route.
 - [ ] AC8 Red first: the rows of AC1 to AC4 and the changed cap tests fail on the base. In a scratch copy each mutation fails a named test. M1: the check is only in `CatalogWiring` (AC1). M2: the bound is 65 (AC1). M3: the first bad name in registration order (AC2). M4: the check runs after the description checks (AC2). M5: the name is shown uncut (AC2). M6: `catalogRefusal` does not list the code (AC3). M7: the catalog is resolved inside the `catch` (AC3, lazy). M8: `MAX_SOURCE_CHARS` stays 128 (AC5). M9: `MAX_TARGET_LABEL_CODE_POINTS` stays 128 (AC5).
-- [ ] AC9 The Outcome gives the CHANGELOG line for 281, and says what a rename changes (`catalog.md:807`): the configuration keys, the name in the audit, the alias, and links already issued.
+- [ ] AC9 The Outcome gives the CHANGELOG line for 281, the removal of the gauge included, and says what a rename changes (`catalog.md:807`): the configuration keys, the name in the audit, the alias, and links already issued.
 - [ ] AC10 `./mvnw -B verify` passes.
 
 ## Checks
-Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 36 (35 - 1 + 2 for AC2) + `CatalogPagingTest` 17 + `CatalogQueriesTest` 25 + `LabelsAndTargetingTest` 14 + `LinkBuilderTest` 27 (28 - 1) + `LinkTargetsTest` 7 (8 - 1). 44 = 11 + 22 + 5 + 5 + 1, in the order of the command, all existing. 79 = 78 (70 at 8c0a2601 + 8 that 330 adds) - 1 replaced + 2 rows. 32 = `CatalogConfigurationTest` 25 (23 + 2 for AC3) + `LinkKeysHealthTest` 7.
+Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 36 (35 - 1 + 2 for AC2) + `CatalogPagingTest` 17 + `CatalogQueriesTest` 25 + `LabelsAndTargetingTest` 14 + `LinkBuilderTest` 27 (28 - 1) + `LinkTargetsTest` 7 (8 - 1). 44 = 11 + 22 + 5 + 5 + 1, in the order of the command, all existing. 95 = 94 (70 at 8c0a2601 + 24 that 330 adds) - 1 replaced + 2 rows. 32 = `CatalogConfigurationTest` 25 (23 + 2 for AC3) + `LinkKeysHealthTest` 7.
 - `catalog` test — AC1, AC2, AC5
   run: `./mvnw -B -pl data-prism-orchestration -am test -Dtest=SourceCatalogTest,CatalogPagingTest,CatalogQueriesTest,LabelsAndTargetingTest,LinkBuilderTest,LinkTargetsTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-orchestration/target/surefire-reports/TEST-*.xml`
@@ -101,7 +98,7 @@ Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 
 - `json-route` test — AC4
   run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*JsonSourceStartupRefusalTest.xml`
-  min-passing: 79  max-skipped: 0
+  min-passing: 95  max-skipped: 0
 - `wiring` test — AC3, AC6
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=CatalogConfigurationTest,LinkKeysHealthTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*.xml`

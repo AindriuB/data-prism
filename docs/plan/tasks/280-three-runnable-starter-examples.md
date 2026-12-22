@@ -2,8 +2,8 @@
 
 **Repo:** `.`
 **Release:** 0.9.0
-**Base branch:** `origin/main` once 276, 277, 278 and 279 have merged
-**Depends on:** 279 (each example's refusal test shows the new refusal text), 278 (`@DataPrismSource`, both routes), 277 (configured JSON sources in an embedded application; OD-277-1 decides the examples' dependencies), 276 (auto-configured chain, extractor and metrics, so the examples declare no such beans), 275 (the path grammar the YAML example uses), 273 (the defaults and derived settings the examples rely on). If the module-merge brief (PLAN.md:62) is filed, this task depends on it: both edit the root `pom.xml` and `data-prism-architecture/pom.xml`.
+**Base branch:** `origin/main` once 276, 277, 278, 279, 331 and 332 have merged
+**Depends on:** 279 (each example's refusal test shows the new refusal text), 331 and 332 (they refuse source names and YAML that start today, so the examples are built against the final rules), 278 (`@DataPrismSource`, both routes), 277 (configured JSON sources in an embedded application; OD-277-1 decides the examples' dependencies), 276 (auto-configured chain, extractor and metrics, so the examples declare no such beans), 275 (the path grammar the YAML example uses), 273 (the defaults and derived settings the examples rely on). If the module-merge brief (PLAN.md:62) is filed, this task depends on it: both edit the root `pom.xml` and `data-prism-architecture/pom.xml`.
 **Wave:** 20 (moved from 19 on 2026-10-24, with 276 and 278; 0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
 **Decisions:** three apps, built and tested in CI on every PR against the reactor and never published, are owner decisions already made in the spec, section 4 (owner choice "a"). Reactor modules with `skipPublishing`, the directory names and the package root are decided at filing (below).
 **Owns:**
