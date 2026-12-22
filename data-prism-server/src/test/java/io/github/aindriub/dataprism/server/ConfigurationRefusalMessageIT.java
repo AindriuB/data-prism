@@ -137,6 +137,10 @@ class ConfigurationRefusalMessageIT {
                     base-url: https://customers.example
                     path: /customers/{subject}
                     model-version: customer-v1
+                    subject-json-path: id
+                    fields:
+                      id:
+                        identifier: true
                 """));
 
         assertThat(result.exitCode()).as(result.output()).isNotZero();
