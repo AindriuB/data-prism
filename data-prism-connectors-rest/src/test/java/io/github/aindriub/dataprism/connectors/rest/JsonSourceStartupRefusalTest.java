@@ -330,7 +330,9 @@ class JsonSourceStartupRefusalTest {
             "file:\\\\h.invalid\\PLANTED|<location not shown>",
             "file:/\\h.invalid/PLANTED|<location not shown>",
             "/\\h.invalid/PLANTED|<location not shown>",
-            "file:///etc/x.yaml|file:///etc/x.yaml"})
+            "file:///etc/x.yaml|file:///etc/x.yaml",
+            "file:https:\\\\h.invalid\\PLANTED|<location not shown>",
+            "FILE://h.invalid/PLANTED|<location not shown>"})
     void describeHidesARemoteForm(String location, String shown) {
         assertThat(ConfiguredJsonSourcesInitializer.describe(location)).isEqualTo(shown);
     }
@@ -387,6 +389,18 @@ class JsonSourceStartupRefusalTest {
         assertThat(refusal.where()).endsWith(" tls.key-store");
         assertThat(refusal.getMessage())
                 .isEqualTo("JSON_SOURCE_TLS_UNUSABLE: tls.key-store could not be loaded: " + reason);
+    }
+
+    @Test
+    @DisplayName("a trust store that cannot be read is the store the refusal names")
+    void missingTrustStoreReason() throws Exception {
+        Path keyStore = directory.resolve("key.p12");
+        emptyStore(keyStore);
+        String file = written("tls.yaml", TLS.replace("/nowhere/PLANTED-key.p12", keyStore.toString()) + SOURCE);
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.where()).endsWith(" tls.trust-store");
+        assertThat(refusal.getMessage())
+                .isEqualTo("JSON_SOURCE_TLS_UNUSABLE: tls.trust-store could not be loaded: the file cannot be read");
     }
 
     private String written(String name, String yaml) throws IOException {
