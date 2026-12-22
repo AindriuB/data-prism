@@ -91,3 +91,24 @@ A match in any recorded value counts, as `isPlainText` already fails closed on t
 - Any change to what Spring sends, and any new per-call refusal.
 - A plain query `@RequestParam` source: its subject is in the URL because the developer declared it so.
 - `RefusalGuide` and `docs/configuration.md` (279); `CHANGELOG.md` (281). Give the CHANGELOG line in the Outcome.
+
+## Outcome
+Landed 2026-12-22 as merge `c60b5300`, verified at `2b6392484b503f8d6a6ee5e6be71f449e664e1ed`. The three new startup refusals of "The rule" and the six D3 corrections are in. It took four review rounds; the main code has not changed since the first fix round (`15cfa716`), and the later rounds added test rows only.
+
+**Checks.** At `2b639248`: full code review clean (e-t44k); acceptance pass, 10 of 10 (e-4bqa); tester pass (e-j7y0): `mislabelled-declarations` 69 passed, `where-corrections` 110 passed, module and full verify 5,872 passed, 0 failed, 1 skipped (the opt-in `LinkTimingSoakTest`). One known Surefire message, no new flake.
+
+**Red first (AC5, AC8, AC10).**
+- On main files from `0792fc1c` with the first round's tests, 20 of 155 failed: AC1 4 rows, AC2 5 rows, AC10 11 rows (n-e03n).
+- At `15cfa716`, the same base gave 27 failures of 163: AC1 5 rows, AC2 7 rows, AC10 15 rows. The `file:///` row, AC3, AC4 and the existing AC5 rows pass on the base (n-tygs).
+- The round 2 rows (backslash form, `FILE://`, missing trust store) fail on the base (n-v1gv). The later rows for upper-case and untrimmed `headers` values (f-zse1), the unreadable-beside-US-ASCII case and a wrong trust store password fail there too; the rest are guards that pass on the base (n-78aw, n-qbx3).
+- No existing test line was removed or changed (n-e03n).
+
+**Mutations, each alone in a scratch copy.**
+- M1 to M16 each failed a named row at `15cfa716` (n-tygs, n-tj7b). M17 to M19 each failed one row (n-v1gv).
+- Sweep of the conditions the branch adds to `src/main` (n-78aw): 57 of 62 breaks fail a row, among them the M20 to M22 cases. Two of the other five were then shown and are held by rows (M23, no null-location guard; M24, `split` without a limit; n-qbx3).
+- Three have no input that shows them: no `getLineNr` guard and `getLineNr >= 0` (the YAML parser always gives line 1 or more), and `contains("-store")` for `endsWith`. The two password clears were not broken, since the arrays cannot be observed.
+- `describe()` compared with the base over 3360 location forms: nothing newly shown, nothing shown differently, 795 newly hidden (n-emsk). A Windows path written as `c:` and two backslashes is now hidden, as `c://` already was.
+
+**CHANGELOG line (for 281)**. "Startup now refuses with `INVALID_DECLARED_SOURCE` a declared form source (`application/x-www-form-urlencoded` with a parameter, or `multipart/form-data`), because its subject would go in the URL, a record body labelled `US-ASCII`, and a record body whose `Content-Type` values disagree on the charset or cannot be read; and the refusals of configured JSON sources give the line of a YAML syntax error, say which TLS setting failed and why, and hide more spellings of a remote location."
+
+**Open findings.** f-w93e, f-2bq3, f-0ff9, f-enhp and f-26d4 (for 279) have no brief and are in `PLAN.md`.
