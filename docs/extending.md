@@ -38,7 +38,8 @@ This means `GET <base-url>/loans/<subject>`. `name` must match
 `[a-z][a-z0-9-]{0,63}` (so `loans` or `loan-api`, not `Loans` or `loan_api`). `path` is required, relative, and
 holds exactly one `{subject}` segment, with no scheme, host, query or fragment.
 The subject is one encoded path segment, so `../../admin?x=1#f` cannot escape. A subject that is a whole `.` or `..`
-segment is refused with `SOURCE_PATH_NOT_ALLOWED` before anything is sent.
+segment is refused with `SOURCE_PATH_NOT_ALLOWED` before anything is sent, and one that would arrive altered is
+refused too (see [Subjects that are not sent](#subjects-that-are-not-sent)).
 A 404 is "no data" and does not count against the circuit breaker. If the
 upstream JSON names differ from the component names, map them with
 `@JsonAlias`; `@JsonProperty` and `@JsonNaming` on a source record are refused.
@@ -101,6 +102,38 @@ refusals above. If the class then also fails for the probe's sample subject, tha
 is a source failure, not a refusal. A parameter with more than one Spring
 binding annotation (`@RequestBody @RequestHeader(...)`, say) is refused.
 
+### Subjects that are not sent
+
+Some subjects would be changed on the way, so the source would be asked about a
+different one. Such a call is refused before anything is sent:
+
+| How the subject is sent | Refused when the subject | Code |
+|---|---|---|
+| `@RequestHeader` | starts or ends with a space or tab, or holds U+0080 to U+00FF (besides what is not a legal header value) | `SOURCE_HEADER_NOT_ALLOWED` |
+| `@PathVariable`, `@RequestParam` (query and form) | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| `String` `@RequestBody` | cannot be encoded in the body's charset | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| record `@RequestBody`, not UTF-8 JSON | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
+| record route (`path = ...`), configured JSON source | holds a lone surrogate | `SOURCE_SUBJECT_NOT_ALLOWED` |
+
+A UTF-8 JSON record body carries every subject. U+0080 to U+00FF in a header
+are refused on HTTP/2 as well, because HTTP/1.1 sends them as `?` and the
+protocol is not known when the call is checked.
+
+A `String` body with no `contentType` is sent as ISO-8859-1, so a subject
+outside it is refused. Set `contentType = "text/plain;charset=UTF-8"` on the
+exchange to serve every well-formed subject. With `contentType = "text/plain"`
+the body is ISO-8859-1 and no charset is named: name the charset, so the source
+does not have to guess it.
+
+Two declarations refuse startup with `INVALID_DECLARED_SOURCE`:
+
+- a `@PathVariable` that reaches neither the path nor the query of the url (its
+  name is missing, or only after `#`), because the subject would never be sent;
+- a `String` `@RequestBody` whose `Content-Type` is not `text/plain`, because the
+  subject would be the whole document and a caller could add fields to it. Use a
+  record body for JSON, `@RequestParam` for form data, and a hand-written
+  adapter for a bare JSON value.
+
 ### Refusals
 
 Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime, and `SOURCE_SUBJECT_NOT_ALLOWED`, which is runtime only. A runtime refusal is a `SourceCallRefusedException`: the source is
@@ -108,11 +141,11 @@ Each is a startup refusal naming the class and source, never a configured value.
 
 | Code | When |
 |---|---|
-| `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to |
+| `INVALID_DECLARED_SOURCE` | wrong shape, parameter, return type, path or url; a name declared twice, or one another adapter (configured JSON or hand-written) also answers to; a `@PathVariable` that never reaches the request; a `String` `@RequestBody` that is not `text/plain` |
 | `INVALID_SOURCE_NAME` | a `name` outside `[a-z][a-z0-9-]{0,63}`, refused before any `dataprism.sources.<name>` lookup |
 | `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, a subject header with a disallowed name, or a final request header the guard refuses (at startup through the probe, or a single call at runtime) |
 | `SOURCE_PATH_NOT_ALLOWED` | a single call at runtime whose request URI leaves `base-url`, or whose raw path has a dot segment (never the subject value); a declaration that does this at startup is `INVALID_DECLARED_SOURCE` |
-| `SOURCE_SUBJECT_NOT_ALLOWED` | a single call at runtime whose `@RequestBody` record rejects the subject by throwing; never the subject or the exception's message |
+| `SOURCE_SUBJECT_NOT_ALLOWED` | a single call at runtime whose subject would arrive altered (see above), or whose `@RequestBody` record rejects it by throwing; never the subject or the exception's message |
 | `UNSUPPORTED_SOURCE_SETTING` | `mtls.*` or `service-credential-reference` set on a declared source: no reviewed resolver reads them |
 | `INVALID_SOURCE_URL` | `dataprism.sources.<name>.base-url` missing or not an approved HTTPS URI |
 | `INVALID_SOURCE_TIMEOUT` | `dataprism.sources.<name>.timeout` missing or not positive |
@@ -268,6 +301,8 @@ public interface DataSourceAdapter<T> {
   adapter would never send. The call itself is refused with that code only when no source is left to answer.
   Any other exception, including a plain `IllegalStateException` that begins with a code, is a failure of the
   source and counts toward its breaker.
+  Check that your own encoding keeps the subject: a header, a charset or a URL builder can replace a character
+  with `?` and so ask the source about somebody else. Refuse such a subject.
 
 - `description()` is optional. It tells the catalog what the source holds:
   `entityTypes`, the `inputKeys` it accepts as a subject key (a `KeyNamespace`

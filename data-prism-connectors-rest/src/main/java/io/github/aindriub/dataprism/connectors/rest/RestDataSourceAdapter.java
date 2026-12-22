@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
@@ -22,6 +23,9 @@ import java.util.Objects;
  * fragment. Spring leaves {@code .} alone, so a subject that is a whole segment
  * {@code .} or {@code ..} is refused before anything is sent, with
  * {@code SOURCE_PATH_NOT_ALLOWED}, and the source's circuit breaker gets no verdict.
+ *
+ * <p>A subject holding a lone surrogate would be sent as {@code ?}, so as a different subject. It is refused
+ * the same way, with {@code SOURCE_SUBJECT_NOT_ALLOWED}.
  *
  * <p>A 404 is data, not a failure: it means this source holds nothing for this
  * subject, which is a legitimate and common answer when a person exists in some
@@ -80,6 +84,11 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
     @Override
     public T fetch(DataRequest request) {
         Objects.requireNonNull(request, "request");
+        // Checked on the subject itself: once encoded, a replaced character looks like a real "?".
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(request.subjectId())) {
+            throw new SourceCallRefusedException("SOURCE_SUBJECT_NOT_ALLOWED",
+                    "source " + source.name() + " cannot be asked about this subject; it is not well-formed text");
+        }
         try {
             URI uri = uriFor(request.subjectId());
             if (SourcePathCheck.hasDotSegment(uri.getRawPath())) {
