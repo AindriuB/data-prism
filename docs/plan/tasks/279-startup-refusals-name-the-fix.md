@@ -2,8 +2,8 @@
 
 **Repo:** `.`
 **Release:** 0.9.0 (changes the operator-facing refusal text; must land before the 0.9.0 freeze)
-**Base branch:** `origin/main` once 329 has merged
-**Depends on:** 329 (adds the connector codes and the core exception type this task renders; both edit `codes.txt` and the register), 328 (both edit the register). Already merged: 260, 261, 273, 275, 276, 277, 278, 323, 325, 327
+**Base branch:** `origin/main` once 330 has merged
+**Depends on:** 330 (adds conditions to the `INVALID_DECLARED_SOURCE` register row and `docs/extending.md`), 329 (adds the connector codes and the core exception type this task renders; both edit `codes.txt` and the register), 328 (both edit the register). Already merged: 260, 261, 273, 275, 276, 277, 278, 323, 325, 327
 **Wave:** 19 (0.9 starter onboarding; filed 2026-10-23; refreshed 2026-12-22 against `main` at 3a92f502 and 328 at a79f3fd1)
 **Decisions:** what a refusal must say, and that it never echoes a secret, are owner decisions made in the spec, section 3. D1, D4, D6 and D7 below are decided (2026-12-22). D2, D3, D5 and D8 concern only the connector and are in 329.
 **Owns:**
