@@ -403,6 +403,25 @@ class JsonSourceStartupRefusalTest {
                 .isEqualTo("JSON_SOURCE_TLS_UNUSABLE: tls.trust-store could not be loaded: the file cannot be read");
     }
 
+    @Test
+    @DisplayName("a trust store opened with the wrong password is the store the refusal names")
+    void wrongPasswordTrustStoreReason() throws Exception {
+        Path keyStore = directory.resolve("key.p12");
+        emptyStore(keyStore);
+        Path trustStore = directory.resolve("PLANTED-trust.p12");
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        try (OutputStream out = Files.newOutputStream(trustStore)) {
+            store.store(out, "invented-other-password".toCharArray());
+        }
+        String file = written("tls.yaml", TLS.replace("/nowhere/PLANTED-key.p12", keyStore.toString())
+                .replace("/nowhere/PLANTED-trust.p12", trustStore.toString()) + SOURCE);
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.where()).endsWith(" tls.trust-store");
+        assertThat(refusal.getMessage()).isEqualTo("JSON_SOURCE_TLS_UNUSABLE: tls.trust-store could not be loaded:"
+                + " the password or store-type is wrong or the store is damaged");
+    }
+
     private String written(String name, String yaml) throws IOException {
         Path file = directory.resolve(name);
         Files.writeString(file, yaml);

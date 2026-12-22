@@ -207,6 +207,24 @@ class AlteredSubjectDeclaredTest {
     }
 
     @DataPrismSource(name = "loans")
+    interface FormUpperCaseHeader {
+        @PostExchange(url = "/loans/lookup", headers = "Content-Type=Application/X-WWW-Form-Urlencoded;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface FormSpacedHeader {
+        @PostExchange(url = "/loans/lookup", headers = "Content-Type=application/x-www-form-urlencoded ;charset=UTF-8")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface MultipartUpperCaseHeader {
+        @PostExchange(url = "/loans/lookup", headers = "Content-Type=Multipart/Form-Data")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface JsonUsAscii {
         @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=US-ASCII")
         Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
@@ -574,11 +592,14 @@ class AlteredSubjectDeclaredTest {
     // ---- task 330: a declaration that would send other than its Content-Type says ----
 
     @ParameterizedTest
-    @CsvSource({"charset", "other-parameter", "header", "second-value", "multipart"})
+    @CsvSource({"charset", "other-parameter", "header", "second-value", "multipart", "header-case", "header-space",
+            "header-multipart-case"})
     void aFormSubjectThatWouldGoInTheUrlRefusesStartup(String row) {
         assertStartupRefused(Map.of("charset", FormCharset.class,
                 "other-parameter", FormOtherParameter.class, "header", FormCharsetHeader.class,
-                "second-value", FormCharsetSecondValue.class, "multipart", MultipartForm.class).get(row),
+                "second-value", FormCharsetSecondValue.class, "multipart", MultipartForm.class,
+                "header-case", FormUpperCaseHeader.class, "header-space", FormSpacedHeader.class,
+                "header-multipart-case", MultipartUpperCaseHeader.class).get(row),
                 "would go in the URL");
     }
 
