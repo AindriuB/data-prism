@@ -385,6 +385,15 @@ class JsonSourceStartupRefusalTest {
         assertThat(refusal.getMessage()).endsWith("could not be read as a YAML mapping");
     }
 
+    @Test
+    @DisplayName("a YAML file whose parser failure has no location is refused with no line")
+    void parserFailureWithNoLocationGivesNoLine() throws IOException {
+        String file = written("number.yaml", "a: " + "9".repeat(1001) + "\n");
+        StartupRefusalException refusal = refusal(List.of("dataprism.json-sources.config-location=" + file));
+        assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
+        assertThat(refusal.getMessage()).endsWith("could not be read as a YAML mapping");
+    }
+
     @ParameterizedTest
     @CsvSource({"missing,the file cannot be read", "wrong-password,the password or store-type is wrong or the store is damaged"})
     @DisplayName("a key store that cannot be loaded says why, naming no path and no other store")

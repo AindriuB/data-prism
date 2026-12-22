@@ -269,6 +269,12 @@ class AlteredSubjectDeclaredTest {
     }
 
     @DataPrismSource(name = "loans")
+    interface QueryWithSemicolonsType {
+        @PostExchange(url = "/loans", contentType = "application/json", headers = "Content-Type=;;")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface QueryWithJsonType {
         @PostExchange(url = "/loans", headers = "Content-Type=application/json")
         Fixtures.Loan lookup(@RequestParam("id") String id);
@@ -648,9 +654,11 @@ class AlteredSubjectDeclaredTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"path-with-form-type", "query-with-json-type"})
+    @CsvSource({"path-with-form-type", "query-with-json-type", "query-with-semicolons-type"})
     void aSubjectInTheUrlStartsUnlessItIsAParameterDeclaredAsAForm(String row) {
-        withAdapter(row.equals("path-with-form-type") ? PathWithFormType.class : QueryWithJsonType.class,
+        withAdapter(Map.of("path-with-form-type", PathWithFormType.class,
+                "query-with-json-type", QueryWithJsonType.class,
+                "query-with-semicolons-type", QueryWithSemicolonsType.class).get(row),
                 adapter -> assertThat(adapter).isNotNull());
     }
 
