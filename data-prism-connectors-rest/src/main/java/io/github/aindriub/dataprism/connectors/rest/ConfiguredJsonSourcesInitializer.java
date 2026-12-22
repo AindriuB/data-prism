@@ -139,7 +139,7 @@ public final class ConfiguredJsonSourcesInitializer
         try {
             return MutualTlsRestClients.build(tls);
         } catch (StartupRefusalException e) {
-            // e.where() names the block or the store: "tls", "tls.key-store" or "tls.trust-store".
+            // e.where() names the block or the store: "tls", "tls.key-store", "tls.trust-store" or "tls.store-type".
             throw new StartupRefusalException(e.code(), location + " " + e.where(),
                     e.getMessage().substring(e.code().length() + 2));
         }
@@ -212,24 +212,28 @@ public final class ConfiguredJsonSourcesInitializer
      * <ul>
      *   <li>anything containing {@code @} is never shown (credentials can hide in a form no parser
      *       can be trusted to split);</li>
+     *   <li>a location that starts with {@code //}, {@code file://} with a host, and {@code file:} with four
+     *       or more slashes are never shown; a backslash counts as a slash;</li>
      *   <li>a {@code classpath:} or {@code file:} location, or a plain path, is cut at the first
      *       {@code ?} or {@code #}; over 64 characters it keeps its end, marked with {@code ...};</li>
-     *   <li>any location but {@code classpath:} or {@code file:} with a {@code ://} other than after its
-     *       leading scheme (a quoted URL, say) is never shown;</li>
+     *   <li>any location with a {@code ://} other than after its leading scheme (a quoted URL, say) is
+     *       never shown;</li>
      *   <li>any other scheme is reduced to {@code scheme://host[:port]}, never a path (it can embed
      *       a token), user-info, query or fragment.</li>
      * </ul>
      * Limit: for a remote location the host is shown, so a token placed in a host label would appear.
      */
     static String describe(String location) {
-        if (location.indexOf('@') >= 0) {
+        // Windows reads a backslash as a slash, so the remote forms are looked for that way.
+        String slashed = location.replace('\\', '/');
+        if (location.indexOf('@') >= 0 || slashed.startsWith("//") || REMOTE_FILE.matcher(slashed).lookingAt()) {
             return LOCATION_NOT_SHOWN;
         }
         java.util.regex.Matcher scheme = SCHEME.matcher(location);
         boolean hasScheme = scheme.lookingAt() && scheme.group(1).length() > 1;
         boolean local = hasScheme
                 && (scheme.group(1).equalsIgnoreCase("classpath") || scheme.group(1).equalsIgnoreCase("file"));
-        if (!local && location.indexOf("://", hasScheme ? scheme.end() : 0) >= 0) {
+        if (slashed.indexOf("://", hasScheme ? scheme.end() : 0) >= 0) {
             return LOCATION_NOT_SHOWN;
         }
         if (!hasScheme || local) {
@@ -257,6 +261,10 @@ public final class ConfiguredJsonSourcesInitializer
     }
 
     private static final java.util.regex.Pattern SCHEME = java.util.regex.Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");
+
+    /** {@code file://} with a host, or a network share written after four or more slashes. */
+    private static final java.util.regex.Pattern REMOTE_FILE =
+            java.util.regex.Pattern.compile("(?i)file:(//[^/?#]|////)");
 
     static final String LOCATION_NOT_SHOWN = "<location not shown>";
 
@@ -293,7 +301,7 @@ public final class ConfiguredJsonSourcesInitializer
             if (!ConfigurationPropertyName.isValid("dataprism.sources." + name + ".base-url")) {
                 throw new StartupRefusalException("INVALID_SOURCE_NAME", ConfiguredJsonSources.at(name),
                         "json source " + StrictYaml.shown(name) + " has a name that cannot be used in a property"
-                                + " name; use lower-case letters, digits and '-'");
+                                + " name; use lower-case letters, digits and '-', starting with a letter");
             }
             String declaredElsewhereRaw = bindString(environment, "dataprism.sources." + name + ".base-url");
             if (declaredElsewhereRaw == null || declaredElsewhereRaw.isBlank()) {

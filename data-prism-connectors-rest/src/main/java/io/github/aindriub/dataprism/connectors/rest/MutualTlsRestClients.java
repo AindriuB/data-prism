@@ -7,8 +7,9 @@ import org.springframework.web.client.RestClient;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,8 +45,10 @@ public final class MutualTlsRestClients {
     private static SSLContext sslContext(TlsSettings settings) {
         char[] keyStorePassword = settings.keyStorePassword();
         char[] trustStorePassword = settings.trustStorePassword();
-        String failing = "tls.key-store";
+        String failing = "tls.store-type";
         try {
+            KeyStore.getInstance(settings.storeType());
+            failing = "tls.key-store";
             KeyStore keyStore = loadStore(settings.keyStore(), settings.storeType(), keyStorePassword);
             KeyManagerFactory keyManagerFactory =
                     KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
@@ -61,9 +64,14 @@ public final class MutualTlsRestClients {
             SSLContext context = SSLContext.getInstance("TLSv1.3");
             context.init(keyManagerFactory.getKeyManagers(), trustManagerFactory.getTrustManagers(), null);
             return context;
+        } catch (UncheckedIOException e) {
+            throw unusable(failing, failing + " could not be loaded: the file cannot be read");
         } catch (GeneralSecurityException | IOException e) {
-            // No path and no cause: either can name where the key material lives.
-            throw new StartupRefusalException(ConfiguredJsonSources.TLS_UNUSABLE, failing,
+            if (failing.endsWith("-store")) {
+                throw unusable(failing,
+                        failing + " could not be loaded: the password or store-type is wrong or the store is damaged");
+            }
+            throw unusable(failing,
                     "mTLS material could not be loaded from the configured key store and trust store");
         } finally {
             Arrays.fill(keyStorePassword, '\0');
@@ -71,12 +79,22 @@ public final class MutualTlsRestClients {
         }
     }
 
+    /** No path and no cause: either can name where the key material lives. */
+    private static StartupRefusalException unusable(String where, String detail) {
+        return new StartupRefusalException(ConfiguredJsonSources.TLS_UNUSABLE, where, detail);
+    }
+
+    /** Throws {@link UncheckedIOException} only if the file cannot be read, never for its content or password. */
     private static KeyStore loadStore(Path path, String type, char[] password)
             throws GeneralSecurityException, IOException {
         KeyStore store = KeyStore.getInstance(type);
-        try (InputStream in = Files.newInputStream(path)) {
-            store.load(in, password);
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
+        store.load(new ByteArrayInputStream(bytes), password);
         return store;
     }
 }

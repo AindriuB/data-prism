@@ -29,6 +29,7 @@ import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -50,9 +51,12 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.net.URI;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +69,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static io.github.aindriub.dataprism.connectors.rest.declared.DeclaredSourceRefusal.INVALID_DECLARED_SOURCE;
 
@@ -197,7 +202,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
                     found.add(ClassUtils.forName(candidate.getBeanClassName(), loader));
                 } catch (ClassNotFoundException | LinkageError e) {
                     throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE,
-                            StrictYaml.shown(candidate.getBeanClassName()), "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
+                            shownEnd(candidate.getBeanClassName()), "the class " + candidate.getBeanClassName() + " declares a source but cannot be loaded");
                 }
             }
         }
@@ -408,19 +413,72 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         return fixed;
     }
 
-    /** Refuses a declaration under which no subject, or a whole document, would reach the source. */
+    /**
+     * Refuses a declaration under which no subject, or a whole document, would reach the source, or under which
+     * the request would not be what its {@code Content-Type} says. Any recorded value counts.
+     */
     private static void requireSubjectSentAsOneValue(Binding binding, URI sent, Map<String, List<String>> headers,
             String at, String where) {
-        // A fragment is never sent, so only the path and the query count.
-        if (binding instanceof Binding.Path && !(sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT)) {
+        if (binding instanceof Binding.Path && !inUrl(sent)) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " has a @PathVariable that reaches neither the path nor the query of its url");
         }
         if (binding instanceof Binding.StringBody && !isPlainText(headers.get("content-type"))) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " sends a String @RequestBody that is not text/plain, so the subject would be the whole"
-                    + " document; use a record body for JSON, or @RequestParam for form data");
+                    + " document; use a record body for JSON, or @RequestParam for form data, whose content type"
+                    + " takes no charset parameter");
         }
+        // Spring puts form parameters in the body only when the content type is exactly the bare form type.
+        if (binding instanceof Binding.QueryOrForm && inUrl(sent) && values(headers).anyMatch(
+                DeclaredSourcesRegistrar::isForm)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " declares a form but the subject would go in the URL; declare the content type once, as"
+                    + " application/x-www-form-urlencoded with no parameter. Spring sends forms as UTF-8 without it");
+        }
+        if (binding instanceof Binding.RecordBody) {
+            requireOneCharset(values(headers).toList(), at, where);
+        }
+    }
+
+    /** Jackson's converters read only the first value, and write US-ASCII as UTF-8 under its own label. */
+    private static void requireOneCharset(List<String> contentTypes, String at, String where) {
+        Set<Charset> charsets = new HashSet<>();
+        boolean unreadable = false;
+        for (String contentType : contentTypes) {
+            try {
+                charsets.add(Objects.requireNonNullElse(
+                        MediaType.parseMediaType(contentType).getCharset(), StandardCharsets.UTF_8));
+            } catch (InvalidMediaTypeException e) {
+                // Not rethrown: its message repeats the value.
+                unreadable = true;
+            }
+        }
+        if (charsets.contains(StandardCharsets.US_ASCII)) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " labels its record body US-ASCII, but the body is written as UTF-8; remove the charset, and"
+                    + " the bytes stay the same");
+        }
+        if (unreadable || charsets.size() > 1) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " has Content-Type values that disagree on the charset of its record body, or one that cannot"
+                    + " be read; declare the content type once");
+        }
+    }
+
+    /** A fragment is never sent, so only the path and the query count. */
+    private static boolean inUrl(URI sent) {
+        return (sent.getRawPath() + "?" + sent.getRawQuery()).contains(PROBE_SUBJECT);
+    }
+
+    private static Stream<String> values(Map<String, List<String>> headers) {
+        return headers.getOrDefault("content-type", List.of()).stream();
+    }
+
+    private static boolean isForm(String contentType) {
+        String type = contentType.split(";", 2)[0].trim();
+        return type.equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                || type.equalsIgnoreCase(MediaType.MULTIPART_FORM_DATA_VALUE);
     }
 
     private static boolean isPlainText(List<String> contentType) {
