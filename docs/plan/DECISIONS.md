@@ -519,3 +519,19 @@ The rejected options for the rest are in `tasks/329-connector-refusals-coded.md`
 - **D6 (orchestrator, delegated):** the 4 codes only an application's own code can raise get a hint and an anchor, with no change of type.
 - **D7 (orchestrator, delegated):** `dataprism.sources.<name>` with no `base-url` refuses with the existing `INVALID_SOURCE_URL`.
 - **D8 (orchestrator, delegated):** where no single source is at fault, `where` holds the file's location as `describe()` shows it, then the `tls:` key if there is one.
+
+## Decisions of 2026-12-22 (tasks 329 to 332)
+
+The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `tasks/330-refuse-mislabelled-declarations.md`, `tasks/331-refuse-nonconforming-source-names.md` and `tasks/332-refuse-scalar-yaml-anchors.md`, or in those files' `retired/` copies once they land.
+
+- **329 D9 (orchestrator, under the owner's delegation):** after review round 1, a JSON source name Spring cannot use refuses with `INVALID_SOURCE_NAME`, and `where` names a global property or a failing TLS store, keeps the end of a long local path and hides other remote locations.
+- **330 D1 (owner; f-vfxq):** a form source whose subject would go out in the URL refuses at startup.
+- **330 D2 (owner for JSON, f-nqhn; the extension to every type is the orchestrator's):** a record body labelled `charset=US-ASCII`, by any alias, refuses at startup.
+- **330 D3 (orchestrator, under the owner's delegation):** four corrections to what 329 shows in `where` and in one message, made before 279 prints them.
+- **331 D1 (planner, within OD-C18 (c)):** one name check in `SourceCatalog.build`, which every route reaches, throwing `StartupRefusalException` with `INVALID_SOURCE_NAME`.
+- **331 D2 (planner):** the message shows the name cut as `StrictYaml.shown` does and states the rule, the 64-character limit included.
+- **331 D3 (planner):** a lazy start refuses too, so other catalog refusals also move from first use to startup.
+- **331 D4 (planner, OD-200-4):** the source-label cap of 64 lands in the same task.
+- **332 D1 (planner, to match `docs/configuration.md`):** one check in `StrictYaml` refuses an anchored scalar with the existing `UNSUPPORTED_CONFIG_YAML`, showing neither the anchor nor the value.
+- **332 D2 (planner):** a scalar with both an anchor and a tag is reported as an anchor.
+

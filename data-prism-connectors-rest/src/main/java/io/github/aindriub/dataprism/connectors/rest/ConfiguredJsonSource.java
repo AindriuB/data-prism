@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.connectors.rest;
 
 import io.github.aindriub.dataprism.core.spi.ChainableField;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
 
 import java.util.List;
@@ -45,16 +46,16 @@ public record ConfiguredJsonSource(RestSource transport, String modelVersion,
     public ConfiguredJsonSource {
         Objects.requireNonNull(transport, "transport");
         if (modelVersion == null || modelVersion.isBlank()) {
-            throw new IllegalArgumentException(
-                    "JSON_SOURCE_CONFIG_INVALID: source " + safeName(transport) + " has no model-version");
+            throw new StartupRefusalException("JSON_SOURCE_CONFIG_INVALID",
+                    ConfiguredJsonSources.at(safeName(transport), "model-version"), "source " + safeName(transport) + " has no model-version");
         }
         if (fields == null || fields.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "JSON_SOURCE_CONFIG_INVALID: source " + safeName(transport) + " has no fields catalogue");
+            throw new StartupRefusalException("JSON_SOURCE_CONFIG_INVALID",
+                    ConfiguredJsonSources.at(safeName(transport), "fields"), "source " + safeName(transport) + " has no fields catalogue");
         }
         if (subjectField == null || subjectField.isBlank()) {
-            throw new IllegalArgumentException(
-                    "JSON_SOURCE_SUBJECT_INVALID: source " + safeName(transport) + " has no subject-json-path");
+            throw new StartupRefusalException("JSON_SOURCE_SUBJECT_INVALID",
+                    ConfiguredJsonSources.at(safeName(transport), "subject-json-path"), "source " + safeName(transport) + " has no subject-json-path");
         }
         fields = Map.copyOf(fields);
         description = description == null ? SourceDescription.undeclared() : description;
@@ -65,7 +66,8 @@ public record ConfiguredJsonSource(RestSource transport, String modelVersion,
         String chainablePath = ConfiguredJsonPaths.chainablePath(subjectField);
         for (ChainableField chainable : chainableFields) {
             if (!chainable.path().equals(chainablePath)) {
-                throw new IllegalArgumentException("INVALID_CHAINABLE_FIELD: source " + safeName(transport)
+                throw new StartupRefusalException("INVALID_CHAINABLE_FIELD",
+                        ConfiguredJsonSources.at(safeName(transport), chainable.path()), "source " + safeName(transport)
                         + " field " + chainable.path() + " is chainable but is not the subject identifier: true entry");
             }
         }

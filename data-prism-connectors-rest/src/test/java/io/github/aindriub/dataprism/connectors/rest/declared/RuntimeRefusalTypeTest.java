@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest.declared;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.SourceCallRefusedException;
@@ -70,11 +71,11 @@ class RuntimeRefusalTypeTest {
                 .within(URI.create("https://api.example.invalid/api")).recording();
 
         assertThatThrownBy(() -> probe.createRequest(URI.create("https://api.example.invalid/api/../x"), HttpMethod.GET))
-                .isExactlyInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(StartupRefusalException.class)
                 .hasMessageStartingWith("INVALID_DECLARED_SOURCE:");
         ClientHttpRequest request = probe.createRequest(URI.create("https://api.example.invalid/api/x"), HttpMethod.GET);
         request.getHeaders().add("Authorization", "value-sentinel");
-        assertThatThrownBy(request::execute).isExactlyInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(request::execute).isExactlyInstanceOf(StartupRefusalException.class)
                 .hasMessageStartingWith("SOURCE_HEADER_NOT_ALLOWED:");
     }
 }

@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.annotations.NonSensitive;
@@ -114,7 +115,7 @@ class ConfiguredJsonJavaFirstEngineTest {
     void noEngineRefuses() {
         runner.withPropertyValues(FILE).run(context ->
                 assertThatThrownBy(() -> build(context))
-                        .isInstanceOf(IllegalStateException.class)
+                        .isInstanceOf(StartupRefusalException.class)
                         .hasMessageStartingWith("MODEL_DESCRIPTOR_RESOLVER_REPLACED:"));
     }
 

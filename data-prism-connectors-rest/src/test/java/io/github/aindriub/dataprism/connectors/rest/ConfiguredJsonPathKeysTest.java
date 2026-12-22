@@ -160,7 +160,7 @@ class ConfiguredJsonPathKeysTest {
                 .hasMessageStartingWith("JSON_SOURCE_SUBJECT_INVALID: json source shop-api ")
                 .hasMessageContaining("identifier: true");
         assertThatThrownBy(() -> load(yaml("$..id", fields)))
-                .hasMessageStartingWith("JSON_PATH_RECURSIVE_DESCENT: json source shop-api subject-json-path '$..id'");
+                .hasMessageStartingWith("JSON_PATH_RECURSIVE_DESCENT: json source shop-api subject-json-path is not");
     }
 
     @Test

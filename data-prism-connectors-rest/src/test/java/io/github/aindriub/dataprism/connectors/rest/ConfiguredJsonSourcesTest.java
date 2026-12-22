@@ -186,12 +186,13 @@ class ConfiguredJsonSourcesTest {
     }
 
     @Test
-    @DisplayName("an unknown classification enum value refuses, naming the offending value")
+    @DisplayName("an unknown classification enum value refuses, without repeating it")
     void unknownClassificationRefuses() {
         String yaml = VALID.replace("classifications: [PII]", "classifications: [NOT_A_REAL_CLASSIFICATION]");
         assertThatThrownBy(() -> load(yaml))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("NOT_A_REAL_CLASSIFICATION");
+                .hasMessageContaining("unknown DataClassification")
+                .hasMessageNotContaining("NOT_A_REAL_CLASSIFICATION");
     }
 
     @Test
@@ -200,7 +201,8 @@ class ConfiguredJsonSourcesTest {
         String yaml = VALID.replace("namespace: PERSON_NAME", "namespace: NOT_A_REAL_NAMESPACE");
         assertThatThrownBy(() -> load(yaml))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("NOT_A_REAL_NAMESPACE");
+                .hasMessageContaining("unknown PrivacyNamespace")
+                .hasMessageNotContaining("NOT_A_REAL_NAMESPACE");
     }
 
     @Test

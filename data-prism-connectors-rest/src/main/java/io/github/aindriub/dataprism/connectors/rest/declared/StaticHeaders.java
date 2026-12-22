@@ -52,12 +52,12 @@ final class StaticHeaders {
             String name = (eq < 0 ? entry : entry.substring(0, eq)).trim();
             String value = eq < 0 ? "" : entry.substring(eq + 1).trim();
             if (!ALLOWED_LOWER.contains(name.toLowerCase(Locale.ROOT))) {
-                throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
+                throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, "",
                         owner + " sets a static header that is not on the allowlist: " + safe(name));
             }
             // Spring splits the value on commas before sending, so each element is checked on its own.
             if (hasCredentialElement(value)) {
-                throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
+                throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, "",
                         owner + " sets the static header " + safe(name) + " to a value shaped like a credential");
             }
         }
@@ -78,7 +78,7 @@ final class StaticHeaders {
             }
         }
         if (!ok) {
-            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED,
+            throw DeclaredSourceRefusal.of(DeclaredSourceRefusal.SOURCE_HEADER_NOT_ALLOWED, "",
                     owner + " receives the subject id in a header whose name is not acceptable: " + safe(name));
         }
     }
