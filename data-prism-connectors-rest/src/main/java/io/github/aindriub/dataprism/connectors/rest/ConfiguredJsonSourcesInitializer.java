@@ -1,5 +1,7 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
+import io.github.aindriub.dataprism.core.model.StrictYaml;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.RootBeanDefinition;
@@ -59,12 +61,13 @@ public final class ConfiguredJsonSourcesInitializer
             return;
         }
 
-        ConfiguredJsonSourcesConfig config = loadConfig(environment);
+        Loaded loaded = load(environment);
+        ConfiguredJsonSourcesConfig config = loaded.config();
         rejectTransportDisagreement(environment, config);
         ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
 
         RestClient client = config.tlsConfigured()
-                ? MutualTlsRestClients.build(config.tls())
+                ? mutualTls(config.tls(), loaded.tlsLocation())
                 : RestClient.create();
         // Not an autowire candidate: it must not compete with the application's own RestClient injected by type.
         RootBeanDefinition clientDefinition = new RootBeanDefinition(RestClient.class, () -> client);
@@ -124,6 +127,23 @@ public final class ConfiguredJsonSourcesInitializer
      * registers the beans, so the file order decides nothing.
      */
     static ConfiguredJsonSourcesConfig loadConfig(Environment environment) {
+        return load(environment).config();
+    }
+
+    /** The joined configuration, and the shown location of the file holding its {@code tls:} block. */
+    private record Loaded(ConfiguredJsonSourcesConfig config, String tlsLocation) {
+    }
+
+    private static RestClient mutualTls(TlsSettings tls, String location) {
+        try {
+            return MutualTlsRestClients.build(tls);
+        } catch (StartupRefusalException e) {
+            throw new StartupRefusalException(e.code(), ConfiguredJsonSources.tlsAt(location, ""),
+                    e.getMessage().substring(e.code().length() + 2));
+        }
+    }
+
+    private static Loaded load(Environment environment) {
         List<String> locations = locations(environment);
         boolean fixtureDevelopment = Binder.get(environment)
                 .bind(FIXTURE_DEVELOPMENT_PROPERTY, Boolean.class)
@@ -132,43 +152,48 @@ public final class ConfiguredJsonSourcesInitializer
 
         Map<String, ConfiguredJsonSource> merged = new TreeMap<>();
         TlsSettings tls = null;
+        String tlsLocation = "";
         for (String location : locations) {
             ConfiguredJsonSourcesConfig one;
             try (InputStream in = new DefaultResourceLoader().getResource(location).getInputStream()) {
-                one = ConfiguredJsonSources.fromYaml(in, fixtureDevelopment, outboundHeader);
+                one = ConfiguredJsonSources.read(in, fixtureDevelopment, outboundHeader, describe(location));
             } catch (IOException e) {
                 // The cause is not chained (its message repeats the raw location) and the location is
                 // shown without user-info, query string or fragment.
-                throw new IllegalStateException(ConfiguredJsonSourcesAutoConfiguration.CONFIG_LOCATION_PROPERTY
-                        + " '" + describe(location) + "' could not be read");
+                throw new StartupRefusalException(ConfiguredJsonSources.FILE_UNREADABLE, describe(location),
+                        ConfiguredJsonSourcesAutoConfiguration.CONFIG_LOCATION_PROPERTY
+                                + " '" + describe(location) + "' could not be read");
             }
             for (Map.Entry<String, ConfiguredJsonSource> entry : one.sources().entrySet()) {
                 if (merged.putIfAbsent(entry.getKey(), entry.getValue()) != null) {
                     // Neither location is named: either may carry a token.
-                    throw new IllegalStateException("DUPLICATE_JSON_SOURCE: json source "
-                            + io.github.aindriub.dataprism.core.model.StrictYaml.shown(entry.getKey())
+                    throw new StartupRefusalException("DUPLICATE_JSON_SOURCE",
+                            ConfiguredJsonSources.at(entry.getKey()), "json source " + StrictYaml.shown(entry.getKey())
                             + " is declared in more than one json-sources file");
                 }
             }
             if (one.tls() != null) {
                 if (tls != null) {
-                    throw new IllegalStateException("json-sources `tls:` is declared in more than one file;"
-                            + " declare it in exactly one");
+                    throw new StartupRefusalException(ConfiguredJsonSources.TLS_INVALID,
+                            ConfiguredJsonSources.tlsAt(describe(location), ""),
+                            "json-sources `tls:` is declared in more than one file; declare it in exactly one");
                 }
                 tls = one.tls();
+                tlsLocation = describe(location);
             }
         }
         if (tls != null && locations.size() > 1) {
             // One client serves every source, so a plaintext source in another file would be dialled with it.
             for (Map.Entry<String, ConfiguredJsonSource> entry : merged.entrySet()) {
                 if (!"https".equalsIgnoreCase(entry.getValue().transport().baseUrl().getScheme())) {
-                    throw new IllegalStateException("json source "
-                            + io.github.aindriub.dataprism.core.model.StrictYaml.shown(entry.getKey())
+                    throw new StartupRefusalException(ConfiguredJsonSources.BASE_URL_INVALID,
+                            ConfiguredJsonSources.at(entry.getKey(), "base-url"), "json source "
+                            + StrictYaml.shown(entry.getKey())
                             + " base-url must be https when any json-sources file configures `tls:`");
                 }
             }
         }
-        return new ConfiguredJsonSourcesConfig(merged, tls);
+        return new Loaded(new ConfiguredJsonSourcesConfig(merged, tls), tlsLocation);
     }
 
     /**
@@ -192,7 +217,7 @@ public final class ConfiguredJsonSourcesInitializer
                 && !scheme.group(1).equalsIgnoreCase("classpath") && !scheme.group(1).equalsIgnoreCase("file");
         if (!otherScheme) {
             int cut = indexOfAny(location, '?', '#');
-            return io.github.aindriub.dataprism.core.model.StrictYaml.shown(
+            return StrictYaml.shown(
                     cut < 0 ? location : location.substring(0, cut));
         }
         try {
@@ -200,7 +225,7 @@ public final class ConfiguredJsonSourcesInitializer
             if (uri.getHost() == null || uri.getScheme() == null) {
                 return LOCATION_NOT_SHOWN;
             }
-            return io.github.aindriub.dataprism.core.model.StrictYaml.shown(uri.getScheme() + "://" + uri.getHost()
+            return StrictYaml.shown(uri.getScheme() + "://" + uri.getHost()
                     + (uri.getPort() >= 0 ? ":" + uri.getPort() : ""));
         } catch (URISyntaxException e) {
             return LOCATION_NOT_SHOWN;
@@ -252,8 +277,10 @@ public final class ConfiguredJsonSourcesInitializer
             }
             if (!declaredHere.equals(declaredElsewhere)) {
                 // Neither URL is repeated: either may carry user-info.
-                String shownName = io.github.aindriub.dataprism.core.model.StrictYaml.shown(name);
-                throw new IllegalStateException("json source " + shownName + " base-url disagrees: json-sources "
+                String shownName = StrictYaml.shown(name);
+                throw new StartupRefusalException(ConfiguredJsonSources.BASE_URL_MISMATCH,
+                        ConfiguredJsonSources.at(name, "base-url"),
+                        "json source " + shownName + " base-url disagrees: json-sources "
                         + "declares one transport but dataprism.sources." + shownName + ".base-url declares another"
                         + "; these must name the same transport");
             }

@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -59,8 +60,9 @@ public final class MutualTlsRestClients {
             context.init(keyManagerFactory.getKeyManagers(), trustManagerFactory.getTrustManagers(), null);
             return context;
         } catch (GeneralSecurityException | IOException e) {
-            throw new IllegalStateException("mTLS material for key store " + settings.keyStore()
-                    + " or trust store " + settings.trustStore() + " could not be loaded", e);
+            // No path and no cause: either can name where the key material lives.
+            throw new StartupRefusalException(ConfiguredJsonSources.TLS_UNUSABLE, "",
+                    "mTLS material could not be loaded from the configured key store and trust store");
         } finally {
             Arrays.fill(keyStorePassword, '\0');
             Arrays.fill(trustStorePassword, '\0');

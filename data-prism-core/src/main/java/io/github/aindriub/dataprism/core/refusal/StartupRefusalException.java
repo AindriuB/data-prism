@@ -1,0 +1,35 @@
+package io.github.aindriub.dataprism.core.refusal;
+
+import java.util.Objects;
+
+/**
+ * A configuration or declaration that is refused at startup by a module that cannot see the auto-configuration.
+ * {@link #code()} is the stable machine-readable code and the message starts with {@code CODE: }. There is no cause.
+ *
+ * <p>{@link #where()} says what to fix: a source name and key, or a file location and {@code tls:} key, or a
+ * property name; empty when there is nothing to name. It never holds a configured value. Extends
+ * {@link IllegalArgumentException} so that callers who caught that before keep working.
+ */
+public final class StartupRefusalException extends IllegalArgumentException {
+
+    private static final long serialVersionUID = 1L;
+
+    private final String code;
+    private final String where;
+
+    public StartupRefusalException(String code, String where, String detail) {
+        super(Objects.requireNonNull(code, "code") + ": " + Objects.requireNonNull(detail, "detail"));
+        this.code = code;
+        this.where = Objects.requireNonNull(where, "where");
+    }
+
+    /** The stable refusal code. */
+    public String code() {
+        return code;
+    }
+
+    /** What the refusal is about; never a configured value. */
+    public String where() {
+        return where;
+    }
+}

@@ -1,10 +1,11 @@
 package io.github.aindriub.dataprism.connectors.rest.declared;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.SourceCallRefusedException;
 
 /**
  * A startup refusal for a {@code @DataPrismSource} declaration. The message starts with its code and names
- * the class and the source, never a configured value. 279 gives startup refusals a shared type.
+ * the class and the source, never a configured value.
  */
 final class DeclaredSourceRefusal {
 
@@ -20,8 +21,14 @@ final class DeclaredSourceRefusal {
     private DeclaredSourceRefusal() {
     }
 
-    static IllegalStateException of(String code, String message) {
-        return new IllegalStateException(code + ": " + message);
+    /** @param where the source and key; empty where the caller does not know the source and {@link #at} adds it */
+    static StartupRefusalException of(String code, String where, String message) {
+        return new StartupRefusalException(code, where, message);
+    }
+
+    /** The same refusal, about {@code where}. */
+    static StartupRefusalException at(String where, StartupRefusalException refusal) {
+        return of(refusal.code(), where, refusal.getMessage().substring(refusal.code().length() + 2));
     }
 
     /** A refusal of one call, before anything is sent: the SPI type, so the fan-out gives the breaker no verdict. */
