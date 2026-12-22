@@ -116,3 +116,32 @@ D1, D3 and D4 by the owner; D2, D5, D8 and D9 by the orchestrator under the owne
 - Runtime (call-time) refusals sent to MCP clients.
 - Refusing a source name that starts today (the rest of OD-C18 (c)), and the scalar anchor that core's `StrictYaml` accepts (f-d2n9). Each needs its own task.
 - `JSON_PATH_MIXED_ARRAY_SHAPE` naming a bare step (f-hd80) and the unused constants in `ConfiguredJsonSources` (f-abh4).
+
+## Outcome
+Landed 2026-12-22 as merge `f13b1168`, verified at `8c0a260102d1b64c0ab3f1337ff100a9c6696082`. Every connector startup refusal that configuration reaches is now a coded `core.refusal.StartupRefusalException` with `where` and no cause, and `LEGACY_OVERSIGHT_STATE` is a `DataPrismConfigurationException` (n-aq58). D9 and AC2b were added on `main` after the branch was cut. It took one fix round (71e2ead3, then 8c0a2601).
+
+**Checks.** At `8c0a2601` (e-caej): `connector-refusals` 85 passed, `legacy-oversight` 1 passed, full verify 5,824 passed with 1 opt-in skip. Module verify and full verify passed, each with one Surefire `kill self fork` message that did not fail the run (n-1wm7).
+
+**Red first and mutations (AC1, AC2b).**
+- Before the fix, on base `d8108187` plus only the new core type, all 69 tests of `JsonSourceStartupRefusalTest` and `DeclaredStartupRefusalTest` failed (wrong type, or a planted value in the message), and `LegacyOversightRefusalTest` failed with `LegacyOversightStateException` (n-2ch1). The `UNSUPPORTED_CONFIG_YAML` row first failed only because a scalar anchor is accepted; its fixture was changed to a mapping anchor and it failed again on the base. `otherRefusals` then stopped at its first row, so its later rows were not each seen red.
+- Acceptance review (e-j85v): the head's test set run on the base with only the new core type gives 84 of 85 failing. The one pass is the guard `digitFirstNameStillStarts`.
+- Mutation in a scratch copy, `invokeProbe` catching `IllegalStateException` by prefix as before: 1 of 7 failed, the row `SOURCE_HEADER_NOT_ALLOWED` from the probe (n-2ch1).
+- Round 1 (n-1wm7): 11 new or changed rows failed at `71e2ead3` before any source change: the 7 new JSON rows, the existing TLS store row (now `tls.key-store`), and the unparseable `contentType`, unparseable `accept` and blank name declared rows. The refused subject header name row passed there; calling `checkSubjectHeaderName` without `aboutSource` fails that row alone (1 of 85). `otherRefusals` is now one parameterized case per row. `ConfiguredJsonPathKeysTest.subjectRefusals` changed because it pinned the echo of `subject-json-path`.
+
+**Raw constructors left in `connectors-rest` `src/main` (AC3; n-3kwx, updated by n-470t).**
+- `RestSource.java:45,49,53,56,62,66`: the JSON reader checks each first (`checkTransport`); for declared sources the settings and path checks already exclude them.
+- `OutboundCorrelationHeader.java:50`: configuration reaches it, but each startup caller translates it (`ConfiguredJsonSources.read`, `DeclaredSourcesRegistrar.restSource`); `RestSources.fromYaml` keeps the plain type.
+- `RestSources.java:77,83,93,116,118`: only the public `fromYaml`, which no property reaches.
+- `RestSources.java:157,165,169`: shared with the JSON reader, which refuses those conditions first.
+- `TlsSettings.java:29,37,40`: the JSON reader refuses first.
+- `TlsSettings.java:59`: the variable unset between construction and build; a JVM environment does not change.
+- `HttpInterfaceDataSourceAdapter.java:78,80`: per call.
+- `DeclaredSourcesRegistrar.java:530`: the request body builder; the startup probe turns it into `INVALID_DECLARED_SOURCE`, otherwise per call.
+
+**Judgement calls (n-1dx7).** `where` cuts the name and the key to 64 each. `INVALID_REQUEST_LIMITS`, `MODEL_DESCRIPTOR_RESOLVER_REPLACED` and the global `INVALID_CORRELATION_HEADER` use the property name; declared static header and probe refusals use the source name only. An upper-case scheme in a declared `base-url` was already refused by `RestSource` with no code and is now `INVALID_SOURCE_URL`. `JSON_PATH_NULL_KEY` is tested by calling the parser, since YAML cannot produce a null key. Type or text assertions changed in `ConfiguredJsonJavaFirstEngineTest`, `ConfiguredJsonSourceFilesTest`, `ConfiguredJsonSourcesAutoConfigurationTest`, `ConfiguredJsonSourcesTest` and `RuntimeRefusalTypeTest`.
+
+**Decision (n-a8c2).** D9 settled f-grx0, f-33xc, f-9vjt, f-8rhn and f-28c8 under the owner's delegation. f-2tep, f-gxpq, f-ce3c and f-f5tw joined the round because AC2, AC3 and D8 already asked for them, and f-9vjt, f-8rhn and f-28c8 because 279 prints `where` and does not own these files.
+
+**CHANGELOG line (for 281)** (AC6; n-y66z and n-470t). "Every connector startup refusal that configuration can reach now has a code, and its message begins with it. New codes: `JSON_SOURCE_BASE_URL_MISMATCH`, `JSON_SOURCE_PATH_INVALID`, `JSON_SOURCE_TLS_INVALID`, `JSON_SOURCE_TLS_UNUSABLE` and `JSON_SOURCE_FILE_UNREADABLE`. New public type `core.refusal.StartupRefusalException extends IllegalArgumentException`. Refusals that were `IllegalStateException` (a duplicate source, `tls:` in two files, plaintext beside `tls:`, a base-url mismatch, an unreadable file, request limits, a replaced descriptor resolver, declared-source refusals, `MutualTlsRestClients.build`) or `UncheckedIOException` (`ConfiguredJsonSources.fromYaml` on a file that is unreadable or not YAML) now have this type. A `json-sources:` name that Spring cannot use as a property name is refused with `INVALID_SOURCE_NAME`, a failure to open a location with `JSON_SOURCE_FILE_UNREADABLE`, and a declared media type that cannot be parsed with `INVALID_DECLARED_SOURCE`. A legacy oversight pause at startup is a `DataPrismConfigurationException` with `LEGACY_OVERSIGHT_STATE`. Messages no longer show an unknown enum value, the TLS environment variable name, the store paths, the URL scheme or a refused `subject-json-path`."
+
+**Open findings.** f-6e7a, f-q4c0, f-3w5h and f-pmtt are in 330, f-643c in 331 and f-d2n9 in 332. f-ryjr (NOTE) has no brief and is in `PLAN.md`.
