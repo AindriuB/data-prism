@@ -183,6 +183,11 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
         return false;
     }
 
+    /** The values the JDK client accepts when it builds a request: tab, and U+0020 to U+00FF except U+007F. */
+    static boolean isLegalHeaderValue(String value) {
+        return value.chars().allMatch(c -> c == '\t' || (c >= 0x20 && c <= 0xff && c != 0x7f));
+    }
+
     private static int portOf(URI uri) {
         return uri.getPort() >= 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
@@ -199,6 +204,11 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
             boolean ownsCorrelation = key.equals(correlationHeader);
             if (ownsSubject && watchedSubject != null && !header.getValue().equals(List.of(watchedSubject))) {
                 throw refusal("sends the header " + StaticHeaders.safe(name) + " with a value other than the subject id");
+            }
+            // Refused here: the JDK client would throw later, and that counts against the breaker.
+            if (ownsSubject && !header.getValue().stream().allMatch(OutboundHeaderGuard::isLegalHeaderValue)) {
+                throw refusal("cannot send the subject id in the header " + StaticHeaders.safe(name)
+                        + " because it is not a legal header value");
             }
             if (ownsCorrelation && (watchedCorrelation != null || fixed != null)
                     && !header.getValue().equals(watchedCorrelation == null ? List.of() : List.of(watchedCorrelation))) {

@@ -77,7 +77,9 @@ One guard checks what is actually sent. It wraps the client's request factory
 and, before anything leaves, refuses with `SOURCE_HEADER_NOT_ALLOWED` if a
 header name is not on the allowlist (or the subject header, the correlation
 header or the client's own `Content-Length`), if the subject header or the
-correlation header does not carry exactly the call's value, or if any other
+correlation header does not carry exactly the call's value, if the subject is not
+a legal header value for the subject header (only tab and U+0020 to U+00FF,
+without U+007F, are), or if any other
 header value holds a credential-shaped element (this covers `contentType` and
 `accept` too). At startup the registrar runs one probe call per declared method
 through the guard over a transport that sends nothing, and records every other
@@ -92,12 +94,16 @@ path has a `.` or `..` segment, also percent-encoded (`%2E`): a subject of `..` 
 which is also in the audit as `<source>:<refused>`; the source's circuit breaker is told nothing. The caller sees
 the code (`refused: <code> at $`) only when no other source answered. A
 `@RequestBody` record whose constructor rejects the probe's sample subject also
-refuses (`INVALID_DECLARED_SOURCE`). A parameter with more than one Spring
+refuses (`INVALID_DECLARED_SOURCE`). On a call, the record may reject a subject by
+throwing, from its constructor or while it is written as the body: the call is
+refused with `SOURCE_SUBJECT_NOT_ALLOWED`, sends nothing, and behaves as the
+refusals above. If the class then also fails for the probe's sample subject, that
+is a source failure, not a refusal. A parameter with more than one Spring
 binding annotation (`@RequestBody @RequestHeader(...)`, say) is refused.
 
 ### Refusals
 
-Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime. A runtime refusal is a `SourceCallRefusedException`: the source is
+Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime, and `SOURCE_SUBJECT_NOT_ALLOWED`, which is runtime only. A runtime refusal is a `SourceCallRefusedException`: the source is
 `REFUSED` with the code and no breaker verdict (see `fetch(DataRequest request)` below).
 
 | Code | When |
@@ -106,6 +112,7 @@ Each is a startup refusal naming the class and source, never a configured value.
 | `INVALID_SOURCE_NAME` | a `name` outside `[a-z][a-z0-9-]{0,63}`, refused before any `dataprism.sources.<name>` lookup |
 | `SOURCE_HEADER_NOT_ALLOWED` | a static header off the allowlist or with a credential-shaped value, a subject header with a disallowed name, or a final request header the guard refuses (at startup through the probe, or a single call at runtime) |
 | `SOURCE_PATH_NOT_ALLOWED` | a single call at runtime whose request URI leaves `base-url`, or whose raw path has a dot segment (never the subject value); a declaration that does this at startup is `INVALID_DECLARED_SOURCE` |
+| `SOURCE_SUBJECT_NOT_ALLOWED` | a single call at runtime whose `@RequestBody` record rejects the subject by throwing; never the subject or the exception's message |
 | `UNSUPPORTED_SOURCE_SETTING` | `mtls.*` or `service-credential-reference` set on a declared source: no reviewed resolver reads them |
 | `INVALID_SOURCE_URL` | `dataprism.sources.<name>.base-url` missing or not an approved HTTPS URI |
 | `INVALID_SOURCE_TIMEOUT` | `dataprism.sources.<name>.timeout` missing or not positive |
