@@ -14,11 +14,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ByteArrayResource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -69,6 +75,56 @@ class RefusalGuideCoverageTest {
         List<String> anchors = docs().stream().flatMap(line -> ANCHOR.matcher(line).results())
                 .map(r -> r.group(1).toUpperCase(java.util.Locale.ROOT)).sorted().toList();
         assertThat(anchors).containsExactlyElementsOf(startupCodes());
+    }
+
+    /** Loaded as application.yaml would be, so that a pasted line is what Spring reads. */
+    @Test
+    void everyPropertyAndSpringKeyExampleParsesAsPrintedWithAKeyThePlaceNames() {
+        SoftAssertions softly = new SoftAssertions();
+        for (String code : startupCodes()) {
+            RefusalGuide.Hint hint = RefusalGuide.hint(code).orElseThrow();
+            boolean pasted = hint.place().startsWith("property ") || hint.place().startsWith("spring key ");
+            if (pasted && !hint.example().startsWith("remove ")) {
+                softly.check(() -> assertParses(code, hint));
+            }
+        }
+        softly.assertAll();
+    }
+
+    private static void assertParses(String code, RefusalGuide.Hint hint) {
+        List<PropertySource<?>> loaded;
+        try {
+            loaded = new YamlPropertySourceLoader().load(code,
+                    new ByteArrayResource(hint.example().getBytes(StandardCharsets.UTF_8)));
+        } catch (IOException | RuntimeException notYaml) {
+            throw new AssertionError(code + ": not YAML: " + hint.example(), notYaml);
+        }
+        assertThat(loaded).as("%s sets nothing", code).hasSize(1);
+        EnumerablePropertySource<?> source = (EnumerablePropertySource<?>) loaded.getFirst();
+        for (String name : source.getPropertyNames()) {
+            String key = name.replaceAll("\\[\\d+]", "");
+            assertThat(names(hint.place(), key)).as("%s: the place does not name %s", code, key).isTrue();
+            // A value with a space in it, or in an entry of a comma list, is prose that would be pasted.
+            assertThat(String.valueOf(source.getProperty(name)).split(",\\s*"))
+                    .as("%s: the value of %s holds prose", code, key).allMatch(v -> v.matches("\\S+"));
+        }
+    }
+
+    /**
+     * A full name in the place, a key below one, or a {@code .last} shorthand beside one. A key of a file the
+     * operator writes is named by its first word.
+     */
+    private static boolean names(String place, String key) {
+        if (!key.startsWith("dataprism.") && !key.startsWith("spring.")) {
+            return place.matches(".*\\b" + Pattern.quote(key.split("\\.")[0]) + "\\b.*");
+        }
+        List<String> full = Pattern.compile("\\b(?:dataprism|spring)(?:\\.(?:[a-zA-Z][a-zA-Z0-9-]*|<[a-z-]+>))+")
+                .matcher(place).results().map(MatchResult::group).toList();
+        List<String> shortened = Pattern.compile("(?<![a-z0-9>-])\\.([a-z][a-z0-9-]*)").matcher(place).results()
+                .map(r -> r.group(1)).toList();
+        return full.stream().anyMatch(p -> key.matches(
+                p.replace(".", "\\.").replaceAll("<[a-z-]+>", "[^.]+") + "(\\..+)?")
+                || shortened.stream().anyMatch(s -> key.equals(p.substring(0, p.lastIndexOf('.') + 1) + s)));
     }
 
     private static List<String> docs() throws IOException {

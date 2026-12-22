@@ -190,6 +190,11 @@ class DataPrismConfigurationFailureAnalyzerTest {
 
         assertThat(output.getOut()).contains("Where: file:/etc/dataprism/second.yaml, at or after line 7")
                 .doesNotContain(SENTINEL);
+    }
+
+    /** The block never prints the message, so the hint is where the causes are. */
+    @Test
+    void theHintOfAnUnusableTlsStoreNamesItsFourCauses() {
         assertThat(RefusalGuide.hint("JSON_SOURCE_TLS_UNUSABLE").orElseThrow().place()).contains(
                 "the file can be read", "the password and store-type match the store", "the store is not damaged",
                 "the variable that holds the password is set");
