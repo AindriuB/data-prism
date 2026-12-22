@@ -110,6 +110,18 @@ class AlteredSubjectDeclaredTest {
     }
 
     @DataPrismSource(name = "loans")
+    interface PlainShiftJis {
+        @PostExchange(url = "/loans/lookup", contentType = "text/plain;charset=Shift_JIS")
+        Fixtures.Loan lookup(@RequestBody String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface PlainEucJp {
+        @PostExchange(url = "/loans/lookup", contentType = "text/plain;charset=EUC-JP")
+        Fixtures.Loan lookup(@RequestBody String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface JsonRecord {
         @PostExchange(url = "/loans/lookup", contentType = "application/json")
         Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
@@ -395,10 +407,13 @@ class AlteredSubjectDeclaredTest {
             "undeclared,L\u00e91,true", "undeclared,L\u01411,false", "undeclared,L\uD83D\uDE00,false",
             "plain,L\u00e91,true", "plain,L\u01411,false",
             "utf8,L\u01411,true", "utf8,L\uD8001,false",
-            "ascii,L\u00e91,false"})
-    void aStringBodyIsRefusedExactlyWhenItsCharsetCannotEncodeTheSubject(String type, String id, boolean served) {
+            "ascii,L\u00e91,false",
+            "sjis,L\u00a51,false", "sjis,L\\1,true", "sjis,L\u65e51,true",
+            "eucjp,L\u203e1,false"})
+    void aStringBodyIsRefusedExactlyWhenItsCharsetWouldNotKeepTheSubject(String type, String id, boolean served) {
         Class<?> declaration = Map.of("undeclared", PlainUndeclared.class, "plain", PlainNoCharset.class,
-                "utf8", PlainUtf8.class, "ascii", PlainAscii.class).get(type);
+                "utf8", PlainUtf8.class, "ascii", PlainAscii.class,
+                "sjis", PlainShiftJis.class, "eucjp", PlainEucJp.class).get(type);
         if (served) {
             assertServed(declaration, id, Received::text);
         } else {
