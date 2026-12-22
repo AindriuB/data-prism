@@ -154,7 +154,7 @@ There is no top-level `entity`. Each source keeps its own record under its own k
 | `TIMED_OUT` | the source did not answer inside its timeout, measured from the start of the call (see "Time and read limits" below). A request that arrives while a trial call to an open-breaker source is still running gets this status too, not `CIRCUIT_OPEN` |
 | `FAILED` | the source answered with an error. It also covers "not called: no call slot was free" (see "Time and read limits"); the client sees `FAILED` and nothing says which of the two it was |
 | `CIRCUIT_OPEN` | not called: the source is failing and its circuit breaker is open |
-| `REFUSED` | the source answered, and scrubbing or validating its record refused; or its adapter refused the call before sending anything (a declared source's `SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED` or `SOURCE_SUBJECT_NOT_ALLOWED`); nothing of it is returned |
+| `REFUSED` | the source answered, and scrubbing or validating its record refused; or its adapter refused the call before sending anything (a declared source's `SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED` or `SOURCE_SUBJECT_NOT_ALLOWED`; a configured JSON source's `SOURCE_PATH_NOT_ALLOWED` or `SOURCE_SUBJECT_NOT_ALLOWED`); nothing of it is returned |
 | `RESOLVER_FAILED` | only for a `follow` that translates a key: the key resolver failed, so nothing was read. It never falls back to a direct read or to the untranslated key |
 
 Treat any code you do not recognise as "not answered": later releases may add codes, and a client that fails on an unknown one is more brittle than one that reads it as a gap.
