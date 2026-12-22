@@ -201,6 +201,12 @@ class AlteredSubjectDeclaredTest {
     }
 
     @DataPrismSource(name = "loans")
+    interface MultipartForm {
+        @PostExchange(url = "/loans/lookup", contentType = "multipart/form-data")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
     interface JsonUsAscii {
         @PostExchange(url = "/loans/lookup", contentType = "application/json;charset=US-ASCII")
         Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
@@ -228,6 +234,27 @@ class AlteredSubjectDeclaredTest {
     interface UsAsciiSecondValue {
         @PostExchange(url = "/loans/lookup", contentType = "application/json",
                 headers = "Content-Type=application/json;charset=US-ASCII")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface Latin1SecondValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json",
+                headers = "Content-Type=application/json;charset=ISO-8859-1")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnreadableSecondValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json",
+                headers = "Content-Type=application/json;charset=nope-1")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface Utf8SecondValue {
+        @PostExchange(url = "/loans/lookup", contentType = "application/json",
+                headers = "Content-Type=application/json;charset=UTF-8")
         Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
     }
 
@@ -547,11 +574,12 @@ class AlteredSubjectDeclaredTest {
     // ---- task 330: a declaration that would send other than its Content-Type says ----
 
     @ParameterizedTest
-    @CsvSource({"charset", "other-parameter", "header", "second-value"})
+    @CsvSource({"charset", "other-parameter", "header", "second-value", "multipart"})
     void aFormSubjectThatWouldGoInTheUrlRefusesStartup(String row) {
         assertStartupRefused(Map.of("charset", FormCharset.class,
                 "other-parameter", FormOtherParameter.class, "header", FormCharsetHeader.class,
-                "second-value", FormCharsetSecondValue.class).get(row), "would go in the URL");
+                "second-value", FormCharsetSecondValue.class, "multipart", MultipartForm.class).get(row),
+                "would go in the URL");
     }
 
     @ParameterizedTest
@@ -560,6 +588,27 @@ class AlteredSubjectDeclaredTest {
         assertStartupRefused(Map.of("us-ascii", JsonUsAscii.class, "alias", JsonAsciiAlias.class,
                 "hal", HalUsAscii.class, "yaml", YamlUsAscii.class,
                 "second-value", UsAsciiSecondValue.class).get(row), "written as UTF-8");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"latin1,8859", "unreadable,nope-1"})
+    void aRecordBodyWhoseContentTypesDisagreeRefusesStartup(String row, String value) {
+        Class<?> declaration = row.equals("latin1") ? Latin1SecondValue.class : UnreadableSecondValue.class;
+        runner(declaration).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).rootCause()
+                    .hasMessageStartingWith("INVALID_DECLARED_SOURCE: ")
+                    .hasMessageContaining("disagree on the charset");
+            for (Throwable t = context.getStartupFailure(); t != null; t = t.getCause()) {
+                assertThat(String.valueOf(t.getMessage())).doesNotContain(value);
+            }
+        });
+        assertThat(server.received).isEmpty();
+    }
+
+    @Test
+    void aRecordBodyWithTwoContentTypesThatAgreeStarts() {
+        withAdapter(Utf8SecondValue.class, adapter -> assertThat(adapter).isNotNull());
     }
 
     @ParameterizedTest

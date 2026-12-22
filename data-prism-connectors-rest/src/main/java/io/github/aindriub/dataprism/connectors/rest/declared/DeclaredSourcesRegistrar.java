@@ -51,10 +51,12 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -431,14 +433,36 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         if (binding instanceof Binding.QueryOrForm && inUrl(sent) && values(headers).anyMatch(
                 DeclaredSourcesRegistrar::isForm)) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
-                    + " declares a form but the subject would go in the URL; remove the parameter from the content"
-                    + " type and declare it once. Spring sends forms as UTF-8 without it");
+                    + " declares a form but the subject would go in the URL; declare the content type once, as"
+                    + " application/x-www-form-urlencoded with no parameter. Spring sends forms as UTF-8 without it");
         }
-        // Jackson's converters write US-ASCII as UTF-8 and keep the label.
-        if (binding instanceof Binding.RecordBody && values(headers).anyMatch(DeclaredSourcesRegistrar::isUsAscii)) {
+        if (binding instanceof Binding.RecordBody) {
+            requireOneCharset(values(headers).toList(), at, where);
+        }
+    }
+
+    /** Jackson's converters read only the first value, and write US-ASCII as UTF-8 under its own label. */
+    private static void requireOneCharset(List<String> contentTypes, String at, String where) {
+        Set<Charset> charsets = new HashSet<>();
+        boolean unreadable = false;
+        for (String contentType : contentTypes) {
+            try {
+                charsets.add(Objects.requireNonNullElse(
+                        MediaType.parseMediaType(contentType).getCharset(), StandardCharsets.UTF_8));
+            } catch (InvalidMediaTypeException e) {
+                // Not rethrown: its message repeats the value.
+                unreadable = true;
+            }
+        }
+        if (charsets.contains(StandardCharsets.US_ASCII)) {
             throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
                     + " labels its record body US-ASCII, but the body is written as UTF-8; remove the charset, and"
                     + " the bytes stay the same");
+        }
+        if (unreadable || charsets.size() > 1) {
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+                    + " has Content-Type values that disagree on the charset of its record body, or one that cannot"
+                    + " be read; declare the content type once");
         }
     }
 
@@ -452,16 +476,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     }
 
     private static boolean isForm(String contentType) {
-        return contentType.split(";", 2)[0].trim().equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
-    }
-
-    private static boolean isUsAscii(String contentType) {
-        try {
-            return StandardCharsets.US_ASCII.equals(MediaType.parseMediaType(contentType).getCharset());
-        } catch (InvalidMediaTypeException unreadable) {
-            // Java resolves no charset from it, and the exception's message repeats the value.
-            return false;
-        }
+        String type = contentType.split(";", 2)[0].trim();
+        return type.equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                || type.equalsIgnoreCase(MediaType.MULTIPART_FORM_DATA_VALUE);
     }
 
     private static boolean isPlainText(List<String> contentType) {

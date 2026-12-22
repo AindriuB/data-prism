@@ -326,6 +326,10 @@ class JsonSourceStartupRefusalTest {
             "file://h.invalid/PLANTED|<location not shown>",
             "//h.invalid/PLANTED|<location not shown>",
             "\\\\h.invalid\\PLANTED|<location not shown>",
+            "file:////h.invalid/PLANTED|<location not shown>",
+            "file:\\\\h.invalid\\PLANTED|<location not shown>",
+            "file:/\\h.invalid/PLANTED|<location not shown>",
+            "/\\h.invalid/PLANTED|<location not shown>",
             "file:///etc/x.yaml|file:///etc/x.yaml"})
     void describeHidesARemoteForm(String location, String shown) {
         assertThat(ConfiguredJsonSourcesInitializer.describe(location)).isEqualTo(shown);
@@ -363,11 +367,11 @@ class JsonSourceStartupRefusalTest {
                 "dataprism.json-sources.config-location[1]=" + bad));
         assertThat(refusal.code()).isEqualTo("JSON_SOURCE_CONFIG_INVALID");
         assertThat(refusal.where()).isEqualTo(ConfiguredJsonSourcesInitializer.describe(bad));
-        assertThat(refusal.getMessage()).contains("line 3");
+        assertThat(refusal.getMessage()).contains("at or after line 3");
     }
 
     @ParameterizedTest
-    @CsvSource({"missing,the file cannot be read", "wrong-password,the password is wrong or the store is damaged"})
+    @CsvSource({"missing,the file cannot be read", "wrong-password,the password or store-type is wrong or the store is damaged"})
     @DisplayName("a key store that cannot be loaded says why, naming no path and no other store")
     void keyStoreReason(String kind, String reason) throws Exception {
         Path keyStore = directory.resolve("PLANTED-key.p12");

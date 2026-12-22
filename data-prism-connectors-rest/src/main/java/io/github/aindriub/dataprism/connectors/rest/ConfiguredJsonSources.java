@@ -179,7 +179,7 @@ public final class ConfiguredJsonSources {
         for (Throwable t = failure.getCause(); t != null; t = t.getCause()) {
             if (t instanceof JacksonException parser && parser.getLocation() != null
                     && parser.getLocation().getLineNr() > 0) {
-                return "; syntax error near line " + parser.getLocation().getLineNr();
+                return "; syntax error at or after line " + parser.getLocation().getLineNr();
             }
         }
         return "";

@@ -69,7 +69,7 @@ public final class MutualTlsRestClients {
         } catch (GeneralSecurityException | IOException e) {
             if (failing.endsWith("-store")) {
                 throw unusable(failing,
-                        failing + " could not be loaded: the password is wrong or the store is damaged");
+                        failing + " could not be loaded: the password or store-type is wrong or the store is damaged");
             }
             throw unusable(failing,
                     "mTLS material could not be loaded from the configured key store and trust store");
