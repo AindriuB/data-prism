@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
@@ -255,8 +256,9 @@ class ConfiguredJsonSourcesAutoConfigurationTest {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "dataprism.json-sources.config-location", "classpath:/does-not-exist.yaml")));
             assertThatThrownBy(() -> new ConfiguredJsonSourcesInitializer().initialize(context))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("dataprism.json-sources.config-location 'classpath:/does-not-exist.yaml' could not be read")
+                    .isInstanceOf(StartupRefusalException.class)
+                    .hasMessage("JSON_SOURCE_FILE_UNREADABLE: dataprism.json-sources.config-location"
+                            + " 'classpath:/does-not-exist.yaml' could not be read")
                     .hasNoCause();
         }
     }
@@ -327,8 +329,9 @@ class ConfiguredJsonSourcesAutoConfigurationTest {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "dataprism.json-sources.config-location", "http://svc:s3#cr3t@127.0.0.1:1/a.yaml")));
             assertThatThrownBy(() -> new ConfiguredJsonSourcesInitializer().initialize(context))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("dataprism.json-sources.config-location '<location not shown>' could not be read")
+                    .isInstanceOf(StartupRefusalException.class)
+                    .hasMessage("JSON_SOURCE_FILE_UNREADABLE: dataprism.json-sources.config-location"
+                            + " '<location not shown>' could not be read")
                     .hasNoCause();
         }
     }
@@ -390,7 +393,7 @@ class ConfiguredJsonSourcesAutoConfigurationTest {
                     "dataprism.json-sources.config-location", "classpath:/task20-json-sources-envvar-test.yaml")));
 
             assertThatThrownBy(() -> new ConfiguredJsonSourcesInitializer().initialize(context))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isInstanceOf(StartupRefusalException.class)
                     .hasMessageContaining("disagrees");
         }
     }

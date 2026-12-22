@@ -159,8 +159,7 @@ public final class RestSources {
         }
     }
 
-    /** Package-private: {@link ConfiguredJsonSources} reuses the same required-key check. */
-    static String required(Map<String, Object> body, String key, String context) {
+    private static String required(Map<String, Object> body, String key, String context) {
         Object value = body.get(key);
         if (value == null) {
             throw new IllegalArgumentException(context + " has no " + key);

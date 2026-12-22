@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.connectors.rest.jsonpath.JsonPath;
 import io.github.aindriub.dataprism.connectors.rest.jsonpath.JsonPathSet;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.model.StrictYaml;
 
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ import java.util.regex.Pattern;
  * distinct object position, and the field metadata of each position.
  *
  * <p>A key is a restricted JSONPath, or a bare property name, read as {@code $.name}. Every refusal here
- * is a coded {@link IllegalArgumentException} that names the source and the configured key and never a
+ * is a {@link StartupRefusalException} that names the source and the configured key and never a
  * value.
  */
 final class ConfiguredJsonPaths {
@@ -89,9 +90,12 @@ final class ConfiguredJsonPaths {
                     FieldMetadata subject, boolean hoist, List<String> subjectPath, JsonPathSet set) {
     }
 
-    /** Refusal text: the code, then where. */
-    static IllegalArgumentException refusal(String code, String where, String text) {
-        return new IllegalArgumentException(code + ": " + where + " " + text);
+    /**
+     * @param where   the source and key, for {@link StartupRefusalException#where}
+     * @param subject the same in words, which begins the message
+     */
+    static StartupRefusalException refusal(String code, String where, String subject, String text) {
+        return new StartupRefusalException(code, where, subject + " " + text);
     }
 
     /** The path a key names: a bare name is {@code $.name}. */
@@ -103,7 +107,7 @@ final class ConfiguredJsonPaths {
     static JsonPath parse(String sourceName, Object key, String what) {
         String where = "json source " + StrictYaml.shown(sourceName);
         if (key == null) {
-            throw refusal(NULL_KEY, where, "has a " + what + " that is empty; write a path such as $.name");
+            throw refusal(NULL_KEY, ConfiguredJsonSources.at(sourceName, "fields"), where, "has a " + what + " that is empty; write a path such as $.name");
         }
         String text = String.valueOf(key);
         JsonPath.ParseResult parsed = JsonPath.parse(BARE_NAME.matcher(text).matches() ? "$." + text : text);
@@ -117,8 +121,11 @@ final class ConfiguredJsonPaths {
                 case FUNCTION_CALL -> UNSUPPORTED;
                 default -> MALFORMED;
             };
-            throw refusal(code, where + " " + what + " '" + StrictYaml.shown(text) + "'", "is not a supported path: "
-                    + refused.message());
+            // A field key is a name and is repeated; any other path is a configured value and is not.
+            boolean fieldKey = what.equals("field key");
+            throw refusal(code, ConfiguredJsonSources.at(sourceName, fieldKey ? text : what),
+                    where + " " + what + (fieldKey ? " '" + StrictYaml.shown(text) + "'" : ""),
+                    "is not a supported path: " + refused.message());
         }
         return ((JsonPath.ParseResult.Parsed) parsed).path();
     }
@@ -170,9 +177,9 @@ final class ConfiguredJsonPaths {
         entries.sort(Comparator.comparing((Entry e) -> e.path().canonical()).thenComparing(Entry::key));
 
         for (Entry e : entries) {
-            checkShape(where, e, limit);
+            checkShape(sourceName, e, limit);
         }
-        conflicts(where, entries);
+        conflicts(sourceName, entries);
 
         Node top = new Node();
         for (Entry e : entries) {
@@ -186,25 +193,27 @@ final class ConfiguredJsonPaths {
             node.md = e.md();
         }
 
+        String subjectAt = ConfiguredJsonSources.at(sourceName, "subject-json-path");
+        String fieldsAt = ConfiguredJsonSources.at(sourceName, "fields");
         JsonPath subject = parse(sourceName, subjectKey, "subject-json-path");
         if (!keysOnly(subject)) {
-            throw refusal(SUBJECT_INVALID, where, "subject-json-path must name one value, so it must not contain [*]");
+            throw refusal(SUBJECT_INVALID, subjectAt, where, "subject-json-path must name one value, so it must not contain [*]");
         }
         Entry subjectEntry = entries.stream().filter(e -> e.path().equals(subject)).findFirst().orElse(null);
         if (subjectEntry == null || !subjectEntry.md().internalIdentifier()) {
-            throw refusal(SUBJECT_INVALID, where, "subject-json-path must name a field of `fields:` marked"
+            throw refusal(SUBJECT_INVALID, subjectAt, where, "subject-json-path must name a field of `fields:` marked"
                     + " identifier: true");
         }
         long identifiers = entries.stream().filter(e -> e.md().internalIdentifier()).count();
         if (identifiers != 1) {
-            throw refusal(SUBJECT_INVALID, where, "marks " + identifiers + " fields identifier: true; exactly one"
+            throw refusal(SUBJECT_INVALID, subjectAt, where, "marks " + identifiers + " fields identifier: true; exactly one"
                     + " is required, and it must be the subject-json-path");
         }
 
         int[] used = {0};
-        Obj root = new Obj(null, members(where, top, used));
+        Obj root = new Obj(null, members(sourceName, top, used));
         if (used[0] > ConfiguredJsonPathSlots.SIZE) {
-            throw refusal(TOO_MANY_OBJECTS, where, "declares " + used[0] + " distinct object positions in its"
+            throw refusal(TOO_MANY_OBJECTS, fieldsAt, where, "declares " + used[0] + " distinct object positions in its"
                     + " paths, over this connector's bound of " + ConfiguredJsonPathSlots.SIZE
                     + "; reduce the number of nested objects or model the source Java-first");
         }
@@ -213,7 +222,7 @@ final class ConfiguredJsonPaths {
         if (hoist) {
             for (Member m : root.members()) {
                 if (m.name().equals(HOIST_KEY)) {
-                    throw refusal(RESERVED_KEY, where, "declares a key this connector reserves");
+                    throw refusal(RESERVED_KEY, fieldsAt, where, "declares a key this connector reserves");
                 }
             }
             rootFields.add(new FieldMetadata(HOIST_KEY, true, FieldMetadata.SELF, List.of(), PrivacyNamespace.NONE,
@@ -228,26 +237,27 @@ final class ConfiguredJsonPaths {
                 names(subject), set);
     }
 
-    private static void checkShape(String where, Entry e, int limit) {
+    private static void checkShape(String sourceName, Entry e, int limit) {
         List<JsonPath.Step> steps = e.path().steps();
-        String at = where + " field key '" + StrictYaml.shown(e.key()) + "'";
+        String where = ConfiguredJsonSources.at(sourceName, e.key());
+        String at = "json source " + StrictYaml.shown(sourceName) + " field key '" + StrictYaml.shown(e.key()) + "'";
         if (steps.isEmpty() || steps.get(0) instanceof JsonPath.Step.Wildcard) {
-            throw refusal(NOT_A_FIELD, at, "must start with a named step, since the response is an object");
+            throw refusal(NOT_A_FIELD, where, at, "must start with a named step, since the response is an object");
         }
         for (int i = 1; i + 1 < steps.size(); i++) {
             if (steps.get(i) instanceof JsonPath.Step.Wildcard && steps.get(i + 1) instanceof JsonPath.Step.Wildcard
                     && steps.subList(i + 2, steps.size()).stream().anyMatch(s -> s instanceof JsonPath.Step.Key)) {
-                throw refusal(OBJECT_IN_NESTED_ARRAY, at, "describes an object inside an array of arrays; this"
+                throw refusal(OBJECT_IN_NESTED_ARRAY, where, at, "describes an object inside an array of arrays; this"
                         + " release supports arrays of arrays of scalars only");
             }
         }
         if (steps.size() > limit) {
-            throw refusal(TOO_DEEP, at, "is nested too deep: a path may have at most " + limit + " steps after $,"
+            throw refusal(TOO_DEEP, where, at, "is nested too deep: a path may have at most " + limit + " steps after $,"
                     + " counting each name and each [*]; limit " + limit);
         }
     }
 
-    private static void conflicts(String where, List<Entry> entries) {
+    private static void conflicts(String sourceName, List<Entry> entries) {
         List<JsonPath> paths = entries.stream().map(Entry::path).toList();
         if (!(JsonPathSet.of(paths) instanceof JsonPathSet.SetResult.Conflict conflict)) {
             return;
@@ -256,7 +266,8 @@ final class ConfiguredJsonPaths {
         Entry second = entries.stream().filter(e -> e != first && e.path().equals(conflict.second())).findFirst()
                 .orElseThrow();
         boolean duplicate = conflict.kind() == JsonPathSet.Kind.DUPLICATE;
-        throw refusal(duplicate ? DUPLICATE : LEAF_CROSSED, where, "field keys '" + StrictYaml.shown(first.key())
+        throw refusal(duplicate ? DUPLICATE : LEAF_CROSSED, ConfiguredJsonSources.at(sourceName, first.key()),
+                "json source " + StrictYaml.shown(sourceName), "field keys '" + StrictYaml.shown(first.key())
                 + "' and '" + StrictYaml.shown(second.key()) + "' "
                 + (duplicate ? "are the same path" : "overlap: one is declared as a leaf and the other goes through it"));
     }
@@ -284,11 +295,11 @@ final class ConfiguredJsonPaths {
         return n;
     }
 
-    private static Obj object(String where, Node holder, Class<?> token, int[] used) {
-        return new Obj(token, members(where, holder, used));
+    private static Obj object(String sourceName, Node holder, Class<?> token, int[] used) {
+        return new Obj(token, members(sourceName, holder, used));
     }
 
-    private static List<Member> members(String where, Node holder, int[] used) {
+    private static List<Member> members(String sourceName, Node holder, int[] used) {
         List<Member> out = new ArrayList<>();
         for (Map.Entry<String, Node> e : holder.keys.entrySet()) {
             String name = e.getKey();
@@ -302,16 +313,17 @@ final class ConfiguredJsonPaths {
             if (!child.keys.isEmpty() && child.wildcard != null && leafEnd(child.wildcard) != null
                     || child.wildcard != null && !child.wildcard.keys.isEmpty()
                     && child.wildcard.wildcard != null && leafEnd(child.wildcard.wildcard) != null) {
-                throw refusal(MIXED_ARRAY_SHAPE, where + " field key '" + StrictYaml.shown(name) + "'", "declares both objects and scalars at one position;"
+                throw refusal(MIXED_ARRAY_SHAPE, ConfiguredJsonSources.at(sourceName, name), "json source "
+                        + StrictYaml.shown(sourceName) + " field key '" + StrictYaml.shown(name) + "'", "declares both objects and scalars at one position;"
                         + " a position holds one or the other");
             }
             Obj object = null;
             Obj element = null;
             if (!child.keys.isEmpty()) {
-                object = object(where, child, token(used), used);
+                object = object(sourceName, child, token(used), used);
             }
             if (child.wildcard != null) {
-                element = object(where, child.wildcard, token(used), used);
+                element = object(sourceName, child.wildcard, token(used), used);
             }
             Class<?> value = object != null ? object.token() : element.token();
             Class<?> elements = element != null ? element.token() : object.token();

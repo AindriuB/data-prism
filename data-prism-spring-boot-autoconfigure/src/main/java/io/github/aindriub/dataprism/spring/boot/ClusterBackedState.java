@@ -10,6 +10,7 @@ import io.github.aindriub.dataprism.hazelcast.HazelcastApprovalStore;
 import io.github.aindriub.dataprism.hazelcast.HazelcastCallerRateLimiter;
 import io.github.aindriub.dataprism.hazelcast.HazelcastOversightState;
 import io.github.aindriub.dataprism.hazelcast.HazelcastScopeBudget;
+import io.github.aindriub.dataprism.hazelcast.LegacyOversightStateException;
 import io.github.aindriub.dataprism.hazelcast.PrivacyCluster;
 import io.github.aindriub.dataprism.hazelcast.PrivacyClusterRefusal;
 import io.github.aindriub.dataprism.hazelcast.seal.ClusterKeys;
@@ -183,8 +184,13 @@ class ClusterBackedState {
     @Bean @ConditionalOnMissingBean
     OversightState dataPrismClusterOversightState(PrivacyCluster cluster, DataPrismProperties properties,
             ObjectProvider<PrivacyMetrics> metrics) {
-        return new HazelcastOversightState(cluster, properties.getHazelcast().getLockTimeout(),
-                metrics.getIfAvailable(PrivacyMetrics::none));
+        try {
+            return new HazelcastOversightState(cluster, properties.getHazelcast().getLockTimeout(),
+                    metrics.getIfAvailable(PrivacyMetrics::none));
+        } catch (LegacyOversightStateException refusal) {
+            throw new DataPrismConfigurationException(refusal.code(),
+                    refusal.getMessage().substring(refusal.getMessage().indexOf(": ") + 2), refusal);
+        }
     }
 
     @Bean @ConditionalOnMissingBean
