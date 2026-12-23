@@ -674,7 +674,9 @@ final class RefusalGuide {
         property(hints, "CLUSTER_PORT_SHARED",
                 "dataprism.hazelcast.member.port, 5701 by default: it must differ from server.port, "
                     + "management.server.port and dataprism.operator.port. Use the new port on every member and in "
-                    + "dataprism.hazelcast.join.members",
+                    + "dataprism.hazelcast.join.members. Or change the other port instead: if the member port moves, "
+                    + "move the firewall or NetworkPolicy rule that isolates it too, because "
+                    + "dataprism.hazelcast.trusted-network then speaks for the new port",
                 "dataprism.hazelcast.member.port: 5702 # a port no other setting uses");
         property(hints, "MISSING_TRUSTED_NETWORK",
                 "dataprism.hazelcast.trusted-network. true asserts that only Data Prism members can reach the member "
