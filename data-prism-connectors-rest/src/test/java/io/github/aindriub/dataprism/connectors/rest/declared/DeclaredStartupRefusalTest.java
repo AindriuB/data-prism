@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.service.annotation.GetExchange;
+import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
 
 import java.util.List;
@@ -255,6 +256,41 @@ class DeclaredStartupRefusalTest {
     @MethodSource({"codes", "other", "probe"})
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
     void startupRefuses(Row row) {
+        assertRefused(row);
+    }
+
+    private static final String ENCODED_BASE = "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED%20x";
+
+    /** Task 333: under an encoded base-url, {@code where} still names the part at fault. */
+    static Stream<Row> basePath() {
+        return Stream.of(
+                probed("encoded dot segment in base-url", Fixtures.GetWithPathVariable.class, "base-url",
+                        "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED/%2e%2e/x"),
+                probed("base-url ending in an encoded dot segment", Fixtures.GetWithPathVariable.class, "base-url",
+                        "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED/.%2E"),
+                probed("no leading slash, encoded base-url", UrlOutsideBase.class, "url", ENCODED_BASE),
+                probed("url that becomes a host", SlashOnType.class, "url", ENCODED_BASE),
+                probed("dot segment in the url, encoded base-url", DotSegmentUrl.class, "url", ENCODED_BASE),
+                probed("regex url variable", RegexUrl.class, "startup probe (IllegalArgumentException)",
+                        "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED"));
+    }
+
+    @DataPrismSource(name = "loans")
+    @HttpExchange("/")
+    interface SlashOnType {
+        @GetExchange("/loans/{id}")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface RegexUrl {
+        @GetExchange("{region:.*}")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("basePath")
+    void startupRefusesUnderABasePath(Row row) {
         assertRefused(row);
     }
 
