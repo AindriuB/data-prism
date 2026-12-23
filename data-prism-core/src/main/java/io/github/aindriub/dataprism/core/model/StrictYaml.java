@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -86,6 +87,17 @@ public final class StrictYaml {
      *         not a mapping ("{@code <kind> could not be read}")
      */
     public static Map<String, Object> readMapping(InputStream in, String kind) {
+        return readMapping(in, kind, path -> {
+        });
+    }
+
+    /**
+     * As {@link #readMapping(InputStream, String)}, and just before a {@link #DUPLICATE_KEY} or
+     * {@link #UNSUPPORTED_YAML} refusal hands {@code refusedAt} the path of the key it is about, for a caller that
+     * does not print the message: {@code a.b[0].c}, each name through {@link #shown}, never a value or the name of an
+     * anchor, alias or tag; empty for the root mapping itself. No other refusal hands anything over.
+     */
+    public static Map<String, Object> readMapping(InputStream in, String kind, Consumer<String> refusedAt) {
         try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(), in)) {
             JsonToken first = p.nextToken();
             if (first == null || first == JsonToken.VALUE_NULL) {
@@ -95,8 +107,8 @@ public final class StrictYaml {
                 throw new UncheckedIOException(kind + " could not be read",
                         new IOException("the document root is not a mapping"));
             }
-            plainOnly(p, kind, "");
-            Map<String, Object> root = mapping(p, kind, "");
+            plainOnly(p, kind, "", refusedAt);
+            Map<String, Object> root = mapping(p, kind, "", refusedAt);
             boolean more;
             try {
                 more = p.nextToken() != null;
@@ -118,25 +130,30 @@ public final class StrictYaml {
         return readMapping(new ByteArrayInputStream(yaml), kind);
     }
 
-    private static Map<String, Object> mapping(YAMLParser p, String kind, String path) {
+    private static Map<String, Object> mapping(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_OBJECT; t = p.nextToken()) {
-            plainOnly(p, kind, path);
+            plainOnly(p, kind, path, refusedAt);
             String key = p.currentName();
-            String child = path.isEmpty() ? shown(key) : path + "." + shown(key);
+            String child = child(path, key);
             if (out.containsKey(key)) {
+                refusedAt.accept(child);
                 throw new IllegalArgumentException(DUPLICATE_KEY + ": " + kind + " has a duplicate key '"
                         + shown(key) + "'" + inPath(path));
             }
-            out.put(key, value(p, p.nextToken(), kind, child));
+            out.put(key, value(p, p.nextToken(), kind, child, refusedAt));
         }
         return out;
     }
 
-    private static List<Object> sequence(YAMLParser p, String kind, String path) {
+    private static String child(String path, String key) {
+        return path.isEmpty() ? shown(key) : path + "." + shown(key);
+    }
+
+    private static List<Object> sequence(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         List<Object> out = new ArrayList<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_ARRAY; t = p.nextToken()) {
-            out.add(value(p, t, kind, path + "[" + out.size() + "]"));
+            out.add(value(p, t, kind, path + "[" + out.size() + "]", refusedAt));
         }
         return out;
     }
@@ -146,21 +163,23 @@ public final class StrictYaml {
      * anchor exists only to be aliased, and an explicit tag ({@code !custom},
      * {@code !!int}) changes how a scalar resolves behind the reader's checks.
      */
-    private static void plainOnly(YAMLParser p, String kind, String path) {
+    private static void plainOnly(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         String construct = p.isCurrentAlias() ? "an alias"
                 : p.getObjectId() != null ? "an anchor"
                 : p.getTypeId() != null ? "an explicit tag" : null;
         if (construct != null) {
+            // On a key, path is its mapping's, which is what the message names.
+            refusedAt.accept(p.currentToken() == JsonToken.PROPERTY_NAME ? child(path, p.currentName()) : path);
             throw new IllegalArgumentException(UNSUPPORTED_YAML + ": " + kind + " uses " + construct
                     + (path.isEmpty() ? "" : " at " + path) + "; only plain YAML is accepted");
         }
     }
 
-    private static Object value(YAMLParser p, JsonToken t, String kind, String path) {
-        plainOnly(p, kind, path);
+    private static Object value(YAMLParser p, JsonToken t, String kind, String path, Consumer<String> refusedAt) {
+        plainOnly(p, kind, path, refusedAt);
         return switch (t) {
-            case START_OBJECT -> mapping(p, kind, path);
-            case START_ARRAY -> sequence(p, kind, path);
+            case START_OBJECT -> mapping(p, kind, path, refusedAt);
+            case START_ARRAY -> sequence(p, kind, path, refusedAt);
             case VALUE_TRUE -> Boolean.TRUE;
             case VALUE_FALSE -> Boolean.FALSE;
             case VALUE_NULL -> null;
