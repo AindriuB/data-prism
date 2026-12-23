@@ -290,4 +290,11 @@ class VocabularyRegistryTest {
         assertRefused(VOCABULARY.replace("firstNames: [a]", "firstNames: &n [a]").replace("lastNames: [l]", "lastNames: *n"),
                 "UNSUPPORTED_CONFIG_YAML: ");
     }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML")
+    void scalarAnchorRefused() {
+        assertRefused(VOCABULARY.replace("locale: en", "locale: &l en"),
+                "UNSUPPORTED_CONFIG_YAML: vocabulary file uses an anchor at locale;");
+    }
 }

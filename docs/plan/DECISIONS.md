@@ -538,6 +538,7 @@ The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `ta
 - **331 D4 (planner, OD-200-4):** the source-label cap of 64 lands in the same task.
 - **332 D1 (planner, to match `docs/configuration.md`):** one check in `StrictYaml` refuses an anchored scalar with the existing `UNSUPPORTED_CONFIG_YAML`, showing neither the anchor nor the value.
 - **332 D2 (planner):** a scalar with both an anchor and a tag is reported as an anchor.
+- **332, f-g33x declined (orchestrator, 2026-12-23):** the anchor of a scalar is read from the parser's event, so no text offset is needed. The strict UTF-8 decode that the first version added refused files that load on `main` and was not in the brief. Rejected: keeping the decode.
 
 ## Decisions of 2026-12-22 and 2026-12-23 (task 279)
 
