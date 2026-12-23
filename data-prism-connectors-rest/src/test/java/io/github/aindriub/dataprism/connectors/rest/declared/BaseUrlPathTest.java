@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.PostExchange;
+import org.springframework.web.util.InvalidUrlException;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -169,6 +170,12 @@ class BaseUrlPathTest {
     record DotInPath(@InternalIdentifier String loanId) {
     }
 
+    /** Holds the text SourceUriFactory marks a %XX with. */
+    @LlmExposedModel
+    @DataPrismSource(name = "loans", path = "/xpMark0z/my%20loans/{subject}")
+    record MarkInPath(@InternalIdentifier String loanId) {
+    }
+
     /** A null {@code arrives} means the call is refused. */
     record Encoded(Route route, Class<?> record, String path, String subject, String arrives, String query) {
         @Override
@@ -183,7 +190,11 @@ class BaseUrlPathTest {
                 new Encoded(route, SlashInPath.class, "/a%2Fb/c%2fd/{subject}", "L-1", "/a%2Fb/c%2fd/L-1", null),
                 new Encoded(route, SpaceInPath.class, "/my%20loans/{subject}", SUBJECT, "/my%20loans/" + ENCODED,
                         null),
-                new Encoded(route, DotInPath.class, "/x/%2e%2e/{subject}", "L-1", null, null)));
+                new Encoded(route, DotInPath.class, "/x/%2e%2e/{subject}", "L-1", null, null),
+                new Encoded(route, SpaceInPath.class, "/my%20loans/{subject}", "xpMark0z", "/my%20loans/xpMark0z",
+                        null),
+                new Encoded(route, MarkInPath.class, "/xpMark0z/my%20loans/{subject}", "L-1",
+                        "/xpMark0z/my%20loans/L-1", null)));
         return Stream.concat(both, Stream.of(
                 new Encoded(Route.JSON, null, "/loans?q=a%20b&id={subject}", "L-1", "/loans", "q=a%20b&id=L-1"),
                 new Encoded(Route.JSON, null, "/loans/{subject}?rate=5%", "L-1", "/loans/L-1", "rate=5%25")));
@@ -206,6 +217,37 @@ class BaseUrlPathTest {
         assertThat(server.seen).hasSize(1);
         assertThat(server.seen.get(0).rawPath()).isEqualTo(row.arrives());
         assertThat(server.seen.get(0).rawQuery()).isEqualTo(row.query());
+    }
+
+    // ---- a % that starts no %XX, beside one that does ----
+
+    @LlmExposedModel
+    @DataPrismSource(name = "loans", path = "/my%a%20loans/{subject}")
+    record StrayBeforeEncoding(@InternalIdentifier String loanId) {
+    }
+
+    @LlmExposedModel
+    @DataPrismSource(name = "loans", path = "/my%2%20loans/{subject}")
+    record StrayDigitBeforeEncoding(@InternalIdentifier String loanId) {
+    }
+
+    static Stream<Arguments> strayPercents() {
+        return Stream.of(StrayBeforeEncoding.class, StrayDigitBeforeEncoding.class)
+                .flatMap(record -> recordAndJson().map(route -> Arguments.of(route, record,
+                        record.getAnnotation(DataPrismSource.class).path())));
+    }
+
+    @ParameterizedTest(name = "{0} {2}")
+    @MethodSource("strayPercents")
+    void aStrayPercentStillFailsTheCall(Route route, Class<?> record, String path) {
+        Consumer<DataSourceAdapter<?>> call = adapter -> assertThatThrownBy(
+                () -> adapter.fetch(DataRequest.of("LOAN", "L-1"))).isInstanceOf(InvalidUrlException.class);
+        if (route == Route.JSON) {
+            json("", path, call);
+        } else {
+            declared(record, "", call);
+        }
+        assertThat(server.seen).isEmpty();
     }
 
     private static void assertPathRefused(DataSourceAdapter<?> adapter) {

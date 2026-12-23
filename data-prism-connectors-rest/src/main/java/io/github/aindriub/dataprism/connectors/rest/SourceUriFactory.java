@@ -51,7 +51,8 @@ public final class SourceUriFactory {
             return asSent(spring.expand(template, subject));
         }
         // The subject is left out until the template's own %XX are back, so none of them can be taken from it.
-        String mark = "dpMark";
+        // Starts with no hex digit, so that a stray % before a mark does not become an encoding.
+        String mark = "xpMark";
         while (template.contains(mark) || base.toString().contains(mark)) {
             mark += "q";
         }
