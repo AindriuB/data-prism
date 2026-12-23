@@ -192,7 +192,7 @@ public final class StrictYaml {
         IOContext io = new IOContext(FACTORY.streamReadConstraints(), FACTORY.streamWriteConstraints(),
                 FACTORY.errorReportConfiguration(), recycler,
                 ContentReference.construct(true, in, FACTORY.errorReportConfiguration()), false, null);
-        // UTF8Reader is what the factory reads a stream with; it takes care of the byte-order mark.
+        // UTF8Reader is what the factory reads a stream with.
         return new AnchorParser(context, io, recycler, FACTORY.getStreamReadFeatures(),
                 FACTORY.getFormatReadFeatures(),
                 new UTF8Reader(in, FACTORY.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE)));
