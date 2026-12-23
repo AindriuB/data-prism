@@ -307,7 +307,8 @@ final class RefusalGuide {
                 "@Chainable on a model component, the descriptor file, or the json-sources keys chainable and "
                     + "keyNamespace. Only an identifier may be chainable, and in a json-sources file only the "
                     + "subject field, when every name in its path is only letters, digits and _ and starts with no "
-                    + "digit. Otherwise remove chainable and keyNamespace",
+                    + "digit; otherwise remove chainable and keyNamespace. The two go together, and keyNamespace is "
+                    + "[a-z][a-z0-9-]{0,31}",
                 "{identifier: true, chainable: true, keyNamespace: customer} # the subject field");
         sourceCode(hints, "SOURCE_MODEL_NOT_A_RECORD",
                 "the response model of the source, and every type inside it",
