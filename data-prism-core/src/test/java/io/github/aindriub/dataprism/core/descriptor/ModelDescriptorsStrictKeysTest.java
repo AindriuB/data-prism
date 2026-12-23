@@ -222,4 +222,11 @@ class ModelDescriptorsStrictKeysTest {
                 "UNSUPPORTED_CONFIG_YAML: ");
         assertRefused("models:\n  M:\n    exposed: !!int 010\n", "UNSUPPORTED_CONFIG_YAML: ");
     }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML")
+    void scalarAnchorRefused() {
+        assertRefused("models:\n  M:\n    exposed: &e true\n",
+                "UNSUPPORTED_CONFIG_YAML: model descriptors uses an anchor at models.M.exposed;");
+    }
 }
