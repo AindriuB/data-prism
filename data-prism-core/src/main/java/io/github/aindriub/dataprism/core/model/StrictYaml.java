@@ -1,19 +1,23 @@
 package io.github.aindriub.dataprism.core.model;
 
+import org.snakeyaml.engine.v2.api.LoadSettings;
+import org.snakeyaml.engine.v2.events.ScalarEvent;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.ObjectReadContext;
+import tools.jackson.core.io.IOContext;
+import tools.jackson.core.util.BufferRecycler;
 import tools.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.dataformat.yaml.YAMLFactoryBuilder;
 import tools.jackson.dataformat.yaml.YAMLParser;
 import tools.jackson.dataformat.yaml.YAMLReadFeature;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,9 +67,8 @@ public final class StrictYaml {
     public static final int MAX_KEY_CHARS = 64;
 
     // A plain empty value ("key:") is null, as it was under YAMLMapper's defaults; a quoted '' stays a string.
-    private static final YAMLFactory FACTORY = YAMLFactory.builder()
-            .enable(YAMLReadFeature.EMPTY_STRING_AS_NULL)
-            .build();
+    private static final YAMLFactory FACTORY = new AnchorFactory(YAMLFactory.builder()
+            .enable(YAMLReadFeature.EMPTY_STRING_AS_NULL));
     /** YAML 1.1/1.2 null spellings, which this parser leaves as text unless the value is empty or lower-case {@code null}. */
     private static final Set<String> NULL_LIKE = Set.of("~", "null", "Null", "NULL");
     private static final Pattern LEADING_ZERO = Pattern.compile("[+-]?0[0-9].*", Pattern.DOTALL);
@@ -100,17 +103,7 @@ public final class StrictYaml {
      * anchor, alias or tag; empty for the root mapping itself. No other refusal hands anything over.
      */
     public static Map<String, Object> readMapping(InputStream in, String kind, Consumer<String> refusedAt) {
-        byte[] bytes;
-        int[] text;
-        try (in) {
-            bytes = in.readAllBytes();
-            // Strict: the YAML decoder takes overlong forms, which would shift the offsets indexed into this text.
-            text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).codePoints().toArray();
-        } catch (IOException e) {
-            throw new UncheckedIOException(kind + " could not be read", e);
-        }
-        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(),
-                new ByteArrayInputStream(bytes))) {
+        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(), in)) {
             JsonToken first = p.nextToken();
             if (first == null || first == JsonToken.VALUE_NULL) {
                 return null;
@@ -119,8 +112,8 @@ public final class StrictYaml {
                 throw new UncheckedIOException(kind + " could not be read",
                         new IOException("the document root is not a mapping"));
             }
-            plainOnly(p, text, kind, "", refusedAt);
-            Map<String, Object> root = mapping(p, text, kind, "", refusedAt);
+            plainOnly(p, kind, "", refusedAt);
+            Map<String, Object> root = mapping(p, kind, "", refusedAt);
             boolean more;
             try {
                 more = p.nextToken() != null;
@@ -142,10 +135,10 @@ public final class StrictYaml {
         return readMapping(new ByteArrayInputStream(yaml), kind);
     }
 
-    private static Map<String, Object> mapping(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
+    private static Map<String, Object> mapping(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_OBJECT; t = p.nextToken()) {
-            plainOnly(p, text, kind, path, refusedAt);
+            plainOnly(p, kind, path, refusedAt);
             String key = p.currentName();
             String child = child(path, key);
             if (out.containsKey(key)) {
@@ -153,7 +146,7 @@ public final class StrictYaml {
                 throw new IllegalArgumentException(DUPLICATE_KEY + ": " + kind + " has a duplicate key '"
                         + shown(key) + "'" + inPath(path));
             }
-            out.put(key, value(p, text, p.nextToken(), kind, child, refusedAt));
+            out.put(key, value(p, p.nextToken(), kind, child, refusedAt));
         }
         return out;
     }
@@ -162,10 +155,10 @@ public final class StrictYaml {
         return path.isEmpty() ? shown(key) : path + "." + shown(key);
     }
 
-    private static List<Object> sequence(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
+    private static List<Object> sequence(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         List<Object> out = new ArrayList<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_ARRAY; t = p.nextToken()) {
-            out.add(value(p, text, t, kind, path + "[" + out.size() + "]", refusedAt));
+            out.add(value(p, t, kind, path + "[" + out.size() + "]", refusedAt));
         }
         return out;
     }
@@ -175,9 +168,9 @@ public final class StrictYaml {
      * anchor exists only to be aliased, and an explicit tag ({@code !custom},
      * {@code !!int}) changes how a scalar resolves behind the reader's checks.
      */
-    private static void plainOnly(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
+    private static void plainOnly(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         String construct = p.isCurrentAlias() ? "an alias"
-                : p.getObjectId() != null || anchoredScalar(p, text) ? "an anchor"
+                : p.getObjectId() != null || ((AnchorParser) p).anchoredScalar() ? "an anchor"
                 : p.getTypeId() != null ? "an explicit tag" : null;
         if (construct != null) {
             // On a key, path is its mapping's, which is what the message names.
@@ -187,40 +180,40 @@ public final class StrictYaml {
         }
     }
 
-    /**
-     * {@link YAMLParser#getObjectId()} does not report the anchor of a scalar value, so this reads it from the text:
-     * a scalar's token starts at its anchor or tag, and a plain scalar cannot start with either character.
-     */
-    private static boolean anchoredScalar(YAMLParser p, int[] text) {
-        if (p.currentToken() == null || !p.currentToken().isScalarValue()) {
-            return false;
+    /** Makes {@link AnchorParser}s, for the one way this class reads: from an {@link InputStream}. */
+    private static final class AnchorFactory extends YAMLFactory {
+        private static final long serialVersionUID = 1L;
+
+        AnchorFactory(YAMLFactoryBuilder builder) {
+            super(builder);
         }
-        // Counted in code points, byte-order mark included.
-        int i = (int) p.currentTokenLocation().getCharOffset();
-        // A tag may come before the anchor: step over it, with the space and comments that follow.
-        if (i < text.length && text[i] == '!') {
-            while (i < text.length && !Character.isWhitespace(text[i])) {
-                i++;
-            }
-            while (i < text.length && (Character.isWhitespace(text[i]) || text[i] == '#')) {
-                if (text[i] == '#') {
-                    while (i < text.length && text[i] != '\n' && text[i] != '\r') {
-                        i++;
-                    }
-                } else {
-                    i++;
-                }
-            }
+
+        @Override
+        protected YAMLParser _createParser(ObjectReadContext context, IOContext io, InputStream in) {
+            return new AnchorParser(context, io, _getBufferRecycler(),
+                    context.getStreamReadFeatures(_streamReadFeatures),
+                    context.getFormatReadFeatures(_formatReadFeatures),
+                    _loadSettings, _createReader(in, null, io));
         }
-        return i < text.length && text[i] == '&';
     }
 
-    private static Object value(YAMLParser p, int[] text, JsonToken t, String kind, String path,
-                                Consumer<String> refusedAt) {
-        plainOnly(p, text, kind, path, refusedAt);
+    private static final class AnchorParser extends YAMLParser {
+        AnchorParser(ObjectReadContext context, IOContext io, BufferRecycler recycler, int streamFeatures,
+                     int formatFeatures, LoadSettings settings, Reader reader) {
+            super(context, io, recycler, streamFeatures, formatFeatures, settings, reader);
+        }
+
+        /** {@link #getObjectId()} does not report the anchor of a scalar value; the parser event has it. */
+        boolean anchoredScalar() {
+            return _lastEvent instanceof ScalarEvent scalar && scalar.getAnchor().isPresent();
+        }
+    }
+
+    private static Object value(YAMLParser p, JsonToken t, String kind, String path, Consumer<String> refusedAt) {
+        plainOnly(p, kind, path, refusedAt);
         return switch (t) {
-            case START_OBJECT -> mapping(p, text, kind, path, refusedAt);
-            case START_ARRAY -> sequence(p, text, kind, path, refusedAt);
+            case START_OBJECT -> mapping(p, kind, path, refusedAt);
+            case START_ARRAY -> sequence(p, kind, path, refusedAt);
             case VALUE_TRUE -> Boolean.TRUE;
             case VALUE_FALSE -> Boolean.FALSE;
             case VALUE_NULL -> null;

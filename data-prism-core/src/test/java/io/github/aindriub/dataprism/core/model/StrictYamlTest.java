@@ -385,14 +385,9 @@ class StrictYamlTest {
     }
 
     @Test
-    @DisplayName("bytes that are not well-formed UTF-8 are 'could not be read', so they cannot shift an anchor out of sight")
-    void malformedUtf8Refused() {
-        // C1 81 is an overlong 'A', which the YAML decoder alone would take as one character.
-        byte[] yaml = "a: ??\nb: &r x\n".getBytes(StandardCharsets.US_ASCII);
-        yaml[3] = (byte) 0xC1;
-        yaml[4] = (byte) 0x81;
-
-        assertThatThrownBy(() -> StrictYaml.readMapping(yaml, "test doc")).isInstanceOf(UncheckedIOException.class)
-                .hasMessage("test doc could not be read");
+    @DisplayName("an empty tagged value is a tag, not the anchor of the key after it")
+    void emptyTaggedValueBeforeAnchoredKeyIsATag() {
+        assertThatThrownBy(() -> read("a: !t\n&r b: 1\n")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("UNSUPPORTED_CONFIG_YAML: test doc uses an explicit tag at a; only plain YAML is accepted");
     }
 }
