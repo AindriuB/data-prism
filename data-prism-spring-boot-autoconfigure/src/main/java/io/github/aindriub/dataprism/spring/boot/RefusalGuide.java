@@ -306,7 +306,8 @@ final class RefusalGuide {
         sourceCode(hints, "INVALID_CHAINABLE_FIELD",
                 "@Chainable on a model component, the descriptor file, or the json-sources keys chainable and "
                     + "keyNamespace. Only an identifier may be chainable, and in a json-sources file only the "
-                    + "subject field: remove it from any other",
+                    + "subject field, when every name in its path is only letters, digits and _ and starts with no "
+                    + "digit. Otherwise remove chainable and keyNamespace",
                 "{identifier: true, chainable: true, keyNamespace: customer} # the subject field");
         sourceCode(hints, "SOURCE_MODEL_NOT_A_RECORD",
                 "the response model of the source, and every type inside it",
@@ -385,8 +386,11 @@ final class RefusalGuide {
                     + "record");
         jsonKey(hints, "INVALID_SOURCE_DESCRIPTION",
                 "description of a json-sources entry, or description() of your DataSourceAdapter. "
-                    + "alias-description and real-description differ, and each is one line of at most 240 letters, "
-                    + "digits and plain punctuation, with no URL, host name or personal data",
+                    + "alias-description and real-description differ; each is one line, not blank, of at most 240 "
+                    + "letters, digits and plain punctuation, with no URL, host name or personal data. entity-types: "
+                    + "[A-Za-z][A-Za-z0-9_-]{0,63}. input-keys: at most 8, [a-z][a-z0-9-]{0,31}. namespace-types: "
+                    + "input key to entity type. cost: low, medium or high. freshness: live, near_live, hourly, daily "
+                    + "or periodic. No duplicates",
                 "alias-description: Reference entries");
         jsonKey(hints, "SOURCE_DESCRIPTION_LEAKS_NAME",
                 "description.alias-description of a json-sources entry, or of your adapter's description(): it must "
@@ -742,10 +746,11 @@ final class RefusalGuide {
                     + "last: one in use keeps its id on every member",
                 "dataprism.hazelcast.security.name-key.key-id: name1 # or, if .next is the new one, its key-id");
         cluster(hints, "CLUSTER_KEY_MISMATCH",
-                "give this member a key the running cluster already holds, in "
-                    + "dataprism.hazelcast.security.cluster-key or its .next or .previous",
-                "dataprism.hazelcast.security.cluster-key.previous: {key-id: cluster1, environment-variable: "
-                    + "DATAPRISM_CLUSTER_KEY_OLD} # with the id it has in the cluster");
+                "give this member the running cluster's own key id and key as "
+                    + "dataprism.hazelcast.security.cluster-key itself. To change the key instead is a full restart "
+                    + "of every member, not a rolling one, and the cluster's state is lost",
+                "dataprism.hazelcast.security.cluster-key: {key-id: cluster1, environment-variable: "
+                    + "DATAPRISM_CLUSTER_KEY} # the running cluster's own id and key");
         sourceCode(hints, "CLUSTER_SETTINGS_MISMATCH",
                 "every PrivacyCluster your application wraps over one Hazelcast instance",
                 "wrap one instance with the same pause lease, clock skew tolerance and cluster keys");
@@ -773,7 +778,9 @@ final class RefusalGuide {
         property(hints, "INVALID_APPROVAL_QUORUM",
                 "dataprism.hazelcast.approval-minimum-members: more than half of the distinct "
                     + "dataprism.hazelcast.join.members and never above their number; with fewer, both sides of a "
-                    + "split cluster can use the same approval. With dataprism.hazelcast.join.mode: none, remove it. "
+                    + "split cluster can use the same approval. join.members must name every member, this one "
+                    + "included: add any missing one before this number is lowered. With "
+                    + "dataprism.hazelcast.join.mode: none, remove it. "
                     + "While approvals are in use each join.members entry must be countable: no wildcard, a range in "
                     + "the last octet only, a valid port",
                 "dataprism.hazelcast.approval-minimum-members: 2 # a majority of the members, never more than "
