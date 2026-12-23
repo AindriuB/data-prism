@@ -284,6 +284,16 @@ and the token must be mounted. The complete ServiceAccount, Role and
 RoleBinding are in the commented block at the end of
 `docker/multi-instance/kubernetes.yaml`. Set exactly one of the two properties.
 
+In both modes a member looks for the others on its own
+`dataprism.hazelcast.member.port`, whatever port the Service names. Every pod
+must therefore use the same port, and the `NetworkPolicy` must admit it;
+otherwise each pod runs alone, and startup does not refuse. If you change the
+port, change it in the `NetworkPolicy`, and also in the headless Service and the
+`containerPort`, so that the manifest stays true. If you set
+`-Dhazelcast.kubernetes.service-port`, remove it: it wins over this port. Then
+restart all pods together, not one by one: a pod on the new port does not find
+those on the old one, and the cluster's state, pauses included, is lost.
+
 ## Network isolation is your responsibility
 
 Member traffic is plaintext and unauthenticated in OSS Hazelcast 5.7.0. The

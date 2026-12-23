@@ -134,7 +134,9 @@ public record ClusterMembership(String clusterName, Join join, int port, String 
             }
             case Kubernetes k -> {
                 KubernetesConfig kube = joinConfig.getKubernetesConfig().setEnabled(true)
-                        .setProperty("namespace", k.namespace());
+                        .setProperty("namespace", k.namespace())
+                        // Without it discovery takes 5701, or the Service's port, and each pod runs alone.
+                        .setProperty("service-port", String.valueOf(port));
                 if (k.serviceName() != null && !k.serviceName().isBlank()) {
                     kube.setProperty("service-name", k.serviceName());
                 } else {
