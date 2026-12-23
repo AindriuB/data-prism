@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.core.refusal.RefusalCodes;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code "CODE: message"}); E2, the constants of every enum named {@code Code}; E1r, code-shaped tokens
  * in {@code src/main/resources}. {@code freeze/codes.txt} lists each extracted name with the surface it is
  * seen on ({@code <surface> <CODE>}, one line per surface). A name that appears in the code and not the list,
- * or the reverse, fails; so does a name with no surface, or a code-surface name that
+ * or the reverse, fails ({@code RefusalGuide.java} is not scanned); so does a name with no surface, or a code-surface name that
  * {@link RefusalCodes} would replace with {@code INVALID_REFUSAL_CODE}.
  *
  * <p>Regenerate with {@code -Dfreeze.write=<directory>}: names already listed keep their surfaces, new ones
@@ -52,6 +53,13 @@ class CodeSetFreezeTest {
     private static final Pattern E1R = Pattern.compile("(?<![A-Za-z0-9_])(" + NAME + ")(?![A-Za-z0-9_])");
     private static final Pattern COMMENTS = Pattern.compile("/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
     private static final Pattern CONSTANT = Pattern.compile("^\\s*(?:@\\w+\\s+)*([A-Z][A-Z0-9_]*)\\s*$");
+
+    /**
+     * Holds every startup code as a literal beside its hint. Scanned, it would hide a code whose last throw site
+     * has gone.
+     */
+    private static final Path LEFT_OUT = Path.of("data-prism-spring-boot-autoconfigure", "java", "io", "github",
+            "aindriub", "dataprism", "spring", "boot", "RefusalGuide.java");
 
     @Test
     void theCodesInTheCodeAreExactlyTheCodesInTheFrozenList() throws IOException {
@@ -105,11 +113,27 @@ class CodeSetFreezeTest {
         assertThat(javaCodes(text)).contains("MADE_UP_AREA_UNRESOLVED", "MADE_UP_AREA_WEAK");
     }
 
+    @Test
+    void exactlyOneSourceFileIsLeftOutOfTheExtraction() throws IOException {
+        List<Path> left = new ArrayList<>(MainSources.all().stream().map(CodeSetFreezeTest::pathOf).toList());
+        left.removeAll(scanned().stream().map(CodeSetFreezeTest::pathOf).toList());
+
+        assertThat(left).containsExactly(LEFT_OUT);
+    }
+
     // ---- extraction ---------------------------------------------------------------------------------
+
+    private static Path pathOf(MainSources.Source source) {
+        return Path.of(source.module()).resolve(source.relative());
+    }
+
+    private static List<MainSources.Source> scanned() throws IOException {
+        return MainSources.all().stream().filter(source -> !pathOf(source).equals(LEFT_OUT)).toList();
+    }
 
     static Set<String> extract() throws IOException {
         Set<String> codes = new TreeSet<>();
-        for (MainSources.Source source : MainSources.all()) {
+        for (MainSources.Source source : scanned()) {
             if (source.isJava()) {
                 codes.addAll(javaCodes(source.text()));
             } else {

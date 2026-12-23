@@ -48,6 +48,20 @@ class DataPrismAutoConfigurationTest {
     @Test void boots_a_minimal_reviewed_context() {
         context.run(result -> assertThat(result).hasNotFailed());
     }
+    @Test void an_unknown_profile_is_refused_naming_the_property() {
+        context.withPropertyValues("dataprism.privacy.profile=NOT-BUNDLED").run(result ->
+                assertThat(rootCause(result.getStartupFailure()))
+                        .hasMessageStartingWith("UNKNOWN_PRIVACY_PROFILE: dataprism.privacy.profile"));
+    }
+    @Test void a_source_with_no_base_url_is_refused_with_a_code() {
+        context.withPropertyValues("dataprism.sources.orphan.timeout=2s").run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(rootCause(result.getStartupFailure()))
+                    .isInstanceOf(DataPrismConfigurationException.class)
+                    .hasMessageStartingWith("INVALID_SOURCE_URL:")
+                    .hasMessageContaining("orphan");
+        });
+    }
     /**
      * This is the case task 39 closes: a non-web application at the default
      * {@code dataprism.transport.mode=HTTP} previously started successfully with
