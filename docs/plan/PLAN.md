@@ -497,7 +497,6 @@ Open, none with a brief yet:
 ##### 329 follow-ups (merge `f13b1168`, 2026-12-22)
 
 - In briefs: f-643c (moot once 331 refuses those names) in 331; f-d2n9 in 332.
-- f-ryjr (NOTE), no brief: a `fields:` key is the one configured text a `JSON_PATH_*` refusal repeats, and a filter key can hold data; 279 prints it now.
 
 ##### 327 follow-ups (merge `a9954dc0`, 2026-12-21)
 
@@ -624,11 +623,16 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 - PR #269 Lows: stale #268 references; the 321 nothing-published check; the `test -z` greps; 315's "stack" check.
 - Dependabot #276 (docs-site/requirements.txt: mkdocs-material 9.8.1, mkdocs-include-markdown-plugin 7.3.1, mkdocs-llmstxt 0.5.1, pymdown-extensions 13.0) supersedes the closed #245 and is deferred to 0.9 under D3, with #244 and #247 (#229 is no longer open; on 2026-12-15 the open Dependabot PRs are #283, #276, #247 and #244). When taken up, update the "Material 9.7.7" allowlist comment in .github/workflows/pages.yml and check_site.py's check_no_third_party_scripts.
 
-##### 279 follow-ups (merge `ca1370e4`, 2026-12-23)
+##### 279 follow-ups (merges `ca1370e4` and `803a6a24`, 2026-12-23)
 
 - **f-jx2x needs its own task, proposed for 0.9.0; the owner decides.** `dataprism.hazelcast.member.port` is not passed to Kubernetes discovery (`ClusterMembership.java:141`), so with `service-dns` and a port other than 5701 members never join: each pod has its own pauses, read budgets and rate limits, and nothing refuses. On `main` before 279. Fix: set `service-port` to the member port, with a test. f-k08q goes with it: the `CLUSTER_PORT_SHARED` hint leads there on Kubernetes.
 - f-m4yq (P3, on `main` before 279): `DUPLICATE_CALLER_CLAIM` is never raised, because `Set.of` throws first (`DataPrismPropertiesValidator.java:662`), so the operator sees a raw stack trace.
 - f-060e and f-ee22: in 281's brief.
+- f-cbb8 (P3): a quoted empty key at the root of a `json-sources:` file is not named in `Where:`.
+- f-ts9f (P3): the refusal index's introduction leaves out that `Where:` can be a class name.
+- f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
+- f-f1fv (NOTE): one server IT method starts the server for two codes.
+- f-9tfw (NOTE): no test holds that `where` stays empty for an unknown `tls` key with no location.
 
 Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
 

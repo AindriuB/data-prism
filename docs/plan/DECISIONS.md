@@ -549,3 +549,4 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 - **279 D12 (orchestrator, delegated):** all 229 hints are swept against D10, one code at a time, because two reviews kept finding new ones.
 - **279 D13 (owner, 2026-12-23, round cap):** fix f-875t, then one full review in which only a leak, or a hint that gives up a protection without saying so, blocks.
 - **279 D14 (owner, 2026-12-23; replaces D13):** fix f-as6h, then a closing full review in which only a leak, or a defect in the code or tests, blocks; every finding on a hint's text is then a follow-up.
+- **279 D15 (owner, 2026-12-23; the form of `where` by the orchestrator):** 306-1 is fixed in 279 before the merge: the `where` of three `json-sources:` YAML refusals names the key's path, and the other five readers' exceptions stay as they are. Rejected: merging first and fixing it in a task of its own; printing the message.

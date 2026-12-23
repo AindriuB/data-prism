@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 330 has merged
 **Depends on:** 330 (adds conditions to the `INVALID_DECLARED_SOURCE` register row and `docs/extending.md`), 329 (adds the connector codes and the core exception type this task renders; both edit `codes.txt` and the register), 328 (both edit the register). Already merged: 260, 261, 273, 275, 276, 277, 278, 323, 325, 327
 **Wave:** 19 (0.9 starter onboarding; filed 2026-10-23; refreshed 2026-12-22 against `main` at 3a92f502 and 328 at a79f3fd1)
-**Decisions:** what a refusal must say, and that it never echoes a secret, are owner decisions made in the spec, section 3. D1, D4, D6, D7 and D9 to D12 below are decided (2026-12-22), and D13 and D14 (2026-12-23). D2, D3, D5 and D8 concern only the connector and are in 329.
+**Decisions:** what a refusal must say, and that it never echoes a secret, are owner decisions made in the spec, section 3. D1, D4, D6, D7 and D9 to D12 below are decided (2026-12-22), and D13 to D15 (2026-12-23). D2, D3, D5 and D8 concern only the connector and are in 329.
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/DataPrismConfigurationException.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/DataPrismConfigurationFailureAnalyzer.java
@@ -19,10 +19,12 @@
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/DataPrismAutoConfigurationTest.java *(insertions only: D7's test)*
 - data-prism-server/src/test/java/io/github/aindriub/dataprism/server/ConfigurationRefusalMessageIT.java
 - data-prism-server/src/test/java/io/github/aindriub/dataprism/server/ConfiguredJsonSourcesPackagingIT.java *(the invalid-catalogue assertion at :104 only: it reads the raw message, which is no longer printed)*
-- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSources.java *(the `where` of the YAML syntax refusal in `read`, and `syntaxErrorAt`, only: D9)*
-- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/JsonSourceStartupRefusalTest.java *(the `where` assertions of `syntaxErrorGivesTheLine` and `parserFailureWithNoLocationGivesNoLine` only: D9)*
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSources.java *(the `where` of the YAML syntax refusal in `read`, and `syntaxErrorAt`: D9; and the `where` of the three codes of D15: `read`, `coded` and `onlyKeys` with its callers)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/JsonSourceStartupRefusalTest.java *(the `where` assertions of `syntaxErrorGivesTheLine` and `parserFailureWithNoLocationGivesNoLine`: D9; the `where` of the rows of D15's three codes, and new rows for them)*
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/StrictYaml.java *(only what hands the path of a duplicate key or an unsupported construct to the caller: D15)*
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/model/StrictYamlTest.java *(insertions only: D15)*
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/refusal/StartupRefusalException.java *(the Javadoc of `where()` only: D9)*
-- docs/configuration.md *(the "Startup refusal index" section, :1294-1370, only)*
+- docs/configuration.md *(the "Startup refusal index" section, :1294-1370, only; its introduction also for D15 and 306-2)*
 - data-prism-architecture/src/test/resources/freeze/codes.txt *(insertions only: the `startup` lines of AC11)*
 - data-prism-architecture/src/test/java/io/github/aindriub/dataprism/architecture/freeze/CodeSetFreezeTest.java *(leave `RefusalGuide.java` out of the extraction, and its test, only: D11, f-mefs)*
 - docs/plan/design/contract-register.md *(insertions only, in section 3.5; and its sentence on what `where()` holds: D9, f-26d4)*
@@ -45,7 +47,7 @@ Today a refused startup prints the code and "see docs/configuration.md" (`DataPr
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
 ## Decisions (all decided 2026-12-22)
-D1, D4, D13 and D14 by the owner; D6, D7 and D9 to D12 by the orchestrator under the owner's delegation. The number D8 is 329's.
+D1, D4 and D13 to D15 by the owner (the form of D15's `where` by the orchestrator); D6, D7 and D9 to D12 by the orchestrator under the owner's delegation. The number D8 is 329's.
 
 | | Decided | Why, and what was rejected |
 |---|---|---|
@@ -59,6 +61,7 @@ D1, D4, D13 and D14 by the owner; D6, D7 and D9 to D12 by the orchestrator under
 | D12 | Round 2 sweeps all 229 hints against D10, one code at a time, and records what it checked. Reading of the rules: where a setting has a weaker and a stronger value, the place names each value and what the weaker one gives up. Where a code refuses two settings against each other, the place names both and the relation, and the example is not the value that can have been refused. A fix that needs another setting removed or added says so. A next refusal is allowed only where its own block names the setting that is missing (f-ten5, follow-up). | Two reviews found 12 and then 8 blocking hints, the second lot in hints the first did not name. Another round on the named ones alone would leave the rest to a third review. A test that starts a context for each code was rejected for the branch: about 180 starts, for text; the sweep does it once, as a probe. |
 | D13 | Decided by the owner at the round cap (2026-12-23): fix f-875t (`INVALID_CLUSTER_MEMBERS`), then one last full review. In that review only a leak, or a hint that gives up a protection without saying so, blocks. Any other finding on a hint is a follow-up. | Four reviews blocked on 12, 8, 4 and 1 hints, and none found a leak. Merging with the gap was rejected: the example can switch off approval protection without a word. |
 | D14 | Decided by the owner on 2026-12-23, after that review: fix f-as6h (`CLUSTER_PORT_SHARED`), then a closing full review in which only a leak, or a defect in the code or the tests, blocks. Every finding on a hint is then a follow-up, whatever it is. It replaces D13's rule. | A review of 229 pieces of advice can always find one more gap. Keeping D13's rule was rejected: it could go round again. |
+| D15 | Decided by the owner on 2026-12-23, after the external review of PR #306: 306-1 (P2) is fixed here, before the merge. The `where` of `DUPLICATE_CONFIG_KEY`, `UNSUPPORTED_CONFIG_YAML` and `UNKNOWN_CONFIG_KEY` from a `json-sources:` file names the key, as D9 does for the line. A refusal of the whole file reads `<location>, key <path>`, such as `…/depot-sources.yaml, key json-sources.customers.timeout`; with no location it is `key <path>`. An unknown key in a `description` or a `fields` entry is named after the block that `where` names today. Every name in the path passes `StrictYaml.shown`, and no value is ever in it. The path comes from the reader as a path, not cut out of the message. The type and message of every exception that the other five readers throw stay as they are. | Before this task the message in the stack trace named the key, and a JSON source is read before the context refresh, so no log line has it. Merging first and fixing it in a task of its own was offered and rejected. Printing the message was rejected in D4. |
 
 **Decided here (low stakes):**
 - Links use `site_url` (`mkdocs.yml:7`) plus `configuration/#<anchor>`. The site is not versioned; the Outcome says so. The anchor is `<a id="…">` in the code's index row, the code in lower case (a scratch mkdocs build accepts it).
@@ -67,7 +70,7 @@ D1, D4, D13 and D14 by the owner; D6, D7 and D9 to D12 by the orchestrator under
 - The literal `DataPrismConfigurationException: <CODE>` stays, so `publish-image.yml` is unchanged and left Owns. A code without a hint prints today's text.
 
 ## Acceptance
-- [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them. In a scratch copy each mutation fails a named test. M1: a made-up `startup` line in `codes.txt` (AC2). M2: one anchor removed from the docs (AC2). M3: the block prints `detail` (AC4). M4: `where` without the line (AC14). M5: the only throw site of a startup code changed to another listed code (AC16).
+- [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them. In a scratch copy each mutation fails a named test. M1: a made-up `startup` line in `codes.txt` (AC2). M2: one anchor removed from the docs (AC2). M3: the block prints `detail` (AC4). M4: `where` without the line (AC14). M5: the only throw site of a startup code changed to another listed code (AC16). M6: `where` without the key's path (AC17).
 - [ ] AC2 `RefusalGuideCoverageTest`: every `startup` code in `codes.txt` has a hint with a place, an example and an anchor, and no hint names another code. Each `dataprism.*` property is in the configuration metadata, or in `configuration-metadata-gaps.txt`.
 - [ ] AC3 For every startup code the analyser output contains the code, the place, the example and the full URL. The whole text is asserted for `MISSING_HMAC_KEY_REFERENCE`, `MISSING_AUDIT_SINK`, `MISSING_JWT_ISSUER` (273) and `JSON_PATH_RECURSIVE_DESCENT` (275).
 - [ ] AC4 Never echo. For every startup code, a sentinel in `detail` is absent from the analyser output. For the four value-carrying codes in Context, a start with a sentinel as the value leaves it out of the analyser output and out of the captured log.
@@ -82,6 +85,8 @@ D1, D4, D13 and D14 by the owner; D6, D7 and D9 to D12 by the orchestrator under
 - [ ] AC15 D10. Every hint that review round 1 names (f-pzaq, f-jebx, f-5t48, f-ne99, f-hycp, f-t4fs, f-9mg1, f-6z2v, f-751v, f-9hzm, f-28kg, f-s454, f-c070, f-15fx, f-2vd6) keeps the three rules, and its docs row says the same. The Outcome shows, for each changed example, that the start it was refused in is accepted once the example is applied. A row of `RefusalGuideCoverageTest` parses every `property` and `spring key` example, as printed, as YAML with a key that the place names; an example that says to remove a setting is exempt.
   Round 2 (D12) does the same for f-nssh, f-6xbp, f-ad06, f-2r4c, f-jsmk, f-pr79, f-tark, f-1ctq and f-x8pn, and for every other hint. The sweep table has one row per startup code: its causes, the values or settings the place must name, the refused start or input that was tried for each cause, the result with the example applied, and what was read where nothing could be started. The Outcome names the table and lists each hint that the sweep changed beyond the findings.
 - [ ] AC16 D11. `CodeSetFreezeTest` fails when the only throw site of a startup code goes, although the guide still names the code. A test of its own holds that exactly one source file is left out, so that a renamed guide fails and does not come back into the scan.
+- [ ] AC17 D15. For a duplicate key (in a source, nested, and at the root), an alias, an explicit tag, an anchor on a key, a mapping and a list, and an unknown key (at the root, under `tls`, in a source, in a `description` and in each kind of `fields` entry), `where` names the key's path after the file's location or the source, and holds no value: each planted value is absent from `where` and from the block. With no location, `where` is the key alone, but for an unknown key under `tls`, where it stays empty as before. `StrictYamlTest` and `RestSourcesYamlCharacterisationTest` pass with no existing assertion changed. M6: `where` without the path fails a named row.
+- [ ] AC18 306-2 and f-ryjr. The introduction of the "Startup refusal index" says what `where` now holds, and no longer says that no block prints a configured value: a key is shown as it is written, a `fields:` filter key included, so data does not belong in a key. The Javadoc of `where()` and the sentence on it in section 3.5 of the register say the same.
 
 AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
 
@@ -106,11 +111,16 @@ AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
   report: `data-prism-server/target/failsafe-reports/TEST-*ConfigurationRefusalMessageIT.xml`
   min-passing: 3  max-skipped: 0
   (Existing 2, AC7's among them; the missing timeout 1; 2 + 1 = 3.)
-- `yaml-line` test — AC14
+- `yaml-line` test — AC14, AC17
   run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*JsonSourceStartupRefusalTest.xml`
-  min-passing: 94  max-skipped: 0
-  (94 existing once 330 has merged, 70 + 24; two change an assertion and none is added.)
+  min-passing: 105  max-skipped: 0
+  (94 existing; AC17's 15 inputs, less the 4 that may have a row today, give 11: 94 + 11 = 105. A start with no location comes on top.)
+- `reader-unchanged` test — AC17
+  run: `./mvnw -B -pl data-prism-core,data-prism-integration-tests -am test -Dtest=StrictYamlTest,RestSourcesYamlCharacterisationTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-core/target/surefire-reports/TEST-*StrictYamlTest.xml`
+  min-passing: 25  max-skipped: 0
+  (Existing 25; new rows come on top.)
 - `freeze-guard` test — AC11, AC16
   run: `./mvnw -B -pl data-prism-architecture -am test -Dtest=CodeSetFreezeTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-architecture/target/surefire-reports/TEST-*CodeSetFreezeTest.xml`
@@ -120,8 +130,8 @@ AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
   run: `git diff --exit-code origin/main...HEAD -- .github/workflows/publish-image.yml`
 - `register-docs-and-outcome` read — AC9, AC11
   how: the reviewer reads the register, `codes.txt` (225 + 4 = 229 `startup` lines) and the Outcome against Context and AC9.
-- `red-first-and-mutations` read — AC1, AC15
-  how: the Outcome shows the new rows failing first and M1 to M5 each failing a named test; the reviewer re-runs M3 in a clone.
+- `red-first-and-mutations` read — AC1, AC15, AC17
+  how: the Outcome shows the new rows failing first and M1 to M6 each failing a named test; the reviewer re-runs M3 in a clone.
 - `module-verify` command — AC8, AC11
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests,data-prism-architecture -am verify`
 - `full-verify` command — AC8
@@ -133,15 +143,17 @@ AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
 - Versioned documentation. Splitting the Required column (281), and the refusal text that `docs/protect-your-own-api.md` quotes at :290-294 and :443 (281).
 
 ## Outcome
-Landed 2026-12-23 as merge `ca1370e4`, verified at `bf2cf4a72f3fe073654e7ea76143ed9a41d2f382`. Every startup code has a hint and a docs anchor. The links use the unversioned site, so they show the latest docs.
+Landed 2026-12-23 as merges `ca1370e4` (`bf2cf4a7`) and `803a6a24` (`f783e75a`), verified at `f783e75ac9aab2a2053df30661f1152124f239ae`. Every startup code has a hint and a docs anchor. The links use the unversioned site, so they show the latest docs.
 
-**Checks.** At `bf2cf4a7`: closing code review CLEAN (e-gssw); acceptance pass (e-6030), with AC8 met by the tester's run; tester pass (e-ffhx): `guide-coverage` 231, `analyser-output` 246, `missing-source-url` 31, `server-block` 4, `yaml-line` 94, `freeze-guard` 5, module and full verify 6,351 passed, 0 failed, 1 skipped (the opt-in `LinkTimingSoakTest`). One known Surefire message.
+**Checks.** At `f783e75a`: full code review CLEAN (e-vfqy); acceptance approved (e-gdx5), with AC8 met by the tester's run; tester pass (e-sj12): `guide-coverage` 231, `analyser-output` 246, `missing-source-url` 31, `server-block` 4, `yaml-line` 117, `reader-unchanged` 38 and 7, `freeze-guard` 5, module and full verify each 6,387 passed, 0 failed, 1 skipped (the opt-in `LinkTimingSoakTest`). The known Surefire message appeared in both builds and failed neither.
 
-**Reviews.** Six. They blocked on 12, 8, 4, 1 and 1 hints, and the last was clean. None found a leak. D13 and then D14 set what could still block.
+**Reviews.** Six on the branch blocked on 12, 8, 4, 1 and 1 hints, and the last was clean. None found a leak. D13 and then D14 set what could still block. The external review of PR #306 then found 306-1 (P2: the key's path was only in the message, which is no longer printed) and 306-2 (P3: the docs said that no block prints a configured value). Both are fixed (D15, AC17, AC18), and AC18 settles f-ryjr (from 329).
 
 **Red first (AC1)**, on the base code with empty stubs for `RefusalGuide` and `StartupRefusalFailureAnalyzer` (n-4gcv): `RefusalGuideCoverageTest` 230 of 230 failed; `DataPrismConfigurationFailureAnalyzerTest` 237 of 244 failed (the 7 that passed are 3 existing tests, 3 AC4 starts that already leaked nothing, and the code without a hint); the missing `base-url` test in `DataPrismAutoConfigurationTest` failed; `syntaxErrorGivesTheLine` failed; 3 of 6 server IT tests failed. In round 1 the new example row failed on the old examples (15 codes) and the one-file-left-out test failed with nothing left out (n-b7z7). The `tr-TR` locale row, the unknown-profile message row, the orphan name in the `base-url` row and the empty-location `where` assertion were added later and are proven by mutation only.
 
 **Mutations, in a scratch copy.** M1 and M2 fail `RefusalGuideCoverageTest`, and M1 also the analyser row; M3 fails the per-code, sentinel and AC4 tests; M4 fails `syntaxErrorGivesTheLine` and `startupRefuses`; M5 fails `CodeSetFreezeTest`, naming `INVALID_HAZELCAST_TTL`. Beyond M1 to M4 there were 36 single breaks: 35 fail a named test and one survives, returning the hint map mutable, which no production code writes to (n-m4j7).
+
+**Red first and mutations for D15** (n-ym43). 22 of 117 tests in `JsonSourceStartupRefusalTest` and 12 of 38 in `StrictYamlTest` failed first. M6 and 28 more single breaks each fail a named test.
 
 **Deviations.** A third `where` assertion changed in `JsonSourceStartupRefusalTest` (the file-is-not-YAML row), accepted as D9 requires it (n-e1aa). The connector is not on the autoconfigure test classpath, so AC14's analyser row throws the core type from an initializer and the two-file start is a test in `ConfigurationRefusalMessageIT`.
 
@@ -157,7 +169,7 @@ Landed 2026-12-23 as merge `ca1370e4`, verified at `bf2cf4a72f3fe073654e7ea76143
 The later rounds changed more hint text (four hints in round 3, then `INVALID_CHAINABLE_FIELD`, `INVALID_CLUSTER_MEMBERS` and `CLUSTER_PORT_SHARED`). Cluster property codes were probed through `validateCluster`, not a full start, and the three `SOURCE_MODEL_*` code-shape hints were checked by reading only (n-b7z7).
 
 **For 281's CHANGELOG (AC9).**
-1. A refused startup now prints `Refusal: <exception simple name>: <CODE>`, for a connector refusal also `Where: <source and key, or file location, or property>`, then `Set:`, `Example:` and `Read: https://aindriub.github.io/data-prism/configuration/#<code in lower case> (docs/configuration.md)`. The block never prints the exception's message. The four codes that only an application's own code can raise still print a stack trace (D6). A YAML syntax error in a `json-sources:` file ends `where` in `, at or after line N`.
+1. A refused startup now prints `Refusal: <exception simple name>: <CODE>`, for a connector refusal also `Where: <source and key, or file location, or property>`, then `Set:`, `Example:` and `Read: https://aindriub.github.io/data-prism/configuration/#<code in lower case> (docs/configuration.md)`. The block never prints the exception's message. The four codes that only an application's own code can raise still print a stack trace (D6). A YAML syntax error in a `json-sources:` file ends `where` in `, at or after line N`. For a `json-sources` file, `Where:` also names the key of a duplicate key, an unknown key, or an alias, anchor or tag, for example `Where: .../depot-sources.yaml, key json-sources.customers.timeout`. Keys are shown as written, so do not put data in a key.
 2. `dataprism.sources.<name>` with no `base-url` refuses `INVALID_SOURCE_URL` instead of a `NullPointerException`.
 3. The `UNKNOWN_PRIVACY_PROFILE` message no longer holds the configured value, so the log does not either.
 4. Repeated from 329: every connector startup refusal that configuration can reach has a code; the new codes are `JSON_SOURCE_BASE_URL_MISMATCH`, `JSON_SOURCE_PATH_INVALID`, `JSON_SOURCE_TLS_INVALID`, `JSON_SOURCE_TLS_UNUSABLE` and `JSON_SOURCE_FILE_UNREADABLE`; the new public type is `core.refusal.StartupRefusalException extends IllegalArgumentException`; refusals that were `IllegalStateException` or `UncheckedIOException` now have this type; a legacy oversight pause is a `DataPrismConfigurationException` with `LEGACY_OVERSIGHT_STATE`.
