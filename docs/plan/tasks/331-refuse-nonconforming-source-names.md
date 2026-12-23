@@ -47,14 +47,14 @@ Line numbers are at 8c0a2601 (329's head, which adds `core.refusal.StartupRefusa
 - **The connector also runs without the starter.** Its own orchestrator (`ConfiguredJsonSourcesAutoConfiguration.java:237-245`) then reaches `build` directly, so a plain `IllegalArgumentException` would surface with no type an analyser knows (run). With the starter, `CatalogWiring` builds the catalog first.
 - `CatalogWiring.catalogRefusal` (:144-153) reports any code it does not list as `INVALID_SOURCE_DESCRIPTION`.
 - **A lazy start would swallow the refusal** (run). `dataPrismCatalogSignals` (:236-251) resolves the catalog inside `catch (RuntimeException)`, so with `spring.main.lazy-initialization=true` the context starts. With the `getBean` call moved before the `try`, it refuses, and no other autoconfigure, connectors-rest or server unit test changed.
-- The analyser block prints no detail (279), but Spring's own WARN line prints this message, so the operator sees which source it is (run).
+- The analyser block never prints the message (279). It prints `where`, and only for the core type. The message of a failed bean method does reach the log: in Spring's WARN line, or, in a web application, in Boot's `Error starting Tomcat context` line (run with the starter, 2026-12-23).
 - **Nothing shipped is refused.** No example, compose file, YAML fixture, quickstart or doc uses such a name (whole tree scanned). Only the tests below do.
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Fixtures are invented; domains are `.invalid` or `.example`. Mutations run in a scratch copy.
 
 ## Decisions
 | | Decided by the planner within OD-C18 and OD-200-4 | Rejected |
 |---|---|---|
-| D1 | One check in `SourceCatalog.build`, before the duplicate and description checks. It names the first bad name in byte order and throws `StartupRefusalException` (an `IllegalArgumentException`), with `where` the shown name, as 329 does. `CatalogWiring` turns it into `DataPrismConfigurationException`, as it does its other refusals. Both run. | A check in `CatalogWiring` only: it misses the two routes above that do not use it. A plain `IllegalArgumentException`. One check per route. |
+| D1 | One check in `SourceCatalog.build`, before the duplicate and description checks. It names the first bad name in byte order and throws `StartupRefusalException` (an `IllegalArgumentException`), with `where` the shown name, as 329 does. `CatalogWiring` lets it through as it is, so that the block prints `Where: <name>` with the starter too (orchestrator, 2026-12-23). | Turning it into a `DataPrismConfigurationException`, as `CatalogWiring` does its other refusals: that type has no `where`, so the block would not name the source. A check in `CatalogWiring` only: it misses the two routes above that do not use it. A plain `IllegalArgumentException`. One check per route. |
 | D2 | The message shows the name as `StrictYaml.shown` does and states the rule, including "at most 64 characters": a longer name is shown cut to 64 and would look valid. | Showing no name: `catalog.md:781` says that only of the 0.8 log line, and the operator must know which source to rename. |
 | D3 | A lazy start refuses too: resolve the catalog outside the `catch`. Other catalog refusals (`MISSING_PAGING_KEY`, `SOURCE_DESCRIPTION_LEAKS_NAME`) then also refuse at a lazy startup, not at first use. | Leaving it: "refuses startup" would be false. |
 | D4 | The 64 cap is in this task. `DECISIONS.md:182` ties it to the refusal, it is safe only once longer names cannot start, and both changes rewrite the same tests. | A task of its own: same files edited twice; if it slipped, the freeze would fix 128. |
@@ -76,12 +76,12 @@ Line numbers are at 8c0a2601 (329's head, which adds `core.refusal.StartupRefusa
 ## Acceptance
 - [ ] AC1 `SourceCatalog.build` refuses with a `StartupRefusalException`, code `INVALID_SOURCE_NAME`, a name of 65 characters, one with an upper-case letter, one with a leading digit and one with an underscore. It accepts one of 64 characters.
 - [ ] AC2 Of two bad names the first in byte order is reported, whatever the registration order, and ahead of a duplicate name or a bad description. A 100-character name with a control character is shown as `StrictYaml.shown` shows it, in the message and in `where`, and the message says "at most 64 characters".
-- [ ] AC3 A context with a hand-written adapter bean of such a name fails with `DataPrismConfigurationException`, code `INVALID_SOURCE_NAME`, on a normal start and with `spring.main.lazy-initialization=true`.
+- [ ] AC3 A context with a hand-written adapter bean of such a name fails with `StartupRefusalException`, code `INVALID_SOURCE_NAME` and `where` the shown name, on a normal start and with `spring.main.lazy-initialization=true`.
 - [ ] AC4 A `json-sources:` file with the source `9customers`, or one of 65 letters, fails with `StartupRefusalException`, that code and `where` the shown name, in a context without the starter.
 - [ ] AC5 Every source label in the three schemas and in the `targetSources` items has `maxLength` 64, with no "64 from 0.9" comment. A label of 65 code points is refused as an argument and is never served; one of 64 is served and selected. The golden file differs only in those lines.
 - [ ] AC6 No WARN line counts source names: its text ("serves them all the same") would be false. The gauge, its `Metric` constant and `nonconformingNameCount()` are gone from the code, `enums.txt` and `docs/operations.md`; the register's row says that it was removed in 0.9.0. The other catalog gauges are registered as before.
 - [ ] AC7 The user pages in Owns state the refusal and the 64 cap and no longer speak of 0.8 or of a warning. The guide entry and its index row name all three places: `@DataPrismSource`, `DataSourceAdapter.sourceName()` and the `json-sources:` key. The register row is `shipped`, 0.9.0, for every route.
-- [ ] AC8 Red first: the rows of AC1 to AC4 and the changed cap tests fail on the base. In a scratch copy each mutation fails a named test. M1: the check is only in `CatalogWiring` (AC1). M2: the bound is 65 (AC1). M3: the first bad name in registration order (AC2). M4: the check runs after the description checks (AC2). M5: the name is shown uncut (AC2). M6: `catalogRefusal` does not list the code (AC3). M7: the catalog is resolved inside the `catch` (AC3, lazy). M8: `MAX_SOURCE_CHARS` stays 128 (AC5). M9: `MAX_TARGET_LABEL_CODE_POINTS` stays 128 (AC5).
+- [ ] AC8 Red first: the rows of AC1 to AC4 and the changed cap tests fail on the base. In a scratch copy each mutation fails a named test. M1: the check is only in `CatalogWiring` (AC1). M2: the bound is 65 (AC1). M3: the first bad name in registration order (AC2). M4: the check runs after the description checks (AC2). M5: the name is shown uncut (AC2). M6: `CatalogWiring` hands it to `catalogRefusal` (AC3). M7: the catalog is resolved inside the `catch` (AC3, lazy). M8: `MAX_SOURCE_CHARS` stays 128 (AC5). M9: `MAX_TARGET_LABEL_CODE_POINTS` stays 128 (AC5).
 - [ ] AC9 The Outcome gives the CHANGELOG line for 281, the removal of the gauge included, and says what a rename changes (`catalog.md:807`): the configuration keys, the name in the audit, the alias, and links already issued.
 - [ ] AC10 `./mvnw -B verify` passes.
 
@@ -98,7 +98,7 @@ Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 
 - `json-route` test — AC4
   run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*JsonSourceStartupRefusalTest.xml`
-  min-passing: 95  max-skipped: 0
+  min-passing: 118  max-skipped: 0
 - `wiring` test — AC3, AC6
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=CatalogConfigurationTest,LinkKeysHealthTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*.xml`

@@ -6,7 +6,7 @@ Shared list of tests that have failed without a code defect, with what is known.
 - `open`: not fixed, or never reproduced and no cause found.
 - `watch`: conditional; no failure seen.
 
-A test that passed with no change is never `fixed`. Last updated by the record of 326 (2026-12-19). Symptoms come from CI
+A test that passed with no change is never `fixed`. Last updated by the record of 279 (2026-12-23). Symptoms come from CI
 logs of failed runs (`gh run view <id> --log-failed`) unless a row says otherwise.
 
 | Test | Symptom | Status |
@@ -40,3 +40,4 @@ logs of failed runs (`gh run view <id> --log-failed`) unless a row says otherwis
 
 | `data-prism-integration-tests` Surefire fork hang (task 278) | The fork hung after `Surefire is going to kill self fork JVM`, with leftover non-daemon threads from a JDK `HttpServer` and Tomcat, once in a full verify on 278 at da3b56eb, 2026-12-18; the next full verify passed. | `open`: cause not found; same fork-exit family as the integration-tests Surefire fork exit row above. No change made here.Recurred locally on 326 at 84770992 (2026-12-19) after all 246 tests passed; the rerun passed. The 326 thread dump (see the fork exit row above) shows the `System.in` lock held by `data-prism-stdio-inbound-guard`; this run's cause is not proven the same. |
 | `PiiLogScanTest.linkSurfaceLeaksNothingIntoTheLog` (data-prism-integration-tests, `link-scans` execution) | `Expecting empty but was: ["456"]` at :1634, once in a local four-module verify at 84770992 (task 326, 2026-12-19); it passed alone and in the next full verify. | `open`: owner accepted it as unrelated to 326 (rig note n-gz7v). Likely cause, inferred because the failing capture was not kept (n-7g4e): the scan covers Spring Boot's startup timings ("initialization completed in N ms", "Started in 1.NNN seconds", "process running for 3.NNN"), which can read 123 or 456. The scenario never asks for subject 456. Follow-up in `tasks/322-flake-fix-and-guard-follow-ups.md`. |
+| `ConfiguredJsonSourcesPackagingIT.packagedServerStartsWithAConfiguredJsonSourceExtensionOnTheLoaderPath` (data-prism-server) | The packaged server had logged two lines when the test's 20 s start wait ended, once, in a local run at load average over 100 (task 279, 2026-12-22); the rerun and every later run passed. | `open`: owner accepted it on 2026-12-22 (rig note n-nxwn). The wait is real time and is unchanged on `main`. Follow-up in `tasks/322-flake-fix-and-guard-follow-ups.md`: lengthen the wait. |

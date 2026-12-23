@@ -22,14 +22,14 @@
 
 ## Context
 Line numbers are at 8c0a2601 (329's head). "Run" means a scratch copy compiled and tested outside the repository on 2026-12-22 (Jackson 3.1.8, snakeyaml-engine 3.0.1), without Maven.
-- **Cause.** `plainOnly` (`StrictYaml.java:149-157`) asks `YAMLParser.getObjectId()`, which reports the anchor of a key, a mapping and a list but not of a scalar value.
+- **Cause.** `plainOnly` (`StrictYaml.java:149-157`) asks `YAMLParser.getObjectId()` (since 279 it also takes a `Consumer<String> refusedAt` and hands it the key's path before it throws), which reports the anchor of a key, a mapping and a list but not of a scalar value.
 - **Two ways to see it** (both run). `currentTokenLocation().getCharOffset()` points at the `&` of an anchored scalar in every style; a plain scalar cannot start with `&`. The offset counts code points, not Java chars. The other is the anchor of the snakeyaml-engine event in the parser's protected `_lastEvent`, which needs a subclass. The first uses public API only, so the planner prefers it; the choice is the implementer's.
 - **All six readers go through `StrictYaml.readMapping`**, so one fix reaches them all:
 
 | Reader | Reads | What the caller sees |
 |---|---|---|
 | `ModelDescriptors.java:39` | `dataprism.privacy.descriptor-file` | `IllegalArgumentException` starting with the code; Spring reports `INVALID_MODEL_DESCRIPTOR_FILE` with it as the cause |
-| `ConfiguredJsonSources.java:142` | the `json-sources:` file | 329's `StartupRefusalException`, code `UNSUPPORTED_CONFIG_YAML`, `where` the file, no cause |
+| `ConfiguredJsonSources.java:142` | the `json-sources:` file | 329's `StartupRefusalException`, code `UNSUPPORTED_CONFIG_YAML`, `where` the file and the key (`<location>, key <path>`, 279 D15), no cause |
 | `PrivacyProfiles.java:37` | the bundled profiles, or `fromYaml` | `IllegalArgumentException` starting with the code |
 | `VocabularyRegistry.java:176` | the bundled vocabularies, or `load` | the same |
 | `SecurityPolicy.java:52` | `fromYaml` | the same |
@@ -74,8 +74,8 @@ Existing counts were taken by running the classes at 8c0a2601.
 - `core-readers` test — AC1, AC2, AC3, AC4
   run: `./mvnw -B -pl data-prism-core -am test -Dtest=StrictYamlTest,ModelDescriptorsStrictKeysTest,PrivacyProfilesTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-core/target/surefire-reports/TEST-*.xml`
-  min-passing: 102  max-skipped: 0
-  (`StrictYamlTest` 43 = 25 + 11 for AC1 + 3 for AC2 + 4 for AC3, `ModelDescriptorsStrictKeysTest` 24 = 23 + 1, `PrivacyProfilesTest` 35 = 34 + 1.)
+  min-passing: 115  max-skipped: 0
+  (`StrictYamlTest` 56 = 38 since 279 + 11 for AC1 + 3 for AC2 + 4 for AC3, `ModelDescriptorsStrictKeysTest` 24 = 23 + 1, `PrivacyProfilesTest` 35 = 34 + 1.)
 - `vocabulary-reader` test — AC4
   run: `./mvnw -B -pl data-prism-pseudonymisation -am test -Dtest=VocabularyRegistryTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-pseudonymisation/target/surefire-reports/TEST-*VocabularyRegistryTest.xml`

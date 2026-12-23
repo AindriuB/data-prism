@@ -20,20 +20,8 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
 class DataPrismConfigurationFailureAnalyzer extends AbstractFailureAnalyzer<DataPrismConfigurationException> {
     @Override
     protected FailureAnalysis analyze(Throwable rootFailure, DataPrismConfigurationException cause) {
-        // The simple class name + code alone, never cause.getMessage() or cause.toString():
-        // both include the constructor's detail text, which some call sites populate with a
-        // configured value (see the class javadoc above). This still yields the literal
-        // "DataPrismConfigurationException: <CODE>" the publish workflow's smoke check greps
-        // for; the detail text after it is simply never reproduced here.
-        String description = String.format(
-                "Data Prism refused to start: a required piece of deployment configuration is "
-                        + "missing, invalid, or unsafe.%n%nRefusal: %s: %s",
-                cause.getClass().getSimpleName(), cause.code());
-        String action = String.format(
-                "Supply the configuration this refusal names. See the deployment contract in "
-                        + "docs/configuration.md for what `%s` requires, and docs/quickstart.md for a "
-                        + "runnable, fully-configured demo to compare against.",
-                cause.code());
-        return new FailureAnalysis(description, action, cause);
+        // Never getMessage(): the detail can hold a configured value. The publish workflow greps the
+        // block for "DataPrismConfigurationException: <CODE>".
+        return RefusalGuide.analysis(cause, cause.code(), "");
     }
 }

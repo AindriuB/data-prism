@@ -21,7 +21,7 @@ final class DeclaredSourceRefusal {
     private DeclaredSourceRefusal() {
     }
 
-    /** @param where the source and key; empty where the caller does not know the source and {@link #at} adds it */
+    /** @param where the source and key; a caller that does not know the source leaves it for {@link #at} to add */
     static StartupRefusalException of(String code, String where, String message) {
         return new StartupRefusalException(code, where, message);
     }

@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,8 +65,8 @@ class DeclaredStartupRefusalTest {
     static Stream<Row> other() {
         return Stream.of(
                 row("static header", Fixtures.MethodHeaderByValue.class, "SOURCE_HEADER_NOT_ALLOWED", "loans"),
-                row("probe path outside base-url", Fixtures.RootPathVariable.class, "INVALID_DECLARED_SOURCE", "loans",
-                        "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED/.."),
+                row("probe path outside base-url", Fixtures.RootPathVariable.class, "INVALID_DECLARED_SOURCE",
+                        "loans base-url", "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED/.."),
                 row("upper-case scheme", Fixtures.RecordLoan.class, "INVALID_SOURCE_URL", "loans base-url",
                         "dataprism.sources.loans.base-url=HTTPS://api.example.invalid/PLANTED"),
                 row("correlation header, record route", Fixtures.RecordLoan.class, "INVALID_CORRELATION_HEADER",
@@ -74,13 +75,156 @@ class DeclaredStartupRefusalTest {
                 row("correlation header, interface route", Fixtures.GetWithQueryParam.class,
                         "INVALID_CORRELATION_HEADER", "dataprism.correlation.outbound.header",
                         "dataprism.correlation.outbound.header=PLANTED header"),
-                row("unparseable contentType", UnparseableContentType.class, "INVALID_DECLARED_SOURCE", "loans"),
-                row("unparseable accept", UnparseableAccept.class, "INVALID_DECLARED_SOURCE", "loans"),
+                row("unparseable contentType", UnparseableContentType.class, "INVALID_DECLARED_SOURCE",
+                        "loans startup probe (InvalidMediaTypeException)"),
+                row("unparseable accept", UnparseableAccept.class, "INVALID_DECLARED_SOURCE",
+                        "loans startup probe (InvalidMediaTypeException)"),
                 row("refused subject header name", CredentialSubjectHeader.class, "SOURCE_HEADER_NOT_ALLOWED",
                         "loans"),
                 // A blank name leaves only the class to name; its end is what tells classes apart.
                 row("blank name", BlankName.class, "INVALID_SOURCE_NAME",
                         "..." + BlankName.class.getName().substring(BlankName.class.getName().length() - 61)));
+    }
+
+    /** What the startup probe refuses: {@code where} names the part of the declaration at fault. */
+    static Stream<Row> probe() {
+        return Stream.of(
+                probed("record constructor", ConstructorRefuses.class, "@RequestBody constructor"),
+                probed("lost @PathVariable", LostPathVariable.class, "@PathVariable"),
+                probed("String body", StringBodyNotPlain.class, "@RequestBody Content-Type"),
+                probed("form", FormInUrl.class, "@RequestParam Content-Type"),
+                probed("US-ASCII record body", UsAsciiRecord.class, "@RequestBody Content-Type"),
+                probed("disagreeing types", DisagreeingTypes.class, "@RequestBody Content-Type"),
+                probed("unreadable type", UnreadableType.class, "@RequestBody Content-Type"),
+                probed("dot segment in the url", DotSegmentUrl.class, "url"),
+                probed("url outside base-url", UrlOutsideBase.class, "url",
+                        "dataprism.sources.loans.base-url=https://api.example.invalid/PLANTED"),
+                probed("unfilled variable", UnfilledVariable.class, "startup probe (IllegalArgumentException)"),
+                probed("no converter", NoConverter.class, "startup probe (RestClientException)"),
+                probed("unwritable record", UnwritableRecord.class,
+                        "startup probe (HttpMessageNotWritableException)"),
+                probed("failure with no name", NamelessFailure.class, "startup probe"),
+                // The name is cut to 64 characters, as StrictYaml shows any name.
+                probed("failure with a long name", LongNamedFailure.class,
+                        "startup probe (" + LongNameOfAFailureThatIsCutBecauseItIsLongerThanSixtyFourCharacters.class
+                                .getSimpleName().substring(0, 64) + ")"));
+    }
+
+    private static Row probed(String name, Class<?> declared, String part, String... properties) {
+        return row(name, declared, "INVALID_DECLARED_SOURCE", "loans " + part, properties);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface ConstructorRefuses {
+        @PostExchange(url = "/PLANTED", contentType = "application/vnd.PLANTED+json")
+        Fixtures.Loan lookup(@RequestBody Fixtures.StrictQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface LostPathVariable {
+        @GetExchange("/PLANTED")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface StringBodyNotPlain {
+        @PostExchange(url = "/PLANTED", contentType = "application/PLANTED")
+        Fixtures.Loan lookup(@RequestBody String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface FormInUrl {
+        @PostExchange(url = "/PLANTED", contentType = "application/x-www-form-urlencoded;v=PLANTED")
+        Fixtures.Loan lookup(@RequestParam("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UsAsciiRecord {
+        @PostExchange(url = "/PLANTED", contentType = "application/json;charset=US-ASCII;v=PLANTED")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface DisagreeingTypes {
+        @PostExchange(url = "/PLANTED", contentType = "application/json;v=PLANTED",
+                headers = "Content-Type=application/json;charset=ISO-8859-1")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnreadableType {
+        @PostExchange(url = "/PLANTED", contentType = "application/json",
+                headers = "Content-Type=application/json;charset=PLANTED")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface DotSegmentUrl {
+        @GetExchange("/PLANTED/../{id}")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    /** With no leading slash the url runs on from the last segment of base-url. */
+    @DataPrismSource(name = "loans")
+    interface UrlOutsideBase {
+        @GetExchange("PLANTED/{id}")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnfilledVariable {
+        @GetExchange("/PLANTED/{region}/{id}")
+        Fixtures.Loan lookup(@PathVariable("id") String id);
+    }
+
+    @DataPrismSource(name = "loans")
+    interface NoConverter {
+        @PostExchange(url = "/PLANTED", contentType = "text/plain;v=PLANTED")
+        Fixtures.Loan lookup(@RequestBody Fixtures.LoanQuery query);
+    }
+
+    record Unwritable(String loanId) {
+        @Override
+        public String loanId() {
+            throw new IllegalStateException("PLANTED");
+        }
+    }
+
+    @DataPrismSource(name = "loans")
+    interface UnwritableRecord {
+        @PostExchange("/PLANTED")
+        Fixtures.Loan lookup(@RequestBody Unwritable query);
+    }
+
+    /** Jackson passes an Error on as it is, so these reach the probe under their own class. */
+    record Nameless(String loanId) {
+        @Override
+        public String loanId() {
+            throw new AssertionError() {
+            };
+        }
+    }
+
+    @DataPrismSource(name = "loans")
+    interface NamelessFailure {
+        @PostExchange("/PLANTED")
+        Fixtures.Loan lookup(@RequestBody Nameless query);
+    }
+
+    static final class LongNameOfAFailureThatIsCutBecauseItIsLongerThanSixtyFourCharacters extends AssertionError {
+    }
+
+    record LongNamed(String loanId) {
+        @Override
+        public String loanId() {
+            throw new LongNameOfAFailureThatIsCutBecauseItIsLongerThanSixtyFourCharacters();
+        }
+    }
+
+    @DataPrismSource(name = "loans")
+    interface LongNamedFailure {
+        @PostExchange("/PLANTED")
+        Fixtures.Loan lookup(@RequestBody LongNamed query);
     }
 
     @DataPrismSource(name = "loans")
@@ -108,7 +252,7 @@ class DeclaredStartupRefusalTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource({"codes", "other"})
+    @MethodSource({"codes", "other", "probe"})
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
     void startupRefuses(Row row) {
         assertRefused(row);

@@ -6,11 +6,14 @@ import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.policy.GeneralizationRule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -279,5 +282,49 @@ class StrictYamlTest {
     void keyTagLeavesPlainText() {
         assertThat(read("!!str key: v\n")).containsOnlyKeys("key");
         assertThat(read("!custom key: v\n")).containsOnlyKeys("key");
+    }
+
+    /** What the reader hands over for {@code yaml}, once per call, with the message it then throws. */
+    private static List<String> refusedAt(String yaml) {
+        List<String> out = new ArrayList<>();
+        assertThatThrownBy(() -> StrictYaml.readMapping(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), "test doc", out::add))
+                .satisfies(e -> assertThatThrownBy(() -> read(yaml)).hasSameClassAs(e).hasMessage(e.getMessage()));
+        return out;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "duplicate key at the root|a: 1\\na: PLANTED\\n|a",
+            "duplicate key in a nested map|x:\\n  y:\\n    k: 1\\n    k: PLANTED\\n|x.y.k",
+            "duplicate key in a list item|x:\\n  - k: 1\\n  - k: 1\\n    k: PLANTED\\n|x[1].k",
+            "alias|a:\\n  b: *PLANTED\\n|a.b",
+            "alias in a list|a: [x, *PLANTED]\\n|a[1]",
+            "explicit tag|a:\\n  b: !PLANTED x\\n|a.b",
+            "anchor on a mapping|a: &PLANTED\\n  k: 1\\n|a",
+            "anchor on a list|a: &PLANTED [1]\\n|a",
+            "anchor on a key|x:\\n  j: 1\\n  &PLANTED k: v\\n|x.k",
+            "anchor on a key at the root|&PLANTED key: v\\n|key",
+            "anchor on the root mapping|&PLANTED\\na: 1\\n|''"})
+    @DisplayName("a refused key or construct is handed over as a path, with the refusal unchanged")
+    void refusedPathIsHandedOver(String name, String yaml, String path) {
+        assertThat(refusedAt(yaml.replace("\\n", "\n"))).containsExactly(path);
+    }
+
+    @Test
+    @DisplayName("every name in a path that is handed over is cut to 64 characters and has control characters replaced")
+    void refusedPathIsSanitised() {
+        String key = "\"a\\nb" + "x".repeat(100) + "\"";
+        String shown = "a?b" + "x".repeat(61);
+        assertThat(refusedAt(key + ":\n  " + key + ": 1\n  " + key + ": 2\n")).containsExactly(shown + "." + shown);
+        assertThat(refusedAt(key + ":\n  &r " + key + ": 1\n")).containsExactly(shown + "." + shown);
+    }
+
+    @Test
+    @DisplayName("a refusal that is about no key hands nothing over")
+    void refusalOfTheDocumentHandsNothingOver() {
+        assertThat(refusedAt("a: 1\n---\nb: 2\n")).isEmpty();
+        assertThat(refusedAt("a: [1\n")).isEmpty();
+        assertThat(refusedAt("- 1\n")).isEmpty();
     }
 }

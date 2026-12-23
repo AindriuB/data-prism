@@ -539,3 +539,17 @@ The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `ta
 - **332 D1 (planner, to match `docs/configuration.md`):** one check in `StrictYaml` refuses an anchored scalar with the existing `UNSUPPORTED_CONFIG_YAML`, showing neither the anchor nor the value.
 - **332 D2 (planner):** a scalar with both an anchor and a tag is reported as an anchor.
 
+## Decisions of 2026-12-22 and 2026-12-23 (task 279)
+
+D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-startup-refusals-name-the-fix.md`.
+
+- **279 D9 (orchestrator, under the owner's delegation):** the block never prints the message (329 D4 stands), so the line of a YAML syntax error goes into `where`, and the `JSON_SOURCE_TLS_UNUSABLE` hint covers its four causes.
+- **279 D10 (orchestrator, delegated):** a hint is safe (it says what a weaker fix gives up), works as printed, and covers the causes the block hides.
+- **279 D11 (orchestrator, delegated):** `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan, since the guide's literals hid a code whose last throw site had gone.
+- **279 D12 (orchestrator, delegated):** all 229 hints are swept against D10, one code at a time, because two reviews kept finding new ones.
+- **279 D13 (owner, 2026-12-23, round cap):** fix f-875t, then one full review in which only a leak, or a hint that gives up a protection without saying so, blocks.
+- **279 D14 (owner, 2026-12-23; replaces D13):** fix f-as6h, then a closing full review in which only a leak, or a defect in the code or tests, blocks; every finding on a hint's text is then a follow-up.
+- **279 D15 (owner, 2026-12-23; the form of `where` by the orchestrator):** 306-1 is fixed in 279 before the merge: the `where` of three `json-sources:` YAML refusals names the key's path, and the other five readers' exceptions stay as they are. Rejected: merging first and fixing it in a task of its own; printing the message.
+- **279 D16 (owner, 2026-12-23; the form of `where` by the orchestrator):** f-v28m is fixed in 279 before the merge: the `where` of what the startup probe refuses names the part at fault. The rule of D14 holds for external reviews too. Rejected: merging first and fixing it in a task of its own; printing the message.
+- **279 D17 (owner, 2026-12-23):** 279 merges with f-9vkn as a residual, and 333 fixes the cause on all three routes before 0.9.0. Rejected: correcting the `where` first; fixing the cause in 279.
+- **333 D1 and D4 (orchestrator, delegated, 2026-12-23):** the path of `base-url`, and a `%XX` in the `path` of a record or JSON source, are sent as written. Rejected: refusing them at startup; decoding first; leaving `path` and documenting it.
