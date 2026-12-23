@@ -115,13 +115,17 @@ class DataPrismConfigurationFailureAnalyzerTest {
         assertWholeText(new DataPrismConfigurationException("MISSING_HMAC_KEY_REFERENCE", SENTINEL), null,
                 "property dataprism.privacy.hmac-key.key-id, with exactly one of "
                         + "dataprism.privacy.hmac-key.environment-variable and dataprism.privacy.hmac-key.provider-reference",
-                "dataprism.privacy.hmac-key.environment-variable: DATAPRISM_HMAC_KEY", "missing_hmac_key_reference");
+                "dataprism.privacy.hmac-key: {key-id: privacy1, environment-variable: DATAPRISM_HMAC_KEY} # and no "
+                        + "provider-reference beside it", "missing_hmac_key_reference");
     }
 
     @Test
     void theWholeTextForAMissingAuditSink() {
         assertWholeText(new DataPrismConfigurationException("MISSING_AUDIT_SINK", SENTINEL), null,
-                "property dataprism.audit.sink", "dataprism.audit.sink: slf4j", "missing_audit_sink");
+                "property dataprism.audit.sink: hash-chained, slf4j or approved-sink. hash-chained writes a tamper-evident "
+                        + "chain and needs dataprism.audit.file-path or dataprism.audit.directory; slf4j writes log lines "
+                        + "with no chain; approved-sink is your own AuditSink bean",
+                "dataprism.audit: {sink: hash-chained, file-path: /var/log/dataprism/audit.log}", "missing_audit_sink");
     }
 
     @Test
