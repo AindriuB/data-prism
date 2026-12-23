@@ -205,8 +205,10 @@ final class OutboundHeaderGuard implements ClientHttpRequestFactory {
             String message = dotSegment
                     ? owner + " sends a request path with a dot segment; declare the full path without relative segments"
                     : owner + " sends a request outside its base-url; the host and path prefix come from dataprism.sources.<name>.base-url";
+            // The registrar puts the source name in front of this.
+            String part = dotSegment && hasDotSegment(base.getRawPath()) ? "base-url" : "url";
             throw recorded != null
-                    ? DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_DECLARED_SOURCE, "", message)
+                    ? DeclaredSourceRefusal.of(DeclaredSourceRefusal.INVALID_DECLARED_SOURCE, part, message)
                     : DeclaredSourceRefusal.atCall(DeclaredSourceRefusal.SOURCE_PATH_NOT_ALLOWED, message);
         }
     }

@@ -381,8 +381,14 @@ final class RefusalGuide {
                 "headers = \"Accept=application/json\"");
         sourceCode(hints, "INVALID_DECLARED_SOURCE",
                 "the @DataPrismSource type: an @LlmExposedModel record with a relative path holding one {subject} "
-                    + "segment, or an HTTP interface with one exchange method returning such a record and taking the "
-                    + "subject id; no host in its url, and each name answered once",
+                    + "segment, or an HTTP interface, with no path, with one exchange method returning such a record and "
+                    + "taking the subject id; no host in its url, and each name answered once. After the source name, "
+                    + "Where: can name a part. url or base-url: no . or .. segment, and the url starts with /. "
+                    + "@PathVariable: the url holds its {name} before any #. @RequestParam Content-Type: a form is "
+                    + "application/x-www-form-urlencoded with no parameter. @RequestBody Content-Type: text/plain for a "
+                    + "String; for a record one value, not in US-ASCII. @RequestBody constructor: it accepts any String. "
+                    + "startup probe: accept and contentType are media types, the url has no other {variable}, and a "
+                    + "converter can write the record as its contentType, such as application/json",
                 "@DataPrismSource(name = \"customers\", path = \"/customers/{subject}\") on an @LlmExposedModel "
                     + "record");
         jsonKey(hints, "INVALID_SOURCE_DESCRIPTION",

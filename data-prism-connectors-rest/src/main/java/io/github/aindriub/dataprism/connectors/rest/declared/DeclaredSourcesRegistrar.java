@@ -394,7 +394,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         try {
             arg = argument.fn().apply(PROBE_SUBJECT);
         } catch (RuntimeException e) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " @RequestBody constructor", at
                     + " cannot build its request body from a probe subject; its constructor must accept any String");
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
@@ -420,11 +420,11 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
     private static void requireSubjectSentAsOneValue(Binding binding, URI sent, Map<String, List<String>> headers,
             String at, String where) {
         if (binding instanceof Binding.Path && !inUrl(sent)) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " @PathVariable", at
                     + " has a @PathVariable that reaches neither the path nor the query of its url");
         }
         if (binding instanceof Binding.StringBody && !isPlainText(headers.get("content-type"))) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " @RequestBody Content-Type", at
                     + " sends a String @RequestBody that is not text/plain, so the subject would be the whole"
                     + " document; use a record body for JSON, or @RequestParam for form data, whose content type"
                     + " takes no charset parameter");
@@ -432,12 +432,12 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         // Spring puts form parameters in the body only when the content type is exactly the bare form type.
         if (binding instanceof Binding.QueryOrForm && inUrl(sent) && values(headers).anyMatch(
                 DeclaredSourcesRegistrar::isForm)) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where + " @RequestParam Content-Type", at
                     + " declares a form but the subject would go in the URL; declare the content type once, as"
                     + " application/x-www-form-urlencoded with no parameter. Spring sends forms as UTF-8 without it");
         }
         if (binding instanceof Binding.RecordBody) {
-            requireOneCharset(values(headers).toList(), at, where);
+            requireOneCharset(values(headers).toList(), at, where + " @RequestBody Content-Type");
         }
     }
 
@@ -493,13 +493,16 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         } catch (InvocationTargetException failure) {
             Throwable cause = failure.getCause();
             if (cause instanceof StartupRefusalException refusal) {
-                throw DeclaredSourceRefusal.at(where, refusal);
+                // The guard does not know the source; where it names a part, that follows the source.
+                String part = refusal.where();
+                throw DeclaredSourceRefusal.at(part.isEmpty() ? where : where + " " + part, refusal);
             }
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, duringProbe(where, cause), at
                     + " could not be exercised by the startup probe ("
                     + (cause == null ? "unknown" : cause.getClass().getSimpleName()) + ")");
         } catch (IllegalAccessException e) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at + " is not callable by the startup probe");
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, duringProbe(where, e),
+                    at + " is not callable by the startup probe");
         }
     }
 
@@ -508,9 +511,15 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         try {
             return proxyOf(client, type);
         } catch (RuntimeException e) {
-            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, where, at
+            throw DeclaredSourceRefusal.of(INVALID_DECLARED_SOURCE, duringProbe(where, e), at
                     + " could not be exercised by the startup probe (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    /** Only the exception's name: its message can repeat a configured value. An anonymous class has none. */
+    private static String duringProbe(String where, Throwable failure) {
+        String name = failure == null ? "" : failure.getClass().getSimpleName();
+        return where + " startup probe" + (name.isEmpty() ? "" : " (" + StrictYaml.shown(name) + ")");
     }
 
     private static Object proxyOf(RestClient client, Class<?> type) {

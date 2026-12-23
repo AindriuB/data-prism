@@ -149,7 +149,7 @@ Five declarations refuse startup with `INVALID_DECLARED_SOURCE`:
 
 ### Refusals
 
-Each is a startup refusal naming the class and source, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime, and `SOURCE_SUBJECT_NOT_ALLOWED`, which is runtime only. A runtime refusal is a `SourceCallRefusedException`: the source is
+Each is a startup refusal naming the source and, for an `INVALID_DECLARED_SOURCE` from the startup probe, the part at fault, never a configured value. The exceptions are `SOURCE_HEADER_NOT_ALLOWED` and `SOURCE_PATH_NOT_ALLOWED` from the guard, which can also refuse a single call at runtime, and `SOURCE_SUBJECT_NOT_ALLOWED`, which is runtime only. A runtime refusal is a `SourceCallRefusedException`: the source is
 `REFUSED` with the code and no breaker verdict (see `fetch(DataRequest request)` below).
 
 | Code | When |
