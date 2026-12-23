@@ -646,10 +646,12 @@ final class RefusalGuide {
                     + "refuses that",
                 "dataprism.hazelcast.join.mode: none # one member only; several replicas need tcp-ip or kubernetes");
         property(hints, "INVALID_CLUSTER_MEMBERS",
-                "dataprism.hazelcast.join.members, used only with dataprism.hazelcast.join.mode: tcp-ip. With any "
-                    + "other mode, remove it",
-                "dataprism.hazelcast.join.members: 10.0.0.1:5701 # for join.mode tcp-ip; with another mode, remove "
-                    + "the setting");
+                "dataprism.hazelcast.join.members, used only with dataprism.hazelcast.join.mode: tcp-ip. It must "
+                    + "name every member, this one included: unless dataprism.hazelcast.approval-minimum-members is "
+                    + "set, approvals take their majority from it, so with a member left out both sides of a split "
+                    + "cluster can use the same approval. With any other mode, remove it",
+                "dataprism.hazelcast.join.members: 10.0.0.1:5701, 10.0.0.2:5701, 10.0.0.3:5701 # list every member; "
+                    + "with another mode, remove the setting");
         property(hints, "INVALID_KUBERNETES_JOIN",
                 "dataprism.hazelcast.join.kubernetes.namespace with exactly one of .service-name and .service-dns, "
                     + "used only with dataprism.hazelcast.join.mode: kubernetes. With any other mode, remove them",
