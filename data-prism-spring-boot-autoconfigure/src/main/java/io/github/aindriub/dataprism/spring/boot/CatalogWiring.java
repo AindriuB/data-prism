@@ -9,6 +9,7 @@ import io.github.aindriub.dataprism.core.link.LinkSettings;
 import io.github.aindriub.dataprism.core.link.LinkConfigurationException;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
@@ -82,6 +83,9 @@ class CatalogWiring {
         SourceCatalog catalog;
         try {
             catalog = SourceCatalog.build(adapters, sourceHosts(properties, hosts.getIfAvailable(SourceHosts::none)));
+        } catch (StartupRefusalException refused) {
+            // It goes as it is: only this type gives the failure report a place, the source name.
+            throw refused;
         } catch (IllegalArgumentException refused) {
             throw catalogRefusal(refused);
         }
@@ -152,15 +156,11 @@ class CatalogWiring {
         return new DataPrismConfigurationException("INVALID_SOURCE_DESCRIPTION", "the source catalog could not be built");
     }
 
-    /** One INFO line for the sources on the generated fallback, one WARN line for the odd names. Never a description. */
+    /** One INFO line for the sources on the generated fallback. Never a description. */
     private static void log(SourceCatalog catalog) {
         if (catalog.generatedDescriptionCount() > 0) {
             LOG.info("{} source(s) have no declared description and use the generated fallback: {}",
                     catalog.generatedDescriptionCount(), catalog.generatedDescriptionSources());
-        }
-        if (catalog.nonconformingNameCount() > 0) {
-            LOG.warn("{} source name(s) do not follow the source-name pattern; list_sources serves them all the same",
-                    catalog.nonconformingNameCount());
         }
     }
 
@@ -230,21 +230,21 @@ class CatalogWiring {
     }
 
     /**
-     * The catalog counts of OD-08-10 (a): the sources on the generated description and the source names outside the
-     * pattern, as gauges. Counts only, never a name. A gauge that will not register is logged and startup goes on.
+     * The catalog count of OD-08-10 (a): the sources on the generated description, as a gauge. A count only, never a
+     * name. A gauge that will not register is logged and startup goes on.
      */
     @org.springframework.context.annotation.Lazy(false)
     @Bean
     static org.springframework.beans.factory.SmartInitializingSingleton dataPrismCatalogSignals(
             ConfigurableListableBeanFactory beans, ObjectProvider<PrivacyMetrics> metrics) {
         return () -> {
+            // Outside the try: on a lazy start this builds the catalog, and its refusals must stop the start.
+            SourceCatalog catalog = beans.getBean(SourceCatalog.class);
             try {
-                SourceCatalog catalog = beans.getBean(SourceCatalog.class);
                 PrivacyMetrics sink = metrics.getIfAvailable(PrivacyMetrics::none);
                 sink.gauge(Metric.CATALOG_DESCRIPTIONS_GENERATED, catalog::generatedDescriptionCount);
-                sink.gauge(Metric.CATALOG_SOURCE_NAMES_NONCONFORMING, catalog::nonconformingNameCount);
             } catch (RuntimeException registrationFailed) {
-                LOG.warn("the catalog gauges could not be registered: {}", registrationFailed.getClass().getSimpleName());
+                LOG.warn("the catalog gauge could not be registered: {}", registrationFailed.getClass().getSimpleName());
             }
         };
     }

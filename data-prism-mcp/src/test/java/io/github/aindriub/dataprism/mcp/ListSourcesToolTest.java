@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.mcp;
 
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditedEntityTypes;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
@@ -17,6 +18,7 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
@@ -131,6 +133,11 @@ class ListSourcesToolTest {
 
         Env(Set<String> capabilities, int sources, boolean links, ToolOptions options, int pageSize,
             IntFunction<String> naming, String statePath) {
+            this(capabilities, sources, links, options, pageSize, naming, statePath, new HmacValueTokenSource(KEYS));
+        }
+
+        Env(Set<String> capabilities, int sources, boolean links, ToolOptions options, int pageSize,
+            IntFunction<String> naming, String statePath, ValueTokenSource tokens) {
             for (int i = 1; i <= sources; i++) {
                 String name = naming.apply(i);
                 adapters.add(new DataSourceAdapter<Thing>() {
@@ -168,7 +175,7 @@ class ListSourcesToolTest {
             LinkCodec codec = new LinkCodec(
                     new LinkSettings("link-key", Optional.empty(), 1024, true, Duration.ofSeconds(30)), keys, FIXED);
             queries = new CatalogQueries(SourceCatalog.build(adapters, Map.of()), SourceVisibility.allowAll(),
-                    new SourceAliasing(new HmacValueTokenSource(KEYS)), new RealNamesPolicy(List.of("*")),
+                    new SourceAliasing(tokens), new RealNamesPolicy(List.of("*")),
                     new ContextOrchestrator() {
                         @Override
                         public ContextResponse buildContext(ContextRequest request, PrivacyContext privacy,
@@ -485,14 +492,34 @@ class ListSourcesToolTest {
         assertThat(env.audited.get(env.audited.size() - 1).policyDecision()).isEqualTo("DENY:LINK_INVALID");
     }
 
+    /** A token source whose alias for every source is {@code label}. */
+    private static ValueTokenSource aliasing(String label) {
+        return new ValueTokenSource() {
+            @Override
+            public String hash(String value, PrivacyNamespace namespace, PrivacyContext context) {
+                return label;
+            }
+
+            @Override
+            public String token(String value, PrivacyNamespace namespace, PrivacyContext context) {
+                return label;
+            }
+
+            @Override
+            public boolean available() {
+                return true;
+            }
+        };
+    }
+
     @Test
     @DisplayName("output the served schema rejects is refused and audited as a refusal, never ALLOW")
     void outputOverTheSchemaIsRefusedBeforeTheAudit() {
         DefaultJsonSchemaValidator validator = new DefaultJsonSchemaValidator();
         Env longPath = new Env(Set.of("DESCRIBE_SOURCE", "EXPOSE_SOURCE_NAMES"), 1, true,
                 ToolOptions.defaults().noAdmission().build(), 2, i -> "ledger", "a".repeat(69));
-        Env longName = new Env(LIST_AND_NAMES, 1, true, ToolOptions.defaults().noAdmission().build(), 2,
-                i -> "n".repeat(129), "state");
+        Env longName = new Env(Set.of("LIST_SOURCES"), 1, true, ToolOptions.defaults().noAdmission().build(), 2,
+                i -> "ledger", "state", aliasing("n".repeat(65)));
 
         McpSchema.CallToolResult described = call(longPath.describe.specification(), args("source", "ledger"));
         McpSchema.CallToolResult listed = call(longName.list.specification(), args());
@@ -508,10 +535,10 @@ class ListSourcesToolTest {
         }
 
         // At the cap the answer is served, and the served schema agrees.
-        Env atCap = new Env(Set.of("DESCRIBE_SOURCE", "EXPOSE_SOURCE_NAMES"), 1, true,
-                ToolOptions.defaults().noAdmission().build(), 2, i -> "n".repeat(128), "a".repeat(64));
+        Env atCap = new Env(Set.of("DESCRIBE_SOURCE"), 1, true, ToolOptions.defaults().noAdmission().build(), 2,
+                i -> "ledger", "a".repeat(64), aliasing("n".repeat(64)));
         McpServerFeatures.SyncToolSpecification spec = atCap.describe.specification();
-        McpSchema.CallToolResult served = call(spec, args("source", "n".repeat(128)));
+        McpSchema.CallToolResult served = call(spec, args("source", "n".repeat(64)));
         assertThat(served.isError()).isNotEqualTo(Boolean.TRUE);
         assertThat(validator.validate(spec.tool().outputSchema(), served.structuredContent()).valid()).isTrue();
         assertThat(atCap.audited.get(0).policyDecision()).isEqualTo("ALLOW");

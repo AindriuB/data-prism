@@ -164,17 +164,6 @@ class LinkTargetsTest {
     }
 
     @Test
-    void aNameOver64BytesIsListedAsIneligible() {
-        SourceLabels labels = labels(List.of(adapter("origin-api"), adapter("n".repeat(65), "parcel-ref")),
-                SourceVisibility.allowAll());
-
-        List<LinkTargets.Target> found = targets("parcel-ref", labels);
-
-        assertThat(found).hasSize(1);
-        assertThat(found.get(0).eligible()).isFalse();
-    }
-
-    @Test
     void targetsComeInAscendingLabelOrder() {
         SourceLabels labels = labels(List.of(adapter("origin-api"), adapter("a-api", "parcel-ref"),
                 adapter("b-api", "parcel-ref"), adapter("c-api", "parcel-ref")), SourceVisibility.allowAll());

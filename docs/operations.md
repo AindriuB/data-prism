@@ -100,8 +100,7 @@ Before you ship a description, read it as a person who has never seen your estat
 
 Startup logs one INFO line giving how many sources use the generated text `A data source.` and which they are, by
 real name; treat that number as a to-do list, because an agent cannot choose between sources that all read the same.
-It also logs one WARN line giving how many source names do not follow `[a-z][a-z0-9-]{0,63}`: from 0.9 those are
-refused.
+A source name outside `[a-z][a-z0-9-]{0,63}` (at most 64 characters) refuses startup with `INVALID_SOURCE_NAME`.
 
 ## Enabling links
 
@@ -151,7 +150,7 @@ Metrics worth a dashboard and an alert:
 | `dataprism.links.issued`, `dataprism.links.omitted`, `dataprism.links.keys.loaded` | links in use, links lost to the cap, and how many keys the member holds |
 | `dataprism.resolver.unavailable`, `.timeout`, `.rejected`, `.too_many`, `.invalid_output`, `.latency` | key resolvers failing or slow |
 | `dataprism.paging.pages` | `list_sources` page use |
-| `dataprism.catalog.descriptions.generated`, `dataprism.catalog.source_names.nonconforming` | descriptions still on the generated text, and names that will be refused from 0.9 |
+| `dataprism.catalog.descriptions.generated` | descriptions still on the generated text |
 | `dataprism.cluster.seal.tamper`, `dataprism.cluster.members.unverified`, `dataprism.cluster.lock.timeout` | a hostile or mismatched cluster, and lock contention |
 | `dataprism.audit.retention.unverified`, `.anchor_failed`, `.delete_failed`, `.failed` | the retention purge stopping |
 

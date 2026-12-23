@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Next: 331 and 333 (in test) and 334 after 331; 335 is stopped for an owner decision (f-0jpg: Hazelcast also reads `HAZELCAST_KUBERNETES_SERVICE_PORT`, which AC4 does not name and which splits the cluster silently); then 280, 281 and 282. 332 is verified and lands with its record PR. On 2026-12-23 the owner approved merging 331, 332 and 333 on 279's terms: each merges once its tests, CI and the external review pass, and a blocker goes to the owner. Merging 334 and 335 is not approved yet.
+Next: 331 lands with its record PR; 333 is verified and is recorded next; 334 can start once 331 has merged; 335 stays stopped for the owner's decision on f-0jpg (Hazelcast also reads `HAZELCAST_KUBERNETES_SERVICE_PORT`, which AC4 does not name and which splits the cluster silently; asked 2026-12-23, not yet answered); then 280, 281 and 282. On 2026-12-23 the owner approved merging 331, 332 and 333 on 279's terms: each merges once its tests, CI and the external review pass, and a blocker goes to the owner. Merging 334 and 335 is not approved yet.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -102,8 +102,8 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19c (0.9) | 332 done (`tasks/retired/`); 331 and 333 in test; 335 stopped for an owner decision |
-| 19d (0.9) | 334 (after 331: both edit the guide, `docs/configuration.md` and the register) |
+| 19c (0.9) | 332 and 331 done (`tasks/retired/`); 333 verified, record next; 335 stopped for an owner decision |
+| 19d (0.9) | 334 (once 331 has merged: both edit the guide, `docs/configuration.md` and the register) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -149,7 +149,6 @@ Follow-ups from wave 7, each belonging to the task named (Lows unless said other
 
 - Audit-sink interrupt bug: done as task 297 (PR #214, 2026-11-06; kept as history). Related, recorded in wave 6: 208's recognisers do not restore the interrupt flag, to protect the audit sink; 297 removed that reason, so see the wave-8 follow-up that reconsiders it.
 - 213: an operator page on `CLUSTER_LOCK_TIMEOUT` during scale-out. A member that starts or rejoins can refuse tool calls for about one tick interval after a peer's write, and a start-up card write waits up to Hazelcast's 5 s backup timeout.
-- 213 (and a startup warning): source names over 128 characters. Document the limit and add a startup warning for a name that will not fit the `targetSources` schema.
 - Keep client-echoed `method`, `id` and `protocolVersion` out of the MCP SDK's WARN lines (stdio and HTTP), and the `roots/list_changed` WARN and ERROR lines that log client-returned roots. Residual of 304, found in PR #232's review.
 - 261 and 213: the "Design-doc facts" lines of `tasks/retired/228-signed-leased-pause-document.md` marked "For 213" and "261" are still owed to those tasks, including `ClusterSecurityStatus` gaining two components and `Reason.PAUSE_NOT_FRESH`.
 - 287 and 260: both task files now carry a note that 228 inserted `CLUSTER_SETTINGS_MISMATCH` into `PrivacyClusterRefusal`.
@@ -401,7 +400,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 279, 323, 330 and 332 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written; 334 refuses a JSON `path` that is not under `base-url`, and 335 passes the member port to Kubernetes discovery. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 279, 323, 330, 331 and 332 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written; 334 refuses a JSON `path` that is not under `base-url`, and 335 passes the member port to Kubernetes discovery. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -497,7 +496,18 @@ Open, none with a brief yet:
 
 ##### 329 follow-ups (merge `f13b1168`, 2026-12-22)
 
-- In briefs: f-643c (moot once 331 refuses those names) in 331. f-d2n9 is closed by 332.
+- f-643c is moot, since 331 refuses those names. f-d2n9 is closed by 332.
+
+##### 331 follow-ups (merge `db21faf3`, 2026-12-23)
+
+Open, none with a brief yet (f-sa0k is in 281):
+
+- f-7kak (P3): a blank `sourceName()` is refused without naming the adapter, and a null one gives an uncoded `NullPointerException`.
+- f-wfs0 (P3): the `@DataPrismSource` check (`DeclaredSourcesRegistrar.java:220`) does not state the 64 cap, and its cut `where` looks valid.
+- f-ty23 (P3): without the starter, a lazy start still starts with a bad `json-sources:` name and refuses at first use.
+- f-avye (NOTE): `SourceCatalog.build` reads `sourceName()` again after the check; read each name once.
+- f-q56j (NOTE): the `!forbidden.isEmpty()` guard in `SourceDescriptionChecks.java:62` has lost its test.
+- f-5be0 (NOTE): `DescribeSourceToolTest.java:91` still tries 129 characters, not 65.
 
 ##### 332 follow-ups (merge `39e34fe8`, 2026-12-23)
 
@@ -526,7 +536,6 @@ Open findings of 278 (`tasks/retired/278-*.md`). Open, none with a brief yet:
 - f-2fdp (NOTE): `ConfiguredJsonSourcesInitializer.java:99` reads `dataprism.sources` too early, so a JSON source set only through `@PropertySource` is not seen. Pre-existing and outside 278's Owns.
 - f-nrvt (P3): nested auto-configuration packages give a false "declared twice" `INVALID_DECLARED_SOURCE` refusal (`DeclaredSourcesRegistrar.java:170`). Collect found classes in a `LinkedHashSet`.
 - f-syph (P3): a composed annotation gives an uncoded `NullPointerException` at `DeclaredSourcesRegistrar.java:193`. Scan with `new AnnotationTypeFilter(DataPrismSource.class, false)` and refuse with `INVALID_DECLARED_SOURCE`.
-- f-82pg (P3, in 331): the register still lists `INVALID_SOURCE_NAME` as proposed (`contract-register.md`), though connectors-rest now emits it.
 - f-7y04 (P3): the `SOURCE_HEADER_NOT_ALLOWED` register row (`contract-register.md:532`) describes only the early checks, not the outbound guard.
 - f-axyb (P3): the four new register rows mark Docs "no", though `docs/extending.md:101-105` lists each code; the `SOURCE_PATH_NOT_ALLOWED` row sits among the core rows, not the connectors-rest rows.
 - f-h6p9 (P3): two new register Source cells cite the wrong line (`contract-register.md:556`, `:283`).

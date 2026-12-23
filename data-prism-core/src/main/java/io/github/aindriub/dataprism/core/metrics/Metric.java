@@ -59,8 +59,7 @@ public enum Metric {
     LINKS_ATTEMPTS_EXHAUSTED("dataprism.links.attempts_exhausted"),
     LINK_KEYS_LOADED("dataprism.links.keys.loaded"),
     PAGING_PAGES("dataprism.paging.pages"),
-    CATALOG_DESCRIPTIONS_GENERATED("dataprism.catalog.descriptions.generated"),
-    CATALOG_SOURCE_NAMES_NONCONFORMING("dataprism.catalog.source_names.nonconforming");
+    CATALOG_DESCRIPTIONS_GENERATED("dataprism.catalog.descriptions.generated");
 
     private final String metricName;
 

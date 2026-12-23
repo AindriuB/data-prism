@@ -45,11 +45,10 @@ final class ToolCalls {
     private static final Set<String> APPROVAL_ARGUMENTS = Set.of("approvalId", "approverId");
 
     /**
-     * The longest {@code targetSources} entry, in code points as JSON Schema counts them. A
-     * source label is capped at 128 in the 0.8 schemas (64 from 0.9), and a legacy REAL-mode
-     * name is not capped at all, so the parser must not be narrower than the schema.
+     * The longest {@code targetSources} entry, in code points as JSON Schema counts them: the
+     * cap every schema puts on a source label.
      */
-    static final int MAX_TARGET_LABEL_CODE_POINTS = 128;
+    static final int MAX_TARGET_LABEL_CODE_POINTS = 64;
 
     private ToolCalls() {
     }

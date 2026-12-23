@@ -579,7 +579,7 @@ class CatalogQueriesTest {
 
     /** An email shape, and a PPSN shape with a deliberately wrong check character. */
     private static final String SHAPED_SUFFIX = ".person@example.org";
-    private static final String PPSN_SHAPED = "ORG-1234567A";
+    private static final String PPSN_SHAPED = "org-1234567a";
 
     @Test
     @DisplayName("an alias that has a sensitive shape is this scope's own value, so it does not refuse the page or the description")
@@ -601,19 +601,17 @@ class CatalogQueriesTest {
     @Test
     @DisplayName("a real name that has a sensitive shape is scanned and refuses the page and the description")
     void aShapedRealNameIsRefused() {
-        for (String shaped : List.of("person@example.org", PPSN_SHAPED)) {
-            Fixture fx = new Fixture(List.of(shaped, "other"), DEFAULT, false);
-            fx.engine.answer = Optional.of(modelDescription());
+        Fixture fx = new Fixture(List.of(PPSN_SHAPED, "other"), DEFAULT, false);
+        fx.engine.answer = Optional.of(modelDescription());
 
-            CatalogQueries.Outcome listed = fx.list(null, null);
-            CatalogQueries.Outcome described = fx.queries.describeSource(shaped, caller("p", true),
-                    context("scope-a"), "c-2");
+        CatalogQueries.Outcome listed = fx.list(null, null);
+        CatalogQueries.Outcome described = fx.queries.describeSource(PPSN_SHAPED, caller("p", true),
+                context("scope-a"), "c-2");
 
-            assertThat(listed.refused()).isTrue();
-            assertThat(listed.refusalCode()).isEqualTo("VALIDATION_FAILED");
-            assertThat(described.refused()).isTrue();
-            assertThat(described.refusalCode()).isEqualTo("SOURCE_NOT_AVAILABLE");
-        }
+        assertThat(listed.refused()).isTrue();
+        assertThat(listed.refusalCode()).isEqualTo("VALIDATION_FAILED");
+        assertThat(described.refused()).isTrue();
+        assertThat(described.refusalCode()).isEqualTo("SOURCE_NOT_AVAILABLE");
     }
 
     @Test
@@ -633,17 +631,24 @@ class CatalogQueriesTest {
     }
 
     @Test
-    @DisplayName("the 128 cap on a name counts code points: 128 with a supplementary character is served, 129 is refused")
+    @DisplayName("the 64 cap on a label counts code points: 64 with a supplementary character is served, 65 is refused")
     void nameCapCountsCodePoints() {
-        String atCap = "n".repeat(127) + new String(Character.toChars(0x1F600));
-        String overCap = "n".repeat(128) + new String(Character.toChars(0x1F600));
-        assertThat(atCap.length()).isEqualTo(129);
+        String emoji = new String(Character.toChars(0x1F600));
+        assertThat(("n".repeat(63) + emoji).length()).isEqualTo(65);
 
-        CatalogQueries.Outcome at = new Fixture(List.of(atCap), DEFAULT, false).list(null, null);
-        CatalogQueries.Outcome over = new Fixture(List.of(overCap), DEFAULT, false).list(null, null);
+        CatalogQueries.Outcome at = listAliased("n".repeat(62) + emoji);
+        CatalogQueries.Outcome over = listAliased("n".repeat(63) + emoji);
 
         assertThat(at.refused()).isFalse();
+        assertThat(sources(at)).containsExactly("n" + "n".repeat(62) + emoji);
         assertThat(over.refused()).isTrue();
+    }
+
+    /** Lists one source named {@code n} under the alias {@code n<suffix>}. */
+    private static CatalogQueries.Outcome listAliased(String suffix) {
+        Fixture fx = new Fixture(List.of("n"), DEFAULT, false, true,
+                List.of(new SensitivePatternValidator()), Map.of(), new ShapedTokens(suffix));
+        return fx.list(new CatalogQueries.ListRequest(null, null, null, null), false);
     }
 
     @Test
@@ -679,17 +684,16 @@ class CatalogQueriesTest {
     }
 
     @Test
-    @DisplayName("a body the served schema would reject is refused here: a path over 64 characters, a name over 128")
+    @DisplayName("a body the served schema would reject is refused here: a path over 64 characters, a label over 64")
     void aBodyOverTheSchemaCapsIsRefused() {
         Fixture fx = new Fixture(List.of("ledger"), DEFAULT, false);
         fx.engine.answer = Optional.of(new ModelDescription(List.of(
                 new FieldProtection("a".repeat(69), Protection.VERBATIM, null, null)),
                 ModelDescription.Undeclared.REFUSE));
-        Fixture longName = new Fixture(List.of("n".repeat(129)), DEFAULT, false);
 
         CatalogQueries.Outcome described = fx.queries.describeSource("ledger", caller("p", true),
                 context("scope-a"), "c-2");
-        CatalogQueries.Outcome listed = longName.list(null, null);
+        CatalogQueries.Outcome listed = listAliased("n".repeat(64));
 
         assertThat(described.refused()).isTrue();
         assertThat(described.refusalCode()).isEqualTo("SOURCE_NOT_AVAILABLE");
