@@ -46,12 +46,12 @@ Line numbers are at 76bc0629. "Run" means programs and a scratch copy compiled o
 | D4 | A `path` with no leading `/` refuses only where it would be glued to the last segment of `base-url`: `base-url` has a path that does not end in `/`, and `path` starts with neither `/` nor `?`. Of the sources that work today this refuses only those glued on purpose, such as `/api-` with `v2/{subject}`, and they can be rewritten to send the same request (run). | Refusing it always, as the record route does: sources that work today would no longer start. Putting a `/` between the two: a source glued on purpose then silently calls another URL, and it needs 333's files. |
 
 ## Acceptance
-- [ ] AC1 A `json-sources:` file with each of these refuses startup with a `StartupRefusalException`, code `JSON_SOURCE_PATH_INVALID`, `where` `customers path`, no cause and no configured value in it, one row each. Under a `base-url` with no path, so that only the scheme is at fault: `http://other…/{subject}`, the same with `HTTPS://`, `https://{subject}/x`, `http:/x/{subject}`, `loans:search/{subject}`. Under one whose path ends in a name: `//other…/{subject}`, `//user:x{subject}@`, `/x#{subject}`, `/x/{region}/{subject}`, `/x/{{subject}}`, `/x?where={"id":"{subject}"}`, `x/{subject}`.
-- [ ] AC2 `new RestSource(…)` refuses the same 12 with an `IllegalArgumentException` that names the source and shows no configured value, and `RestSources.fromYaml` refuses a full URL in the same way.
+- [ ] AC1 A `json-sources:` file with each of these refuses startup with a `StartupRefusalException`, code `JSON_SOURCE_PATH_INVALID`, `where` `customers path`, no cause and no configured value in it, one row each. Under a `base-url` with no path, so that only the scheme is at fault: `http://other…/{subject}`, the same with `HTTPS://`, `https://{subject}/x`, `http:/x/{subject}`, `loans:search/{subject}`. Under one whose path ends in a name: a full URL on the host of `base-url` but outside its path (D3), `//other…/{subject}`, `//user:x{subject}@`, `/x#{subject}`, `/x/{region}/{subject}`, `/x/{{subject}}`, `/x?where={"id":"{subject}"}`, `x/{subject}`.
+- [ ] AC2 `new RestSource(…)` refuses the same 13 with an `IllegalArgumentException` that names the source and shows no configured value, and `RestSources.fromYaml` refuses a full URL in the same way.
 - [ ] AC3 `RestSource` accepts each of these and the adapter's URL is that of today, and a JSON source starts with each, one row each: `/customers?id={subject}`, `/customers/{subject}#part`, `/Customers('{subject}')`, `/a:b/{subject}`, `/search?opts={}&id={subject}`, `/customers/{subject}?back=https://x.example.invalid/`, `?id={subject}`, and `customers/{subject}` under a `base-url` with no path and under one that ends in `/`. A JSON source also starts with `/x/5%/{subject}`, `/../{subject}` and `/x/%2e%2e/{subject}`.
 - [ ] AC4 The hint and the docs row of `JSON_SOURCE_PATH_INVALID` say that `path` starts with `/`, names no scheme and no host, and has `{subject}` as its only variable, before any `#`. The row's "When" and the register row name the new causes. No file in `freeze/` changes, `codes.txt` included.
 - [ ] AC5 No existing test, assertion or public signature changes.
-- [ ] AC6 Red first: the 25 rows of AC1 and AC2 fail on the base. In a scratch copy each mutation fails a named row (all run on the prototype). M1: `RestSource` does not ask (AC2). M2: only `RestSource` asks (AC1). M3: a host is looked for, not `//` (`//user:x{subject}@`). M4: only `http://` and `https://` are a scheme (`HTTPS://`, `http:/x`, `loans:search`). M5: the fragment is ignored (`/x#{subject}`). M6: any fragment is refused (AC3). M7: it is enough that the URL holds the value (`?where=`). M8: any other brace is refused (AC3, `opts={}`). M9: a failed build passes (`{region}`). M10: the `/` is always asked for (AC3). M11: it never is (`x/{subject}`). M12: `%` is asked as it is (AC3, `5%`). M13: the message shows the path (AC1, AC2).
+- [ ] AC6 Red first: the 27 rows of AC1 and AC2 fail on the base (25 run). In a scratch copy each mutation fails a named row (M1 to M13 run on the prototype). M1: `RestSource` does not ask (AC2). M2: only `RestSource` asks (AC1). M3: a host is looked for, not `//` (`//user:x{subject}@`). M4: only `http://` and `https://` are a scheme (`HTTPS://`, `http:/x`, `loans:search`). M5: the fragment is ignored (`/x#{subject}`). M6: any fragment is refused (AC3). M7: it is enough that the URL holds the value (`?where=`). M8: any other brace is refused (AC3, `opts={}`). M9: a failed build passes (`{region}`). M10: the `/` is always asked for (AC3). M11: it never is (`x/{subject}`). M12: `%` is asked as it is (AC3, `5%`). M13: the message shows the path (AC1, AC2). M14: a full URL on the host of `base-url` is let through (AC1, AC2).
 - [ ] AC7 The Outcome gives the CHANGELOG line for 281.
 - [ ] AC8 `./mvnw -B verify` passes. It runs `RefusalGuideCoverageTest`, which compares the hint with its row.
 
@@ -59,12 +59,12 @@ Line numbers are at 76bc0629. "Run" means programs and a scratch copy compiled o
 - `path-rule` test — AC1, AC2, AC3
   run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=RestSourceTest,JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*.xml`
-  min-passing: 171  max-skipped: 0
-  (`RestSourceTest` 29 = 7 existing + 13 for AC2 + 9 for AC3; `JsonSourceStartupRefusalTest` 142 = 118 after 331 + 12 for AC1 + 12 for AC3.)
+  min-passing: 173  max-skipped: 0
+  (`RestSourceTest` 30 = 7 existing + 14 for AC2 + 9 for AC3; `JsonSourceStartupRefusalTest` 143 = 118 after 331 + 13 for AC1 + 12 for AC3.)
 - `freeze-files` command — AC4
   run: `git diff --exit-code origin/main...HEAD -- data-prism-architecture/src/test/resources/freeze`
 - `texts-and-outcome` read — AC4, AC5, AC6, AC7
-  how: the reviewer reads the hint, both rows and the diff of the two test classes (insertions only), and the Outcome for the red run, M1 to M13 and the CHANGELOG line.
+  how: the reviewer reads the hint, both rows and the diff of the two test classes (insertions only), and the Outcome for the red run, M1 to M14 and the CHANGELOG line.
 - `full-verify` command — AC4, AC5, AC8
   run: `./mvnw -B verify`
 
