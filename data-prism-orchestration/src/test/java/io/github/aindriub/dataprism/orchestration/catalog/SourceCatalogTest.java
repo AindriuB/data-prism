@@ -370,12 +370,13 @@ class SourceCatalogTest {
     @Test
     @DisplayName("the first bad name in byte order is reported, ahead of a duplicate name or a bad description")
     void firstBadNameInByteOrder() {
-        DataSourceAdapter<?> upper = new OldStyleAdapter("Beta");
-        DataSourceAdapter<?> underscore = new OldStyleAdapter("z_b");
-        assertNameRefused("Beta", upper, underscore);
-        assertNameRefused("Beta", underscore, upper);
-        assertNameRefused("z_b", new OldStyleAdapter("aaa"), new OldStyleAdapter("aaa"), underscore);
-        assertNameRefused("z_b", new DescribedAdapter("aaa", aliasText("<b>")), underscore);
+        DataSourceAdapter<?> upperCaseBad = new OldStyleAdapter("Beta");
+        DataSourceAdapter<?> lowerCaseBad = new OldStyleAdapter("a_b");
+        DataSourceAdapter<?> lateSortingBad = new OldStyleAdapter("z_b");
+        assertNameRefused("Beta", upperCaseBad, lowerCaseBad);
+        assertNameRefused("Beta", lowerCaseBad, upperCaseBad);
+        assertNameRefused("z_b", new OldStyleAdapter("aaa"), new OldStyleAdapter("aaa"), lateSortingBad);
+        assertNameRefused("z_b", new DescribedAdapter("aaa", aliasText("<b>")), lateSortingBad);
     }
 
     @Test
