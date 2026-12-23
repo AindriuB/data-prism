@@ -522,7 +522,7 @@ The rejected options for the rest are in `tasks/329-connector-refusals-coded.md`
 
 ## Decisions of 2026-12-22 (tasks 329 to 332)
 
-The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `tasks/retired/330-refuse-mislabelled-declarations.md`, `tasks/331-refuse-nonconforming-source-names.md` and `tasks/332-refuse-scalar-yaml-anchors.md`, or in those files' `retired/` copies once they land.
+The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `tasks/retired/330-refuse-mislabelled-declarations.md`, `tasks/retired/331-refuse-nonconforming-source-names.md` and `tasks/retired/332-refuse-scalar-yaml-anchors.md`.
 
 - **329 D9 (orchestrator, under the owner's delegation):** after review round 1, a JSON source name Spring cannot use refuses with `INVALID_SOURCE_NAME`, and `where` names a global property or a failing TLS store, keeps the end of a long local path and hides other remote locations.
 - **330 D1 (owner; f-vfxq):** a form source whose subject would go out in the URL refuses at startup.
