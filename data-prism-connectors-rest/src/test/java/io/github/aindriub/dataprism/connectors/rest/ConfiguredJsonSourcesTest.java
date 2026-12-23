@@ -500,9 +500,9 @@ class ConfiguredJsonSourcesTest {
     @DisplayName("a malformed byte after many valid lines still gives the line in where")
     void malformedByteKeepsTheLine() {
         byte[] yaml = (VALID + "# filler\n".repeat(200) + "# caf\u00E9 noir\n")
-                .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+                .getBytes(StandardCharsets.ISO_8859_1);
 
-        assertThatThrownBy(() -> ConfiguredJsonSources.read(new java.io.ByteArrayInputStream(yaml), false, null,
+        assertThatThrownBy(() -> ConfiguredJsonSources.read(new ByteArrayInputStream(yaml), false, null,
                 "sources.yaml"))
                 .isInstanceOfSatisfying(StartupRefusalException.class, refusal -> assertThat(refusal.where())
                         .matches("sources\\.yaml, at or after line \\d+"));

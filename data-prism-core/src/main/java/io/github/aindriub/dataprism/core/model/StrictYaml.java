@@ -1,14 +1,15 @@
 package io.github.aindriub.dataprism.core.model;
 
-import org.snakeyaml.engine.v2.api.LoadSettings;
 import org.snakeyaml.engine.v2.events.ScalarEvent;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.ObjectReadContext;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.io.ContentReference;
 import tools.jackson.core.io.IOContext;
 import tools.jackson.core.util.BufferRecycler;
+import tools.jackson.dataformat.yaml.UTF8Reader;
 import tools.jackson.dataformat.yaml.YAMLFactory;
-import tools.jackson.dataformat.yaml.YAMLFactoryBuilder;
 import tools.jackson.dataformat.yaml.YAMLParser;
 import tools.jackson.dataformat.yaml.YAMLReadFeature;
 
@@ -67,8 +68,9 @@ public final class StrictYaml {
     public static final int MAX_KEY_CHARS = 64;
 
     // A plain empty value ("key:") is null, as it was under YAMLMapper's defaults; a quoted '' stays a string.
-    private static final YAMLFactory FACTORY = new AnchorFactory(YAMLFactory.builder()
-            .enable(YAMLReadFeature.EMPTY_STRING_AS_NULL));
+    private static final YAMLFactory FACTORY = YAMLFactory.builder()
+            .enable(YAMLReadFeature.EMPTY_STRING_AS_NULL)
+            .build();
     /** YAML 1.1/1.2 null spellings, which this parser leaves as text unless the value is empty or lower-case {@code null}. */
     private static final Set<String> NULL_LIKE = Set.of("~", "null", "Null", "NULL");
     private static final Pattern LEADING_ZERO = Pattern.compile("[+-]?0[0-9].*", Pattern.DOTALL);
@@ -103,7 +105,7 @@ public final class StrictYaml {
      * anchor, alias or tag; empty for the root mapping itself. No other refusal hands anything over.
      */
     public static Map<String, Object> readMapping(InputStream in, String kind, Consumer<String> refusedAt) {
-        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(), in)) {
+        try (AnchorParser p = parser(in)) {
             JsonToken first = p.nextToken();
             if (first == null || first == JsonToken.VALUE_NULL) {
                 return null;
@@ -180,27 +182,27 @@ public final class StrictYaml {
         }
     }
 
-    /** Makes {@link AnchorParser}s, for the one way this class reads: from an {@link InputStream}. */
-    private static final class AnchorFactory extends YAMLFactory {
-        private static final long serialVersionUID = 1L;
-
-        AnchorFactory(YAMLFactoryBuilder builder) {
-            super(builder);
-        }
-
-        @Override
-        protected YAMLParser _createParser(ObjectReadContext context, IOContext io, InputStream in) {
-            return new AnchorParser(context, io, _getBufferRecycler(),
-                    context.getStreamReadFeatures(_streamReadFeatures),
-                    context.getFormatReadFeatures(_formatReadFeatures),
-                    _loadSettings, _createReader(in, null, io));
-        }
+    /**
+     * The parser {@code FACTORY.createParser(context, in)} would make, as an {@link AnchorParser}. A factory
+     * subclass would break ArchitectureTest's rule, which allows this class by name and not its nested classes.
+     */
+    private static AnchorParser parser(InputStream in) {
+        ObjectReadContext context = ObjectReadContext.empty();
+        BufferRecycler recycler = new BufferRecycler();
+        IOContext io = new IOContext(FACTORY.streamReadConstraints(), FACTORY.streamWriteConstraints(),
+                FACTORY.errorReportConfiguration(), recycler,
+                ContentReference.construct(true, in, FACTORY.errorReportConfiguration()), false, null);
+        // UTF8Reader is what the factory reads a stream with; it takes care of the byte-order mark.
+        return new AnchorParser(context, io, recycler, FACTORY.getStreamReadFeatures(),
+                FACTORY.getFormatReadFeatures(),
+                new UTF8Reader(in, FACTORY.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE)));
     }
 
     private static final class AnchorParser extends YAMLParser {
         AnchorParser(ObjectReadContext context, IOContext io, BufferRecycler recycler, int streamFeatures,
-                     int formatFeatures, LoadSettings settings, Reader reader) {
-            super(context, io, recycler, streamFeatures, formatFeatures, settings, reader);
+                     int formatFeatures, Reader reader) {
+            // Null load settings are the factory's own default.
+            super(context, io, recycler, streamFeatures, formatFeatures, null, reader);
         }
 
         /** {@link #getObjectId()} does not report the anchor of a scalar value; the parser event has it. */
