@@ -153,9 +153,9 @@ class ConfigurationRefusalMessageIT {
                 .doesNotContain("\tat org.springframework");
     }
 
-    /** A JSON source file is read before the context refresh, so only the block can carry the line. */
+    /** A JSON source file is read before the context refresh, so only the block can carry the line or the key. */
     @Test
-    void packagedServerNamesTheFileAndLineOfAYamlSyntaxError() throws Exception {
+    void packagedServerNamesTheFileAndLineOfAYamlSyntaxErrorAndTheKeyOfADuplicate() throws Exception {
         Path first = jsonSources("""
                 json-sources:
                   customers:
@@ -177,6 +177,17 @@ class ConfigurationRefusalMessageIT {
                 .contains("StartupRefusalException: JSON_SOURCE_CONFIG_INVALID")
                 .containsPattern("Where: .*" + Pattern.quote(second.getFileName().toString())
                         + ".*, at or after line 3");
+
+        Path duplicate = jsonSources("json-sources:\n  orders:\n    timeout: PT2S\n    timeout: PLANTED\n");
+
+        ProcessResult twice = runWithJsonSources(first, duplicate);
+
+        assertThat(twice.exitCode()).as(twice.output()).isNotZero();
+        assertThat(twice.output()).as(twice.output())
+                .contains("StartupRefusalException: DUPLICATE_CONFIG_KEY")
+                .containsPattern("Where: .*" + Pattern.quote(duplicate.getFileName().toString())
+                        + ", key json-sources\\.orders\\.timeout\\R")
+                .doesNotContain("PLANTED");
     }
 
     private Path jsonSources(String yaml) throws IOException {
