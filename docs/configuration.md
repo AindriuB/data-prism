@@ -1296,8 +1296,11 @@ refusal closes.
 The server refuses to start rather than run half-configured, and prints a stable code. The refusal
 block names what to change, gives an example value and links to the code's row here. The `json-sources`
 codes, and a few others, arrive as a `StartupRefusalException`, whose block also prints `Where:`: the
-source name and key, the file location (with the line of a YAML syntax error) or the property. No
-refusal block prints a configured value or the exception message.
+source name and key, the property, or the file location. After the location comes the line of a YAML
+syntax error, the `tls:` key, or the path of a key that is written twice, is unknown at the root of the
+file, or uses an alias, an anchor or a tag: `…/depot-sources.yaml, key json-sources.customers.timeout`.
+No refusal block prints the exception message. `Where:` shows a key as it is written, cut to 64
+characters, and that includes a filter in a `fields:` key, so never put data in a key.
 
 `Set` names a property, a `spring.*` key, a `json-sources:` file key, a bean, a dependency, source
 code or an action on the cluster. An example for a secret is always a reference, never the secret. See

@@ -160,7 +160,7 @@ class JsonSourceStartupRefusalTest {
 
     static Stream<Row> strictYaml() {
         return Stream.of(
-                row("DUPLICATE_CONFIG_KEY", "DUPLICATE_CONFIG_KEY", "$0",
+                row("DUPLICATE_CONFIG_KEY", "DUPLICATE_CONFIG_KEY", "$0, key json-sources.customers.model-version",
                         extra("model-version: PLANTED-v2")),
                 row("UNKNOWN_CONFIG_KEY", "UNKNOWN_CONFIG_KEY", "customers colour", extra("colour: PLANTED")),
                 row("TRAILING_CONFIG_CONTENT", "TRAILING_CONFIG_CONTENT", "$0", SOURCE + "---\nPLANTED: 1\n"),
@@ -168,12 +168,57 @@ class JsonSourceStartupRefusalTest {
                         source("timeout: PT2S", "timeout: 5")),
                 row("INVALID_CONFIG_BOOLEAN", "INVALID_CONFIG_BOOLEAN", "customers ref",
                         source("identifier: true", "identifier: PLANTED")),
-                row("UNSUPPORTED_CONFIG_YAML", "UNSUPPORTED_CONFIG_YAML", "$0",
+                row("UNSUPPORTED_CONFIG_YAML", "UNSUPPORTED_CONFIG_YAML", "$0, key json-sources.customers.fields.ref",
                         source("      ref:\n", "      ref: &PLANTED\n")),
                 row("INVALID_CONFIG_SHAPE", "INVALID_CONFIG_SHAPE", "customers description",
                         extra("description: PLANTED")),
                 row("NULL_LIKE_CONFIG_SCALAR", "NULL_LIKE_CONFIG_SCALAR", "customers model-version",
                         source("model-version: PLANTED-v1", "model-version: \"NULL\"")));
+    }
+
+    /** The refusals whose key only the message named, which is not printed: {@code where} names it. */
+    static Stream<Row> keys() {
+        String duplicate = "DUPLICATE_CONFIG_KEY";
+        String unsupported = "UNSUPPORTED_CONFIG_YAML";
+        String unknown = "UNKNOWN_CONFIG_KEY";
+        String odd = "\"a\\nb" + "x".repeat(100) + "\": PLANTED";
+        String oddShown = "a?b" + "x".repeat(61);
+        return Stream.of(
+                row("duplicate key in a nested block", duplicate, "$0, key json-sources.customers.description.cost",
+                        extra("description:\n      cost: cheap\n      cost: PLANTED")),
+                row("duplicate key at the root", duplicate, "$0, key json-sources", SOURCE + "json-sources: PLANTED\n"),
+                row("duplicate key in the second file", duplicate, "$1, key json-sources.others.timeout", SOURCE,
+                        replaced(SOURCE.replace("customers:", "others:"), "timeout: PT2S\n",
+                                "timeout: PT2S\n    timeout: PLANTED\n")),
+                row("alias", unsupported, "$0, key json-sources.customers.timeout",
+                        source("timeout: PT2S", "timeout: *PLANTED")),
+                row("alias in a list", unsupported, "$0, key json-sources.customers.fields.f.classifications[1]",
+                        field("f", "classifications: [PII, *PLANTED]")),
+                row("explicit tag", unsupported, "$0, key json-sources.customers.timeout",
+                        source("timeout: PT2S", "timeout: !PLANTED PT2S")),
+                row("anchor on a key", unsupported, "$0, key json-sources.customers.timeout",
+                        source("timeout: PT2S", "&PLANTED timeout: PT2S")),
+                row("anchor on a key at the root", unsupported, "$0, key json-sources",
+                        source("json-sources:", "&PLANTED json-sources:")),
+                row("anchor on a list", unsupported, "$0, key json-sources.customers.fields.f.classifications",
+                        field("f", "classifications: &PLANTED [PII]")),
+                row("anchor on the root mapping", unsupported, "$0", "&PLANTED\n" + SOURCE),
+                row("unknown key at the root", unknown, "$0, key colour", SOURCE + "colour: PLANTED\n"),
+                row("unknown key at the root, long and with a line break", unknown, "$0, key " + oddShown,
+                        SOURCE + odd + "\n"),
+                row("unknown key under tls", unknown, "$0 tls.colour", TLS + "  colour: PLANTED\n" + SOURCE),
+                row("unknown key in a description", unknown, "customers description.colour",
+                        extra("description:\n      colour: PLANTED")),
+                row("unknown key in a description, long and with a line break", unknown,
+                        "customers description." + oddShown, extra("description:\n      " + odd)),
+                row("unknown key in an identifier entry", unknown, "customers f.colour",
+                        field("f", "identifier: true\n        colour: PLANTED")),
+                row("unknown key in a nonSensitive entry", unknown, "customers f.colour",
+                        field("f", "nonSensitive: PLANTED-reason\n        colour: PLANTED")),
+                row("unknown key in a classified entry", unknown, "customers f.colour",
+                        field("f", "classifications: PII\n        colour: PLANTED")),
+                row("unknown key in an entry, long and with a line break", unknown, "customers f." + oddShown,
+                        field("f", "classifications: PII\n        " + odd)));
     }
 
     static Stream<Row> raw() {
@@ -248,7 +293,7 @@ class JsonSourceStartupRefusalTest {
     Path directory;
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource({"codes", "strictYaml", "raw", "review"})
+    @MethodSource({"codes", "strictYaml", "keys", "raw", "review"})
     @DisplayName("startup fails with the core type, its code and where, no cause and no configured value")
     void startupRefuses(Row row) throws Exception {
         Path files = Files.createDirectory(directory.resolve("an-invented-directory-name-long-enough-to-force-the-cut-329"));
@@ -315,6 +360,19 @@ class JsonSourceStartupRefusalTest {
             }
         })).isNotInstanceOf(UncheckedIOException.class)
                 .satisfies(e -> assertRefusal(e, "JSON_SOURCE_FILE_UNREADABLE", ""));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "DUPLICATE_CONFIG_KEY|a: 1\\na: PLANTED\\n|key a",
+            "UNSUPPORTED_CONFIG_YAML|a:\\n  b: *PLANTED\\n|key a.b",
+            "UNKNOWN_CONFIG_KEY|a: PLANTED\\n|key a",
+            "TRAILING_CONFIG_CONTENT|a: 1\\n---\\nPLANTED: 1\\n|''"})
+    @DisplayName("a direct caller of the public reader is told the key alone")
+    void publicReaderNamesTheKeyAlone(String code, String yaml, String where) {
+        assertThatThrownBy(() -> ConfiguredJsonSources.fromYaml(
+                new ByteArrayInputStream(yaml.replace("\\n", "\n").getBytes(StandardCharsets.UTF_8))))
+                .satisfies(e -> assertRefusal(e, code, where));
     }
 
     // ---- task 330 ----

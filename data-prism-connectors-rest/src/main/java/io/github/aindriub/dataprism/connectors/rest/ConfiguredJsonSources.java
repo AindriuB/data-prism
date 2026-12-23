@@ -15,6 +15,7 @@ import io.github.aindriub.dataprism.core.spi.SourceDescription;
 
 import tools.jackson.core.JacksonException;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -30,6 +31,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -124,8 +126,8 @@ public final class ConfiguredJsonSources {
     }
 
     /**
-     * @param location the file's location as it may be shown, the {@code where} of a refusal that no one source
-     *                 causes; empty when there is none
+     * @param location the file's location as it may be shown, which starts the {@code where} of a refusal that no
+     *                 one source causes; empty when there is none
      */
     @SuppressWarnings("unchecked")
     static ConfiguredJsonSourcesConfig read(InputStream in, boolean fixtureDevelopment,
@@ -140,8 +142,10 @@ public final class ConfiguredJsonSources {
                     "configured JSON source configuration could not be read");
         }
         Map<String, Object> root;
+        AtomicReference<String> refusedAt = new AtomicReference<>("");
         try {
-            root = coded(location, () -> StrictYaml.readMapping(bytes, KIND));
+            root = coded(() -> keyAt(location, refusedAt.get()),
+                    () -> StrictYaml.readMapping(new ByteArrayInputStream(bytes), KIND, refusedAt::set));
         } catch (UncheckedIOException e) {
             // No cause: the parser's message quotes the file. Only its line number is kept.
             int line = syntaxErrorLine(e);
@@ -154,7 +158,7 @@ public final class ConfiguredJsonSources {
         if (root == null) {
             throw new StartupRefusalException(CONFIG_INVALID, location, KIND + " has no `json-sources` section");
         }
-        onlyKeys(root.keySet(), ROOT_KEYS, KIND, key -> location);
+        onlyKeys(root.keySet(), ROOT_KEYS, KIND, key -> keyAt(location, StrictYaml.shown(key)));
 
         Object sources = root.get("json-sources");
         if (!(sources instanceof Map<?, ?> map) || map.isEmpty()) {
@@ -227,6 +231,11 @@ public final class ConfiguredJsonSources {
         return location.isEmpty() ? "" : location + " tls" + (key.isEmpty() ? "" : "." + key);
     }
 
+    /** {@code where} for the key at {@code path} of the whole file; an empty path or location is left out. */
+    private static String keyAt(String location, String path) {
+        return path.isEmpty() ? location : (location.isEmpty() ? "" : location + ", ") + "key " + path;
+    }
+
     /** {@code where} for one source. */
     static String at(String name) {
         return StrictYaml.shown(name);
@@ -237,15 +246,25 @@ public final class ConfiguredJsonSources {
         return StrictYaml.shown(name) + " " + StrictYaml.shown(key);
     }
 
-    /** Runs a shared reader and gives its coded refusal the core type and a {@code where}. */
+    /** {@code where} for one key of the block that {@code at} names. */
+    private static String under(String at, Object key) {
+        return at + "." + StrictYaml.shown(key);
+    }
+
     private static <T> T coded(String where, Supplier<T> read) {
+        return coded(() -> where, read);
+    }
+
+    /** Runs a shared reader and gives its coded refusal the core type and a {@code where}, asked for only then. */
+    private static <T> T coded(Supplier<String> where, Supplier<T> read) {
         try {
             return read.get();
         } catch (IllegalArgumentException e) {
             String message = String.valueOf(e.getMessage());
             int colon = message.indexOf(": ");
             if (colon > 0 && TRANSLATED.contains(message.substring(0, colon))) {
-                throw new StartupRefusalException(message.substring(0, colon), where, message.substring(colon + 2));
+                throw new StartupRefusalException(message.substring(0, colon), where.get(),
+                        message.substring(colon + 2));
             }
             throw e;
         }
@@ -405,7 +424,7 @@ public final class ConfiguredJsonSources {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> block = (Map<String, Object>) raw;
-        onlyKeys(block.keySet(), DESCRIPTION_KEYS, where, key -> at);
+        onlyKeys(block.keySet(), DESCRIPTION_KEYS, where, key -> under(at, key));
 
         Set<String> entityTypes = new LinkedHashSet<>();
         List<Object> types = coded(at + ".entity-types",
@@ -514,7 +533,7 @@ public final class ConfiguredJsonSources {
         }
 
         if (identifier) {
-            onlyKeys(body.keySet(), IDENTIFIER_FIELD_KEYS, where, key -> at);
+            onlyKeys(body.keySet(), IDENTIFIER_FIELD_KEYS, where, key -> under(at, key));
             if (!coded(at, () -> StrictYaml.optionalBoolean(body, "identifier", where))) {
                 throw new StartupRefusalException(FIELD_INVALID, at, where + " sets identifier: false;"
                         + " remove the key entirely instead of stating a negative");
@@ -546,7 +565,7 @@ public final class ConfiguredJsonSources {
         }
 
         if (nonSensitive) {
-            onlyKeys(body.keySet(), NON_SENSITIVE_FIELD_KEYS, where, key -> at);
+            onlyKeys(body.keySet(), NON_SENSITIVE_FIELD_KEYS, where, key -> under(at, key));
             String reason = coded(at, () -> StrictYaml.text(body.get("nonSensitive"), where + " nonSensitive"));
             if (reason.isBlank()) {
                 throw new StartupRefusalException(FIELD_INVALID, at, where + " has a blank nonSensitive reason");
@@ -555,7 +574,7 @@ public final class ConfiguredJsonSources {
                     null, "", reason, String.class, null);
         }
 
-        onlyKeys(body.keySet(), SENSITIVE_FIELD_KEYS, where, key -> at);
+        onlyKeys(body.keySet(), SENSITIVE_FIELD_KEYS, where, key -> under(at, key));
         List<DataClassification> classifications = new ArrayList<>();
         Object raw = body.get("classifications");
         if (raw instanceof List<?> list) {
