@@ -5,7 +5,7 @@
 **Base branch:** `origin/main` once 330 has merged
 **Depends on:** 330 (adds conditions to the `INVALID_DECLARED_SOURCE` register row and `docs/extending.md`), 329 (adds the connector codes and the core exception type this task renders; both edit `codes.txt` and the register), 328 (both edit the register). Already merged: 260, 261, 273, 275, 276, 277, 278, 323, 325, 327
 **Wave:** 19 (0.9 starter onboarding; filed 2026-10-23; refreshed 2026-12-22 against `main` at 3a92f502 and 328 at a79f3fd1)
-**Decisions:** what a refusal must say, and that it never echoes a secret, are owner decisions made in the spec, section 3. D1, D4, D6 and D7 below are decided (2026-12-22). D2, D3, D5 and D8 concern only the connector and are in 329.
+**Decisions:** what a refusal must say, and that it never echoes a secret, are owner decisions made in the spec, section 3. D1, D4, D6, D7 and D9 to D12 below are decided (2026-12-22), and D13 and D14 (2026-12-23). D2, D3, D5 and D8 concern only the connector and are in 329.
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/DataPrismConfigurationException.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/DataPrismConfigurationFailureAnalyzer.java
@@ -19,9 +19,13 @@
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/DataPrismAutoConfigurationTest.java *(insertions only: D7's test)*
 - data-prism-server/src/test/java/io/github/aindriub/dataprism/server/ConfigurationRefusalMessageIT.java
 - data-prism-server/src/test/java/io/github/aindriub/dataprism/server/ConfiguredJsonSourcesPackagingIT.java *(the invalid-catalogue assertion at :104 only: it reads the raw message, which is no longer printed)*
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonSources.java *(the `where` of the YAML syntax refusal in `read`, and `syntaxErrorAt`, only: D9)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/JsonSourceStartupRefusalTest.java *(the `where` assertions of `syntaxErrorGivesTheLine` and `parserFailureWithNoLocationGivesNoLine` only: D9)*
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/refusal/StartupRefusalException.java *(the Javadoc of `where()` only: D9)*
 - docs/configuration.md *(the "Startup refusal index" section, :1294-1370, only)*
 - data-prism-architecture/src/test/resources/freeze/codes.txt *(insertions only: the `startup` lines of AC11)*
-- docs/plan/design/contract-register.md *(insertions only, in section 3.5)*
+- data-prism-architecture/src/test/java/io/github/aindriub/dataprism/architecture/freeze/CodeSetFreezeTest.java *(leave `RefusalGuide.java` out of the extraction, and its test, only: D11, f-mefs)*
+- docs/plan/design/contract-register.md *(insertions only, in section 3.5; and its sentence on what `where()` holds: D9, f-26d4)*
 
 ## Goal
 Today a refused startup prints the code and "see docs/configuration.md" (`DataPrismConfigurationFailureAnalyzer.java`). A developer of any level should instead read which property to set, an example value, and a link to the exact doc section, for every startup refusal of the server and the starter, with no secret ever echoed. The connector's refusals, which 329 gives a code and a core type, reach an analyser that renders them the same way.
@@ -41,7 +45,7 @@ Today a refused startup prints the code and "see docs/configuration.md" (`DataPr
 - Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file.
 
 ## Decisions (all decided 2026-12-22)
-D1 and D4 by the owner; D6 and D7 by the orchestrator under the owner's delegation.
+D1, D4, D13 and D14 by the owner; D6, D7 and D9 to D12 by the orchestrator under the owner's delegation. The number D8 is 329's.
 
 | | Decided | Why, and what was rejected |
 |---|---|---|
@@ -49,6 +53,12 @@ D1 and D4 by the owner; D6 and D7 by the orchestrator under the owner's delegati
 | D4 | The block prints the core type's `where` (source name and key, cut to 64 characters; or the file's location, 329 D8). | A file can hold many sources, and the raw message that names the source today is no longer printed. Printing the message was rejected: some messages could carry a value. |
 | D6 | The 4 codes only an application's own code can raise get a hint and an anchor, but no change of type: they still print a stack trace. | A third analyser for `PrivacyClusterRefusal` is more code for a caller who already holds the exception. |
 | D7 | `dataprism.sources.<name>` with no `base-url` refuses with the existing `INVALID_SOURCE_URL`. Today it ends in a `NullPointerException` (`DataPrismPropertiesValidator.java:870`, read, not run). | One line and one test. As a follow-up, the likeliest first mistake would keep printing a stack trace in 0.9.0. |
+| D9 | D4 stands: the block never prints the message. 330 put two facts only there, so they reach the operator another way. (a) The `where` of a `json-sources:` file with a YAML syntax error ends in `, at or after line N`, as the message already says; with no line, or no location, `where` is as today. (b) The hint of `JSON_SOURCE_TLS_UNUSABLE` covers each cause for the key that `where` names: the file can be read; the password and `store-type` match the store; the store is not damaged; the variable that holds the password is set. | Printing the message of these two codes: it breaks D4's rule that no message is printed, which AC4 tests for every code. Leaving them: the line and the cause would be in no output, since a JSON source is read before the context refresh. |
+| D10 | An operator follows a hint without reading further, so each hint keeps three rules, in `RefusalGuide` and in its docs row alike. (a) **Safe.** Where a fix turns a protection off, or asserts something the server cannot check, the place says what it gives up or asserts, and the example is the protective fix if there is one. (b) **It works as printed.** The example, applied to a start that is otherwise valid, does not bring back a refusal, and a `dataprism.*` or `spring.*` example is valid YAML: prose goes in a trailing `# comment` or in the place. (c) **It covers the causes the block hides.** The place names the other property in a relation, the join mode a setting is not allowed with, every key reference the code can mean, and the keys a block accepts. | Review round 1 found 12 hints that broke one of these. The three P3s that break (a) or (b) are fixed with them: f-c070, f-15fx and f-2vd6. `INVALID_DECLARED_SOURCE` stays as it is: Spring's WARN line gives its message (f-9vw3, follow-up). |
+| D11 | `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its extraction (f-mefs). | The guide holds every startup code as a literal, so the test no longer saw a code whose last throw site was removed. Building the guide's codes in a form the scan misses was rejected: it hides the codes from a reader too. |
+| D12 | Round 2 sweeps all 229 hints against D10, one code at a time, and records what it checked. Reading of the rules: where a setting has a weaker and a stronger value, the place names each value and what the weaker one gives up. Where a code refuses two settings against each other, the place names both and the relation, and the example is not the value that can have been refused. A fix that needs another setting removed or added says so. A next refusal is allowed only where its own block names the setting that is missing (f-ten5, follow-up). | Two reviews found 12 and then 8 blocking hints, the second lot in hints the first did not name. Another round on the named ones alone would leave the rest to a third review. A test that starts a context for each code was rejected for the branch: about 180 starts, for text; the sweep does it once, as a probe. |
+| D13 | Decided by the owner at the round cap (2026-12-23): fix f-875t (`INVALID_CLUSTER_MEMBERS`), then one last full review. In that review only a leak, or a hint that gives up a protection without saying so, blocks. Any other finding on a hint is a follow-up. | Four reviews blocked on 12, 8, 4 and 1 hints, and none found a leak. Merging with the gap was rejected: the example can switch off approval protection without a word. |
+| D14 | Decided by the owner on 2026-12-23, after that review: fix f-as6h (`CLUSTER_PORT_SHARED`), then a closing full review in which only a leak, or a defect in the code or the tests, blocks. Every finding on a hint is then a follow-up, whatever it is. It replaces D13's rule. | A review of 229 pieces of advice can always find one more gap. Keeping D13's rule was rejected: it could go round again. |
 
 **Decided here (low stakes):**
 - Links use `site_url` (`mkdocs.yml:7`) plus `configuration/#<anchor>`. The site is not versioned; the Outcome says so. The anchor is `<a id="…">` in the code's index row, the code in lower case (a scratch mkdocs build accepts it).
@@ -57,7 +67,7 @@ D1 and D4 by the owner; D6 and D7 by the orchestrator under the owner's delegati
 - The literal `DataPrismConfigurationException: <CODE>` stays, so `publish-image.yml` is unchanged and left Owns. A code without a hint prints today's text.
 
 ## Acceptance
-- [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them. In a scratch copy each mutation fails a named test. M1: a made-up `startup` line in `codes.txt` (AC2). M2: one anchor removed from the docs (AC2). M3: the block prints `detail` (AC4).
+- [ ] AC1 Tests are written first and fail on the base commit; the Outcome names them. In a scratch copy each mutation fails a named test. M1: a made-up `startup` line in `codes.txt` (AC2). M2: one anchor removed from the docs (AC2). M3: the block prints `detail` (AC4). M4: `where` without the line (AC14). M5: the only throw site of a startup code changed to another listed code (AC16).
 - [ ] AC2 `RefusalGuideCoverageTest`: every `startup` code in `codes.txt` has a hint with a place, an example and an anchor, and no hint names another code. Each `dataprism.*` property is in the configuration metadata, or in `configuration-metadata-gaps.txt`.
 - [ ] AC3 For every startup code the analyser output contains the code, the place, the example and the full URL. The whole text is asserted for `MISSING_HMAC_KEY_REFERENCE`, `MISSING_AUDIT_SINK`, `MISSING_JWT_ISSUER` (273) and `JSON_PATH_RECURSIVE_DESCENT` (275).
 - [ ] AC4 Never echo. For every startup code, a sentinel in `detail` is absent from the analyser output. For the four value-carrying codes in Context, a start with a sentinel as the value leaves it out of the analyser output and out of the captured log.
@@ -66,22 +76,26 @@ D1 and D4 by the owner; D6 and D7 by the orchestrator under the owner's delegati
 - [ ] AC7 `publish-image.yml` is unchanged, and `ConfigurationRefusalMessageIT` still finds `DataPrismConfigurationException: MISSING_JWT_ISSUER` with no configuration.
 - [ ] AC8 `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests,data-prism-architecture -am verify` passes, then `./mvnw -B verify`.
 - [ ] AC9 The Outcome gives, for 281's CHANGELOG, the new refusal format and D7's refusal. It repeats 329's new codes and exception-type change, because 281 reads the Outcomes of 273 to 279 only.
-- [ ] AC11 `codes.txt` gains 4 `startup` lines, the `SOURCE_MODEL_*` codes of the freeze gap. Section 3.5 of the register has a row for each and states the rendered format.
+- [ ] AC11 `codes.txt` gains 4 `startup` lines, the `SOURCE_MODEL_*` codes of the freeze gap. Section 3.5 of the register has a row for each and states the rendered format. Its sentence on `where()` also lists what `describe()` hides or cuts and it leaves out today (f-26d4): a location with `@`, another scheme with no readable host, and a remote location, cut to `scheme://host[:port]`.
 - [ ] AC13 `dataprism.sources.<name>` with a `timeout` and no `base-url` refuses startup with `INVALID_SOURCE_URL`.
+- [ ] AC14 D9. In a start with two `json-sources:` files, the second with a syntax error on a known line, `where` is that file's shown location and `, at or after line N`, and the analyser output holds it. A parser failure with no location gives the shown location alone. The hint of `JSON_SOURCE_TLS_UNUSABLE` names the four causes.
+- [ ] AC15 D10. Every hint that review round 1 names (f-pzaq, f-jebx, f-5t48, f-ne99, f-hycp, f-t4fs, f-9mg1, f-6z2v, f-751v, f-9hzm, f-28kg, f-s454, f-c070, f-15fx, f-2vd6) keeps the three rules, and its docs row says the same. The Outcome shows, for each changed example, that the start it was refused in is accepted once the example is applied. A row of `RefusalGuideCoverageTest` parses every `property` and `spring key` example, as printed, as YAML with a key that the place names; an example that says to remove a setting is exempt.
+  Round 2 (D12) does the same for f-nssh, f-6xbp, f-ad06, f-2r4c, f-jsmk, f-pr79, f-tark, f-1ctq and f-x8pn, and for every other hint. The sweep table has one row per startup code: its causes, the values or settings the place must name, the refused start or input that was tried for each cause, the result with the example applied, and what was read where nothing could be started. The Outcome names the table and lists each hint that the sweep changed beyond the findings.
+- [ ] AC16 D11. `CodeSetFreezeTest` fails when the only throw site of a startup code goes, although the guide still names the code. A test of its own holds that exactly one source file is left out, so that a renamed guide fails and does not come back into the scan.
 
 AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
 
 ## Checks
-- `guide-coverage` test — AC2, AC6
+- `guide-coverage` test — AC2, AC6, AC15
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=RefusalGuideCoverageTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*RefusalGuideCoverageTest.xml`
-  min-passing: 230  max-skipped: 0
-  (One row per startup code, for AC2 and AC6 together, 229 = 220 + 5 from 329 + 4 here; no hint for another code 1; 229 + 1 = 230.)
+  min-passing: 231  max-skipped: 0
+  (One row per startup code, for AC2 and AC6 together, 229 = 220 + 5 from 329 + 4 here; no hint for another code 1; the examples parse 1; 229 + 1 + 1 = 231.)
 - `analyser-output` test — AC3, AC4
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=DataPrismConfigurationFailureAnalyzerTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*DataPrismConfigurationFailureAnalyzerTest.xml`
-  min-passing: 242  max-skipped: 0
-  (Existing 3; one row per startup code, for AC3 and AC4 together, 229; AC3 whole texts 4, a code without a hint 1, the core type with `where` 1; AC4 starts 4, which call the analyser on the failure as `JsonSourcesServedPreflightTest.java:130` does; 3 + 229 + 4 + 1 + 1 + 4 = 242.)
+  min-passing: 243  max-skipped: 0
+  (Existing 3; one row per startup code, for AC3 and AC4 together, 229; AC3 whole texts 4, a code without a hint 1, the core type with `where` 1; AC4 starts 4, which call the analyser on the failure as `JsonSourcesServedPreflightTest.java:130` does; AC14's start 1; 3 + 229 + 4 + 1 + 1 + 4 + 1 = 243.)
 - `missing-source-url` test — AC13
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=DataPrismAutoConfigurationTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*DataPrismAutoConfigurationTest.xml`
@@ -92,18 +106,28 @@ AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
   report: `data-prism-server/target/failsafe-reports/TEST-*ConfigurationRefusalMessageIT.xml`
   min-passing: 3  max-skipped: 0
   (Existing 2, AC7's among them; the missing timeout 1; 2 + 1 = 3.)
+- `yaml-line` test — AC14
+  run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-connectors-rest/target/surefire-reports/TEST-*JsonSourceStartupRefusalTest.xml`
+  min-passing: 94  max-skipped: 0
+  (94 existing once 330 has merged, 70 + 24; two change an assertion and none is added.)
+- `freeze-guard` test — AC11, AC16
+  run: `./mvnw -B -pl data-prism-architecture -am test -Dtest=CodeSetFreezeTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-architecture/target/surefire-reports/TEST-*CodeSetFreezeTest.xml`
+  min-passing: 5  max-skipped: 0
+  (Existing 4; exactly one file left out 1.)
 - `workflow-unchanged` command — AC7
   run: `git diff --exit-code origin/main...HEAD -- .github/workflows/publish-image.yml`
 - `register-docs-and-outcome` read — AC9, AC11
   how: the reviewer reads the register, `codes.txt` (225 + 4 = 229 `startup` lines) and the Outcome against Context and AC9.
-- `red-first-and-mutations` read — AC1
-  how: the Outcome shows the new rows failing first and M1 to M3 each failing a named test; the reviewer re-runs M3 in a clone.
+- `red-first-and-mutations` read — AC1, AC15
+  how: the Outcome shows the new rows failing first and M1 to M5 each failing a named test; the reviewer re-runs M3 in a clone.
 - `module-verify` command — AC8, AC11
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure,data-prism-server,data-prism-integration-tests,data-prism-architecture -am verify`
 - `full-verify` command — AC8
   run: `./mvnw -B verify`
 
 ## Out of scope
-- Changing any refusal code's name or meaning. The connector's refusal sites, codes and type (329).
+- Changing any refusal code's name or meaning. The connector's refusal sites, codes and type (329), but for the one `where` of D9.
 - Runtime (call-time) refusals sent to MCP clients. This task covers startup only.
-- Versioned documentation. Splitting the Required column (281), and `docs/protect-your-own-api.md:443`, which quotes the old raw text (281).
+- Versioned documentation. Splitting the Required column (281), and the refusal text that `docs/protect-your-own-api.md` quotes at :290-294 and :443 (281).

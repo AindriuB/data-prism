@@ -6,11 +6,12 @@
 **Depends on:** 279 (both edit `docs/configuration.md`; 279's startup-refusal anchors are linked from here), 331 (edits `docs/configuration.md`, `docs/tools.md`, `docs/extending.md` and `docs/operations.md`), 332 (its Outcome carries a CHANGELOG line), 273, 275, 276, 277, 278 and 280 (their Outcomes carry the text this task publishes; 280's says what the examples are and that they are not published), 213 and 261 (0.8: the last editors of `CHANGELOG.md`, `mkdocs.yml` and `docs/migration-0.8.md`)
 **Wave:** 21 (moved from 19 on 2026-10-24: after the external review of PR #162 because it cites 280's Outcome, then with 276 and 278; 0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
 **Owns:**
-- docs/configuration.md *(the group table at about :119-148, the property reference at about :150-225, and the JSON section at about :709-795)*
+- docs/configuration.md *(the group table at about :119-148, the property reference at about :150-225, and the JSON section, now at about :1165-1290: lines 1191-1213, 1236-1249 and 1255-1262 still teach the retired `nested-catalogues:`, `nested:` and bare-name `subject-json-path`, which startup refuses with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED` (f-060e, from 279))*
 - docs/migration-0.9.md *(new)*
 - docs/architecture.md *(the configured-JSON grammar paragraph at about :105-125, and the breaker mention in the Concurrency paragraph at about :136-137)*
 - mkdocs.yml *(`nav` and `llmstxt` insertions for `migration-0.9.md` only)*
 - CHANGELOG.md *(`[Unreleased]` only)*
+- docs/protect-your-own-api.md *(the refusal text quoted at about :290-294 and :443 only, which 279 replaced: f-ee22)*
 - docs/tools.md *(finding f-n706 only: the `NO_SOURCE_DATA` row, the introduction of "Scrub and validation refusals", and rows for the missing source-refusal codes; and, for the breaker item below, the `CIRCUIT_OPEN` row)*
 - docs/extending.md *(breaker item below only: one note where the breaker is first mentioned, at about :41)*
 - docs/operations.md *(finding f-n706 only: the `dataprism.privacy.source.withheld` row at about :150)*
@@ -48,10 +49,11 @@ Bring the reference documentation into line with what 273 to 279 and 325 to 329 
 - [ ] `CHANGELOG.md` `[Unreleased]` has 279's line (its Outcome, "for 281's CHANGELOG", as its AC9 requires): the new startup-refusal format, and that `dataprism.sources.<name>` with no `base-url` now refuses with `INVALID_SOURCE_URL`.
 - [ ] `CHANGELOG.md` `[Unreleased]` has 331's line (its Outcome, as its AC9 requires): a source name outside `[a-z][a-z0-9-]{0,63}` now refuses startup with `INVALID_SOURCE_NAME` on every route, source labels are capped at 64 in the tool schemas, and the gauge `dataprism.catalog.source_names.nonconforming` is removed.
 - [ ] `CHANGELOG.md` `[Unreleased]` has 332's line (its Outcome, as its AC7 requires): an anchor on a scalar value in a YAML configuration file is now refused with `UNSUPPORTED_CONFIG_YAML`, as an anchor on a key, a mapping or a list already was.
+- [ ] The refusal text that `docs/protect-your-own-api.md` quotes (f-ee22, from 279) is what the server prints: the `UNSUPPORTED_IDENTITY_RESOLVER` block at about :290-294 and the missing `timeout` at about :443, each copied from a run.
 - [ ] No owned page states a default or a required setting that the code contradicts. The Outcome lists the claims checked and the source line for each.
 
 ## Out of scope
 - The getting-started guide and the `application.yaml` template (282).
-- `docs/extending.md` apart from the breaker note in Owns (278 owns the rest) and `docs/protect-your-own-api.md` (275 owns it).
+- `docs/extending.md` apart from the breaker note in Owns (278 owns the rest), and `docs/protect-your-own-api.md` apart from the two quoted refusals in Owns.
 - The startup-refusal index section of `docs/configuration.md` (279).
 - Any code change, apart from the parser change allowed above.
