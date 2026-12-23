@@ -98,7 +98,7 @@ Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 
 - `json-route` test — AC4
   run: `./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=JsonSourceStartupRefusalTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*JsonSourceStartupRefusalTest.xml`
-  min-passing: 95  max-skipped: 0
+  min-passing: 118  max-skipped: 0
 - `wiring` test — AC3, AC6
   run: `./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=CatalogConfigurationTest,LinkKeysHealthTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*.xml`
