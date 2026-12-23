@@ -107,7 +107,8 @@ class PropertiesValidation {
     static void validateProfile(DataPrismProperties properties) {
         try (var input = DataPrismAutoConfiguration.class.getResourceAsStream("/privacy-profiles-default.yaml")) {
             if (!PrivacyProfiles.fromYaml(input).containsKey(properties.getPrivacy().getProfile())) {
-                throw new DataPrismConfigurationException("UNKNOWN_PRIVACY_PROFILE", properties.getPrivacy().getProfile());
+                throw new DataPrismConfigurationException("UNKNOWN_PRIVACY_PROFILE",
+                    "dataprism.privacy.profile names no bundled profile");
             }
         } catch (IOException e) { throw new IllegalStateException("default privacy profiles could not be loaded", e); }
     }

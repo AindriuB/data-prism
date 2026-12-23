@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarOutputStream;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +127,74 @@ class ConfigurationRefusalMessageIT {
                 .contains("docs/quickstart.md")
                 .doesNotContain("\tat io.github.aindriub.dataprism")
                 .doesNotContain("\tat org.springframework");
+    }
+
+    @Test
+    void packagedServerRefusesAJsonSourceWithNoTimeoutLikeAnyOtherRefusal() throws Exception {
+        ProcessResult result = runWithJsonSources(jsonSources("""
+                json-sources:
+                  customers:
+                    base-url: https://customers.example
+                    path: /customers/{subject}
+                    model-version: customer-v1
+                    subject-json-path: id
+                    fields:
+                      id:
+                        identifier: true
+                """));
+
+        assertThat(result.exitCode()).as(result.output()).isNotZero();
+        assertThat(result.output()).as(result.output())
+                .contains("APPLICATION FAILED TO START")
+                .contains("StartupRefusalException: JSON_SOURCE_TIMEOUT_INVALID")
+                .contains("Where: customers timeout")
+                .contains("https://aindriub.github.io/data-prism/configuration/#json_source_timeout_invalid")
+                .doesNotContain("\tat io.github.aindriub.dataprism")
+                .doesNotContain("\tat org.springframework");
+    }
+
+    /** A JSON source file is read before the context refresh, so only the block can carry the line. */
+    @Test
+    void packagedServerNamesTheFileAndLineOfAYamlSyntaxError() throws Exception {
+        Path first = jsonSources("""
+                json-sources:
+                  customers:
+                    base-url: https://customers.example
+                    path: /customers/{subject}
+                    timeout: PT2S
+                    model-version: customer-v1
+                    subject-json-path: id
+                    fields:
+                      id:
+                        identifier: true
+                """);
+        Path second = jsonSources("json-sources:\n  orders:\n    one: two: three\n");
+
+        ProcessResult result = runWithJsonSources(first, second);
+
+        assertThat(result.exitCode()).as(result.output()).isNotZero();
+        assertThat(result.output()).as(result.output())
+                .contains("StartupRefusalException: JSON_SOURCE_CONFIG_INVALID")
+                .containsPattern("Where: .*" + Pattern.quote(second.getFileName().toString())
+                        + ".*, at or after line 3");
+    }
+
+    private Path jsonSources(String yaml) throws IOException {
+        Path file = Files.createTempFile("task279-json-sources-", ".yaml");
+        tempFiles.add(file);
+        Files.writeString(file, yaml);
+        return file;
+    }
+
+    private static ProcessResult runWithJsonSources(Path... files) throws Exception {
+        Path connector = Path.of("..", "data-prism-connectors-rest", "target",
+                "data-prism-connectors-rest-" + VERSION + ".jar").toAbsolutePath().normalize();
+        assertThat(connector).isRegularFile();
+        List<String> jvm = new ArrayList<>(List.of("-Dloader.path=" + connector));
+        for (int i = 0; i < files.length; i++) {
+            jvm.add("-Ddataprism.json-sources.config-location[" + i + "]=file:" + files[i].toAbsolutePath());
+        }
+        return runPackagedServer(jvm);
     }
 
     private static ProcessResult runPackagedServer(List<String> extraJvmArgs) throws Exception {

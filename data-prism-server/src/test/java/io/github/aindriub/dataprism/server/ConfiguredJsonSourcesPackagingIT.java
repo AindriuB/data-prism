@@ -101,7 +101,7 @@ class ConfiguredJsonSourcesPackagingIT {
         assertThat(result.exited()).as("packaged server did not complete: %s", result.output()).isTrue();
         assertThat(result.exitCode()).isNotZero();
         assertThat(result.output()).as(result.output())
-                .containsAnyOf("has no path", "has no timeout", "has no model-version");
+                .contains("StartupRefusalException: JSON_SOURCE_PATH_INVALID", "Where: broken-api path");
     }
 
     private ProcessResult run(Path jsonSources) throws Exception {

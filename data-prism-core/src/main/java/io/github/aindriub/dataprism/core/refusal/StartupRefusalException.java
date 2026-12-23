@@ -8,7 +8,8 @@ import java.util.Objects;
  *
  * <p>{@link #where()} says what to fix: a source name and key, a file location and {@code tls:} key, a property
  * name, or the end of a class name where the class cannot be loaded or names no source; empty when there is
- * nothing to name. It never holds a configured value. Extends
+ * nothing to name. A file location of a YAML syntax error ends in {@code , at or after line N} where the parser
+ * gave a line. It never holds a configured value. Extends
  * {@link IllegalArgumentException} so that callers who caught that before keep working.
  */
 public final class StartupRefusalException extends IllegalArgumentException {
@@ -29,7 +30,7 @@ public final class StartupRefusalException extends IllegalArgumentException {
         return code;
     }
 
-    /** What the refusal is about; never a configured value. */
+    /** What the refusal is about, with the line of a YAML syntax error; never a configured value. */
     public String where() {
         return where;
     }
