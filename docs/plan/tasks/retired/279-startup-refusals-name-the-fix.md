@@ -131,3 +131,38 @@ AC10 and AC12 moved to 329 (its AC2 and AC4); the numbers are not reused.
 - Changing any refusal code's name or meaning. The connector's refusal sites, codes and type (329), but for the one `where` of D9.
 - Runtime (call-time) refusals sent to MCP clients. This task covers startup only.
 - Versioned documentation. Splitting the Required column (281), and the refusal text that `docs/protect-your-own-api.md` quotes at :290-294 and :443 (281).
+
+## Outcome
+Landed 2026-12-23 as merge `ca1370e4`, verified at `bf2cf4a72f3fe073654e7ea76143ed9a41d2f382`. Every startup code has a hint and a docs anchor. The links use the unversioned site, so they show the latest docs.
+
+**Checks.** At `bf2cf4a7`: closing code review CLEAN (e-gssw); acceptance pass (e-6030), with AC8 met by the tester's run; tester pass (e-ffhx): `guide-coverage` 231, `analyser-output` 246, `missing-source-url` 31, `server-block` 4, `yaml-line` 94, `freeze-guard` 5, module and full verify 6,351 passed, 0 failed, 1 skipped (the opt-in `LinkTimingSoakTest`). One known Surefire message.
+
+**Reviews.** Six. They blocked on 12, 8, 4, 1 and 1 hints, and the last was clean. None found a leak. D13 and then D14 set what could still block.
+
+**Red first (AC1)**, on the base code with empty stubs for `RefusalGuide` and `StartupRefusalFailureAnalyzer` (n-4gcv): `RefusalGuideCoverageTest` 230 of 230 failed; `DataPrismConfigurationFailureAnalyzerTest` 237 of 244 failed (the 7 that passed are 3 existing tests, 3 AC4 starts that already leaked nothing, and the code without a hint); the missing `base-url` test in `DataPrismAutoConfigurationTest` failed; `syntaxErrorGivesTheLine` failed; 3 of 6 server IT tests failed. In round 1 the new example row failed on the old examples (15 codes) and the one-file-left-out test failed with nothing left out (n-b7z7). The `tr-TR` locale row, the unknown-profile message row, the orphan name in the `base-url` row and the empty-location `where` assertion were added later and are proven by mutation only.
+
+**Mutations, in a scratch copy.** M1 and M2 fail `RefusalGuideCoverageTest`, and M1 also the analyser row; M3 fails the per-code, sentinel and AC4 tests; M4 fails `syntaxErrorGivesTheLine` and `startupRefuses`; M5 fails `CodeSetFreezeTest`, naming `INVALID_HAZELCAST_TTL`. Beyond M1 to M4 there were 36 single breaks: 35 fail a named test and one survives, returning the hint map mutable, which no production code writes to (n-m4j7).
+
+**Deviations.** A third `where` assertion changed in `JsonSourceStartupRefusalTest` (the file-is-not-YAML row), accepted as D9 requires it (n-e1aa). The connector is not on the autoconfigure test classpath, so AC14's analyser row throws the core type from an initializer and the two-file start is a test in `ConfigurationRefusalMessageIT`.
+
+**Sweep (AC15, D12).** The table had a row per startup code (205 with a refused input that was run, 24 read only) and was a scratch file that is not kept, so this list is what remains (n-63bf). 92 hints changed, 72 of them beyond the findings:
+- Weaker value not named: `MISSING_PRIVACY_PROFILE`, `MISSING_AUDIT_SINK`, `AUDIT_SINK_BEAN_REQUIRED`, `CASE_AUTHORISATION_CONFLICT`, `CLIENT_ALLOWLIST_CONFLICT`, `MISSING_CLIENT_ALLOWLIST`, `UNSUPPORTED_HAZELCAST_TOPOLOGY`, `MISSING_APPROVAL_QUORUM`, `INVALID_APPROVAL_QUORUM`, `AUDIT_RECORDER_REPLACED_WITH_HMAC_KEY`, `INVALID_CATALOG_SETTING`.
+- Following it lost a protection: `UNKNOWN_OVERSIGHT_TOOL`, `FOLLOW_NOT_APPROVAL_GATED`, `UNKNOWN_CAPABILITY`, `EMPTY_ROLE_CAPABILITIES`, `HAZELCAST_TLS_UNSUPPORTED`, `UNSEALED_CLUSTER_STATE`, `LEGACY_OVERSIGHT_STATE`, `SOURCE_MODEL_JACKSON_ANNOTATION`, `JWT_SETTINGS_UNSUPPORTED`, `REIDENTIFICATION_INDEX_DISABLED`.
+- Asserts what the server cannot check: `MISSING_SHARED_LINK_LIMITER`.
+- The refused value could be the example: `HMAC_KEY_UNRESOLVED`, `AUDIT_HMAC_KEY_UNRESOLVED`, `LINK_KEY_UNRESOLVED`, `CLUSTER_KEY_UNRESOLVED`, `NAME_KEY_UNRESOLVED`, `MODEL_DESCRIPTOR_FILE_NOT_FOUND`, `MODEL_DESCRIPTOR_FILE_UNREADABLE`, `AUDIT_SINK_FILE_UNUSABLE`, `AUDIT_CHECKPOINT_FILE_UNUSABLE`, `AUDIT_JSON_DIRECTORY_UNUSABLE`, `JSON_SOURCE_FILE_UNREADABLE`.
+- Relation or other setting not named: `LINK_KEY_SHARED`, `AUDIT_KEY_REUSES_PSEUDONYMISATION_KEY`, `CLUSTER_KEY_SHARED`, `NAME_KEY_SHARED`, `DUPLICATE_CLUSTER_KEY_ID`, `AUDIT_RETIRED_KEYS_REQUIRE_HMAC_KEY`, `RETENTION_REQUIRES_CHECKPOINT`, `AUDIT_FIELD_MAPPING_CONFLICT`, `DUPLICATE_CALLER_CLAIM`, `JSON_SOURCE_SUBJECT_INVALID`, `CORRELATION_PATTERN_NOT_APPLICABLE`.
+- The example brought a refusal back: `STDIO_TRANSPORT_UNSUPPORTED`, `STANDALONE_HTTP_ONLY`, `CORRELATION_REQUIRES_HTTP_TRANSPORT`, `JWT_SETTINGS_MOVED`, `MISSING_CALLER_CLAIM`, `RESERVED_CALLER_CLAIM`, `BLANK_ROLE`, `BLANK_SOURCE_NAME`, `INVALID_SOURCE`, `MISSING_HMAC_KEY_REFERENCE`, `MISSING_AUDIT_HMAC_KEY_REFERENCE`, `MISSING_CLUSTER_KEY`, `CLUSTER_KEY_MISMATCH`, `UNSAFE_HAZELCAST_PERSISTENCE`, `MISSING_OPERATOR_SECURITY`, `UNKNOWN_AUDIT_FIELD`, `SOURCE_MODEL_NOT_A_RECORD`.
+- Cause or range hidden: `MCP_TRANSPORT_UNAVAILABLE`, `INVALID_CORRELATION_HEADER`, `INVALID_CHAINABLE_FIELD`, `UNSUPPORTED_SOURCE_SETTING`, `SOURCE_HEADER_NOT_ALLOWED`, `INVALID_REQUEST_LIMITS`, `INVALID_LINK_LIMIT`, `INVALID_KEY_RESOLVER_SETTING`, `INVALID_OVERSIGHT_LIMIT`, `INVALID_AUDIT_ROUTING_VALUE`, `JSON_SOURCE_TLS_INVALID`.
+
+The later rounds changed more hint text (four hints in round 3, then `INVALID_CHAINABLE_FIELD`, `INVALID_CLUSTER_MEMBERS` and `CLUSTER_PORT_SHARED`). Cluster property codes were probed through `validateCluster`, not a full start, and the three `SOURCE_MODEL_*` code-shape hints were checked by reading only (n-b7z7).
+
+**For 281's CHANGELOG (AC9).**
+1. A refused startup now prints `Refusal: <exception simple name>: <CODE>`, for a connector refusal also `Where: <source and key, or file location, or property>`, then `Set:`, `Example:` and `Read: https://aindriub.github.io/data-prism/configuration/#<code in lower case> (docs/configuration.md)`. The block never prints the exception's message. The four codes that only an application's own code can raise still print a stack trace (D6). A YAML syntax error in a `json-sources:` file ends `where` in `, at or after line N`.
+2. `dataprism.sources.<name>` with no `base-url` refuses `INVALID_SOURCE_URL` instead of a `NullPointerException`.
+3. The `UNKNOWN_PRIVACY_PROFILE` message no longer holds the configured value, so the log does not either.
+4. Repeated from 329: every connector startup refusal that configuration can reach has a code; the new codes are `JSON_SOURCE_BASE_URL_MISMATCH`, `JSON_SOURCE_PATH_INVALID`, `JSON_SOURCE_TLS_INVALID`, `JSON_SOURCE_TLS_UNUSABLE` and `JSON_SOURCE_FILE_UNREADABLE`; the new public type is `core.refusal.StartupRefusalException extends IllegalArgumentException`; refusals that were `IllegalStateException` or `UncheckedIOException` now have this type; a legacy oversight pause is a `DataPrismConfigurationException` with `LEGACY_OVERSIGHT_STATE`.
+
+**Flake.** `ConfiguredJsonSourcesPackagingIT.packagedServerStartsWithAConfiguredJsonSourceExtensionOnTheLoaderPath`, accepted by the owner (n-nxwn); in `known-flakes.md` and 322.
+
+**Open findings.** In `PLAN.md`, "279 follow-ups".
+

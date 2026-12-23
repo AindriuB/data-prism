@@ -539,3 +539,13 @@ The rejected options are in `tasks/retired/329-connector-refusals-coded.md`, `ta
 - **332 D1 (planner, to match `docs/configuration.md`):** one check in `StrictYaml` refuses an anchored scalar with the existing `UNSUPPORTED_CONFIG_YAML`, showing neither the anchor nor the value.
 - **332 D2 (planner):** a scalar with both an anchor and a tag is reported as an anchor.
 
+## Decisions of 2026-12-22 and 2026-12-23 (task 279)
+
+D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-startup-refusals-name-the-fix.md`.
+
+- **279 D9 (orchestrator, under the owner's delegation):** the block never prints the message (329 D4 stands), so the line of a YAML syntax error goes into `where`, and the `JSON_SOURCE_TLS_UNUSABLE` hint covers its four causes.
+- **279 D10 (orchestrator, delegated):** a hint is safe (it says what a weaker fix gives up), works as printed, and covers the causes the block hides.
+- **279 D11 (orchestrator, delegated):** `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan, since the guide's literals hid a code whose last throw site had gone.
+- **279 D12 (orchestrator, delegated):** all 229 hints are swept against D10, one code at a time, because two reviews kept finding new ones.
+- **279 D13 (owner, 2026-12-23, round cap):** fix f-875t, then one full review in which only a leak, or a hint that gives up a protection without saying so, blocks.
+- **279 D14 (owner, 2026-12-23; replaces D13):** fix f-as6h, then a closing full review in which only a leak, or a defect in the code or tests, blocks; every finding on a hint's text is then a follow-up.

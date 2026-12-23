@@ -39,7 +39,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 
 
-### Open work and execution state (updated 2026-12-22)
+### Open work and execution state (updated 2026-12-23)
 
 0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-The next task is 279. The order is 279, then 331 and 332 (both depend on 279; either order or in parallel), then 280, 281 and 282.
+Next: 331 and 332, in parallel or either order; then 280, 281 and 282. The owner has approved starting 331 and 332; merging them is not approved yet.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -101,9 +101,8 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 0.8.0 wave 1 | 315 (PR #270), 316 (PR #271), 320 (PR #272), 317 (PR #273), 319 (PR #274), 318 (PR #275): landed 2026-11-13 (`tasks/retired/`; record in `HISTORY-INDEX.md`). Dependabot #246 and #148 closed as superseded by #272 |
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
-| 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-22: 275, 276, 277, 278, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19b (0.9) | 279 (next; depends on 330, landed) |
-| 19c (0.9) | 331 (depends on 279), 332 (depends on 279) |
+| 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
+| 19c (0.9) | 331, 332 (next) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -401,9 +400,9 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 278, 323 and 330 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors. 279 makes startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 279, 323 and 330 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
-- 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only).
+- 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
 
 Owner decisions: OD-283-1 is open. OD-273-1, OD-273-2, OD-273-3, OD-275-1, OD-276-1, OD-277-1 and OD-331-1 are decided and recorded in `DECISIONS.md`.
@@ -493,12 +492,12 @@ Open, none with a brief yet:
 - f-2bq3 (P3): a record `@RequestBody` source with a second `Content-Type` of another media type still starts.
 - f-0ff9 (NOTE): the US-ASCII refusal says the body is "written as UTF-8" also when the first recorded value names another charset.
 - f-enhp (NOTE): `file:///%2Fhost` is still shown.
-- f-26d4 (NOTE, for 279): contract register section 3.5 does not list every location that is hidden.
+- 305-1 (P3, external review of PR #305): the form check ignores the HTTP method, so a GET source with a form `Content-Type` header is refused and the message's remedy is wrong for it (`DeclaredSourcesRegistrar.java:433`).
 
 ##### 329 follow-ups (merge `f13b1168`, 2026-12-22)
 
 - In briefs: f-643c (moot once 331 refuses those names) in 331; f-d2n9 in 332.
-- f-ryjr (NOTE), no brief: a `fields:` key is the one configured text a `JSON_PATH_*` refusal repeats, and a filter key can hold data; 279 will print it.
+- f-ryjr (NOTE), no brief: a `fields:` key is the one configured text a `JSON_PATH_*` refusal repeats, and a filter key can hold data; 279 prints it now.
 
 ##### 327 follow-ups (merge `a9954dc0`, 2026-12-21)
 
@@ -624,6 +623,33 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 - Integration tests: make `PiiLogScanTest` and `McpHttpEndToEndTest` robust under `-Dtest=`, which overrides the surefire default-test and link-scans split at `data-prism-integration-tests/pom.xml:113-149`. Local only; CI is unaffected.
 - PR #269 Lows: stale #268 references; the 321 nothing-published check; the `test -z` greps; 315's "stack" check.
 - Dependabot #276 (docs-site/requirements.txt: mkdocs-material 9.8.1, mkdocs-include-markdown-plugin 7.3.1, mkdocs-llmstxt 0.5.1, pymdown-extensions 13.0) supersedes the closed #245 and is deferred to 0.9 under D3, with #244 and #247 (#229 is no longer open; on 2026-12-15 the open Dependabot PRs are #283, #276, #247 and #244). When taken up, update the "Material 9.7.7" allowlist comment in .github/workflows/pages.yml and check_site.py's check_no_third_party_scripts.
+
+##### 279 follow-ups (merge `ca1370e4`, 2026-12-23)
+
+- **f-jx2x needs its own task, proposed for 0.9.0; the owner decides.** `dataprism.hazelcast.member.port` is not passed to Kubernetes discovery (`ClusterMembership.java:141`), so with `service-dns` and a port other than 5701 members never join: each pod has its own pauses, read budgets and rate limits, and nothing refuses. On `main` before 279. Fix: set `service-port` to the member port, with a test. f-k08q goes with it: the `CLUSTER_PORT_SHARED` hint leads there on Kubernetes.
+- f-m4yq (P3, on `main` before 279): `DUPLICATE_CALLER_CLAIM` is never raised, because `Set.of` throws first (`DataPrismPropertiesValidator.java:662`), so the operator sees a raw stack trace.
+- f-060e and f-ee22: in 281's brief.
+
+Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
+
+- f-dsmn (protection): removing your resolver drops its classifications.
+- f-jcrv (protection): a duplicate path does not say keep the classified one.
+- f-zac6 (protection): `file-path` has no retention.
+- f-c94q (protection): where a removed quorum or limit goes.
+- f-3gtb (protection): the operator port is plain HTTP; name its address.
+- f-w75m: `JSON_PATH_NULL_KEY` names inputs that do not raise it.
+- f-9vw3: `INVALID_DECLARED_SOURCE` covers shape only.
+- f-zc2x: an unescaped generic type in a docs row.
+- f-9jge: stale analyser Javadoc.
+- f-gje9: `INVALID_REQUEST_LIMITS`: says nothing of the defaults applying.
+- f-ten5: hints omit the next feature's required settings.
+- f-41kb: a new name or cluster key needs a full restart.
+- f-6ypf: the field or boolean at fault is not named.
+- f-3w5n: the built-in decoder takes RS256 only.
+- f-yy67: `join.members` advice holds for `tcp-ip` only.
+- f-g6v5: "letters" means A to Z only.
+- f-jf65: stale register line numbers.
+- f-cwjq, f-jycw (NOTEs): tests only.
 
 ### Contract register successor tasks (0.8 and 0.9 follow-ups, from task 200)
 
