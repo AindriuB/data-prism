@@ -7,7 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +22,9 @@ import java.util.Objects;
  * fragment. Spring leaves {@code .} alone, so a subject that is a whole segment
  * {@code .} or {@code ..} is refused before anything is sent, with
  * {@code SOURCE_PATH_NOT_ALLOWED}, and the source's circuit breaker gets no verdict.
+ *
+ * <p>The path of the base URL is sent as configured, and so is a {@code %XX} in the path template; only a
+ * character a URI cannot carry is encoded.
  *
  * <p>A subject holding a lone surrogate would be sent as {@code ?}, so as a different subject. It is refused
  * the same way, with {@code SOURCE_SUBJECT_NOT_ALLOWED}.
@@ -41,7 +43,7 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
     private final RestSource source;
     private final RestClient client;
     private final Class<T> responseType;
-    private final DefaultUriBuilderFactory uris;
+    private final SourceUriFactory uris;
 
     public RestDataSourceAdapter(RestSource source, RestClient client, Class<T> responseType) {
         this.source = Objects.requireNonNull(source, "source");
@@ -54,7 +56,7 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
                         .requestInterceptor(new OutboundCorrelationInterceptor(source.correlationHeader()))
                         .build();
         this.responseType = Objects.requireNonNull(responseType, "responseType");
-        this.uris = new DefaultUriBuilderFactory(source.baseUrl().toString());
+        this.uris = new SourceUriFactory(source.baseUrl());
     }
 
     /**
@@ -68,7 +70,7 @@ public final class RestDataSourceAdapter<T> implements DataSourceAdapter<T> {
      * and {@link #fetch} refuses it with {@code SOURCE_PATH_NOT_ALLOWED}.
      */
     URI uriFor(String subjectId) {
-        return uris.uriString(source.pathTemplate()).build(subjectId);
+        return uris.expand(source.pathTemplate(), subjectId);
     }
 
     @Override
