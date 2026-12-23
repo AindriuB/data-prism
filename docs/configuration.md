@@ -720,8 +720,9 @@ breaks a catalog rule refuses startup with `INVALID_SOURCE_DESCRIPTION`, or with
 class or a configured base-url host. A bad chainable declaration refuses with
 `INVALID_CHAINABLE_FIELD`. No message carries description text. Startup logs one
 INFO line giving how many sources use the generated fallback description, with their
-real names, and one WARN line giving only how many source names do not follow
-`[a-z][a-z0-9-]{0,63}`. The catalog, the options built from these keys and the
+real names. A source name outside `[a-z][a-z0-9-]{0,63}` (at most 64 characters)
+refuses startup with `INVALID_SOURCE_NAME`, whether it comes from `@DataPrismSource`,
+`DataSourceAdapter.sourceName()` or a `json-sources:` key. The catalog, the options built from these keys and the
 queries are not replaceable: an application bean of those types is refused with
 `FORBIDDEN_PRIVACY_OVERRIDE`.
 
@@ -1406,7 +1407,7 @@ value at a position declared as anything but that record.
 | <a id="unreviewed_source_adapter"></a>`UNREVIEWED_SOURCE_ADAPTER` | An adapter is named neither under `dataprism.sources` nor by a JSON source | property `dataprism.sources.<name>`, named after the sourceName() of the DataSourceAdapter bean. The entry states that you reviewed that adapter, which the server cannot check; if you did not, remove the bean | `dataprism.sources: {customer: {base-url: https://api.example.invalid, timeout: 2s}}` |
 | <a id="blank_source_name"></a>`BLANK_SOURCE_NAME` | A source key is blank | property `dataprism.sources.<name>`: the entry with no name. Name it or remove it | `dataprism.sources: {customer: {base-url: https://api.example.invalid, timeout: 2s}} # in place of the entry with no name` |
 | <a id="invalid_source"></a>`INVALID_SOURCE` | A source entry is empty | property `dataprism.sources.<name>` | `dataprism.sources: {customer: {base-url: https://api.example.invalid, timeout: 2s}}` |
-| <a id="invalid_source_name"></a>`INVALID_SOURCE_NAME` | The name is not lower-case letters, digits and `-` starting with a letter, or cannot be used in a property name | source code the name of `@DataPrismSource`, or an entry's key under json-sources | `customer-records` |
+| <a id="invalid_source_name"></a>`INVALID_SOURCE_NAME` | The name is not lower-case letters, digits and `-` starting with a letter, at most 64 characters, or cannot be used in a property name | source code the name of `@DataPrismSource`, the value `DataSourceAdapter.sourceName()` returns, or an entry's key under json-sources | `customer-records` |
 | <a id="invalid_source_url"></a>`INVALID_SOURCE_URL` | Missing, not a URI, or not HTTPS with a host and no user info, query or fragment. Plain `http` is accepted only for localhost under fixture development | property `dataprism.sources.<name>.base-url` | `dataprism.sources.customer.base-url: https://api.example.invalid` |
 | <a id="invalid_source_timeout"></a>`INVALID_SOURCE_TIMEOUT` | Missing, not a duration, zero or negative | property `dataprism.sources.<name>.timeout` | `dataprism.sources.customer.timeout: 2s` |
 | <a id="invalid_source_mtls"></a>`INVALID_SOURCE_MTLS` | One of the two is set without the other | property `dataprism.sources.<name>.mtls.key-reference` and `dataprism.sources.<name>.mtls.trust-reference`: set both, or neither, which connects with no client certificate | `dataprism.sources: {customer: {mtls: {key-reference: CUSTOMER_MTLS_KEY_REF, trust-reference: CUSTOMER_MTLS_TRUST_REF}}}` |

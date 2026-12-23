@@ -10,6 +10,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
+import io.github.aindriub.dataprism.core.model.StrictYaml;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
@@ -296,13 +298,6 @@ class SourceCatalogTest {
                 .hasSize(1);
     }
 
-    @Test
-    @DisplayName("a name that normalises to nothing forbids nothing")
-    void emptyNormalisedName() {
-        assertThat(build(new DescribedAdapter("---", aliasText("Fine.")), new OldStyleAdapter("alpha")).entries())
-                .hasSize(2);
-    }
-
     // ---- rule 6 ----
 
     @Test
@@ -342,8 +337,8 @@ class SourceCatalogTest {
     void orderIsStable() {
         List<DataSourceAdapter<?>> adapters = List.of(new OldStyleAdapter("delta"), new OldStyleAdapter("alpha"),
                 new OldStyleAdapter("charlie"), new OldStyleAdapter("bravo"), new OldStyleAdapter("a-b"),
-                new OldStyleAdapter("Zulu"));
-        List<String> expected = List.of("Zulu", "a-b", "alpha", "bravo", "charlie", "delta");
+                new OldStyleAdapter("zulu"));
+        List<String> expected = List.of("a-b", "alpha", "bravo", "charlie", "delta", "zulu");
         for (int seed = 0; seed < 20; seed++) {
             List<DataSourceAdapter<?>> shuffled = new ArrayList<>(adapters);
             Collections.shuffle(shuffled, new java.util.Random(seed));
@@ -363,14 +358,48 @@ class SourceCatalogTest {
     }
 
     @Test
-    @DisplayName("name grammar: 64 characters conform, 65 do not, upper case, leading digit, underscore do not; nothing refuses")
+    @DisplayName("name grammar: 64 characters conform; 65, upper case, a leading digit and an underscore refuse")
     void nameGrammar() {
-        SourceCatalog catalog = build(new OldStyleAdapter("a".repeat(64)), new OldStyleAdapter("a".repeat(65)),
-                new OldStyleAdapter("Upper"), new OldStyleAdapter("1lead"), new OldStyleAdapter("under_score"),
-                new OldStyleAdapter("ok-name"), new OldStyleAdapter("x"));
-        assertThat(catalog.entries()).hasSize(7);
-        assertThat(catalog.nonconformingNameCount()).isEqualTo(4);
-        assertThat(build(new OldStyleAdapter("ok")).nonconformingNameCount()).isZero();
+        assertThat(build(new OldStyleAdapter("a".repeat(64)), new OldStyleAdapter("ok-name"),
+                new OldStyleAdapter("x")).entries()).hasSize(3);
+        for (String bad : new String[] {"a".repeat(65), "Upper", "1lead", "under_score"}) {
+            assertNameRefused(StrictYaml.shown(bad), new OldStyleAdapter(bad));
+        }
+    }
+
+    @Test
+    @DisplayName("the first bad name in byte order is reported, ahead of a duplicate name or a bad description")
+    void firstBadNameInByteOrder() {
+        DataSourceAdapter<?> upper = new OldStyleAdapter("Beta");
+        DataSourceAdapter<?> underscore = new OldStyleAdapter("a_b");
+        assertNameRefused("Beta", upper, underscore);
+        assertNameRefused("Beta", underscore, upper);
+        assertNameRefused("a_b", new OldStyleAdapter("aaa"), new OldStyleAdapter("aaa"), underscore);
+        assertNameRefused("a_b", new DescribedAdapter("aaa", aliasText("<b>")), underscore);
+    }
+
+    @Test
+    @DisplayName("a long name with a control character is shown cut and cleaned, and the rule states the cap")
+    void badNameIsShownCut() {
+        String name = "A\u0007" + "b".repeat(98);
+        String shown = "A?" + "b".repeat(62);
+        assertThatThrownBy(() -> build(new OldStyleAdapter(name)))
+                .isInstanceOfSatisfying(StartupRefusalException.class,
+                        refused -> assertThat(refused.where()).isEqualTo(shown))
+                .hasMessageContaining("source " + shown + " ")
+                .hasMessageContaining("at most 64 characters")
+                .hasMessageNotContaining("b".repeat(63))
+                .hasMessageNotContaining("\u0007");
+    }
+
+    private static void assertNameRefused(String where, DataSourceAdapter<?>... adapters) {
+        assertThatThrownBy(() -> build(adapters))
+                .isInstanceOfSatisfying(StartupRefusalException.class, refused -> {
+                    assertThat(refused.code()).isEqualTo("INVALID_SOURCE_NAME");
+                    assertThat(refused.where()).isEqualTo(where);
+                })
+                .hasMessageStartingWith("INVALID_SOURCE_NAME: ")
+                .hasNoCause();
     }
 
     @Test

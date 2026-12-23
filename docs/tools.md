@@ -541,7 +541,7 @@ Two calls that fail the schema, captured against the same fixture, both with `is
 ## `describe_source`
 
 How one source's output is protected, field by field, without any data. The caller needs `DESCRIBE_SOURCE`. The one
-argument is `source`, a label exactly as `list_sources` returned it (1 to 128 characters; from 0.9, 64).
+argument is `source`, a label exactly as `list_sources` returned it (1 to 64 characters).
 
 | Field | Meaning |
 |---|---|
@@ -590,7 +590,7 @@ Java-first source is described from its declared record types only: it reads no 
 ## Choosing sources: `targetSources`
 
 `get_entity_context` and `compare_entity_sources` take an optional `targetSources`: an array of labels from
-`list_sources`, each 1 to 128 code points (from 0.9, 64). A call with `targetSources` asks only those sources. A call
+`list_sources`, each 1 to 64 code points. A call with `targetSources` asks only those sources. A call
 without it asks every permitted source that serves the entity type, or declares none, and is refused if there are
 more than `dataprism.catalog.unselected-source-limit` (default 8).
 
@@ -624,9 +624,9 @@ Captured with the stdio fixture. A selection of one source answers only that sou
 A label that does not resolve (`"targetSources":["nope"]`) is refused with the text `refused: SOURCE_NOT_AVAILABLE at $`.
 Under `ALIAS` labels the keys of `sources` in every result are these same labels.
 
-In 0.8 the schemas that carry a source label cap it at 128 characters, and `targetSources` entries are capped at the
-same 128 code points (64 from 0.9). A source whose name is longer than 128 characters does not fit them, so keep
-source names within the limit. 0.8 does not warn about a longer name at startup.
+The schemas that carry a source label cap it at 64 characters, and `targetSources` entries are capped at the same
+64 code points. A source name outside `[a-z][a-z0-9-]{0,63}` refuses startup with `INVALID_SOURCE_NAME`, so every
+real name fits.
 
 ## Links and `follow`
 

@@ -299,7 +299,8 @@ public interface DataSourceAdapter<T> {
 - `sourceName()` is the string that later binds this adapter to a
   `dataprism.sources.<name>` configuration entry — see the binding section
   below; nothing else about this class name, package or bean name matters
-  for that.
+  for that. It must match `[a-z][a-z0-9-]{0,63}` (at most 64 characters), or
+  startup is refused with `INVALID_SOURCE_NAME`.
 - `responseType()` returns the `@LlmExposedModel`-annotated record this
   adapter produces. It, and every user type nested in it, must be a record:
   any other class is refused at startup with `SOURCE_MODEL_NOT_A_RECORD`.

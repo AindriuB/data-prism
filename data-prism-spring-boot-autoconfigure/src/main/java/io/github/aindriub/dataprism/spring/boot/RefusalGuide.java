@@ -353,7 +353,8 @@ final class RefusalGuide {
                 "dataprism.sources.<name>",
                 "dataprism.sources: {customer: {base-url: https://api.example.invalid, timeout: 2s}}");
         sourceCode(hints, "INVALID_SOURCE_NAME",
-                "the name of @DataPrismSource, or an entry's key under json-sources",
+                "the name of @DataPrismSource, the value DataSourceAdapter.sourceName() returns, or an entry's key "
+                    + "under json-sources",
                 "customer-records");
         property(hints, "INVALID_SOURCE_URL",
                 "dataprism.sources.<name>.base-url",
