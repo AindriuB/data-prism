@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Next: 331 and 332, in parallel or either order; then 280, 281 and 282. The owner has approved starting 331 and 332; merging them is not approved yet.
+Next: 331, 332 and 333, in parallel or any order; then 280, 281 and 282. The owner has approved starting 331 and 332 and asked for 333; no merge is approved yet.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -102,7 +102,7 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 0.8.0 wave 2 | 321 (cut 0.8.0): released 2026-11-16 (tag `v0.8.0` at `78f326f1`, release PR #279; `tasks/retired/321-cut-0-8-0.md`; record in `HISTORY-INDEX.md`). The soak (263 Part B) ran on that commit and is recorded in `perf/soak-0.8.md` |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19c (0.9) | 331, 332 (next) |
+| 19c (0.9) | 331, 332, 333 (next, in parallel) |
 | 20 (0.9) | 280 |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
@@ -400,7 +400,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 279, 323 and 330 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 279, 323 and 330 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -623,16 +623,22 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 - PR #269 Lows: stale #268 references; the 321 nothing-published check; the `test -z` greps; 315's "stack" check.
 - Dependabot #276 (docs-site/requirements.txt: mkdocs-material 9.8.1, mkdocs-include-markdown-plugin 7.3.1, mkdocs-llmstxt 0.5.1, pymdown-extensions 13.0) supersedes the closed #245 and is deferred to 0.9 under D3, with #244 and #247 (#229 is no longer open; on 2026-12-15 the open Dependabot PRs are #283, #276, #247 and #244). When taken up, update the "Material 9.7.7" allowlist comment in .github/workflows/pages.yml and check_site.py's check_no_third_party_scripts.
 
-##### 279 follow-ups (merges `ca1370e4` and `803a6a24`, 2026-12-23)
+##### 279 follow-ups (merges `ca1370e4`, `803a6a24` and `eba90a33`, 2026-12-23)
 
 - **f-jx2x needs its own task, proposed for 0.9.0; the owner decides.** `dataprism.hazelcast.member.port` is not passed to Kubernetes discovery (`ClusterMembership.java:141`), so with `service-dns` and a port other than 5701 members never join: each pod has its own pauses, read budgets and rate limits, and nothing refuses. On `main` before 279. Fix: set `service-port` to the member port, with a test. f-k08q goes with it: the `CLUSTER_PORT_SHARED` hint leads there on Kubernetes.
 - f-m4yq (P3, on `main` before 279): `DUPLICATE_CALLER_CLAIM` is never raised, because `Set.of` throws first (`DataPrismPropertiesValidator.java:662`), so the operator sees a raw stack trace.
 - f-060e and f-ee22: in 281's brief.
 - f-cbb8 (P3): a quoted empty key at the root of a `json-sources:` file is not named in `Where:`.
-- f-ts9f (P3): the refusal index's introduction leaves out that `Where:` can be a class name.
 - f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
 - f-f1fv (NOTE): one server IT method starts the server for two codes.
 - f-9tfw (NOTE): no test holds that `where` stays empty for an unknown `tls` key with no location.
+- **A JSON source's `path` can be a full URL. It needs its own task, proposed for 0.9.0; the owner decides.** `path: http://other.example/x/{subject}` replaces `base-url` (run), so the subject goes to that host, in plain HTTP too, although startup promises HTTPS. In 0.8.0 as well. Fix: refuse it with `JSON_SOURCE_PATH_INVALID` (`ConfiguredJsonSources.java:394`), as the record route does. A query, and a path with no leading slash after a `base-url` that ends in `/`, work today. It meets 331's Owns.
+- f-9vkn (residual, D17) and f-nex6: in 333.
+- f-k00y (P3): with several entries, a refusal of a `dataprism.sources` entry or a role does not say which one (nor did it before 279).
+- f-efa6 (P3): `docs/extending.md:152` says that every refusal names its source; not so for a blank name or a class that cannot be loaded.
+- An IPv6 `base-url` with a zone id (`[fe80::1%25en0]`) fails the start with a raw exception and no code (P3, run).
+- f-9w9e (P3): an unwrapped Javadoc line, `StartupRefusalException.java:14`.
+- f-08wj (NOTE): an application's own `StartupRefusalException`, thrown by a class-level serializer, reaches `Where:`; not a leak.
 
 Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
 
@@ -642,7 +648,6 @@ Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
 - f-c94q (protection): where a removed quorum or limit goes.
 - f-3gtb (protection): the operator port is plain HTTP; name its address.
 - f-w75m: `JSON_PATH_NULL_KEY` names inputs that do not raise it.
-- f-9vw3: `INVALID_DECLARED_SOURCE` covers shape only.
 - f-zc2x: an unescaped generic type in a docs row.
 - f-9jge: stale analyser Javadoc.
 - f-gje9: `INVALID_REQUEST_LIMITS`: says nothing of the defaults applying.
@@ -653,6 +658,10 @@ Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
 - f-yy67: `join.members` advice holds for `tcp-ip` only.
 - f-g6v5: "letters" means A to Z only.
 - f-jf65: stale register line numbers.
+- f-gsb3 (protection): the `INVALID_CORRELATION_PATTERN` example is looser than the default.
+- f-vwc6: `INVALID_SOURCE_DESCRIPTION` omits two adapters with one name.
+- f-8kh8: `JSON_SOURCES_NOT_SERVED` has no advice for the packaged server.
+- f-4yv5, f-b1tw: `INVALID_DECLARED_SOURCE` omits four causes.
 - f-cwjq, f-jycw (NOTEs): tests only.
 
 ### Contract register successor tasks (0.8 and 0.9 follow-ups, from task 200)
