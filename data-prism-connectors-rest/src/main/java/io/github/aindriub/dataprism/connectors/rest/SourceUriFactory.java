@@ -51,21 +51,21 @@ public final class SourceUriFactory {
             return asSent(spring.expand(template, subject));
         }
         // The subject is left out until the template's own %XX are back, so none of them can be taken from it.
-        // Starts with no hex digit, so that a stray % before a mark does not become an encoding.
         String mark = "xpMark";
         while (template.contains(mark) || base.toString().contains(mark)) {
             mark += "q";
         }
+        // Each %XX stays, and is marked after: without its % Spring could read the text before a ':' as a scheme.
         List<String> kept = new ArrayList<>();
         StringBuilder marked = new StringBuilder();
         do {
-            encoded.appendReplacement(marked, mark + kept.size() + "z");
-            kept.add(encoded.group());
+            encoded.appendReplacement(marked, "$0" + mark + kept.size() + "z");
+            kept.add(encoded.group().substring(1));
         } while (encoded.find());
         encoded.appendTail(marked);
         String uri = asSent(spring.expand(marked.toString(), mark + "s")).toString();
         for (int i = 0; i < kept.size(); i++) {
-            uri = uri.replace(mark + i + "z", kept.get(i));
+            uri = uri.replace("%25" + kept.get(i) + mark + i + "z", "%" + kept.get(i));
         }
         // The encoding Spring gives a URI variable: everything but the unreserved characters.
         return URI.create(uri.replace(mark + "s", UriUtils.encode(subject, StandardCharsets.UTF_8)));

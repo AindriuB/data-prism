@@ -11,6 +11,7 @@ import io.github.aindriub.dataprism.core.spi.SourceCallRefusedException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -170,9 +171,9 @@ class BaseUrlPathTest {
     record DotInPath(@InternalIdentifier String loanId) {
     }
 
-    /** Holds the text SourceUriFactory marks a %XX with. */
+    /** Holds the text SourceUriFactory puts in the subject's place. */
     @LlmExposedModel
-    @DataPrismSource(name = "loans", path = "/xpMark0z/my%20loans/{subject}")
+    @DataPrismSource(name = "loans", path = "/xpMarks/my%20loans/{subject}")
     record MarkInPath(@InternalIdentifier String loanId) {
     }
 
@@ -191,10 +192,10 @@ class BaseUrlPathTest {
                 new Encoded(route, SpaceInPath.class, "/my%20loans/{subject}", SUBJECT, "/my%20loans/" + ENCODED,
                         null),
                 new Encoded(route, DotInPath.class, "/x/%2e%2e/{subject}", "L-1", null, null),
-                new Encoded(route, SpaceInPath.class, "/my%20loans/{subject}", "xpMark0z", "/my%20loans/xpMark0z",
-                        null),
-                new Encoded(route, MarkInPath.class, "/xpMark0z/my%20loans/{subject}", "L-1",
-                        "/xpMark0z/my%20loans/L-1", null)));
+                new Encoded(route, SpaceInPath.class, "/my%20loans/{subject}", "%20xpMark0z",
+                        "/my%20loans/%2520xpMark0z", null),
+                new Encoded(route, MarkInPath.class, "/xpMarks/my%20loans/{subject}", "L-1",
+                        "/xpMarks/my%20loans/L-1", null)));
         return Stream.concat(both, Stream.of(
                 new Encoded(Route.JSON, null, "/loans?q=a%20b&id={subject}", "L-1", "/loans", "q=a%20b&id=L-1"),
                 new Encoded(Route.JSON, null, "/loans/{subject}?rate=5%", "L-1", "/loans/L-1", "rate=5%25")));
@@ -217,6 +218,17 @@ class BaseUrlPathTest {
         assertThat(server.seen).hasSize(1);
         assertThat(server.seen.get(0).rawPath()).isEqualTo(row.arrives());
         assertThat(server.seen.get(0).rawQuery()).isEqualTo(row.query());
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "'', my%20loans:v1/{subject}, /my%20loans:v1/L-1",
+            "/api/, my%20loans:v1/{subject}, /api/my%20loans:v1/L-1",
+            "'', %41b:c/{subject}, /%41b:c/L-1"})
+    void aPathWithNoLeadingSlashIsNotReadAsAScheme(String basePath, String path, String arrives) {
+        json(basePath, path, adapter -> adapter.fetch(DataRequest.of("LOAN", "L-1")));
+        assertThat(server.seen).hasSize(1);
+        assertThat(server.seen.get(0).rawPath()).isEqualTo(arrives);
     }
 
     // ---- a % that starts no %XX, beside one that does ----
