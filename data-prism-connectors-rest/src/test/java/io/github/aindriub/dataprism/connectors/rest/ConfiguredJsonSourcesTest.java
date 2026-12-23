@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.DataClassification;
 import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -479,5 +480,19 @@ class ConfiguredJsonSourcesTest {
                 .hasMessageNotContaining("n".repeat(65));
         assertThatThrownBy(() -> load(VALID.replace("customer-api:", "\"a\\nb\":").replace("    timeout: PT2S\n", "")))
                 .hasMessageStartingWith("JSON_SOURCE_TIMEOUT_INVALID: json source a?b has no timeout");
+    }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML, naming the file and the key")
+    void scalarAnchorRefused() {
+        String yaml = VALID.replace("model-version: customer-v1", "model-version: &v customer-v1");
+
+        assertThatThrownBy(() -> ConfiguredJsonSources.read(stream(yaml), false, null, "sources.yaml"))
+                .isInstanceOfSatisfying(StartupRefusalException.class, refusal -> {
+                    assertThat(refusal.code()).isEqualTo("UNSUPPORTED_CONFIG_YAML");
+                    assertThat(refusal.where())
+                            .isEqualTo("sources.yaml, key json-sources.customer-api.model-version");
+                })
+                .hasNoCause();
     }
 }

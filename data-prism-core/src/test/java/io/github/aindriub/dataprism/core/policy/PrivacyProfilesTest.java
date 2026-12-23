@@ -379,4 +379,11 @@ class PrivacyProfilesTest {
         assertRefused("profiles:\n  p:\n    generalization:\n      FINANCIAL_VALUE:\n        bounds: [0, 10]\n"
                 + "        unit: Null\n", "NULL_LIKE_CONFIG_SCALAR: privacy profiles profiles.p.generalization.FINANCIAL_VALUE.unit ");
     }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML")
+    void scalarAnchorRefused() {
+        assertRefused(RULE.replace("action: REDACT", "action: &a REDACT"),
+                "UNSUPPORTED_CONFIG_YAML: privacy profiles uses an anchor at profiles.p.classifications.PII.action;");
+    }
 }

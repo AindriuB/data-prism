@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,7 +100,17 @@ public final class StrictYaml {
      * anchor, alias or tag; empty for the root mapping itself. No other refusal hands anything over.
      */
     public static Map<String, Object> readMapping(InputStream in, String kind, Consumer<String> refusedAt) {
-        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(), in)) {
+        byte[] bytes;
+        int[] text;
+        try (in) {
+            bytes = in.readAllBytes();
+            // Strict: the YAML decoder takes overlong forms, which would shift the offsets indexed into this text.
+            text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).codePoints().toArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(kind + " could not be read", e);
+        }
+        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(),
+                new ByteArrayInputStream(bytes))) {
             JsonToken first = p.nextToken();
             if (first == null || first == JsonToken.VALUE_NULL) {
                 return null;
@@ -107,8 +119,8 @@ public final class StrictYaml {
                 throw new UncheckedIOException(kind + " could not be read",
                         new IOException("the document root is not a mapping"));
             }
-            plainOnly(p, kind, "", refusedAt);
-            Map<String, Object> root = mapping(p, kind, "", refusedAt);
+            plainOnly(p, text, kind, "", refusedAt);
+            Map<String, Object> root = mapping(p, text, kind, "", refusedAt);
             boolean more;
             try {
                 more = p.nextToken() != null;
@@ -130,10 +142,10 @@ public final class StrictYaml {
         return readMapping(new ByteArrayInputStream(yaml), kind);
     }
 
-    private static Map<String, Object> mapping(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
+    private static Map<String, Object> mapping(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_OBJECT; t = p.nextToken()) {
-            plainOnly(p, kind, path, refusedAt);
+            plainOnly(p, text, kind, path, refusedAt);
             String key = p.currentName();
             String child = child(path, key);
             if (out.containsKey(key)) {
@@ -141,7 +153,7 @@ public final class StrictYaml {
                 throw new IllegalArgumentException(DUPLICATE_KEY + ": " + kind + " has a duplicate key '"
                         + shown(key) + "'" + inPath(path));
             }
-            out.put(key, value(p, p.nextToken(), kind, child, refusedAt));
+            out.put(key, value(p, text, p.nextToken(), kind, child, refusedAt));
         }
         return out;
     }
@@ -150,10 +162,10 @@ public final class StrictYaml {
         return path.isEmpty() ? shown(key) : path + "." + shown(key);
     }
 
-    private static List<Object> sequence(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
+    private static List<Object> sequence(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
         List<Object> out = new ArrayList<>();
         for (JsonToken t = p.nextToken(); t != JsonToken.END_ARRAY; t = p.nextToken()) {
-            out.add(value(p, t, kind, path + "[" + out.size() + "]", refusedAt));
+            out.add(value(p, text, t, kind, path + "[" + out.size() + "]", refusedAt));
         }
         return out;
     }
@@ -163,9 +175,9 @@ public final class StrictYaml {
      * anchor exists only to be aliased, and an explicit tag ({@code !custom},
      * {@code !!int}) changes how a scalar resolves behind the reader's checks.
      */
-    private static void plainOnly(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
+    private static void plainOnly(YAMLParser p, int[] text, String kind, String path, Consumer<String> refusedAt) {
         String construct = p.isCurrentAlias() ? "an alias"
-                : p.getObjectId() != null ? "an anchor"
+                : p.getObjectId() != null || anchoredScalar(p, text) ? "an anchor"
                 : p.getTypeId() != null ? "an explicit tag" : null;
         if (construct != null) {
             // On a key, path is its mapping's, which is what the message names.
@@ -175,11 +187,40 @@ public final class StrictYaml {
         }
     }
 
-    private static Object value(YAMLParser p, JsonToken t, String kind, String path, Consumer<String> refusedAt) {
-        plainOnly(p, kind, path, refusedAt);
+    /**
+     * {@link YAMLParser#getObjectId()} does not report the anchor of a scalar value, so this reads it from the text:
+     * a scalar's token starts at its anchor or tag, and a plain scalar cannot start with either character.
+     */
+    private static boolean anchoredScalar(YAMLParser p, int[] text) {
+        if (p.currentToken() == null || !p.currentToken().isScalarValue()) {
+            return false;
+        }
+        // Counted in code points, byte-order mark included.
+        int i = (int) p.currentTokenLocation().getCharOffset();
+        // A tag may come before the anchor: step over it, with the space and comments that follow.
+        if (i < text.length && text[i] == '!') {
+            while (i < text.length && !Character.isWhitespace(text[i])) {
+                i++;
+            }
+            while (i < text.length && (Character.isWhitespace(text[i]) || text[i] == '#')) {
+                if (text[i] == '#') {
+                    while (i < text.length && text[i] != '\n' && text[i] != '\r') {
+                        i++;
+                    }
+                } else {
+                    i++;
+                }
+            }
+        }
+        return i < text.length && text[i] == '&';
+    }
+
+    private static Object value(YAMLParser p, int[] text, JsonToken t, String kind, String path,
+                                Consumer<String> refusedAt) {
+        plainOnly(p, text, kind, path, refusedAt);
         return switch (t) {
-            case START_OBJECT -> mapping(p, kind, path, refusedAt);
-            case START_ARRAY -> sequence(p, kind, path, refusedAt);
+            case START_OBJECT -> mapping(p, text, kind, path, refusedAt);
+            case START_ARRAY -> sequence(p, text, kind, path, refusedAt);
             case VALUE_TRUE -> Boolean.TRUE;
             case VALUE_FALSE -> Boolean.FALSE;
             case VALUE_NULL -> null;

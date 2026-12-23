@@ -184,4 +184,12 @@ class SecurityPolicyTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageStartingWith("UNSUPPORTED_CONFIG_YAML: ");
     }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML")
+    void scalarAnchorRefused() {
+        assertThatThrownBy(() -> SecurityPolicy.fromYaml(yaml("purposes: [&p a]\nroles: {}\n")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("UNSUPPORTED_CONFIG_YAML: security policy uses an anchor at purposes[0];");
+    }
 }

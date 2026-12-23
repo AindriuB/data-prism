@@ -7,7 +7,9 @@ import io.github.aindriub.dataprism.core.policy.GeneralizationRule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.UncheckedIOException;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -207,7 +210,7 @@ class StrictYamlTest {
     @Test
     @DisplayName("an alias is UNSUPPORTED_CONFIG_YAML, not the text of its anchor")
     void aliasRefused() {
-        assertThatThrownBy(() -> read("a: &r x\nb: *r\n")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> read("b: *r\n")).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("UNSUPPORTED_CONFIG_YAML: test doc uses an alias at b; only plain YAML is accepted");
     }
 
@@ -326,5 +329,70 @@ class StrictYamlTest {
         assertThat(refusedAt("a: 1\n---\nb: 2\n")).isEmpty();
         assertThat(refusedAt("a: [1\n")).isEmpty();
         assertThat(refusedAt("- 1\n")).isEmpty();
+    }
+
+    static Stream<Arguments> anchoredScalars() {
+        return Stream.of(
+                Arguments.of("plain", "a: &r x\n", "a"),
+                Arguments.of("double-quoted", "a: &r \"x\"\n", "a"),
+                Arguments.of("literal block", "a: &r |\n  x\n", "a"),
+                Arguments.of("boolean", "a: &r true\n", "a"),
+                Arguments.of("number", "a: &r 1\n", "a"),
+                Arguments.of("empty", "a: &r\nb: 1\n", "a"),
+                Arguments.of("on the line after its key", "a:\n  &r x\n", "a"),
+                Arguments.of("in a block list", "a:\n  - &r x\n", "a[0]"),
+                Arguments.of("in a flow list", "a: [x, &r y]\n", "a[1]"),
+                Arguments.of("in a flow mapping", "a: {k: &r x}\n", "a.k"),
+                Arguments.of("in a nested mapping", "a:\n  b:\n    c: &r x\n", "a.b.c"));
+    }
+
+    static Stream<Arguments> anchoredScalarsFurtherIn() {
+        return Stream.of(
+                Arguments.of("after a byte-order mark and a CRLF line", "\uFEFFa: 1\r\nb: &r x\r\n", "b"),
+                Arguments.of("after a character outside the BMP", "a: \uD83D\uDE00\nb: &r x\n", "b"),
+                Arguments.of("after more than 8192 characters", "a: " + "y".repeat(9000) + "\nb: &r x\n", "b"));
+    }
+
+    static Stream<Arguments> anchoredAndTagged() {
+        return Stream.of(
+                Arguments.of("anchor then tag", "a: &r !t x\n", "a"),
+                Arguments.of("tag then anchor", "a: !!str &r x\n", "a"),
+                Arguments.of("tag, comment line, anchor", "a: !\n  # c\n  &r x\n", "a"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource({"anchoredScalars", "anchoredScalarsFurtherIn", "anchoredAndTagged"})
+    @DisplayName("an anchor on a scalar value is UNSUPPORTED_CONFIG_YAML, showing neither the anchor nor the value")
+    void scalarAnchorRefused(String name, String yaml, String path) {
+        assertThatThrownBy(() -> read(yaml)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("UNSUPPORTED_CONFIG_YAML: test doc uses an anchor at " + path
+                        + "; only plain YAML is accepted");
+    }
+
+    static Stream<Arguments> ampersandsInText() {
+        return Stream.of(
+                Arguments.of("inside a plain scalar", "a: a&b\n", "a&b"),
+                Arguments.of("in quotes", "a: \"&r x\"\n", "&r x"),
+                Arguments.of("starting a block scalar", "a: |-\n  &r x\n", "&r x"),
+                Arguments.of("in a comment", "a: x # &r\n", "x"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("ampersandsInText")
+    @DisplayName("an ampersand that is not an anchor still reads as text")
+    void ampersandInTextIsKept(String name, String yaml, String value) {
+        assertThat(read(yaml)).containsExactly(Map.entry("a", value));
+    }
+
+    @Test
+    @DisplayName("bytes that are not well-formed UTF-8 are 'could not be read', so they cannot shift an anchor out of sight")
+    void malformedUtf8Refused() {
+        // C1 81 is an overlong 'A', which the YAML decoder alone would take as one character.
+        byte[] yaml = "a: ??\nb: &r x\n".getBytes(StandardCharsets.US_ASCII);
+        yaml[3] = (byte) 0xC1;
+        yaml[4] = (byte) 0x81;
+
+        assertThatThrownBy(() -> StrictYaml.readMapping(yaml, "test doc")).isInstanceOf(UncheckedIOException.class)
+                .hasMessage("test doc could not be read");
     }
 }
