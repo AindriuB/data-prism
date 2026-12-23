@@ -52,18 +52,18 @@ public final class SourceCatalog {
 
     private final List<Entry> entries;
     private final Map<String, Entry> byName;
-    private final int nonconformingNames;
 
-    private SourceCatalog(List<Entry> entries, int nonconformingNames) {
+    private SourceCatalog(List<Entry> entries) {
         this.entries = List.copyOf(entries);
         Map<String, Entry> index = new HashMap<>();
         entries.forEach(entry -> index.put(entry.name(), entry));
         this.byName = Map.copyOf(index);
-        this.nonconformingNames = nonconformingNames;
     }
 
     /**
      * @param baseUrlHostBySource the host of each source's configured base URL, by real name
+     * @throws io.github.aindriub.dataprism.core.refusal.StartupRefusalException {@code INVALID_SOURCE_NAME} for a
+     *                                  name outside {@code [a-z][a-z0-9-]{0,63}}, before any other check
      * @throws IllegalArgumentException if a description fails rules 1 to 6 or a name repeats; the
      *                                  message names the source and the rule, never the text
      */
@@ -72,6 +72,7 @@ public final class SourceCatalog {
         Map<String, String> hosts = baseUrlHostBySource == null ? Map.of() : baseUrlHostBySource;
         List<DataSourceAdapter<?>> ordered = new ArrayList<>(adapters);
         ordered.sort(Comparator.comparing(DataSourceAdapter::sourceName, BYTE_ORDER));
+        ordered.forEach(adapter -> SourceNames.require(adapter.sourceName()));
 
         Set<String> names = new HashSet<>();
         for (DataSourceAdapter<?> adapter : ordered) {
@@ -102,7 +103,7 @@ public final class SourceCatalog {
             String realText = description.realDescription() == null ? aliasText : description.realDescription();
             built.add(new Entry(name, description, aliasText, realText, generated));
         }
-        return new SourceCatalog(built, SourceNames.nonconformingCount(names));
+        return new SourceCatalog(built);
     }
 
     /**
@@ -185,10 +186,5 @@ public final class SourceCatalog {
     /** Real names of the sources using the generated fallback: operator-side data. */
     public List<String> generatedDescriptionSources() {
         return entries.stream().filter(Entry::generated).map(Entry::name).toList();
-    }
-
-    /** How many source names fall outside {@code [a-z][a-z0-9-]{0,63}}. Nothing refuses in 0.8. */
-    public int nonconformingNameCount() {
-        return nonconformingNames;
     }
 }

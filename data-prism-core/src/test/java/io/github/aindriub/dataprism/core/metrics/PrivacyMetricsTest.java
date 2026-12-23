@@ -64,8 +64,7 @@ class PrivacyMetricsTest {
                 "dataprism.links.attempts_exhausted",
                 "dataprism.links.keys.loaded",
                 "dataprism.paging.pages",
-                "dataprism.catalog.descriptions.generated",
-                "dataprism.catalog.source_names.nonconforming");
+                "dataprism.catalog.descriptions.generated");
 
         Set<String> actual = Arrays.stream(Metric.values())
                 .map(Metric::metricName)

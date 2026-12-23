@@ -83,7 +83,7 @@ public final class CatalogQueries {
     private static final Instant FAR_FUTURE = Instant.parse("9999-12-31T00:00:00Z");
     private static final int MAX_LABEL_BYTES = 64;
     // The caps of the served output schemas (list_sources.output.json, describe_source.output.json).
-    private static final int MAX_SOURCE_CHARS = 128;
+    private static final int MAX_SOURCE_CHARS = 64;
     private static final int MAX_DESCRIPTION_CHARS = 240;
     private static final int MAX_INPUT_KEYS = 8;
     private static final int MAX_PATH_CHARS = 64;
