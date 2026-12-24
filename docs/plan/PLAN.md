@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Next: 331, 332 and 333 are merged (PRs #311, #310 and #312). 335 lands with its record PR once the owner approves that merge (asked 2026-12-24). 334 can start once 335 has merged; then 280, 281 and 282. On 2026-12-23 the owner approved merging 331, 332 and 333 on 279's terms: each merges once its tests, CI and the external review pass, and a blocker goes to the owner. Merging 334 and 335 is not approved yet.
+Next: 331, 332, 333 and 335 are merged (PRs #311, #310, #312 and #313). 334 is verified at `e0755ee9` and its record PR waits for the owner's merge approval. After it come 280, 281 and 282, which start only when the owner says so.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -97,9 +97,9 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 12 to 14b, 0.8.0 waves 1 and 2 | landed 2026-11-10 to 2026-11-16; the rows are in `archive/PLAN-2026-12-23-waves-12-to-0.8.0.md`. Still open from wave 13: 306 (links-enabled capture fixture, unscheduled; `tasks/306-links-enabled-capture-fixture.md`) |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19c (0.9) | 332, 331, 333 done; 335 lands with its record PR, merge not yet approved (asked 2026-12-24) |
-| 19d (0.9) | 334 (can start once 335 has merged, never beside it: both edit the guide, `docs/configuration.md` and the register) |
-| 20 (0.9) | 280 |
+| 19c (0.9) | 332, 331, 333 and 335 done (`tasks/retired/`) |
+| 19d (0.9) | 334 lands with its record PR, which waits for the owner's merge approval |
+| 20 (0.9) | 280 (after 334, and only when the owner says so; the same for 281 and 282) |
 | 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
 | 22 (0.9) | 282 |
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
@@ -521,6 +521,10 @@ Not in 335, and no brief yet: other Hazelcast Kubernetes overrides split the clu
 - f-w8zf (P3): no row covers an override of `0`, which the code refuses; Hazelcast treats `0` as unset.
 - f-xfrw (NOTE): `hazelcast.discovery.public.ip.enabled=true` with `service-name` takes the Service's port first (read, not run).
 
+##### 334 follow-ups (verified at `e0755ee9`, 2026-12-24)
+
+- f-wncp (NOTE, for 281, whose brief does not name it): `docs/configuration.md:1200` still describes `path` as a template with exactly one `{subject}` segment, while `?id={subject}` and `/Customers('{subject}')` are accepted.
+
 ##### 332 follow-ups (merge `39e34fe8`, 2026-12-23)
 
 - f-z9gj and f-s7h7 (NOTE): nothing pins the parity of `StrictYaml.parser` with `YAMLFactory._createParser`. Compare them again when the Jackson version changes; a consumer may import a later BOM (`docs/migration-0.7.md:367`), and `jackson-dataformat-yaml` 3.2.x is unchecked.
@@ -658,7 +662,7 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 - f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
 - f-f1fv (NOTE): one server IT method starts the server for two codes.
 - f-9tfw (NOTE): no test holds that `where` stays empty for an unknown `tls` key with no location.
-- A JSON source's `path` that is a full URL: in 334 (0.8.0 has the bug too).
+- A JSON source's `path` that is a full URL: in 334, verified and waiting for merge approval (0.8.0 has the bug too).
 - f-9vkn (residual, D17) and f-nex6: closed by 333.
 - f-k00y (P3): with several entries, a refusal of a `dataprism.sources` entry or a role does not say which one (nor did it before 279).
 - f-efa6 (P3): `docs/extending.md:152` says that every refusal names its source; not so for a blank name or a class that cannot be loaded.

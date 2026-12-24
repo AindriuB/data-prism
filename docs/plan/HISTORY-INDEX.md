@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-24 | 334 | `## 2026-12-24 — 334: a JSON source `path` that is not under `base-url` is refused at startup` |
 | 2026-12-24 | 335 | `## 2026-12-24 — 335: on Kubernetes members look for each other on the member port` |
 | 2026-12-23 | 333 | `## 2026-12-23 — 333: the path of `base-url` is sent as it is configured` |
 | 2026-12-23 | 331 | `## 2026-12-23 — 331: a source name outside the grammar is refused at startup` |
