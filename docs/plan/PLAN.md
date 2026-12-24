@@ -54,7 +54,7 @@ These `roadmap.md` 0.9 features have no task brief. They must be finished before
 - The reference example on an invented neutral domain, with its end-to-end test.
 - `describe_entity_model`.
 
-Next: 331, 332, 333 and 335 are merged (PRs #311, #310, #312 and #313). 334 is verified at `e0755ee9` and its record PR waits for the owner's merge approval. After it come 280, 281 and 282, which start only when the owner says so.
+Next: 331 to 335 are merged (PRs #311, #310, #312, #314 and #313). 280 is verified at `39e148b5`; its record PR merges once CI and the external review pass. 281 and 282 start only when the owner says so.
 
 306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
 
@@ -97,11 +97,10 @@ Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and
 | 12 to 14b, 0.8.0 waves 1 and 2 | landed 2026-11-10 to 2026-11-16; the rows are in `archive/PLAN-2026-12-23-waves-12-to-0.8.0.md`. Still open from wave 13: 306 (links-enabled capture fixture, unscheduled; `tasks/306-links-enabled-capture-fixture.md`) |
 | 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
 | 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19c (0.9) | 332, 331, 333 and 335 done (`tasks/retired/`) |
-| 19d (0.9) | 334 lands with its record PR, which waits for the owner's merge approval |
-| 20 (0.9) | 280 (after 334, and only when the owner says so; the same for 281 and 282) |
-| 21 (0.9) | 281 (after 280: it cites 280's Outcome) |
-| 22 (0.9) | 282 |
+| 19c, 19d (0.9) | 331 to 335 done; 334 merged as PR #314 on 2026-12-24 (`tasks/retired/`) |
+| 20 (0.9) | 280 verified; its record PR merges once CI and the external review pass |
+| 21 (0.9) | 281 (after 280: it cites 280's Outcome; only when the owner says so) |
+| 22 (0.9) | 282 (only when the owner says so) |
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
 | deferred past 1.0 | 224, 226, 229, 230, 231, 264 (`tasks/deferred/`; see "After 1.0: untrusted-network clusters") |
 
@@ -395,7 +394,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 279, 323, 330, 331, 332, 333 and 335 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written; 334 refuses a JSON `path` that is not under `base-url`, and 335 passes the member port to Kubernetes discovery and refuses an override that differs from it. 279 made startup refusals name the property, an example and the doc anchor. 280 adds three runnable examples, built in the reactor and never published. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 279, 323 and 330 to 335 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written; 334 refuses a JSON `path` that is not under `base-url`, and 335 passes the member port to Kubernetes discovery and refuses an override that differs from it. 279 made startup refusals name the property, an example and the doc anchor. 280 (verified, record PR open) adds three runnable examples. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -514,6 +513,17 @@ Open, none with a brief yet:
 - f-5dbw (NOTE): a mark split over `base-url` and `path` is replaced by the subject; it cannot start once 334 lands.
 - Read and not run (implementer): `RestSources.load` appears to accept a `base-url` with a query or user-info.
 
+##### 280 follow-ups (verified at `39e148b5`, 2026-12-24)
+
+For 281: the starter now brings the metrics starter (OD-280-1), so `docs/configuration.md:189` and `:1481` (`MISSING_METRICS_SINK`), the changelog and the migration notes need it.
+
+P3, no brief yet:
+
+- f-4e08: `.github/workflows/supply-chain.yml:76` does not scan the `examples/*` SBOMs.
+- f-pex9: `KeyMaterialNotCommittedTest.java:38` also scans uncommitted `node_modules`, so a local `npm install` in `examples/correlation-header` turns the build red.
+- f-8n75: in a tree without `.git`, a failing leak scan in the three example tests writes to `/logs` and loses the capture (`YamlExampleTest.java:184`).
+- f-fsmm: `KeyMaterialNotCommittedTest.java:69` throws `NullPointerException` for a module copied directly under the filesystem root.
+
 ##### 335 follow-ups (merge `3950ad9d`, 2026-12-24)
 
 Not in 335, and no brief yet: other Hazelcast Kubernetes overrides split the cluster too (run). `HAZELCAST_KUBERNETES_SERVICE_NAME`, `_NAMESPACE` and `_SERVICE_DNS` set to another value find no one and do not refuse startup ("Out of scope" in the brief).
@@ -521,7 +531,7 @@ Not in 335, and no brief yet: other Hazelcast Kubernetes overrides split the clu
 - f-w8zf (P3): no row covers an override of `0`, which the code refuses; Hazelcast treats `0` as unset.
 - f-xfrw (NOTE): `hazelcast.discovery.public.ip.enabled=true` with `service-name` takes the Service's port first (read, not run).
 
-##### 334 follow-ups (verified at `e0755ee9`, 2026-12-24)
+##### 334 follow-ups (PR #314, 2026-12-24)
 
 - f-wncp (NOTE, for 281, whose brief does not name it): `docs/configuration.md:1200` still describes `path` as a template with exactly one `{subject}` segment, while `?id={subject}` and `/Customers('{subject}')` are accepted.
 
@@ -662,7 +672,7 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 - f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
 - f-f1fv (NOTE): one server IT method starts the server for two codes.
 - f-9tfw (NOTE): no test holds that `where` stays empty for an unknown `tls` key with no location.
-- A JSON source's `path` that is a full URL: in 334, verified and waiting for merge approval (0.8.0 has the bug too).
+- A JSON source's `path` that is a full URL: fixed by 334, PR #314 (0.8.0 has the bug).
 - f-9vkn (residual, D17) and f-nex6: closed by 333.
 - f-k00y (P3): with several entries, a refusal of a `dataprism.sources` entry or a role does not say which one (nor did it before 279).
 - f-efa6 (P3): `docs/extending.md:152` says that every refusal names its source; not so for a blank name or a class that cannot be loaded.
