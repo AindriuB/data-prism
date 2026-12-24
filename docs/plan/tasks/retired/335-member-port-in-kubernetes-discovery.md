@@ -94,3 +94,22 @@ This replaces the whole item at `docs/plan/tasks/281-starter-onboarding-referenc
 - `docker/multi-instance/kubernetes.yaml` and `MultiInstanceManifestTest`: they use 5701 throughout and stay right.
 - Noticing at runtime that a member is alone. A `Config` that an application builds itself.
 - The rest of `RefusalGuide.java` and of `docs/configuration.md` (334, 281), and `CHANGELOG.md` (281).
+
+## Outcome
+Verified at `3503399b834fd990abf97060452b93262a53aebd` and merged into the record branch as `3950ad9d` on 2026-12-24. On Kubernetes a member now looks for the others on `dataprism.hazelcast.member.port`, in both modes. Startup refuses with `INVALID_CLUSTER_PORT` when the system property `hazelcast.kubernetes.service-port`, the environment variable of that name or `HAZELCAST_KUBERNETES_SERVICE_PORT` gives discovery another port; a value equal to the member port starts. This Outcome is from note n-gycp, which replaces n-efkg.
+
+**Checks.** At `3503399b` the full verify passed: 6,452 tests, 0 failed, 3 skipped (two `AuditRetentionConfigurationTest` cases that need a case-insensitive filesystem, and the opt-in `LinkTimingSoakTest`). It ran in four parts, as for 332. The code review is clean and the acceptance check approved, both at `3503399b`. The branch was tested with 331 and 332 and without the merge of 333; they share no file, and CI on the pull request tests them together. Nothing was run on a real Kubernetes cluster.
+
+**Red first (AC5, AC10).** Run 1, on the base code with the tests of D1: 5 of 33 failed, which were 4 of the 6 rows of AC1 and AC2 (all but the default port and the Service that names 5702 alone) and the changed key test. Run 2, on `9b6eb836` plus `main` with the tests of AC8 and without the check: 6 of 44 failed, exactly rows 1 to 6.
+
+**Mutations**, in a scratch copy. M1 (only DNS mode gets `service-port`): the API rows that name 5701, 8080, and 8080 with 5702 failed. M2 (only API mode): the DNS row for 5702 failed. M3 (`DEFAULT_PORT`): all four API rows and the DNS row for 5702 failed. M4 (the key is `port`): all 6 rows of AC1 and AC2 errored. M1 to M4 were not rerun after the first build, because what they mutate is unchanged. The rows of AC8 that failed under each mutation:
+
+| Mutation | M5 | M6 | M7 | M8 | M9 | M10 | M11 | M12 | M13 | M14 | M15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Rows | 1, 2, 4, 5, 6 | 2, 8 | 1, 4, 5, 6 | 2, 8 | 3, 9 | 4 | 10 | 7, 8, 9 | 5 | 6 | 11 |
+
+**For 281 (AC6).** The CHANGELOG line: "With `dataprism.hazelcast.join.mode: kubernetes`, a member now looks for the others on its own `dataprism.hazelcast.member.port`. Before, `service-dns` always looked on 5701, and `service-name` on a port that the Service names or on 5701, so with another port each pod ran alone, with its own pauses, read budgets and rate limits, and nothing refused. All pods must use the same member port; if you change it, restart them all together. Startup now refuses with `INVALID_CLUSTER_PORT` if a Hazelcast setting gives discovery another port: the system property `hazelcast.kubernetes.service-port`, an environment variable of that name, or the environment variable `HAZELCAST_KUBERNETES_SERVICE_PORT`, which Kubernetes sets itself when the namespace has a Service named `hazelcast-kubernetes`. If you set one to work around this, remove it."
+
+**Findings.** f-jx2x, f-k08q, f-0jpg and f-byyh are closed.
+
+**Follow-ups**, in `PLAN.md`: f-w8zf (P3, no row covers an override of `0`), f-xfrw (NOTE, `hazelcast.discovery.public.ip.enabled`), and the other overrides under "Out of scope".
