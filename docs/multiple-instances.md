@@ -201,7 +201,7 @@ leaves it running. The code is on the configuration failure.
 | `UNSUPPORTED_CLUSTER_JOIN` | `join.mode` is not `tcp-ip`, `kubernetes` or `none` |
 | `INVALID_CLUSTER_MEMBERS` | `tcp-ip` with no members, or a blank member, no host or a port outside 1-65535. Also **`join.members` set with `kubernetes` or `none`** |
 | `INVALID_KUBERNETES_JOIN` | `kubernetes` without a namespace, or with both or neither of `service-name` and `service-dns`. Also **`join.kubernetes.*` set with `tcp-ip` or `none`** |
-| `INVALID_CLUSTER_PORT` | `member.port` outside 1-65535, or, on Kubernetes, another port for discovery in `hazelcast.kubernetes.service-port` or `HAZELCAST_KUBERNETES_SERVICE_PORT` (see [Kubernetes](#kubernetes)) |
+| `INVALID_CLUSTER_PORT` | `member.port` outside 1-65535, or, on Kubernetes, another port for discovery in the system property `hazelcast.kubernetes.service-port`, an environment variable of that name or `HAZELCAST_KUBERNETES_SERVICE_PORT` (see [Kubernetes](#kubernetes)) |
 | `INVALID_CLUSTER_INTERFACE` | `member.interface` is not an IPv4 literal or wildcard pattern, or is set with `none`; also a `hazelcast.*` address property that makes a single member reachable, for a keyed solo member only; a keyless one refuses with `MISSING_CLUSTER_KEY` instead |
 | `CLUSTER_PORT_SHARED` | `member.port` equals `server.port`, `management.server.port` or an enabled `dataprism.operator.port` |
 | `CLUSTER_SETTINGS_IGNORED` | Cluster settings with `single-node`, or with an application-supplied `PrivacyCluster`; and an application-supplied `PrivacyCluster` with the topology unset or `single-node`, so the bean would have no effect |
