@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.DataPrismSource;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.connectors.rest.RestDataSourceAdapter;
 import io.github.aindriub.dataprism.connectors.rest.RestSource;
+import io.github.aindriub.dataprism.connectors.rest.SourceUriFactory;
 import io.github.aindriub.dataprism.connectors.rest.declared.OutboundHeaderGuard.Binding;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.model.StrictYaml;
@@ -348,9 +349,10 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         DeclaredSourceSettings settings = DeclaredSourceSettings.bind(environment, name);
         // Validates the optional correlation header exactly as the record route does.
         String header = restSource(name, settings, "/{subject}", correlationHeader).correlationHeader();
-        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(settings.baseUrl())
+        SourceUriFactory uris = new SourceUriFactory(settings.baseUrl());
+        OutboundHeaderGuard guard = settings.guard(at, argument.headerName(), header).within(uris.base())
                 .binding(argument.binding());
-        RestClient client = RestClient.builder().requestFactory(guard)
+        RestClient client = RestClient.builder().requestFactory(uris.sending(guard))
                 .baseUrl(settings.baseUrl().toString()).build();
         Map<String, List<String>> fixed = probe(type, method, at, name, argument, header, settings.baseUrl());
         // Every call gets its own client whose guard watches that call's subject and correlation values.
@@ -364,7 +366,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             if (callCustomizer != null) {
                 callCustomizer.accept(call);
             }
-            return proxyOf(call.requestFactory(guard.forCall(subject, sent, fixed)).build(), type);
+            return proxyOf(call.requestFactory(uris.sending(guard.forCall(subject, sent, fixed))).build(), type);
         };
         // Run again after a record body fails: if the fixed probe subject still passes, this subject was rejected.
         BooleanSupplier stillWorks = () -> {
@@ -390,6 +392,7 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
             Argument argument, String correlationHeader, URI baseUrl) {
         String at = owner + " (source " + name + ")";
         String where = StrictYaml.shown(name);
+        SourceUriFactory uris = new SourceUriFactory(baseUrl);
         Object arg;
         try {
             arg = argument.fn().apply(PROBE_SUBJECT);
@@ -399,8 +402,9 @@ final class DeclaredSourcesRegistrar implements BeanDefinitionRegistryPostProces
         }
         OutboundHeaderGuard guard = new OutboundHeaderGuard(at, new ProbeTransport(), argument.headerName(),
                 correlationHeader, PROBE_SUBJECT, correlationHeader == null ? null : PROBE_CORRELATION)
-                .within(baseUrl).binding(argument.binding()).recording();
-        RestClient client = RestClient.builder().baseUrl(baseUrl.toString()).requestFactory(guard).build();
+                .within(uris.base()).binding(argument.binding()).recording();
+        RestClient client = RestClient.builder().baseUrl(baseUrl.toString())
+                .requestFactory(uris.sending(guard)).build();
         invokeProbe(probeProxy(client, type, at, where), method, arg, at, where);
         // The call above sent no correlation header, so what it recorded is the fixed value of every other header.
         Map<String, List<String>> fixed = Map.copyOf(guard.recordedHeaders());
