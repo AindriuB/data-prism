@@ -511,6 +511,66 @@ class JsonSourceStartupRefusalTest {
                 + " the password or store-type is wrong or the store is damaged");
     }
 
+    // ---- task 334 ----
+
+    private static final String BASE = "base-url: https://api.example.invalid/PLANTED";
+
+    private static String withPath(String base, String path) {
+        return replaced(source(BASE, "base-url: " + base), "path: /c/{subject}",
+                "path: '" + path.replace("'", "''") + "'");
+    }
+
+    static Stream<Row> pathsOutsideBaseUrl() {
+        String bare = "https://api.example.invalid";
+        String named = "https://api.example.invalid/PLANTED";
+        return Stream.of(
+                outside(bare, "http://other.example.invalid/PLANTED/{subject}"),
+                outside(bare, "HTTPS://other.example.invalid/PLANTED/{subject}"),
+                outside(bare, "https://{subject}/PLANTED"),
+                outside(bare, "http:/PLANTED/{subject}"),
+                outside(bare, "loans:PLANTED/{subject}"),
+                outside(named, "https://api.example.invalid/other-PLANTED/{subject}"),
+                outside(named, "//other.example.invalid/PLANTED/{subject}"),
+                outside(named, "//user:PLANTED{subject}@"),
+                outside(named, "/PLANTED#{subject}"),
+                outside(named, "/PLANTED/{region}/{subject}"),
+                outside(named, "/PLANTED/{{subject}}"),
+                outside(named, "/PLANTED?where={\"id\":\"{subject}\"}"),
+                outside(named, "PLANTED/{subject}"));
+    }
+
+    private static Row outside(String base, String path) {
+        return row(path, "JSON_SOURCE_PATH_INVALID", "customers path", withPath(base, path));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("pathsOutsideBaseUrl")
+    @DisplayName("a path that is not a path under base-url refuses startup")
+    void pathOutsideBaseUrlRefuses(Row row) throws Exception {
+        startupRefuses(row);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "https://api.example.invalid/v1|/customers?id={subject}",
+            "https://api.example.invalid/v1|/customers/{subject}#part",
+            "https://api.example.invalid/v1|/Customers('{subject}')",
+            "https://api.example.invalid/v1|/a:b/{subject}",
+            "https://api.example.invalid/v1|/search?opts={}&id={subject}",
+            "https://api.example.invalid/v1|/customers/{subject}?back=https://x.example.invalid/",
+            "https://api.example.invalid/v1|?id={subject}",
+            "https://api.example.invalid|customers/{subject}",
+            "https://api.example.invalid/v1/|customers/{subject}",
+            "https://api.example.invalid/v1|/x/5%/{subject}",
+            "https://api.example.invalid/v1|/../{subject}",
+            "https://api.example.invalid/v1|/x/%2e%2e/{subject}"})
+    @DisplayName("a path under base-url starts")
+    void pathUnderBaseUrlStarts(String base, String path) throws IOException {
+        String file = written("path.yaml", withPath(base, path));
+        runner().withPropertyValues("dataprism.json-sources.config-location=" + file)
+                .run(context -> assertThat(context).hasNotFailed());
+    }
+
     private String written(String name, String yaml) throws IOException {
         Path file = directory.resolve(name);
         Files.writeString(file, yaml);

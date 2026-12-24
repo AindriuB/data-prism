@@ -396,6 +396,10 @@ public final class ConfiguredJsonSources {
             throw new StartupRefusalException(PATH_INVALID, at(name, "path"),
                     who + " path must contain " + SUBJECT + " exactly once");
         }
+        if (!SourcePathCheck.isUnderBaseUrl(baseUrl, path)) {
+            throw new StartupRefusalException(PATH_INVALID, at(name, "path"), who + " path must be a path under"
+                    + " base-url, with " + SUBJECT + " as its only variable, before any #");
+        }
         if (timeout.isZero() || timeout.isNegative()) {
             throw new StartupRefusalException(TIMEOUT_INVALID, at(name, "timeout"), who + " timeout must be positive");
         }
