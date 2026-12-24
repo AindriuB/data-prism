@@ -19,7 +19,7 @@ settings), and the `base-url` inside `library-sources.yaml` for your API. Both m
 and start it from this directory, with a random key of at least 32 bytes:
 
 ```sh
-export LIBRARY_HMAC_KEY="$(openssl rand -base64 32)"
+export DATAPRISM_EXAMPLE_HMAC_KEY="$(openssl rand -base64 32)"
 java -jar target/data-prism-example-starter-yaml-*.jar
 ```
 

@@ -28,7 +28,7 @@ dataprism:
   privacy:
     hmac-key:
       key-id: library-v1 # required
-      environment-variable: LIBRARY_HMAC_KEY # required: names the variable, never holds the key
+      environment-variable: DATAPRISM_EXAMPLE_HMAC_KEY # required: names the variable, never holds the key
   audit:
     sink: slf4j # required
   sources:

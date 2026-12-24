@@ -191,7 +191,7 @@ class HttpInterfaceExampleTest {
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=" + upstreamUrl() + "/jwks"));
         command.addAll(List.of(arguments));
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        builder.environment().put("LIBRARY_HMAC_KEY", random());
+        builder.environment().put("DATAPRISM_EXAMPLE_HMAC_KEY", random());
         Process process = builder.start();
 
         StringBuffer log = new StringBuffer();
