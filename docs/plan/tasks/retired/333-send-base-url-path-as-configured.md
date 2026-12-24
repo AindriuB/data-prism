@@ -75,3 +75,24 @@ No existing test changes. `DeclaredStartupRefusalTest` gains the rows of AC4, be
 - Refusing a JSON `path` that is a full URL, which today replaces `base-url`: see `PLAN.md`, "279 follow-ups".
 - Hand-written adapters, which build their own client. An interface's own url, which is Spring's.
 - `CHANGELOG.md` and every docs page (281).
+
+## Outcome
+Verified at `fd3f1aced759149bea40e45a88fadea3453ee457` and merged into the record branch as `fa813f8c` on 2026-12-23. The path of `base-url` is now sent as it is configured on all three routes, and a `%XX` in the `path` of a record or JSON source is sent as written, with the subject always encoded whole. `SourceUriFactory` builds the URI.
+
+**Checks.** At `fd3f1ace` the full verify passed: 6,491 tests, 0 failed, 3 skipped (two `AuditRetentionConfigurationTest` cases that need a case-insensitive filesystem, and the opt-in `LinkTimingSoakTest`). It ran in four parts, as for 332. The code review is clean and the acceptance check approved, both at `fd3f1ace`. The final review compared about 394,000 random inputs with `main`. The branch was tested without the merges of 331 and 332; they share no file with it, and CI on the pull request tests them together.
+
+**Red first (AC7)**, on base `12ba139` with the tests only (n-yg5f): 106 run, 44 failed (23 of AC1, 8 of AC3, 2 of AC4, 2 of AC5, 9 of AC10). The first fix round was red with 4 of 78 (`/my%a%20loans` and `/my%2%20loans`, record and JSON, nothing thrown; n-zp9f), and the second with 3 errors of 81 (invalid URI scheme: `my%20loans:v1` with no base path and under `/api/`, `%41b:c`; n-hz5c). At the end the check passed 117 of 117 and the `connectors-rest` tests 890 of 890.
+
+**Mutations**, in a scratch copy, each failed (n-yg5f): M1 the AC1 `cafe` + U+0301 rows (3 routes); M2 AC1 `%2F`, `%7E` and `%7B`; M3 the AC3 `/my%20api` rows (7); M4 AC1 interface `/café`; M5 with only the probe's client changed, AC1 interface `/my%20api` and 10 more, and with only the calls' client, the same plus AC4 `%2e%2e` and `.%2E`; M6 AC4 no leading slash; M7 AC4 the url that becomes a host; M8 AC4 `{region:.*}`; M9 AC5 record and JSON, and the AC10 dot rows; M10 AC2 `/a//b` (3 routes); M11 AC10 space path with the subject of AC3, record and JSON; M12 AC10 `%2F`, record and JSON. M11 fails AC10 rows and no AC3 row, because it was applied only to templates that carry `%XX` and the AC3 templates carry none. After round 2 (n-hz5c) M11 also fails with the mark subject `%20xpMark0z`, M12 fails `a%2Fb` and others, putting the subject in first fails that mark subject, and removing the collision loop fails `MarkInPath`.
+
+**Interfaces.** An interface client keeps `baseUrl` and wraps the guard in `SourceUriFactory.sending`, so anything above the request factory of an interface source, such as a `RestClient` interceptor, still sees `base-url` in its doubled form.
+
+**For 281 (AC8).** The CHANGELOG line: "The path of base-url is now sent as configured: a percent-encoding is no longer encoded a second time (%20 went out as %2520), and an interface source with such a base-url now starts. A %XX in the path of a record or JSON source is sent as written; a path that relied on it arriving as %25XX must now say %25XX."
+
+`docs/configuration.md`, `base-url`: "The path of base-url is sent as you configure it. A percent-encoding is kept byte for byte, a character that a URI cannot carry is percent-encoded as UTF-8, and // is merged into /. An encoded dot segment (%2e) in it is refused like a plain one."
+
+`docs/configuration.md`, `path`: "In the path of a record or JSON source, % followed by two hex digits is sent as written, in the path and in the query. Any other % is not an encoding: in a query or at the very end it is sent as %25, elsewhere each call fails and nothing is sent. The url of an HTTP interface source is different: it is written unencoded, and a % in it is encoded."
+
+**Findings.** f-nex6 and f-9vkn (the residual of 279 D17) are closed. f-374x and f-8sf7 were fixed in the two rounds.
+
+**Follow-ups**, in `PLAN.md`: f-pjx1 and f-qcye (P3, test gaps), f-5dbw (NOTE, cannot start once 334 lands), and the implementer's remark, read and not run, that `RestSources.load` appears to accept a `base-url` with a query or user-info.

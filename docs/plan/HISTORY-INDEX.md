@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-23 | 333 | `## 2026-12-23 — 333: the path of `base-url` is sent as it is configured` |
 | 2026-12-23 | 331 | `## 2026-12-23 — 331: a source name outside the grammar is refused at startup` |
 | 2026-12-23 | 332 | `## 2026-12-23 — 332: an anchor on a scalar YAML value is refused at startup` |
 | 2026-12-23 | 279 | `## 2026-12-23 — 279: a refused startup names the setting, an example and the doc row` |
