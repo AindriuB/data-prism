@@ -64,6 +64,11 @@ final class ModuleGraph {
         return modules;
     }
 
+    /** A module entry is a path ({@code examples/...}), so dependency checks read the id from its own pom. */
+    static String artifactId(Path moduleDirectory) throws IOException {
+        return textOfDirectChild(rootElementOf(moduleDirectory.resolve("pom.xml")), "artifactId");
+    }
+
     /** The {@code io.github.aindriub} artifact ids this module's own pom depends on. */
     static List<String> declaredDependencyArtifactIds(Path pomXml) throws IOException {
         Element project = rootElementOf(pomXml);

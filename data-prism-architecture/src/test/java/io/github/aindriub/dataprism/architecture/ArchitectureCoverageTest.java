@@ -51,7 +51,7 @@ class ArchitectureCoverageTest {
             assertThat(ownDependencies)
                     .as("'%s' has main code but is not a dependency of data-prism-architecture's own pom.xml",
                             module)
-                    .contains(module);
+                    .contains(ModuleGraph.artifactId(repositoryRoot.resolve(module)));
         }
 
         JavaClasses imported = new ClassFileImporter()

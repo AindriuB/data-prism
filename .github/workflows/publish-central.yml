@@ -196,10 +196,10 @@ jobs:
             exit 1
           fi
 
-      # Deploys only the reactor's deployable modules: the six modules this
-      # task marks non-deployable set skipPublishing (and maven.deploy.skip)
-      # to true in their own poms, so the Central Portal bundle this produces
-      # never includes a runnable server or a quickstart fixture. This is the
+      # Deploys only the reactor's deployable modules: nine modules are
+      # non-deployable and set skipPublishing (and maven.deploy.skip) to true
+      # in their own poms, so the Central Portal bundle this produces never
+      # includes a runnable server, a quickstart fixture or an example. This is the
       # only step in this file that reaches Central, and it only runs when a
       # human dispatches this workflow by hand and, if the `central`
       # environment has required reviewers configured, approves it.

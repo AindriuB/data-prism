@@ -57,6 +57,24 @@
     <dependency><groupId>io.github.aindriub</groupId><artifactId>data-prism-quickstart-fixtures</artifactId><scope>test</scope></dependency>
     <dependency><groupId>io.github.aindriub</groupId><artifactId>data-prism-quickstart-issuer</artifactId><scope>test</scope></dependency>
     <dependency><groupId>io.github.aindriub</groupId><artifactId>data-prism-quickstart-extension</artifactId><scope>test</scope></dependency>
+    <dependency>
+      <groupId>io.github.aindriub</groupId>
+      <artifactId>data-prism-example-starter-yaml</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.aindriub</groupId>
+      <artifactId>data-prism-example-starter-record</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.aindriub</groupId>
+      <artifactId>data-prism-example-starter-http-interface</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit-junit5</artifactId><scope>test</scope></dependency>
   </dependencies>
 </project>
