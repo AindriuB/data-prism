@@ -201,7 +201,7 @@ leaves it running. The code is on the configuration failure.
 | `UNSUPPORTED_CLUSTER_JOIN` | `join.mode` is not `tcp-ip`, `kubernetes` or `none` |
 | `INVALID_CLUSTER_MEMBERS` | `tcp-ip` with no members, or a blank member, no host or a port outside 1-65535. Also **`join.members` set with `kubernetes` or `none`** |
 | `INVALID_KUBERNETES_JOIN` | `kubernetes` without a namespace, or with both or neither of `service-name` and `service-dns`. Also **`join.kubernetes.*` set with `tcp-ip` or `none`** |
-| `INVALID_CLUSTER_PORT` | `member.port` outside 1-65535 |
+| `INVALID_CLUSTER_PORT` | `member.port` outside 1-65535, or, on Kubernetes, another port for discovery in the system property `hazelcast.kubernetes.service-port`, an environment variable of that name or `HAZELCAST_KUBERNETES_SERVICE_PORT` (see [Kubernetes](#kubernetes)) |
 | `INVALID_CLUSTER_INTERFACE` | `member.interface` is not an IPv4 literal or wildcard pattern, or is set with `none`; also a `hazelcast.*` address property that makes a single member reachable, for a keyed solo member only; a keyless one refuses with `MISSING_CLUSTER_KEY` instead |
 | `CLUSTER_PORT_SHARED` | `member.port` equals `server.port`, `management.server.port` or an enabled `dataprism.operator.port` |
 | `CLUSTER_SETTINGS_IGNORED` | Cluster settings with `single-node`, or with an application-supplied `PrivacyCluster`; and an application-supplied `PrivacyCluster` with the topology unset or `single-node`, so the bean would have no effect |
@@ -283,6 +283,24 @@ whose role grants `get` and `list` on `endpoints` and `pods` in the namespace,
 and the token must be mounted. The complete ServiceAccount, Role and
 RoleBinding are in the commented block at the end of
 `docker/multi-instance/kubernetes.yaml`. Set exactly one of the two properties.
+
+In both modes a member looks for the others on its own
+`dataprism.hazelcast.member.port`, whatever port the Service names. Every pod
+must therefore use the same port, and the `NetworkPolicy` must admit it;
+otherwise each pod runs alone, and startup does not refuse. If you change the
+port, change it in the `NetworkPolicy`, and also in the headless Service and the
+`containerPort`, so that the manifest stays true. Then restart all pods
+together, not one by one: a pod on the new port does not find those on the old
+one, and the cluster's state, pauses included, is lost.
+
+Hazelcast reads another discovery port before this one, from the first of these
+that is not empty: the system property `hazelcast.kubernetes.service-port`, an
+environment variable of that same name, and the environment variable
+`HAZELCAST_KUBERNETES_SERVICE_PORT`. If it is not the member port, startup
+refuses with `INVALID_CLUSTER_PORT`: remove it. Kubernetes sets the last one
+itself, to the Service's port, when the namespace has a Service named
+`hazelcast-kubernetes` with a cluster IP: rename that Service, or set
+`enableServiceLinks: false` in the pod spec.
 
 ## Network isolation is your responsibility
 

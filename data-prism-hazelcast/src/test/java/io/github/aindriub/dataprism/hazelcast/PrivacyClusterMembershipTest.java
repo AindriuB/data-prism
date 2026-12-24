@@ -66,17 +66,20 @@ class PrivacyClusterMembershipTest {
 
     @Test
     void kubernetesEnablesOnlyKubernetesWithNamespaceAndOneServiceProperty() {
-        var byName = ClusterMembership.kubernetes("c1", "ns", "svc", null).withInterface("10.0.*.*").toConfig()
-                .getNetworkConfig().getJoin();
+        var byName = ClusterMembership.kubernetes("c1", "ns", "svc", null).withPort(5702).withInterface("10.0.*.*")
+                .toConfig().getNetworkConfig().getJoin();
         assertThat(byName.getKubernetesConfig().isEnabled()).isTrue();
         assertThat(byName.getTcpIpConfig().isEnabled()).isFalse();
         assertThat(byName.getKubernetesConfig().getProperties())
-                .containsOnlyKeys("namespace", "service-name")
-                .containsEntry("namespace", "ns").containsEntry("service-name", "svc");
+                .containsOnlyKeys("namespace", "service-name", "service-port")
+                .containsEntry("namespace", "ns").containsEntry("service-name", "svc")
+                .containsEntry("service-port", "5702");
         var byDns = ClusterMembership.kubernetes("c1", "ns", null, "svc.ns.svc.cluster.local")
-                .withInterface("10.0.*.*").toConfig()
+                .withPort(5702).withInterface("10.0.*.*").toConfig()
                 .getNetworkConfig().getJoin();
-        assertThat(byDns.getKubernetesConfig().getProperties()).containsOnlyKeys("namespace", "service-dns");
+        assertThat(byDns.getKubernetesConfig().getProperties())
+                .containsOnlyKeys("namespace", "service-dns", "service-port")
+                .containsEntry("service-port", "5702");
     }
 
     @Test
