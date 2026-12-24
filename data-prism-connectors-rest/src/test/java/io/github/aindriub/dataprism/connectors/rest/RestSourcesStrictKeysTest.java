@@ -174,4 +174,11 @@ class RestSourcesStrictKeysTest {
         assertThatThrownBy(() -> load("sources:\n  \"a\\nb\": 5\n"))
                 .hasMessage("source a?b is not a mapping");
     }
+
+    @Test
+    @DisplayName("an anchor on a scalar value is refused with UNSUPPORTED_CONFIG_YAML")
+    void scalarAnchorRefused() {
+        assertRefused(SOURCE.replace("path: /things", "path: &p /things"),
+                "UNSUPPORTED_CONFIG_YAML: source configuration uses an anchor at sources.s.path;");
+    }
 }

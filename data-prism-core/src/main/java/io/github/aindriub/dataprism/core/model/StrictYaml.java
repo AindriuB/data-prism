@@ -1,8 +1,14 @@
 package io.github.aindriub.dataprism.core.model;
 
+import org.snakeyaml.engine.v2.events.ScalarEvent;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.ObjectReadContext;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.io.ContentReference;
+import tools.jackson.core.io.IOContext;
+import tools.jackson.core.util.BufferRecycler;
+import tools.jackson.dataformat.yaml.UTF8Reader;
 import tools.jackson.dataformat.yaml.YAMLFactory;
 import tools.jackson.dataformat.yaml.YAMLParser;
 import tools.jackson.dataformat.yaml.YAMLReadFeature;
@@ -10,6 +16,7 @@ import tools.jackson.dataformat.yaml.YAMLReadFeature;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -98,7 +105,7 @@ public final class StrictYaml {
      * anchor, alias or tag; empty for the root mapping itself. No other refusal hands anything over.
      */
     public static Map<String, Object> readMapping(InputStream in, String kind, Consumer<String> refusedAt) {
-        try (YAMLParser p = (YAMLParser) FACTORY.createParser(ObjectReadContext.empty(), in)) {
+        try (AnchorParser p = parser(in)) {
             JsonToken first = p.nextToken();
             if (first == null || first == JsonToken.VALUE_NULL) {
                 return null;
@@ -165,13 +172,42 @@ public final class StrictYaml {
      */
     private static void plainOnly(YAMLParser p, String kind, String path, Consumer<String> refusedAt) {
         String construct = p.isCurrentAlias() ? "an alias"
-                : p.getObjectId() != null ? "an anchor"
+                : p.getObjectId() != null || ((AnchorParser) p).anchoredScalar() ? "an anchor"
                 : p.getTypeId() != null ? "an explicit tag" : null;
         if (construct != null) {
             // On a key, path is its mapping's, which is what the message names.
             refusedAt.accept(p.currentToken() == JsonToken.PROPERTY_NAME ? child(path, p.currentName()) : path);
             throw new IllegalArgumentException(UNSUPPORTED_YAML + ": " + kind + " uses " + construct
                     + (path.isEmpty() ? "" : " at " + path) + "; only plain YAML is accepted");
+        }
+    }
+
+    /**
+     * The parser {@code FACTORY.createParser(context, in)} would make, as an {@link AnchorParser}. A factory
+     * subclass would break ArchitectureTest's rule, which allows this class by name and not its nested classes.
+     */
+    private static AnchorParser parser(InputStream in) {
+        ObjectReadContext context = ObjectReadContext.empty();
+        BufferRecycler recycler = new BufferRecycler();
+        IOContext io = new IOContext(FACTORY.streamReadConstraints(), FACTORY.streamWriteConstraints(),
+                FACTORY.errorReportConfiguration(), recycler,
+                ContentReference.construct(true, in, FACTORY.errorReportConfiguration()), false, null);
+        // UTF8Reader is what the factory reads a stream with.
+        return new AnchorParser(context, io, recycler, FACTORY.getStreamReadFeatures(),
+                FACTORY.getFormatReadFeatures(),
+                new UTF8Reader(in, FACTORY.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE)));
+    }
+
+    private static final class AnchorParser extends YAMLParser {
+        AnchorParser(ObjectReadContext context, IOContext io, BufferRecycler recycler, int streamFeatures,
+                     int formatFeatures, Reader reader) {
+            // Null load settings are the factory's own default.
+            super(context, io, recycler, streamFeatures, formatFeatures, null, reader);
+        }
+
+        /** {@link #getObjectId()} does not report the anchor of a scalar value; the parser event has it. */
+        boolean anchoredScalar() {
+            return _lastEvent instanceof ScalarEvent scalar && scalar.getAnchor().isPresent();
         }
     }
 

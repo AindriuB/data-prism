@@ -112,3 +112,22 @@ Counts were taken by running the classes at 8c0a2601. 126 = `SourceCatalogTest` 
 - The two earlier checks named in Context, and any other connector main code.
 - The length guards in `CatalogQueries`, `LinkTargets` and `LinkCodec`: they stay, because an alias from a custom `ValueTokenSource` can still be long.
 - Mapping an old name to a new one (OD-C18 (d), rejected). `CHANGELOG.md` and `docs/migration-0.9.md` (281); the design documents, which record the decisions as made.
+
+## Outcome
+Verified at `ea5d6ac8c7f8d2ac5a353f15a51bf71d07e645ba` and merged into the record branch as `db21faf3` on 2026-12-23. `SourceCatalog.build`, which every route reaches, now refuses a source name outside `[a-z][a-z0-9-]{0,63}` with `INVALID_SOURCE_NAME`, the source labels are capped at 64, and the gauge is gone.
+
+**Checks.** At `ea5d6ac8` the full verify passed: 6,406 tests, 0 failed, 3 skipped (two `AuditRetentionConfigurationTest` cases that need a case-insensitive filesystem, and the opt-in `LinkTimingSoakTest`). It ran in four parts, as for 332. The code review is clean and the acceptance check approved, both at `ea5d6ac8`. The branch was tested without 332's merge; the two share no file, and CI on the pull request tests them together.
+
+**Red first (AC8)**, on base `12ba139` with the tests only (n-pxc4): `SourceCatalogTest` `nameGrammar`, `firstBadNameInByteOrder` and `badNameIsShownCut`; `JsonSourceStartupRefusalTest.nameOutsideTheGrammarIsRefused` (2 rows); the normal and lazy refusals in `CatalogConfigurationTest`; `CatalogQueriesTest` `nameCapCountsCodePoints` and `aBodyOverTheSchemaCapsIsRefused`; `TargetSourcesToolTest` `schema`, `invalidArgumentsAreRejected`, `limitCountsCodePoints` and `theLongestLabelIsAccepted`; `ListSourcesToolTest.outputOverTheSchema`; `ToolsListGoldenTest`; and `PrivacyMetricsTest.exactMetricNameSet`.
+
+**Mutations**, in a scratch copy, each failed: M1 `nameGrammar` and two more in `SourceCatalogTest`; M2 `nameGrammar`; M3 and M4 `firstBadNameInByteOrder`; M5 `badNameIsShownCut` and `nameGrammar`; M6 the normal and lazy rows of `CatalogConfigurationTest`; M7 `a_lazy_start_refuses_a_name_outside_the_grammar_too`; M8 `nameCapCountsCodePoints` and `aBodyOverTheSchemaCapsIsRefused`; M9 four tests in `TargetSourcesToolTest` and `ToolsListGoldenTest`. Both fix rounds changed only `firstBadNameInByteOrder`. After the last one (n-8x6d), a case-insensitive order fails row 1, the first bad name in registration order (M3) fails row 2, the check inside the duplicate loop fails row 3, and the check after the description checks fails row 4 (with row 3 removed, since row 3 fails first).
+
+**For 281's CHANGELOG (AC9).** "Breaking: a source name outside `[a-z][a-z0-9-]{0,63}` now refuses startup with `INVALID_SOURCE_NAME` on every route (`@DataPrismSource`, `DataSourceAdapter.sourceName()`, a `json-sources:` key), also on a lazy start; source labels in the tool schemas and `targetSources` entries are capped at 64 (was 128); the gauge `dataprism.catalog.source_names.nonconforming`, its `Metric` constant, `SourceCatalog.nonconformingNameCount()` and the startup WARN are removed."
+
+**What a rename changes** (`docs/plan/design/catalog.md:807`): the configuration keys (`dataprism.sources.<name>` and the `json-sources:` key), the name in the audit (`sourceSystems` and the `<source>:` disposition keys, so older records no longer match), the alias, which is derived from the name, and links already issued, which stop resolving after the restart.
+
+**Also for 281.** With the starter, a lazy start now raises the other catalog refusals at startup too (D3). A custom `ValueTokenSource` whose aliases have 65 to 128 code points worked in 0.8; `list_sources` now refuses when it is called, not at startup, and `targetSources` rejects such a label, while `get_entity_context` and `compare_entity_sources` put no cap on the label they use as a key (f-sa0k; read, not run).
+
+**Findings.** f-82pg is closed: the register row is `shipped`. f-643c is moot, since those names are now refused. f-4x7a is fixed in the register's section 3.5 with this record.
+
+**Follow-ups.** f-7kak, f-wfs0 and f-ty23 (P3), f-avye, f-q56j and f-5be0 (NOTE) are in `PLAN.md`. f-sa0k is in 281.

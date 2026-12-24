@@ -1,5 +1,8 @@
 package io.github.aindriub.dataprism.orchestration.catalog;
 
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueriesTest.Fixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -9,7 +12,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static io.github.aindriub.dataprism.orchestration.catalog.CatalogQueriesTest.names;
@@ -27,8 +32,12 @@ class CatalogPagingTest {
 
     /** Walks the whole listing, returning the pages' labels; fails on an unexpected refusal. */
     private static List<List<String>> walk(Fixture fx, Integer pageSize) {
+        return walk(fx, pageSize, true);
+    }
+
+    private static List<List<String>> walk(Fixture fx, Integer pageSize, boolean real) {
         List<List<String>> pages = new ArrayList<>();
-        CatalogQueries.Outcome outcome = fx.list(pageSize, null);
+        CatalogQueries.Outcome outcome = fx.list(new CatalogQueries.ListRequest(null, null, pageSize, null), real);
         while (true) {
             assertThat(outcome.refusalCode()).isNull();
             pages.add(sources(outcome));
@@ -40,7 +49,8 @@ class CatalogPagingTest {
             }
             assertThat(page.get("next").asString()).isNotBlank();
             assertThat(page.get("expiresAt").asString()).isNotBlank();
-            outcome = fx.list(pageSize, page.get("next").asString());
+            outcome = fx.list(
+                    new CatalogQueries.ListRequest(null, null, pageSize, page.get("next").asString()), real);
         }
     }
 
@@ -146,21 +156,56 @@ class CatalogPagingTest {
         assertThat(seen).containsExactly("src-001", "src-004", "src-007");
     }
 
-    // ---- real names over the link's 64-byte label bound (PLAN 276) ----
+    // ---- labels over the link's 64-byte label bound (PLAN 276) ----
+    // A source name cannot be that long. An alias from a custom token source can: at most 64 code points, as the
+    // schemas allow, and more than 64 bytes.
+
+    /** The alias for each name in {@code aliases}; any other name is its own alias. */
+    private record Aliases(Map<String, String> aliases) implements ValueTokenSource {
+        @Override
+        public String hash(String value, PrivacyNamespace namespace, PrivacyContext context) {
+            return token(value, namespace, context);
+        }
+
+        @Override
+        public String token(String value, PrivacyNamespace namespace, PrivacyContext context) {
+            return aliases.getOrDefault(value, value);
+        }
+
+        @Override
+        public boolean available() {
+            return true;
+        }
+    }
+
+    /** A source per label, in order; a label that cannot be a name is the alias of one that can. */
+    private static Fixture aliased(List<String> labels, PagingSettings paging) {
+        List<String> sourceNames = new ArrayList<>();
+        Map<String, String> aliases = new HashMap<>();
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            String name = label.matches("[a-z][a-z0-9-]{0,63}") ? label : "long-" + i;
+            sourceNames.add(name);
+            aliases.put(name, label);
+        }
+        return new Fixture(sourceNames, paging, true, true,
+                List.of(new io.github.aindriub.dataprism.validation.SensitivePatternValidator()), Map.of(),
+                new Aliases(aliases));
+    }
 
     private static String longName(String prefix) {
-        return prefix + "-" + "x".repeat(70);
+        return prefix + "-" + "\u00e9".repeat(40);
     }
 
     @Test
-    @DisplayName("long real names [L1, L2, a, b] at page size 2: the page ends at a name the link can carry")
+    @DisplayName("long labels [L1, L2, a, b] at page size 2: the page ends at a name the link can carry")
     void longNamesFirst() {
         // Byte order: "a", "b", "l1...", "l2..." -> use names so the long ones sort first.
         String l1 = longName("A1");
         String l2 = longName("A2");
-        Fixture fx = new Fixture(List.of(l1, l2, "b-a", "b-b"), new PagingSettings(2, 5, Duration.ofMinutes(15)), true);
+        Fixture fx = aliased(List.of(l1, l2, "b-a", "b-b"), new PagingSettings(2, 5, Duration.ofMinutes(15)));
 
-        List<List<String>> pages = walk(fx, null);
+        List<List<String>> pages = walk(fx, null, false);
 
         assertThat(pages.stream().flatMap(List::stream).toList()).containsExactly(l1, l2, "b-a", "b-b");
         // The window [L1, L2] has no label that fits, so the page extends to the next one that does.
@@ -169,23 +214,23 @@ class CatalogPagingTest {
     }
 
     @Test
-    @DisplayName("all names too long at page size 1: the walk ends on one page, last true")
+    @DisplayName("all labels too long at page size 1: the walk ends on one page, last true")
     void allLong() {
         List<String> longs = List.of(longName("a"), longName("b"), longName("c"));
-        Fixture fx = new Fixture(longs, new PagingSettings(1, 5, Duration.ofMinutes(15)), true);
+        Fixture fx = aliased(longs, new PagingSettings(1, 5, Duration.ofMinutes(15)));
 
-        List<List<String>> pages = walk(fx, null);
+        List<List<String>> pages = walk(fx, null, false);
 
         assertThat(pages).containsExactly(longs);
     }
 
     @Test
-    @DisplayName("batch example 1: a-depot, a 70-character b, c-depot at page size 2")
+    @DisplayName("batch example 1: a-depot, a b over 64 bytes, c-depot at page size 2")
     void batchExampleOne() {
         String b = longName("b");
-        Fixture fx = new Fixture(List.of("a-depot", b, "c-depot"), new PagingSettings(2, 5, Duration.ofMinutes(15)), true);
+        Fixture fx = aliased(List.of("a-depot", b, "c-depot"), new PagingSettings(2, 5, Duration.ofMinutes(15)));
 
-        List<List<String>> pages = walk(fx, null);
+        List<List<String>> pages = walk(fx, null, false);
 
         assertThat(pages).containsExactly(List.of("a-depot"), List.of(b, "c-depot"));
     }
@@ -195,9 +240,9 @@ class CatalogPagingTest {
     void batchExampleTwo() {
         String b = longName("b");
         String c = longName("c");
-        Fixture fx = new Fixture(List.of("a-depot", b, c, "d-depot"), new PagingSettings(3, 5, Duration.ofMinutes(15)), true);
+        Fixture fx = aliased(List.of("a-depot", b, c, "d-depot"), new PagingSettings(3, 5, Duration.ofMinutes(15)));
 
-        List<List<String>> pages = walk(fx, null);
+        List<List<String>> pages = walk(fx, null, false);
 
         assertThat(pages).containsExactly(List.of("a-depot"), List.of(b, c, "d-depot"));
     }
@@ -206,9 +251,9 @@ class CatalogPagingTest {
     @DisplayName("a page that ends at a fitting label with entries after it is not extended")
     void fittingEndIsNotExtended() {
         String b = longName("b");
-        Fixture fx = new Fixture(List.of("a-depot", b, "c-depot", "d-depot"), new PagingSettings(3, 5, Duration.ofMinutes(15)), true);
+        Fixture fx = aliased(List.of("a-depot", b, "c-depot", "d-depot"), new PagingSettings(3, 5, Duration.ofMinutes(15)));
 
-        List<List<String>> pages = walk(fx, null);
+        List<List<String>> pages = walk(fx, null, false);
 
         assertThat(pages).containsExactly(List.of("a-depot", b, "c-depot"), List.of("d-depot"));
     }

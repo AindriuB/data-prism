@@ -613,19 +613,6 @@ public class LinkBuilderTest {
     }
 
     @Test
-    void aTargetNameOver64CharactersGetsNoLinkAndCountsAsOmitted() {
-        String longName = "x".repeat(65);
-        Rig rig = rig().source("origin-api", parcel()).source(longName, new Plain("a"), "parcel-ref");
-
-        ContextResponse response = rig.run();
-
-        SourceResult origin = response.sources().values().stream().filter(s -> s.linksOmitted() != null)
-                .findFirst().orElseThrow();
-        assertThat(origin.links()).isEmpty();
-        assertThat(origin.linksOmitted()).isEqualTo(1);
-    }
-
-    @Test
     void aMultiTypeTargetWithNoTypeForTheNamespaceGetsNoLinkAndCountsAsOmitted() {
         Rig rig = rig().source("origin-api", parcel()).typedSource("hub-api", new Plain("a"),
                 Set.of("DEPOT", "PARCEL"), Map.of(), "depot-code", "parcel-ref");

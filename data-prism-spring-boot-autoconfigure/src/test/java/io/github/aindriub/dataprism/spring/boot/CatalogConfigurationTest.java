@@ -9,6 +9,7 @@ import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.audit.AuditSink;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -206,23 +208,47 @@ class CatalogConfigurationTest {
     }
 
     @Test
-    void one_info_line_counts_the_generated_fallbacks_and_one_warn_line_counts_the_odd_names() {
+    void one_info_line_counts_the_generated_fallbacks() {
         described("ok")
                 .run(result -> {
                     assertThat(result).hasNotFailed();
                     List<ILoggingEvent> info = appender.list.stream().filter(e -> e.getLevel() == Level.INFO)
                             .toList();
-                    List<ILoggingEvent> warn = appender.list.stream().filter(e -> e.getLevel() == Level.WARN)
-                            .toList();
                     assertThat(info).hasSize(1);
-                    // customer and Plain_Name use the fallback; documented has its own text.
+                    // customer and plain-name use the fallback; documented has its own text.
                     assertThat(info.get(0).getFormattedMessage()).contains("2").contains("customer");
-                    assertThat(warn).hasSize(1);
-                    assertThat(warn.get(0).getFormattedMessage()).contains("1").doesNotContain("Plain_Name");
                     for (ILoggingEvent event : appender.list) {
                         assertThat(event.getFormattedMessage()).doesNotContain("an alias description")
                                 .doesNotContain("a real description");
                     }
+                });
+    }
+
+    @Test
+    void a_hand_written_adapter_with_a_name_outside_the_grammar_refuses_startup() {
+        assertNameRefused(context);
+    }
+
+    @Test
+    void a_lazy_start_refuses_a_name_outside_the_grammar_too() {
+        // The runner does not read spring.main.lazy-initialization: this is what SpringApplication adds for it.
+        assertNameRefused(context.withInitializer(application -> application
+                .addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor())));
+    }
+
+    private static void assertNameRefused(WebApplicationContextRunner runner) {
+        runner.withUserConfiguration(OddlyNamedAdapter.class).withPropertyValues(
+                "dataprism.sources.[Odd_Name].base-url=https://odd.example",
+                "dataprism.sources.[Odd_Name].timeout=2s").run(result -> {
+                    assertThat(result).hasFailed();
+                    Throwable t = result.getStartupFailure();
+                    while (!(t instanceof StartupRefusalException) && t.getCause() != null) {
+                        t = t.getCause();
+                    }
+                    assertThat(t).isInstanceOfSatisfying(StartupRefusalException.class, refused -> {
+                        assertThat(refused.code()).isEqualTo("INVALID_SOURCE_NAME");
+                        assertThat(refused.where()).isEqualTo("Odd_Name");
+                    });
                 });
     }
 
@@ -267,8 +293,8 @@ class CatalogConfigurationTest {
                 .withPropertyValues("described.mode=" + mode,
                         "dataprism.sources.documented.base-url=https://documented.example",
                         "dataprism.sources.documented.timeout=2s",
-                        "dataprism.sources.[Plain_Name].base-url=https://plain.example",
-                        "dataprism.sources.[Plain_Name].timeout=2s");
+                        "dataprism.sources.plain-name.base-url=https://plain.example",
+                        "dataprism.sources.plain-name.timeout=2s");
         return mode.equals("chainable") ? runner.withPropertyValues(
                 "dataprism.sources.parcels.base-url=https://parcels.example",
                 "dataprism.sources.parcels.timeout=2s") : runner;
@@ -354,7 +380,7 @@ class CatalogConfigurationTest {
         @Bean
         DataSourceAdapter<TestPayload> oddlyNamedAdapter() {
             return new DataSourceAdapter<>() {
-                public String sourceName() { return "Plain_Name"; }
+                public String sourceName() { return "plain-name"; }
                 public Class<TestPayload> responseType() { return TestPayload.class; }
                 public TestPayload fetch(DataRequest request) { return null; }
             };
@@ -368,6 +394,18 @@ class CatalogConfigurationTest {
                 public String sourceName() { return "parcels"; }
                 public Class<BadChainable> responseType() { return BadChainable.class; }
                 public BadChainable fetch(DataRequest request) { return null; }
+            };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class OddlyNamedAdapter {
+        @Bean
+        DataSourceAdapter<TestPayload> oddAdapter() {
+            return new DataSourceAdapter<>() {
+                public String sourceName() { return "Odd_Name"; }
+                public Class<TestPayload> responseType() { return TestPayload.class; }
+                public TestPayload fetch(DataRequest request) { return null; }
             };
         }
     }

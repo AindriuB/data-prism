@@ -324,13 +324,17 @@ class JsonSourceStartupRefusalTest {
         }
     }
 
-    @Test
-    @DisplayName("a source name that starts with a digit still starts")
-    void digitFirstNameStillStarts() throws IOException {
-        Path file = directory.resolve("digit.yaml");
-        Files.writeString(file, source("customers:", "9customers:"));
-        runner().withPropertyValues("dataprism.json-sources.config-location=" + file.toUri())
-                .run(context -> assertThat(context).hasNotFailed());
+    static Stream<String> namesOutsideTheGrammar() {
+        return Stream.of("9customers", "a".repeat(65));
+    }
+
+    @ParameterizedTest
+    @MethodSource("namesOutsideTheGrammar")
+    @DisplayName("a source name outside the grammar is refused where the catalog is built")
+    void nameOutsideTheGrammarIsRefused(String name) throws IOException {
+        String file = written("name.yaml", source("customers:", name + ":"));
+        assertRefused(List.of("dataprism.json-sources.config-location=" + file), "INVALID_SOURCE_NAME",
+                name.substring(0, Math.min(name.length(), 64)));
     }
 
     @Test

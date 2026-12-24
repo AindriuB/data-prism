@@ -101,3 +101,18 @@ Existing counts were taken by running the classes at 8c0a2601.
 - A document that is nothing but `&a`: it reads as empty, and every reader refuses an empty file.
 - Any change to how 329 translates the codes, and any docs page.
 - `CHANGELOG.md` (281).
+
+## Outcome
+Verified at `19825ca45503793f31417eec8caacfac74b36e1b` and merged into the record branch as `39e34fe8` on 2026-12-23. `StrictYaml.readMapping` now refuses an anchor on a scalar value with `UNSUPPORTED_CONFIG_YAML`, so all six readers do. The anchor is read from the parser's event (`_lastEvent`), the second way in Context. `StrictYaml.parser` builds a private `YAMLParser` subclass, `AnchorParser`, the way `YAMLFactory.createParser` would, so no text is decoded and no offset is used.
+
+**Checks.** At `19825ca4` the full verify passed: 6,433 tests, 0 failed, 3 skipped (two `AuditRetentionConfigurationTest` cases that need a case-insensitive filesystem, and the opt-in `LinkTimingSoakTest`). It ran as four parts in separate copies, with the `data-prism-hazelcast` classes split between three of them. The code review is clean and the acceptance check approved, both at `19825ca4`.
+
+**Red first (AC6)**, at review round 1 (`e52fb009`), current tests on the `origin/main` `StrictYaml.java` (n-jzg8): 23 rows failed, 17 in `StrictYamlTest` (11 AC1, 3 AC2, 3 tag order) and one AC4 row in each of the six readers. The AC3 rows, the empty-tagged-value row and the malformed-byte row pass there, as they describe `main`. The two new rows failed at `7fb5d80d`.
+
+**Mutations**, in a scratch copy at `e52fb009`, each failed: M1 (only plain scalars) the double-quoted and literal block rows; M2 (list elements unchecked) the block list and flow list rows; M3 (empty unchecked) the empty row; M4 (the check runs only on the first buffer) the row after more than 8,192 characters; M5 (any text starting with `&`) the rows in quotes and starting a block scalar. They were not repeated after round 1, because the anchor check itself did not change.
+
+**Decision.** f-g33x was declined (n-10ac). The first version decoded the file as strict UTF-8, which refused files that load on `main` and was not in this brief.
+
+**For 281's CHANGELOG (AC7).** "An anchor on a scalar YAML value is now refused with `UNSUPPORTED_CONFIG_YAML` in every YAML file that Data Prism reads itself, as documented; remove the `&name`." The files are those of the six readers (the table at `docs/configuration.md:66-73`), not `application.yaml`.
+
+**Follow-ups.** f-z9gj and f-s7h7: nothing pins the parity of the hand-built parser with `YAMLFactory._createParser`.

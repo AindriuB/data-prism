@@ -126,8 +126,7 @@ class LinkKeysHealthTest {
         GAUGES.clear();
         context.run(result -> {
             assertThat(result).hasNotFailed();
-            assertThat(GAUGES).containsKeys(Metric.CATALOG_DESCRIPTIONS_GENERATED,
-                    Metric.CATALOG_SOURCE_NAMES_NONCONFORMING);
+            assertThat(GAUGES).containsKeys(Metric.CATALOG_DESCRIPTIONS_GENERATED);
             assertThat(GAUGES.get(Metric.CATALOG_DESCRIPTIONS_GENERATED).getAsDouble()).isEqualTo(1.0);
         });
     }

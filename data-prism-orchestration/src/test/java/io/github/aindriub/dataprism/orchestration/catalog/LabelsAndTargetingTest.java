@@ -352,13 +352,13 @@ class LabelsAndTargetingTest {
     }
 
     @Test
-    @DisplayName("a legacy source name over 64 characters is selectable by its real label when the estate "
+    @DisplayName("a source name of 64 characters is selectable by its real label when the estate "
             + "is too large to ask unselected")
     void longLegacyNameIsSelectable() {
         RequestLimits two = new RequestLimits(2, 500, 512 * 1024, Duration.ofSeconds(3), 4, 100,
                 Duration.ofSeconds(10), 50_000);
-        String longName = "legacy-".concat("n".repeat(60));
-        assertThat(longName.length()).isEqualTo(67);
+        String longName = "legacy-".concat("n".repeat(57));
+        assertThat(longName.length()).isEqualTo(64);
         Harness h = new Harness(realNamesIn(SCOPE), two, hmac(), sources("alpha", "beta", longName));
 
         assertThatThrownBy(() -> h.orchestrator.buildContext(
