@@ -1,0 +1,37 @@
+# Settings not listed here keep their defaults, which the startup log prints.
+spring:
+  application:
+    name: starter-yaml-example # required: becomes the audit writer id
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://issuer.example.invalid # required: your identity provider
+          audiences: data-prism-mcp # required
+          jwk-set-uri: https://issuer.example.invalid/jwks # required (or issuer-discovery through your own JwtDecoder)
+
+dataprism:
+  security:
+    caller-claims:
+      principal: sub # required
+      roles: roles # required
+      investigation: case_id # required
+  security-policy:
+    # A real deployment supplies a CaseAuthorizer bean instead of trusting the token,
+    # and lists its MCP clients in allowed-clients instead of allowing every client.
+    case-authorisation: token-trusted # required (or a CaseAuthorizer bean)
+    client-allowlist: unrestricted # required (or allowed-clients, or a ClientAllowlist bean)
+    purposes: # required
+      - loan-enquiry
+    roles: # required
+      librarian:
+        - GET_ENTITY_CONTEXT
+  privacy:
+    hmac-key:
+      key-id: library-v1 # required
+      environment-variable: LIBRARY_HMAC_KEY # required: names the variable, never holds the key
+  audit:
+    sink: slf4j # required
+  # required: the reviewed catalogue of the API's fields. Edit the base-url inside it.
+  json-sources:
+    config-location: classpath:library-sources.yaml

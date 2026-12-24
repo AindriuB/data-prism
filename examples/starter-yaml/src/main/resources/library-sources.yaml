@@ -1,0 +1,26 @@
+# One source, described in YAML only. A value that no path below covers is refused, never passed through.
+json-sources:
+  library-loans:
+    base-url: https://library.example.invalid # required: your API
+    path: /loans/{subject}
+    timeout: PT2S
+    model-version: library-loan-v1
+    subject-json-path: $.loanId
+    fields:
+      $.loanId:
+        identifier: true
+      $.status:
+        nonSensitive: "enumerated loan state"
+      $.borrower.name:
+        classifications: [PII]
+        namespace: PERSON_NAME
+        action: SYNTHESIZE
+      $.borrower.email:
+        classifications: [CONTACT]
+        namespace: EMAIL
+        action: REDACT
+      $.items[*].shelfCode:
+        nonSensitive: "catalogue shelf code, no free text"
+      $.items[*].note:
+        classifications: [PII]
+        action: REDACT
