@@ -907,7 +907,10 @@ final class RefusalGuide {
                 "dataprism.sources.<name>.base-url against the base-url of the same json-sources entry, which is the "
                     + "one dialled: make the two equal, or remove the whole dataprism.sources.<name> entry",
                 "remove the whole customers entry under dataprism.sources");
-        jsonKey(hints, "JSON_SOURCE_PATH_INVALID", "path of the entry", "path: /customers/{subject}");
+        jsonKey(hints, "JSON_SOURCE_PATH_INVALID",
+                "path of the entry, which starts with /, names no scheme and no host, and has {subject} as its only "
+                    + "variable, before any #",
+                "path: /customers/{subject}");
         jsonKey(hints, "JSON_SOURCE_TIMEOUT_INVALID", "timeout of the entry", "timeout: PT2S");
         jsonKey(hints, "JSON_SOURCE_SUBJECT_INVALID",
                 "subject-json-path, which must name, with no [*], the one field marked identifier: true",
