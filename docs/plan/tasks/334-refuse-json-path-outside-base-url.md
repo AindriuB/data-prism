@@ -2,9 +2,9 @@
 
 **Repo:** `.`
 **Release:** 0.9.0 (refuses sources that start today, so it must land before the 0.9.0 freeze)
-**Base branch:** `origin/main` once 331 has merged
-**Depends on:** 331 (edits `RefusalGuide.java`, `JsonSourceStartupRefusalTest.java`, `docs/configuration.md` and the register)
-**Blocks:** 280 and 281. The Owns here do not meet those of 332, 333 and 335, so it may run beside them.
+**Base branch:** `origin/main` once 331 and 335 have merged
+**Depends on:** 331 (edits `RefusalGuide.java`, `JsonSourceStartupRefusalTest.java`, `docs/configuration.md` and the register) and 335 (edits `RefusalGuide.java`, `docs/configuration.md` and the register, so never beside this)
+**Blocks:** 280 and 281. The Owns here do not meet those of 332 and 333, so it may run beside them.
 **Decisions:** that such a `path` refuses, and with which code, by the owner (2026-12-23); D1 to D3 by the planner, D4 by the orchestrator under the owner's delegation.
 **Owns:**
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/RestSource.java
