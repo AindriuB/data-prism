@@ -60,6 +60,9 @@
     <module>data-prism-quickstart-fixtures</module>
     <module>data-prism-quickstart-issuer</module>
     <module>data-prism-quickstart-extension</module>
+    <module>examples/starter-yaml</module>
+    <module>examples/starter-record</module>
+    <module>examples/starter-http-interface</module>
   </modules>
 
   <properties>
