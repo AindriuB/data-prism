@@ -190,6 +190,7 @@ class RestSourceTest {
                 arguments(bare, "https://{subject}/PLANTED"),
                 arguments(bare, "http:/PLANTED/{subject}"),
                 arguments(bare, "loans:PLANTED/{subject}"),
+                arguments(bare, "http://api.example.invalid/PLANTED/{subject}"),
                 arguments(named, "https://api.example.invalid/other-PLANTED/{subject}"),
                 arguments(named, "//other.example.invalid/PLANTED/{subject}"),
                 arguments(named, "//user:PLANTED{subject}@"),

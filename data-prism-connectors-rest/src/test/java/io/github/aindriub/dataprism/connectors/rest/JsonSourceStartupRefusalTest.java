@@ -529,6 +529,7 @@ class JsonSourceStartupRefusalTest {
                 outside(bare, "https://{subject}/PLANTED"),
                 outside(bare, "http:/PLANTED/{subject}"),
                 outside(bare, "loans:PLANTED/{subject}"),
+                outside(bare, "http://api.example.invalid/PLANTED/{subject}"),
                 outside(named, "https://api.example.invalid/other-PLANTED/{subject}"),
                 outside(named, "//other.example.invalid/PLANTED/{subject}"),
                 outside(named, "//user:PLANTED{subject}@"),
