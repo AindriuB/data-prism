@@ -17,8 +17,8 @@ import java.util.Objects;
  * let a model reach any host the platform can reach — the platform's network
  * position is precisely what makes it worth attacking. See docs/pack.md §36.
  *
- * @param pathTemplate a path containing exactly one {@code {subject}} placeholder,
- *                     e.g. {@code /customers/{subject}}
+ * @param pathTemplate a path under the base URL, naming no scheme or host, whose one variable is
+ *                     {@code {subject}}, before any {@code #}; e.g. {@code /customers/{subject}}
  * @param requireHttps when {@code true}, an {@code http} base URL is refused at
  *                     construction rather than permitted; production sources loaded
  *                     from configuration set this whenever TLS is required, and it
@@ -61,6 +61,11 @@ public record RestSource(String name, URI baseUrl, String pathTemplate, Duration
             // the path a caller is steering.
             throw new IllegalArgumentException("source " + name
                     + " path template must contain " + PLACEHOLDER + " exactly once");
+        }
+        if (!SourcePathCheck.isUnderBaseUrl(baseUrl, pathTemplate)) {
+            // The template is configuration and is not repeated.
+            throw new IllegalArgumentException("source " + name + " path template must be a path under the base URL,"
+                    + " with " + PLACEHOLDER + " as its only variable, before any #");
         }
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("source " + name + " timeout must be positive");
