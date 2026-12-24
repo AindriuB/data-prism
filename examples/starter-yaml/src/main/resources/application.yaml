@@ -8,7 +8,6 @@ spring:
         jwt:
           issuer-uri: https://issuer.example.invalid # required: your identity provider
           audiences: data-prism-mcp # required
-          jwk-set-uri: https://issuer.example.invalid/jwks # required (or issuer-discovery through your own JwtDecoder)
 
 dataprism:
   security:

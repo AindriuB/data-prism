@@ -143,14 +143,20 @@ class YamlExampleTest {
         assertThat(source.path("status").asString()).isEqualTo("ANSWERED");
         JsonNode entity = source.path("entity");
         assertThat(entity.path("status").asString()).isEqualTo("ON_LOAN");
-            JsonNode borrower = entity.path("borrower");
-            assertThat(borrower.path("name").asString()).isNotBlank().isNotEqualTo(NAME);
-            assertThat(borrower.path("email").asString()).isEqualTo("[REDACTED]");
-            assertThat(entity.path("items").get(0).path("shelfCode").asString()).isEqualTo("QA-76");
-            assertThat(entity.path("items").get(0).path("note").asString()).isEqualTo("[REDACTED]");
-        assertThat(body).doesNotContain(LOAN_ID, NAME, EMAIL, NOTE);
-        // The audit line shows the capture is live before an absence in it means anything.
-        assertThat(app.log()).contains("dataprism.audit").doesNotContain(LOAN_ID, NAME, EMAIL, NOTE);
+        JsonNode borrower = entity.path("borrower");
+        assertThat(borrower.path("name").asString()).isNotBlank().isNotEqualTo(NAME);
+        assertThat(borrower.path("email").asString()).isEqualTo("[REDACTED]");
+        assertThat(entity.path("items").get(0).path("shelfCode").asString()).isEqualTo("QA-76");
+        assertThat(entity.path("items").get(0).path("note").asString()).isEqualTo("[REDACTED]");
+        try {
+            assertThat(body).doesNotContain(LOAN_ID, NAME, EMAIL, NOTE);
+            // Only the audit event names the caller, so this shows the capture is live before an absence counts.
+            assertThat(app.log()).contains("principal=example-librarian client=example-client")
+                    .doesNotContain(LOAN_ID, NAME, EMAIL, NOTE);
+        } catch (AssertionError e) {
+            preserve(app.log());
+            throw e;
+        }
     }
 
     @Test
@@ -172,6 +178,16 @@ class YamlExampleTest {
                 "dataprism.privacy.hmac-key.key-id",
                 "{key-id: privacy1, environment-variable: DATAPRISM_HMAC_KEY}",
                 "https://aindriub.github.io/data-prism/configuration/#missing_hmac_key_reference");
+    }
+
+    /** A failed leak scan keeps what it read, in {@code logs/} at the repository root (docs/conventions.md). */
+    private static void preserve(String log) throws IOException {
+        Path root = Path.of("").toAbsolutePath();
+        while (root.getParent() != null && !Files.exists(root.resolve(".git"))) {
+            root = root.getParent();
+        }
+        Path logs = Files.createDirectories(root.resolve("logs"));
+        Files.writeString(logs.resolve("example-yaml-" + System.currentTimeMillis() + ".log"), log);
     }
 
     private static RunningApplication start(String... arguments) throws IOException {

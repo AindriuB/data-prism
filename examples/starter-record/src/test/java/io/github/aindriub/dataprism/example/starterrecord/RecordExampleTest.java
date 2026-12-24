@@ -135,10 +135,16 @@ class RecordExampleTest {
         assertThat(source.path("status").asString()).isEqualTo("ANSWERED");
         JsonNode entity = source.path("entity");
         assertThat(entity.path("status").asString()).isEqualTo("ON_LOAN");
-            assertThat(entity.path("borrower").asString()).isNotBlank().isNotEqualTo(NAME);
-        assertThat(body).doesNotContain(LOAN_ID, NAME);
-        // The audit line shows the capture is live before an absence in it means anything.
-        assertThat(app.log()).contains("dataprism.audit").doesNotContain(LOAN_ID, NAME);
+        assertThat(entity.path("borrower").asString()).isNotBlank().isNotEqualTo(NAME);
+        try {
+            assertThat(body).doesNotContain(LOAN_ID, NAME);
+            // Only the audit event names the caller, so this shows the capture is live before an absence counts.
+            assertThat(app.log()).contains("principal=example-librarian client=example-client")
+                    .doesNotContain(LOAN_ID, NAME);
+        } catch (AssertionError e) {
+            preserve(app.log());
+            throw e;
+        }
     }
 
     @Test
@@ -160,6 +166,16 @@ class RecordExampleTest {
                 "dataprism.privacy.hmac-key.key-id",
                 "{key-id: privacy1, environment-variable: DATAPRISM_HMAC_KEY}",
                 "https://aindriub.github.io/data-prism/configuration/#missing_hmac_key_reference");
+    }
+
+    /** A failed leak scan keeps what it read, in {@code logs/} at the repository root (docs/conventions.md). */
+    private static void preserve(String log) throws IOException {
+        Path root = Path.of("").toAbsolutePath();
+        while (root.getParent() != null && !Files.exists(root.resolve(".git"))) {
+            root = root.getParent();
+        }
+        Path logs = Files.createDirectories(root.resolve("logs"));
+        Files.writeString(logs.resolve("example-record-" + System.currentTimeMillis() + ".log"), log);
     }
 
     private static RunningApplication start(String... arguments) throws IOException {

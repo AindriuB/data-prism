@@ -25,6 +25,9 @@ java -jar target/data-prism-example-starter-yaml-*.jar
 
 The key decides the pseudonyms. Keep it in your secret store, and never commit it.
 
+The token must carry `sub`, `roles` and `case_id` (the names under `security.caller-claims`), `azp` or `client_id`,
+and `purpose` (that name is fixed), whose value must be one of `security-policy.purposes`.
+
 The test starts the application against an in-process API and token issuer:
 `./mvnw -B -pl examples/starter-yaml -am test`.
 
@@ -33,7 +36,7 @@ The test starts the application against an in-process API and token issuer:
 | Setting (`dataprism.` unless it starts with `spring.`) | What it decides |
 |---|---|
 | `spring.application.name` | the audit writer id |
-| `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences`, `jwk-set-uri` | which tokens are accepted |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` | which tokens are accepted |
 | `security.caller-claims.principal`, `roles`, `investigation` | which claims say who is calling and why |
 | `security-policy.case-authorisation`, `client-allowlist` | here `token-trusted` and `unrestricted`. A real deployment supplies a `CaseAuthorizer` bean and lists its clients in `allowed-clients` |
 | `security-policy.purposes`, `roles` | which purposes are allowed and what each role may do |
