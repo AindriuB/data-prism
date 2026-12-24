@@ -10,6 +10,7 @@ import com.hazelcast.spi.properties.HazelcastProperties;
 import io.github.aindriub.dataprism.hazelcast.PrivacyClusterRefusal.Code;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -133,8 +134,11 @@ public record ClusterMembership(String clusterName, Join join, int port, String 
                 bindToInterface(config);
             }
             case Kubernetes k -> {
+                refuseOverriddenDiscoveryPort();
                 KubernetesConfig kube = joinConfig.getKubernetesConfig().setEnabled(true)
-                        .setProperty("namespace", k.namespace());
+                        .setProperty("namespace", k.namespace())
+                        // Without it discovery takes 5701, or the Service's port, and each pod runs alone.
+                        .setProperty("service-port", String.valueOf(port));
                 if (k.serviceName() != null && !k.serviceName().isBlank()) {
                     kube.setProperty("service-name", k.serviceName());
                 } else {
@@ -270,6 +274,36 @@ public record ClusterMembership(String clusterName, Join join, int port, String 
                 throw refuse(Code.INVALID_CLUSTER_INTERFACE,
                         "a bind-any setting makes the member listen on every interface, overriding member.interface");
             }
+        }
+    }
+
+    /**
+     * Hazelcast's Kubernetes discovery takes {@code service-port} from outside the Config first. Read here as its
+     * {@code KubernetesConfig} reads it (5.7.0): system property, environment variable of that name, then that name in
+     * capitals with underscores; an empty one counts as absent.
+     */
+    private void refuseOverriddenDiscoveryPort() {
+        String key = "hazelcast.kubernetes.service-port";
+        String capitals = key.toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_');
+        String value = System.getProperty(key);
+        if (value == null || value.isEmpty()) {
+            value = System.getenv(key);
+        }
+        if (value == null || value.isEmpty()) {
+            value = System.getenv(capitals);
+        }
+        if (value != null && !value.isEmpty() && !isMemberPort(value)) {
+            throw refuse(Code.INVALID_CLUSTER_PORT, "Kubernetes discovery would not look on member.port: remove the "
+                    + "system property " + key + ", or the environment variable of that name or " + capitals);
+        }
+    }
+
+    /** Parsed as Hazelcast parses it, without trimming. */
+    private boolean isMemberPort(String value) {
+        try {
+            return Integer.parseInt(value) == port;
+        } catch (NumberFormatException notANumber) {
+            return false;
         }
     }
 

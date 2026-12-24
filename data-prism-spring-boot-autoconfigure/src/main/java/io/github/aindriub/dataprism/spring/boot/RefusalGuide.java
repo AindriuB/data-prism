@@ -676,8 +676,13 @@ final class RefusalGuide {
                 "dataprism.hazelcast.member.interface",
                 "dataprism.hazelcast.member.interface: 10.0.0.*");
         property(hints, "INVALID_CLUSTER_PORT",
-                "dataprism.hazelcast.member.port",
-                "dataprism.hazelcast.member.port: 5701");
+                "dataprism.hazelcast.member.port, 1 to 65535 and the same on every member. With "
+                    + "dataprism.hazelcast.join.mode: kubernetes, also remove any other port that Hazelcast's discovery "
+                    + "reads first: the system property hazelcast.kubernetes.service-port, or an environment variable "
+                    + "of that name or named HAZELCAST_KUBERNETES_SERVICE_PORT. Kubernetes sets the last one itself "
+                    + "when the namespace has a Service named hazelcast-kubernetes: rename that Service, or set "
+                    + "enableServiceLinks: false in the pod spec",
+                "dataprism.hazelcast.member.port: 5701 # if the port is already right, remove the override instead");
         property(hints, "CLUSTER_PORT_SHARED",
                 "dataprism.hazelcast.member.port, 5701 by default: it must differ from server.port, "
                     + "management.server.port and dataprism.operator.port. Use the new port on every member and in "
