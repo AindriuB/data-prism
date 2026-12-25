@@ -42,7 +42,7 @@ AC8 follows (a).
 | Outcome | When | Reads |
 |---|---|---|
 | `DONE` | the single call would have answered | charged |
-| `REFUSED` with the single call's code | the single call would have been refused; or the item is first in the response and does not fit an empty one (`RESPONSE_TOO_LARGE`) | as the single call; a refused reservation charges nothing |
+| `REFUSED` with the single call's code | the single call would have been refused, `AUDIT_ENTRY_TOO_LARGE` included (AC15); or the item is first in the response and does not fit an empty one (`RESPONSE_TOO_LARGE`) | as the single call; a refused reservation charges nothing |
 | `DEFERRED`, `DEADLINE` | not started when the batch deadline passed | released |
 | `DEFERRED`, `RESPONSE_CAP` | read, but it or an earlier item passed the batch cap | stay charged |
 
@@ -63,16 +63,17 @@ The batch settings (default size 16, ceiling 64, scope sizes, response cap, dead
 - [ ] AC12 The single tools' results, audit events and charges are unchanged: no existing assertion is edited.
 - [ ] AC13 In a scratch copy each mutation fails a named test: `>=` for `>` on the size; results in completion order; one charge per batch; the envelope left out of the size; the first item deferred instead of refused; a failed item failing the call.
 - [ ] AC14 `./mvnw -B verify` passes.
+- [ ] AC15 An item whose event is over the audit cap gets the reduced event of 356 and `outcome: REFUSED` with `AUDIT_ENTRY_TOO_LARGE`, and none of its data leaves. The later items keep their outcomes and events, `summary` and the metrics count it as refused, and the body that leaves is within the cap of AC6. An item already refused or deferred keeps its own code and gains only the marker.
 
 ## Checks
 - `batch` test — AC1, AC2, AC3, AC4, AC5, AC6, AC7
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=EntityContextBatchTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-orchestration/target/surefire-reports/TEST-*EntityContextBatchTest.xml`
   min-passing: 24  max-skipped: 0
-- `audit` test — AC8, AC9, AC10
+- `audit` test — AC8, AC9, AC10, AC15
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=EntityContextBatchAuditTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-orchestration/target/surefire-reports/TEST-*EntityContextBatchAuditTest.xml`
-  min-passing: 9  max-skipped: 0
+  min-passing: 12  max-skipped: 0
 - `lists` read — AC11, AC12, AC13
   how: the frozen lists hold only the additions named; no existing test class outside Owns is in the diff; the Outcome names the failing test of each mutation.
 - `verify` command — AC14
@@ -85,5 +86,5 @@ The batch settings (default size 16, ceiling 64, scope sizes, response cap, dead
 
 ## Out of scope
 - The tool, its schemas, the rate-limit charge and the approval binding: 342. The configuration keys: 345.
-- Audit-entry size and per-source authorisation by role: designed separately. Write the existing audit format and ask `SourceVisibility`.
+- Any change to the reduce step of 356, or to the grant check of 354: call both as they are.
 - A continuation link for a batch: the design has none.

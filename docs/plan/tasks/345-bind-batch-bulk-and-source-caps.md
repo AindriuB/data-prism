@@ -53,7 +53,7 @@ Codes: `INVALID_REQUEST_LIMITS` (existing), `INVALID_BATCH_SETTING`, `INVALID_BU
 - [ ] AC1 With nothing set, the context starts and the three operations run with the defaults of the table.
 - [ ] AC2 Each key reaches the running behaviour: a changed value changes the answer of the orchestrator bean, not only a getter.
 - [ ] AC3 Each refusal in the table has a test at the boundary: the last good value starts, the next one refuses with its code. The text names the property and not the value.
-- [ ] AC4 A 0.8 configuration with `max-records` 50 or `max-response-size` 32KB, and no per-source key, starts.
+- [ ] AC4 A 0.8 configuration with `max-records` 50 or `max-response-size` 32KB, and no per-source key, starts once its roles have `role-sources` (354).
 - [ ] AC5 With links on, an approval-gated `get_entity_contexts` without `follow` refuses with `FOLLOW_NOT_APPROVAL_GATED`. So does a gated issuing tool when a role holds `FOLLOW_BULK` and `follow_bulk` is not gated: the bulk would reach the same targets without an approval.
 - [ ] AC6 Two contexts that share a cluster budget cannot together pass the scope total with batches run at the same time.
 - [ ] AC7 The frozen property list gains exactly the ten keys. `codes.txt` gains exactly the two startup codes. No bean is added, removed or reclassified.

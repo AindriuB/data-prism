@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 344, 345, 346
+**Depends on:** 344, 345, 346, 357
 **Owns:**
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/link/**
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/link/**
@@ -51,7 +51,7 @@ Line numbers are at 8427d32d.
 - [ ] AC1 A group link is issued as OD-348-1 decides, counts toward `max-per-response`, and stands for at most `dataprism.bulk.max-group-elements` links (default 50, at most `max-links`). A page with more has no group link for that target; its element links remain.
 - [ ] AC2 `follow_bulk` takes exactly one of `links` and `group`. Both, or neither, is `TOOL_INPUT_INVALID`. A group link in `links`, in `follow` or in `list_sources`, and any other link in `group`, is refused as the wrong tool and not counted by the limiter.
 - [ ] AC3 The sealed element count is checked against `max-links` before anything is read: over it, `BULK_TOO_LARGE`.
-- [ ] AC4 The origin is read again (one charged read) through the whole pipeline. A changed boundary record, or another number of elements than was sealed, makes the group invalid: `invalidLinks`, `LINK_ORIGIN_DRIFT` in the audit, nothing followed.
+- [ ] AC4 The origin and the target must both be permitted by the grant of `FOLLOW_BULK`; if not, the group is invalid (`LINK_TARGET_NOT_PERMITTED` in the audit) and nothing is read. The origin is read again (one charged read) through the whole pipeline. A changed boundary record, or another number of elements than was sealed, makes the group invalid: `invalidLinks`, `LINK_ORIGIN_DRIFT` in the audit, nothing followed.
 - [ ] AC5 For the same page and target, the counts and exceptions equal those of `follow_bulk` on the element links.
 - [ ] AC6 The drill-in link of an exception is the element link its page would have carried, one step, expiring no later than the group link.
 - [ ] AC7 The group has its own audit event, with the origin as `name:status`, and each element has one. No event, log line or metric holds a link, a key or a count. The shared HTTP run of 346 uses a group link and its scans still pass.
@@ -82,4 +82,4 @@ The counts for existing classes start from their test methods at 8427d32d, or fr
 
 ## Out of scope
 - A group link for a whole collection (OD-B23 (c) was not chosen).
-- Audit-entry size and per-source authorisation by role: designed separately.
+- Audit-entry size: designed separately (355 to 357).

@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** none
+**Depends on:** 354
 **Owns:**
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/oversight/CallerRateLimiter.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/oversight/InMemoryCallerRateLimiter.java

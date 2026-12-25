@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** none
+**Depends on:** 356
 **Owns:**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/CatalogQueries.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/links/EntityModelRelations.java
@@ -31,7 +31,7 @@ Line numbers are at 8427d32d.
 - `LinkTargets.forNamespace` is the rule the link builder and `follow` both use, direct before translated. Build the relations on it, in `orchestration.links`, so that they cannot drift. It marks a target `eligible: false` when its entity type cannot be decided.
 - `ContextOrchestrator.describe` gives each source's fields with their key and value namespaces, for Java and configured JSON sources alike, and gives key namespaces only while links are on.
 - `CatalogQueries` has no resolvers today. `CatalogWiring` can take them from `OrchestrationOptions.links()`. Keep the existing constructor: `DataPrismAssembly` uses it.
-- `SourceVisibility` decides what a caller may see, through `SourceLabels`. `allowAll()` is its only implementation; roles come later, in a brief of their own.
+- `SourceLabels.forRequest` decides what a caller may see: the grant of the called tool, then `SourceVisibility` (354).
 
 ## Where the code differs from the design
 - Labels are capped at 64 (331), not 128.
@@ -44,12 +44,12 @@ Line numbers are at 8427d32d.
 - [ ] AC3 With links off, `producedBy` and `reachesAs` are absent and `acceptedBy` is present.
 - [ ] AC4 `comparableValues` lists a value namespace only when two or more permitted sources of the type have a `SYNTHETIC` or `TOKEN` field in it.
 - [ ] AC5 Every list is in the ascending order of section 5. Two estates that differ only in registration order give the same body.
-- [ ] AC6 A source the caller may not see appears nowhere, changes no other line, and is not counted (tested with a `SourceVisibility` stub). No resolver name appears. Under aliases no real name appears.
+- [ ] AC6 A source the caller may not see appears nowhere, changes no other line, and is not counted (tested with a grant that leaves it out). No resolver name appears. Under aliases no real name appears.
 - [ ] AC7 A type no source serves, and one that only hidden sources serve, are refused with the same text and code, `ENTITY_MODEL_NOT_AVAILABLE`. The audit tells them apart: `catalog` is `REFUSED:CATALOG_UNKNOWN_ENTITY_TYPE` or `REFUSED:CATALOG_NO_PERMITTED_SOURCE`.
 - [ ] AC8 The body passes the response validators and the served schema's caps before it leaves. A failure, or a source that cannot be described, refuses with `ENTITY_MODEL_NOT_AVAILABLE` and returns no partial model.
 - [ ] AC9 One audit event per call: `tool`, the audited entity type, the real names of the sources in the response, `names`, and `ALLOW` or `DENY:<code>`. No label sent by the client is copied into it.
 - [ ] AC10 No adapter's fetch, no resolver and no read budget is touched (counting stubs).
-- [ ] AC11 `tools-list.json` gains this tool only, `codes.txt` its three codes only, and `EveryToolValidatesInputTest` expects six tools.
+- [ ] AC11 `tools-list.json` gains this tool only, `codes.txt` its two new codes only (354 added `CATALOG_NO_PERMITTED_SOURCE`), and `EveryToolValidatesInputTest` expects six tools.
 - [ ] AC12 In a scratch copy each mutation fails a named test: visibility applied to `sources` but not to `acceptedBy`; translated preferred; a resolver name in the body.
 - [ ] AC13 `./mvnw -B verify` passes.
 
@@ -77,6 +77,6 @@ Line numbers are at 8427d32d.
 - Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
 
 ## Out of scope
-- Per-source authorisation by role: it replaces the `SourceVisibility` implementation, not its callers.
+- Per-source authorisation by role: 354 built it. This task adds no check of its own.
 - Paging `producedBy` and `acceptedBy`. The Outcome records the body size of a generated 500-source estate, so that the owner can judge it.
 - `docs/tools.md` and the register: 349. `DescribeSourceTool`, `list_sources` and the link builder's behaviour.

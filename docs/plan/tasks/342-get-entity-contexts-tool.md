@@ -31,7 +31,7 @@ Line numbers are at 8427d32d.
 - Admission comes before the size check, as for `follow_bulk`. A batch larger than the caller's remaining allowance is therefore `CALLER_RATE_LIMITED`, not `BATCH_TOO_LARGE`.
 
 ## Acceptance
-- [ ] AC1 The tool is always registered and needs `GET_ENTITY_CONTEXTS`. A caller with only `GET_ENTITY_CONTEXT` gets `TOOL_NOT_PERMITTED`.
+- [ ] AC1 The tool is always registered and needs `GET_ENTITY_CONTEXTS`. A caller with only `GET_ENTITY_CONTEXT` gets `TOOL_NOT_PERMITTED`. Every item uses the grant of `GET_ENTITY_CONTEXTS`: a source that only a `GET_ENTITY_CONTEXT` role grants is `SOURCE_NOT_AVAILABLE` for the item (354).
 - [ ] AC2 It serves the two schemas of section 1 with 64-character labels and the configured link length. The design's example, with its links replaced, validates against the served output schema, and so does a result with each of the three outcomes.
 - [ ] AC3 An item without its own `targetSources` takes the envelope's; an item with its own keeps them.
 - [ ] AC4 A batch of n items takes n permits from the caller's limit, all or none.

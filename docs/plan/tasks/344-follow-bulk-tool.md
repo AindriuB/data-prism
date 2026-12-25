@@ -24,7 +24,7 @@ Line numbers are at 8427d32d.
 - `mcp` may not depend on `core.link` or on `orchestration.links` (`LinkArchitectureTest`, `KeyResolverArchitectureTest`).
 
 ## Acceptance
-- [ ] AC1 The tool is registered exactly when `follow` is (links on) and needs `FOLLOW_BULK`. A caller with only `FOLLOW` gets `TOOL_NOT_PERMITTED`.
+- [ ] AC1 The tool is registered exactly when `follow` is (links on) and needs `FOLLOW_BULK`. A caller with only `FOLLOW` gets `TOOL_NOT_PERMITTED`. Targets are checked under the grant of `FOLLOW_BULK`: a link to a source that only a `FOLLOW` role grants is counted in `invalidLinks` (354).
 - [ ] AC2 Input: `links` (required, at least one) and `exceptionStatuses`, as in section 5 without `group` and the `oneOf`, each link's `maxLength` being the configured one. There is no `maxItems`, so that `BULK_TOO_LARGE` is what the agent sees. Output: the schema of section 5. The design's example, with its links replaced, validates against it.
 - [ ] AC3 A list entry that is a string but breaks the link pattern or length goes to the gate as an unreadable link: it is counted in `invalidLinks` and by the limiter, and the other links are still followed.
 - [ ] AC4 `links` that is absent, empty, not a list, or holds something other than a string, or a malformed `exceptionStatuses`, is `TOOL_INPUT_INVALID` with one audit event and nothing read.

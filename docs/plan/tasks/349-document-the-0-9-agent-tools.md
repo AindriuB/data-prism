@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 281, 339, 340, 342, 344, 345, 347, 348
+**Depends on:** 281, 339, 340, 342, 344, 345, 347, 348, 358, 359
 **Owns:**
 - docs/tools.md
 - docs/audit.md
