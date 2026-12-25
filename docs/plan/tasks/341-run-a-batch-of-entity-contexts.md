@@ -31,9 +31,9 @@ Line numbers are at 8427d32d.
 - `RealNamesPolicy` has the scope-pattern grammar that per-scope sizes reuse.
 - `Metric` takes no label: OD-200-15 (b) gives each outcome its own constant.
 
-## OD-341-1 (open, owner): the audit event of an item that was read and then deferred by the response cap
+## OD-341-1 (decided (a), owner, 2026-12-25; amends OD-B19): the audit event of an item that was read and then deferred by the response cap
 Section 6 gives every deferred item an event with an empty subject and no sources. OD-B19 decided the empty subject because nothing was read. But an item deferred by `RESPONSE_CAP` was read. As written, a read of personal data would leave no record of its subject or its sources.
-- **(a), recommended:** such an item's event has the pseudonym, sources and dispositions of the read, with `DENY:BATCH_DEFERRED`. Only an item deferred by `DEADLINE`, which was never read, has the empty event.
+- **(a), chosen:** such an item's event has the pseudonym, sources and dispositions of the read, with `DENY:BATCH_DEFERRED`. Only an item deferred by `DEADLINE`, which was never read, has the empty event.
 - **(b):** as section 6 is written: empty for both.
 
 AC8 follows (a).

@@ -1,6 +1,6 @@
 # Per-source authorisation by role (0.9)
 
-Status: draft for the owner's approval.
+Status: approved by the owner on 2026-12-25, with option (a) for OD-SA-1.
 
 A role in the security policy names the sources it may use, by pattern. A source
 that no pattern grants is denied. This implements D-RM-11 (a) and fills the first
@@ -55,7 +55,7 @@ Rejected: `roles.<role>` as either a list or an object, because it changes a pin
 type; a `grants` list, because nothing needs that expressiveness and indexed
 environment variables are hard to operate.
 
-## 3. Combining roles (OD-SA-1, owner)
+## 3. Combining roles (OD-SA-1: (a), owner, 2026-12-25)
 
 A caller may use source S through a tool only if **one** role the caller holds
 grants both the tool's capability and a pattern that matches S.
@@ -95,10 +95,10 @@ The grant is always that of the tool being called, so two tools can show a calle
 different sources when different roles grant them. This replaces the rule in
 `design/catalog.md` (lines 215 and 534) that every source named anywhere is one
 `list_sources` would list. That design is amended in the same change. Links use the
-grant of the tool that issues them. If `follow` has a narrower one, the link is refused
-as `LINK_INVALID`, which fails closed, and the docs say so. The origin of an old link is not
-checked again: only the target is read, and the origin's value was disclosed while
-it was permitted.
+grant of the tool that issues them. If `follow` has a narrower one, the link is
+refused as `LINK_INVALID`, which fails closed, and the docs say so. The origin of an
+old link is not checked again: only the target is read, and the origin's value was
+disclosed while it was permitted.
 
 An application `SourceVisibility` bean is ignored without a message today. It is
 refused at startup with `FORBIDDEN_PRIVACY_OVERRIDE`. Accepting one later, able
@@ -152,8 +152,9 @@ No new client code and no change to the audit format.
 
 The fourth row changes so that "not permitted" does not read as "no data about this
 subject". It is the same whether a hidden source serves the type or none does, so it
-does not reveal hidden sources. Because hidden sources stay hidden, a caller with fewer sources also sees
-fewer inconsistency findings, with no marker. `docs/tools.md` must say so.
+does not reveal hidden sources. Because hidden sources stay hidden, a caller with fewer
+sources also sees fewer inconsistency findings, with no marker. `docs/tools.md` must
+say so.
 
 ## 7. Tests that must exist
 

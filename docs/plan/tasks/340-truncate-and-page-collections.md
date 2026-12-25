@@ -30,12 +30,12 @@ Line numbers are at 8427d32d.
 - `LinkReason.ORIGIN_DRIFT` exists and nothing uses it.
 - A page link, a real key or a record value never goes into a log, an audit value, a metric or an exception.
 
-## OD-340-1 (open, owner): the per-source caps while links are off
+## OD-340-1 (decided (a), owner, 2026-12-25): the per-source caps while links are off
 Links are off by default. The design says that nothing is then cut and that an over-large source is refused, but not which cap decides. With the default of 60 records, a source with 61 to 500 records, which 0.8 returns, would be refused in every default installation.
-- **(a), recommended:** while links are off the per-source caps do not apply. A source is refused alone only when it passes the whole-call caps by itself.
+- **(a), chosen:** while links are off the per-source caps do not apply. A source is refused alone only when it passes the whole-call caps by itself.
 - **(b):** the per-source caps always apply. A default installation loses every answer of more than 60 records until links are on or the cap is raised.
 
-The criteria below follow (a). Under (b) only AC8 changes.
+The criteria below follow (a).
 
 ## Contract
 | Case | Result |

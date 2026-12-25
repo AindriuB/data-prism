@@ -1,6 +1,6 @@
 # Audit-entry size (0.9)
 
-Status: draft for the owner's approval.
+Status: approved by the owner on 2026-12-25, with option (a) for OD-AS-1 and OD-AS-2.
 
 One audit entry gets a configurable maximum size. A call whose entry would exceed it
 is refused, and a reduced entry that says so is written instead. The audit format
@@ -35,7 +35,7 @@ change that. Partial writes, locks and fsync only get slower. A stalled listener
 queue is bounded by count (1,024 events), not by bytes. The cap limits that to about
 4 GB, so it stays open and is not claimed as fixed.
 
-## 2. Approach (OD-AS-1, owner)
+## 2. Approach (OD-AS-1: (a), owner, 2026-12-25)
 
 - **(a) Keep the format, cap the entry, refuse the call over the cap
   (recommended).** Cost: a new way for a call to fail, after its source reads are
@@ -91,8 +91,9 @@ Behaviour:
 5. If the reduced entry cannot be written either, the call answers
    `AUDIT_UNAVAILABLE`, as today.
 6. One WARN gives the code, the size, the cap and the `correlationId`, and no values.
-7. The orchestrator counts the new metric, once for each reduced entry. Metrics that count released links and withheld sources move after the audit write,
-   so a refused call counts nothing.
+7. The orchestrator counts the new metric, once for each reduced entry. Metrics that
+   count released links and withheld sources move after the audit write, so a refused
+   call counts nothing.
 
 It applies to `get_entity_context`, `compare_entity_sources`, `follow` and each item of
 `get_entity_contexts`, where the item gets `outcome: REFUSED` with the code and the
@@ -111,7 +112,7 @@ stays charged. There is no estimate before the reads: it would be inexact for
 recursive models and could refuse a call that fits. `docs/operations.md` gives the
 formula so that an operator can size `max-sources` against the cap.
 
-## 4. After the freeze (OD-AS-2, owner)
+## 4. After the freeze (OD-AS-2: (a), owner, 2026-12-25)
 
 May a 1.x minor release add a new audit record version, if every old record still
 verifies?

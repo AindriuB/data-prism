@@ -30,14 +30,14 @@
 ## Goal
 A model has to copy every link it passes to `follow_bulk`, hundreds of characters each. The owner decided (OD-B14 (c)) that a collection page also carries one group link per target, which stands for the page's links to it. Issue that link, and accept it as `group`.
 
-## OD-348-1 (open, owner): where the group link sits in a result, and which results carry one
+## OD-348-1 (decided (a), owner, 2026-12-25): where the group link sits in a result, and which results carry one
 The design decides the link, its relation byte `0x04` and the input `group`. It gives the link no field in a result, so the register has no name for it, and it says only "next to the per-element links of a collection page". The name freezes at 0.9.0.
-- **(a), recommended:** an entry in `_links` with `rel` `group`. `field` is the declared path (`scans[].depot`), and the other fields are those of any link. It is issued wherever two or more links from one collection to one target are, on a first read as on a later page. No new field, and a whole collection is covered from its first result.
+- **(a), chosen:** an entry in `_links` with `rel` `group`. `field` is the declared path (`scans[].depot`), and the other fields are those of any link. It is issued wherever two or more links from one collection to one target are, on a first read as on a later page. No new field, and a whole collection is covered from its first result.
 - **(b):** a list of its own, `_groupLinks`, in the same results. Clearer to a reader, one more frozen name.
 - **(c):** as (a), but only on the page results of `follow`. Smaller, and the first page of every collection has no group link.
 - **(d):** leave group links out of 0.9.0. This reopens OD-B14 (c); a link kind is hard to add after the freeze.
 
-The criteria follow (a). Do not start this task before the owner has chosen.
+The criteria follow (a).
 
 ## Context
 Line numbers are at 8427d32d.
