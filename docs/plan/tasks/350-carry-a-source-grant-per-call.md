@@ -59,7 +59,7 @@ A pattern outside the grammar throws a plain `IllegalArgumentException` that sta
 - [ ] AC5 `ScopeResolver` copies the grant into the context. `capabilities` is still the union of every held role.
 - [ ] AC6 Binding (the spec's test): a YAML list, an empty list, a comma-separated environment value and a `"*"` each bind to what was written. `DATAPRISM_SECURITYPOLICY_ROLESOURCES_<ROLE>` and `DATAPRISM_SECURITYPOLICY_ROLES_<ROLE>` for one role do not mix.
 - [ ] AC7 Nothing is enforced: a 0.8 configuration starts and answers as before, and no test class outside Owns is in the diff.
-- [ ] AC8 The property list gains one line. `spi-signatures.txt` changes only in its `SecurityPolicy` and `AuthorizationDecision` lines, and keeps their old constructors. `codes.txt` is not in the diff. The register has the key, the type and the new components.
+- [ ] AC8 The property list gains one line. `spi-signatures.txt` changes only in its `SecurityPolicy` and `AuthorizationDecision` lines, and keeps their old constructors. `codes.txt` is not in the diff. The register has the key, the type and the new components, and the finding kind that 378 adds (OD-378-1).
 - [ ] AC9 In a scratch copy each mutation fails a named test: patterns of every held role joined whatever it grants; a prefix matched anywhere in the name; a pattern trimmed.
 - [ ] AC10 `./mvnw -B verify` passes.
 

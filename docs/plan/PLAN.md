@@ -57,8 +57,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| F, first | 373, 374, 375, 376, 377 |
-| 1 | 336, 338, 350, 364 |
+| F, first | 338, 373, 374, 375, 376, 377 |
+| 1 | 336, 350, 364, 378 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
@@ -76,7 +76,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
-From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26. Wave 1 is next and starts only on the owner's word.
+From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26. Wave F is next and starts only on the owner's word.
 
 - Privacy and audit: 367, 368.
 - Flakes: 364. 322 is split; only its guard and load-test rows remain.
@@ -91,7 +91,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 - 319-3 (P3, review of PR 319): `StopWithConnectedClientTest.java:154` bounds a stop of about 6.1 s at 7.5 s; a slow runner can fail correct code.
 - 320-1 (P3): the `pull_request` paths of `upgrade-checks.yml` leave out the spike sources, so a change to a spike alone does not run it until the weekly run or a release.
 
-##### Code review: briefed as 373 to 377 (2026-12-26)
+##### Code review: briefed as 373 to 378 (2026-12-26)
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. No wave has started; each starts only on the owner's word.
 
@@ -100,13 +100,9 @@ From a code quality review of the production code; 377 comes from the owner's an
 - 375: some published settings are read by nothing.
 - 376: one gate for every MCP tool, before 339, 342 and 344.
 - 377: the container stop time.
+- 378: compare nested values, lists and several values of one kind from one source. It needs 338, 373 and 374 and runs in wave 1; 338 and 378 both edit the frozen enum list. One decision is open, OD-378-1: how to report sources that share a value while one holds more. The brief recommends a new finding kind, `PARTIAL_OVERLAP`.
 
-The five share no file and can run together. 350 waits for 373, 374 and 375; 351 for 376; 353 for 377; and 340 for 373 and 376.
-
-Open, for the owner (reproduced or read, not briefed):
-
-- (a) Values under a nested path or in an array are never compared, for either style of source.
-- (b) When one source has two fields in the same namespace the last one wins, so two sources that agree can be reported `INCONSISTENT`.
+373 to 377 share no file and can run together, and 338, in the same first row, shares no file with them. 350 waits for 373, 374 and 375; 351 for 376 and 378; 353 for 377; and 340 for 373 and 376.
 
 Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 

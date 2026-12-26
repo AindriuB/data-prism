@@ -30,7 +30,8 @@ Line numbers are at 9677afd4.
 ## Contract
 | Name | Rule |
 |---|---|
-| `RecordView(List<FieldMetadata> fields, JsonNode tree)` | the root fields one source declares, and the raw tree they are declared against; copies the list, refuses null, prints nothing |
+| `RecordView(JsonNode tree, Class<?> type, FieldMetadataResolver resolver, Optional<String> subject)` | the raw tree of one record; the type and resolver its fields are read with; and the value of the record's own subject identifier. `rootFields()` is `resolver.resolve(type)`; refuses null, prints nothing. 378 descends with the same four, so nothing changes here then |
+| the view of a configured JSON record | `tree` is the response body as it arrived, never with the reserved key that `scrubWithSubject` adds; `subject` is the value at the source's subject path, also when that path is below the root |
 | `ScrubbingEngine.recordView(String sourceName, Object record)` | default method, `Optional<RecordView>`; the default is empty |
 | `EntityCorrelationService.SourceRecord` | gains a third component, `Optional<RecordView> view`, never null; the two-argument constructor stays and gives an empty view |
 | a reader of `SourceRecord` | uses the view when there is one, and the record's class otherwise, as today |
@@ -41,7 +42,7 @@ Line numbers are at 9677afd4.
 - [ ] AC1 Two configured JSON sources with different values in one namespace give `INCONSISTENT` with two agreement groups. Equal values give `CONSISTENT` on a comparison request and nothing on a plain one. `FORMATTING_ONLY`, `ABBREVIATION` and `MISSING_IN_SOME_SOURCES` each have a test over JSON sources.
 - [ ] AC2 One Java-first and one JSON source give the same findings, apart from field names, as two Java-first sources holding the same values.
 - [ ] AC3 An instruction-shaped text in a root text field of a JSON body gives `SUSPECTED_INSTRUCTION_CONTENT` with the declared field name, for a classified field and for a `nonSensitive` one.
-- [ ] AC4 `ConfiguredJsonScrubbingEngine.recordView` answers a payload under a wrong or unknown source name with a view that has no fields, and any other record with an empty result. `ContextResponse.fieldsFor` returns the JSON source's own field name for a compared namespace, so `compare_entity_sources` can show the pseudonym in `identity`.
+- [ ] AC4 `ConfiguredJsonScrubbingEngine.recordView` answers a payload under a wrong or unknown source name with a view that has no fields, and any other record with an empty result. The view of a source whose subject is nested holds that subject's value, and no finding or field name shows the reserved key. `ContextResponse.fieldsFor` returns the JSON source's own field name for a compared namespace, so `compare_entity_sources` can show the pseudonym in `identity`.
 - [ ] AC5 A JSON source that is refused, by its scrub or by validation, adds no finding and no field name.
 - [ ] AC6 A Java-first record is compared as before: no existing test in `data-prism-orchestration`, `data-prism-mcp` or `data-prism-connectors-rest` is in the diff.
 - [ ] AC7 No raw value appears in a finding, the response, the audit event, `RecordView.toString` or a log line (every logger at TRACE).
@@ -55,7 +56,7 @@ Line numbers are at 9677afd4.
 - `findings` test — AC1, AC2, AC3, AC4, AC5, AC7, AC8
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*ConfiguredJsonFindingsTest.xml`
-  min-passing: 12  max-skipped: 0
+  min-passing: 13  max-skipped: 0
 - `view` test — AC7
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=RecordViewTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-core/target/surefire-reports/TEST-*RecordViewTest.xml`
@@ -71,6 +72,6 @@ Line numbers are at 9677afd4.
 - Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
 
 ## Out of scope
-- Nested values and arrays, for either style of source, and a source with two fields in one namespace, where the last one wins today. Both are recorded in `PLAN.md` for the owner.
+- Nested values, lists, and a source with two fields in one namespace, where the last one wins today: 378.
 - Moving the prohibited-value set to the view. `ConfiguredJsonScrubbingEngine` keeps its own leak check.
 - `contract-register.md`: 375 adds the row for `RecordView`. The changelog and migration lines: put them in the Outcome for 281. An answer can now carry findings, and so more bytes, than in 0.8.

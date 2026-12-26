@@ -22,9 +22,9 @@ Line numbers are at 9677afd4.
 ## Acceptance
 - [ ] AC1 `server` in `compose.yaml` has `stop_grace_period: 45s`. The other services are unchanged.
 - [ ] AC2 The pod template in `kubernetes.yaml` has `terminationGracePeriodSeconds: 45`.
-- [ ] AC3 A short comment at each says what the time is for, and that it must stay above the shutdown timeout, and above `dataprism.limits.request-timeout` when that is raised.
+- [ ] AC3 A short comment at each says what the time is for, and that it must stay above `spring.lifecycle.timeout-per-shutdown-phase`. When `dataprism.limits.request-timeout` is raised past that timeout, the timeout has to be raised too, and then this value.
 - [ ] AC4 A test reads both files and fails when either value is missing or not above 30 seconds.
-- [ ] AC5 `docker compose -f docker/multi-instance/compose.yaml config` shows 45 seconds on `server-a` and `server-b`. The Outcome gives that output, or says that the check was not run.
+- [ ] AC5 `docker compose -f docker/multi-instance/compose.yaml config` shows 45 seconds on `server-a` and `server-b`. The command needs dummy values for `DATAPRISM_CLUSTER_KEY_MATERIAL` and `DATAPRISM_NAME_KEY_MATERIAL`. The Outcome gives only the two `stop_grace_period` lines, or says that the check was not run.
 - [ ] AC6 `./mvnw -B verify` passes.
 
 ## Checks
