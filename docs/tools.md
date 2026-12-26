@@ -320,7 +320,7 @@ required strings, nothing else accepted.
 |---|---|---|
 | `entityType` | string | echoes the request |
 | `subject` | string | the same scope-local pseudonym `get_entity_context` would return for this subject in this scope |
-| `identity` | object | for every root field a finding names that is about the record's own subject, the pseudonymised node the scrubbed entity holds under that name, copied verbatim — never re-derived, and omitted (never defaulted) when the field is absent from the scrubbed tree |
+| `identity` | object | the root fields that a finding is about, keyed by field name. A finding with a namespace brings in the root fields of that namespace that some source holds about the record's own subject; a source that holds an object in such a field does not count for it. Each name is then looked up among the sources that answered, in ascending order of source key, and the first value found is copied as it is: already pseudonymised or redacted, never re-derived. A name that no source holds is left out, never defaulted. Two limits follow. An instruction finding also adds the root field it names, whoever that field is about, and where it has a namespace it can add a root field that no comparison is about. The lookup does not keep track of which source a name came from, so where two sources use one name for different people, or one holds an object under it, the node shown can be another person's |
 | `findings` | array of finding | every finding `get_entity_context` would report, each carrying one extra field: `consistent` |
 
 `identity` is keyed by the entity's own serialised field names (`customerName`,
