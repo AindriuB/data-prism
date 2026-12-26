@@ -58,21 +58,32 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| 1 | 336, 338, 350 |
-| 2 | 351, 352, 353, 355 |
+| T, first | 360, 361, 362, 363, 365, 366 |
+| 1 | 336, 338, 350, 364 |
+| 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
-| 4 | 337, 356; 281 can start and must merge before wave 8 |
-| 5 | 339, 340; 282 any time after 281 |
+| 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
+| 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341 |
 | 7 | 342, 343 |
 | 8 | 344, 345, 358 |
 | 9 | 346, 347, 357 |
 | 10 | 348, 359 |
 | 11 | 349 |
-| 12 | 306, 214, and what is left of 322 once split |
+| 12 | 306, 214, 322 |
 | after publication | 283 |
 
 281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306, 322 and 214 carry a rig note with what each needs.
+
+##### Test review: briefed as 360 to 372 (2026-12-26)
+
+From a review of all 491 test classes. Wave T runs before wave 1 (owner, 2026-12-26); it has not started.
+
+- Privacy and audit: 360 (only the fan-out calls a source), 361 (scopes), 367, 368.
+- Product: 362 (30 s stop with a connected MCP client); it starts with a test that confirms it.
+- Flakes: 364, 365. 322 is split; only its guard and load-test rows remain.
+- Speed: 363, 366 (eight spikes leave the pull request build), 369 to 372.
+- 369 merges before 341 starts: both edit `SourceFanOut.java`.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
