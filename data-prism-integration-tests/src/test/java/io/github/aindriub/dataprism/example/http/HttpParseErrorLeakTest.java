@@ -20,15 +20,23 @@ import io.github.aindriub.dataprism.security.PurposeValidator;
 import io.github.aindriub.dataprism.security.ScopeResolver;
 import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.modelcontextprotocol.common.McpTransportContext;
+import jakarta.servlet.ServletException;
 import org.apache.catalina.Context;
+import org.apache.catalina.LifecycleState;
 import org.apache.catalina.startup.Tomcat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,10 +47,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A malformed inbound message on streamable HTTP must put no client content in a log line at WARN or
@@ -144,29 +161,29 @@ class HttpParseErrorLeakTest {
     void typeErrorClosesCleanlyAndSessionSurvives() throws Exception {
         int port = start();
         String session;
-        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(30_000);
-            java.io.OutputStream out = socket.getOutputStream();
-            java.io.InputStream in = new java.io.BufferedInputStream(socket.getInputStream());
+            OutputStream out = socket.getOutputStream();
+            InputStream in = new BufferedInputStream(socket.getInputStream());
 
             String[] init = rawPost(out, in, null, INITIALIZE);
-            assertThat(init[0]).isEqualTo("200");
+            assertThat(init[0]).as("%s", init[2]).isEqualTo("200");
             session = init[1];
-            assertThat(rawPost(out, in, session, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")[0])
-                    .isEqualTo("202");
+            String[] ready = rawPost(out, in, session, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+            assertThat(ready[0]).as("%s", ready[2]).isEqualTo("202");
             String[] bad = rawPost(out, in, session, CASE_E);
-            assertThat(bad[0]).isEqualTo("400");
+            assertThat(bad[0]).as("%s", bad[2]).isEqualTo("400");
             assertThat(bad[2]).contains("\"jsonrpc\":\"2.0\"").contains("\"id\":2").contains("\"code\":-32602");
             // Exactly one Connection header, close, and no keep-alive token anywhere in the headers.
-            assertThat(bad[3].toLowerCase(java.util.Locale.ROOT).lines()
+            assertThat(bad[3].toLowerCase(Locale.ROOT).lines()
                     .filter(h -> h.startsWith("connection:")).toList()).containsExactly("connection: close");
-            assertThat(bad[3].toLowerCase(java.util.Locale.ROOT)).doesNotContain("keep-alive");
+            assertThat(bad[3].toLowerCase(Locale.ROOT)).doesNotContain("keep-alive");
         }
-        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(30_000);
-            String[] list = rawPost(socket.getOutputStream(), new java.io.BufferedInputStream(socket.getInputStream()),
+            String[] list = rawPost(socket.getOutputStream(), new BufferedInputStream(socket.getInputStream()),
                     session, TOOLS_LIST);
-            assertThat(list[0]).isEqualTo("200");
+            assertThat(list[0]).as("%s", list[2]).isEqualTo("200");
             assertThat(list[2]).contains("get_entity_context");
         }
     }
@@ -179,20 +196,20 @@ class HttpParseErrorLeakTest {
                 .sslContext(explicitSslContext()).build();
         URI uri = URI.create("http://127.0.0.1:" + port + "/mcp");
         HttpResponse<String> init = post(http, uri, null, INITIALIZE);
-        assertThat(init.statusCode()).isEqualTo(200);
+        assertThat(init.statusCode()).as("%s", init.body()).isEqualTo(200);
         String session = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
         post(http, uri, session, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
 
         HttpResponse<String> bad = post(http, uri, session, CASE_E);
-        assertThat(bad.statusCode()).isEqualTo(400);
+        assertThat(bad.statusCode()).as("%s", bad.body()).isEqualTo(400);
         assertThat(bad.headers().allValues("Connection")).doesNotContain("keep-alive");
         HttpResponse<String> list = post(http, uri, session, TOOLS_LIST);
-        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.statusCode()).as("%s", list.body()).isEqualTo(200);
         assertThat(list.body()).contains("get_entity_context");
     }
 
     /** One HTTP/1.1 request on an open socket; returns {status, Mcp-Session-Id or null, body, raw headers}. */
-    private static String[] rawPost(java.io.OutputStream out, java.io.InputStream in, String session, String body)
+    private static String[] rawPost(OutputStream out, InputStream in, String session, String body)
             throws Exception {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         StringBuilder head = new StringBuilder("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n"
@@ -207,7 +224,7 @@ class HttpParseErrorLeakTest {
 
         String status = line(in);
         if (status == null) {
-            throw new java.io.EOFException("the server closed the connection before answering");
+            throw new EOFException("the server closed the connection before answering");
         }
         String sessionId = null;
         StringBuilder headers = new StringBuilder();
@@ -215,7 +232,7 @@ class HttpParseErrorLeakTest {
         boolean chunked = false;
         for (String header = line(in); header != null && !header.isEmpty(); header = line(in)) {
             headers.append(header).append('\n');
-            String lower = header.toLowerCase(java.util.Locale.ROOT);
+            String lower = header.toLowerCase(Locale.ROOT);
             if (lower.startsWith("mcp-session-id:")) {
                 sessionId = header.substring(header.indexOf(':') + 1).trim();
             } else if (lower.startsWith("content-length:")) {
@@ -238,7 +255,7 @@ class HttpParseErrorLeakTest {
         return new String[] {status.split(" ")[1], sessionId, payload.toString(StandardCharsets.UTF_8), headers.toString()};
     }
 
-    private static String line(java.io.InputStream in) throws java.io.IOException {
+    private static String line(InputStream in) throws IOException {
         StringBuilder text = new StringBuilder();
         int c;
         while ((c = in.read()) != -1) {
@@ -271,7 +288,7 @@ class HttpParseErrorLeakTest {
             HttpClient http = HttpClient.newBuilder().sslContext(explicitSslContext()).build();
             URI uri = URI.create("http://localhost:" + port + "/mcp");
             HttpResponse<String> init = post(http, uri, null, INITIALIZE);
-            assertThat(init.statusCode()).isEqualTo(200);
+            assertThat(init.statusCode()).as("%s", init.body()).isEqualTo(200);
             String session = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
             post(http, uri, session, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
 
@@ -283,7 +300,7 @@ class HttpParseErrorLeakTest {
         }
         String log = captured.toString(StandardCharsets.UTF_8);
 
-        assertThat(refusal.statusCode()).isEqualTo(400);
+        assertThat(refusal.statusCode()).as("%s", refusal.body()).isEqualTo(400);
         assertThat(refusal.body()).contains("\"jsonrpc\":\"2.0\"").containsPattern("\"code\":-32\\d+");
         if (transportRefusal) {
             assertThat(log).contains("Failed to deserialize message");
@@ -297,7 +314,7 @@ class HttpParseErrorLeakTest {
                 "java.", "jdk."}) {
             assertThat(refusal.body()).doesNotContain(forbidden);
         }
-        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.statusCode()).as("%s", list.body()).isEqualTo(200);
         assertThat(list.body()).contains("get_entity_context");
         for (String text : new String[] {refusal.body(), list.body(), log}) {
             assertThat(text).doesNotContain(SENTINEL).doesNotContain("SENTINELSUBJECT");
@@ -349,8 +366,59 @@ class HttpParseErrorLeakTest {
         Context context = tomcat.addContext("", tempDir.toString());
         Tomcat.addServlet(context, "mcp", transport.servlet()).setAsyncSupported(true);
         context.addServletMappingDecoded("/mcp", "mcp");
-        tomcat.start();
+        startChecked(tomcat, context);
         return tomcat.getConnector().getLocalPort();
+    }
+
+    /** A context that failed to start answers 404 to everything, so fail here with what Tomcat logged. */
+    private static void startChecked(Tomcat tomcat, Context context) throws Exception {
+        List<LogRecord> failures = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.SEVERE.intValue()) {
+                    failures.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger catalina = Logger.getLogger("org.apache");
+        catalina.addHandler(handler);
+        try {
+            tomcat.start();
+        } finally {
+            catalina.removeHandler(handler);
+        }
+        if (context.getState() != LifecycleState.STARTED) {
+            Throwable cause = failures.stream().map(LogRecord::getThrown).filter(Objects::nonNull)
+                    .findFirst().orElse(null);
+            throw new IllegalStateException("Tomcat's context did not start: state " + context.getState() + "; "
+                    + failures.stream().map(LogRecord::getMessage).toList(), cause);
+        }
+    }
+
+    @Test
+    @DisplayName("set-up fails with the cause when Tomcat's context does not start")
+    void aContextThatDidNotStartFailsSetUpWithItsCause() {
+        tomcat = new Tomcat();
+        tomcat.setBaseDir(tempDir.toString());
+        tomcat.setPort(0);
+        tomcat.getConnector();
+        Context context = tomcat.addContext("", tempDir.toString());
+        context.addServletContainerInitializer((classes, servletContext) -> {
+            throw new ServletException("invented start-up failure");
+        }, null);
+
+        assertThatThrownBy(() -> startChecked(tomcat, context))
+                .hasMessageContaining("context did not start")
+                .hasRootCauseMessage("invented start-up failure");
     }
 
     /**

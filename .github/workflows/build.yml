@@ -52,6 +52,15 @@ jobs:
           path: "**/target/surefire-reports/*.txt"
           if-no-files-found: ignore
 
+      # A failing leak scan keeps its captured log in logs/; without this it is lost with the runner.
+      - name: Publish captured logs
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: logs-java-${{ matrix.java }}
+          path: logs/*.log
+          if-no-files-found: ignore
+
   # Builds the images and forms a two-member cluster (task 143). Needs only
   # Docker with Compose v2, which ubuntu-latest provides.
   container-smoke:
