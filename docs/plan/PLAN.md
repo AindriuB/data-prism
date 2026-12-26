@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| T, first | 361, 362, 363, 365, 366 |
+| T, first | 363, 365, 366 |
 | 1 | 336, 338, 350, 364 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
@@ -77,13 +77,15 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
-From a review of all 491 test classes. Wave T runs before wave 1 and started 2026-12-26 (owner); 360 landed; 361, 362, 363, 365, 366 are in it.
+From a review of all 491 test classes. Wave T runs before wave 1 and started 2026-12-26 (owner); 360 to 362 landed; 363, 365, 366 are left.
 
-- Privacy and audit: 361 (scopes), 367, 368.
-- Product: 362 (30 s stop with a connected MCP client); it starts with a test that confirms it.
+- Privacy and audit: 367, 368.
 - Flakes: 364, 365. 322 is split; only its guard and load-test rows remain.
 - Speed: 363, 366 (eight spikes leave the pull request build), 369 to 372.
 - 369 merges before 341 starts: both edit `SourceFanOut.java`.
+- 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
+- 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).
+- Owner: a stop grace period in the compose and Kubernetes files; a call can outlast `docker stop`'s 10 s.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 

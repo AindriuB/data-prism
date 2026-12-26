@@ -48,3 +48,13 @@ Line numbers are at 8427d32d.
 ## Out of scope
 - The fixtures' role sources: 353 changes them later, which is why this lands first.
 - If AC1 fails on the unmutated code, stop: that is a privacy defect, not a test change.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `d69a5584`, verified at `ce8329e9`. The scope tests, over HTTP and in process, now compare `subject` and `customerName` instead of the whole response text, as does `distinctSubjectsReadDifferently`. On the unmutated code the pseudonyms do differ per scope. No main source file changed.
+
+**Verification.** A full `verify` at `ce8329e9`, run in four parts: 6,596 tests, 0 failed, 3 skipped. The code review was clean in the first round.
+
+**Mutation (AC5).** In scratch copies, `context.scopeId()` at `HmacSyntheticGenerator.java:72` was replaced by a constant. `EndToEndTest.scopeIsolationHoldsAcrossCallers` and `McpHttpEndToEndTest.differentCaseIdsIsolateThePseudonym` failed on equal `SUBJ-` subjects (19 run, 2 failures). The old assertions, on `main` at `c78582e3`, passed under the same mutation (19 run, 0 failures): they proved nothing.
+
+**Note (f-fsjt).** The `http` and `in-process` check commands leave `data-prism-processor` out of the reactor, so offline (`-o`) they fail to resolve it as an annotation processor. Adding it to `-pl` makes them run.

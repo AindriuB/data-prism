@@ -43,10 +43,13 @@ Line numbers are at 8427d32d.
 - [ ] AC3 The tests that wait out a write or lock limit use 300 to 500 ms, set per test. The tests that are about the default values keep them.
 - [ ] AC4 `PrivacyClusterMembershipTest` still proves that a `none` member refuses a joiner, and either asserts at once or shortens the merge search so that the wait covers one.
 - [ ] AC5 No test is removed, disabled or merged: each class runs at least as many tests as at 8427d32d, and the module at least 994. No main source file is in the diff.
-- [ ] AC6 The log of a module run has fewer than 10 `Starting mastership claim process` lines (it had about 190), and the Outcome names the tests they belong to.
+- [ ] AC6 The log of a module run has fewer than 20 `Starting mastership claim process` lines (it had about 190; the target was 10, see the amendment), and the Outcome names the tests they belong to.
 - [ ] AC7 The Outcome gives the class times before and after, measured on the same machine one after the other.
 - [ ] AC8 In a scratch copy, these faults still fail a named test after the change: a card write that ignores its timeout; a pause that reports success when its lock was never taken.
 - [ ] AC9 `./mvnw -B verify` passes.
+
+## Amendment (owner, 2026-12-26)
+AC6 asked for fewer than 10 lines. The finished branch has 18, down from 192: 4 are stops that a test in `Owns` makes on purpose, and 14 come from classes outside `Owns`. The owner relaxed the limit to fewer than 20, because what is left costs about 20 seconds a run (an estimate) and another round of building and measuring would cost more. Follow-up: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` still seem to close the oldest member first; moving them to the shared helper should leave about 9 lines.
 
 ## Checks
 - `cards` test — AC1, AC2, AC3
