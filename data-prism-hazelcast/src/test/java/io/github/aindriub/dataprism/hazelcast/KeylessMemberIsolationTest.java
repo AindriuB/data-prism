@@ -47,7 +47,7 @@ class KeylessMemberIsolationTest {
 
     @AfterEach
     void shutDown() {
-        Hazelcast.shutdownAll();
+        TestMembers.shutdownAll();
     }
 
     /** A config with every joiner disabled that listens where a keyed member will look for it. */

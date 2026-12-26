@@ -20,9 +20,7 @@ class LegacyOversightStateTest {
 
     @AfterEach
     void stop() {
-        for (PrivacyCluster member : members) {
-            member.close();
-        }
+        TestMembers.close(members);
     }
 
     @Test

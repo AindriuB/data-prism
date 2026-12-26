@@ -5,7 +5,9 @@ import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -23,6 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and which return within their timeout? "Without bound" is shown as still waiting after 8 seconds, past the 5 s
  * {@code hazelcast.operation.call.timeout.millis} these members are configured with and with a timeout of 300 ms, and completing once the lock is released.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q10LockedKeySpikeTest {
 
     private HazelcastInstance caller;

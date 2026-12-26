@@ -125,6 +125,10 @@ class PauseDocumentTest {
     private static final Duration LEASE = ClusterSecuritySettings.DEFAULT_PAUSE_LEASE;
     private static final Duration SKEW = ClusterSecuritySettings.DEFAULT_CLOCK_SKEW_TOLERANCE;
     private static final Duration TIMEOUT = ClusterLocks.DEFAULT_TIMEOUT;
+    /** For a test that waits the lock limit out on purpose; its other writes are uncontended. */
+    private static final Duration SHORT_LOCK_TIMEOUT = Duration.ofMillis(500);
+    /** The limit of the members made from here on. */
+    private Duration lockTimeout = TIMEOUT;
 
     private final Fixture fixture = new Fixture();
     private final List<PauseDocument> documents = new ArrayList<>();
@@ -134,9 +138,7 @@ class PauseDocumentTest {
     @AfterEach
     void shutDown() {
         documents.forEach(PauseDocument::close);
-        if (cluster != null) {
-            cluster.close();
-        }
+        TestMembers.close(cluster);
         fixture.closeAll();
     }
 
@@ -172,7 +174,7 @@ class PauseDocumentTest {
             this.nanos = nanos;
             this.wall = wall;
             this.peers = peers;
-            this.deps = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
+            this.deps = PauseDocument.Dependencies.of(cluster, metrics, lockTimeout);
             this.doc = new PauseDocument(cluster, cluster::instance, new PauseDocument.Environment(nanos, wall, null),
                     true, peers);
             doc.useDependencies(deps);
@@ -546,6 +548,7 @@ class PauseDocumentTest {
 
     @Test
     void failedPausesForOneTargetKeepOneLocalElementAMintedOneForAnotherTargetAndNothingAtTheCap() throws Exception {
+        lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
         Member one = member();
         one.pauseTool("seed");
@@ -614,6 +617,7 @@ class PauseDocumentTest {
 
     @Test
     void aHazelcastFailureDuringAPauseIsWrappedAsUnavailableAndTheLockTimeoutKeepsItsOwnType() throws Exception {
+        lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
         StubPeers peers = StubPeers.lone();
         Member one = member(peers);
@@ -639,6 +643,7 @@ class PauseDocumentTest {
 
     @Test
     void aColdMemberKeepsNoGatedReplayJustBecauseAFailedPauseSetHeld() throws Exception {
+        lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
         Doc replay = new Doc(5, 0, new Fixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
                 "test-issuer", Map.of(id(1), Target.tool("p")), Set.of());
@@ -661,6 +666,7 @@ class PauseDocumentTest {
 
     @Test
     void aLocalPauseKeepsHeldsOrderOrStartsDoc0AndTheRepairWritesItAtSequence1() throws Exception {
+        lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
         Member warm = member();
         warm.pauseTool("seed");
@@ -730,6 +736,7 @@ class PauseDocumentTest {
 
     @Test
     void aReusedElementIsExemptFromTheCapCheckWhileANewTargetAtTheCapIsRefused() throws Exception {
+        lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
         plant(cluster, docOfTools(1000, "t", PauseDocument.PAUSE_CAP - 1));
         Member one = member();

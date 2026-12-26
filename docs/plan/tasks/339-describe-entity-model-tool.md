@@ -1,0 +1,82 @@
+# 339 — Add `describe_entity_model`: which key namespaces join the sources of an entity type
+
+**Repo:** .
+**Release:** 0.9.0
+**Depends on:** 356, 376
+**Owns:**
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/CatalogQueries.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/links/EntityModelRelations.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/EntityModelTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/EntityModelRelationsTest.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/DescribeEntityModelTool.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/DataPrismMcpServer.java
+- data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/describe_entity_model.input.json
+- data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/describe_entity_model.output.json
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/DescribeEntityModelToolTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolValidatesInputTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolsListGoldenTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/CatalogToolSchemaTest.java
+- data-prism-mcp/src/test/resources/io/github/aindriub/dataprism/mcp/golden/tools-list.json
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/CatalogWiring.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/CatalogConfigurationTest.java
+- data-prism-architecture/src/test/resources/freeze/codes.txt
+
+## Goal
+An agent that knows an entity type cannot see which field of one source is the key of another without asking `describe_source` about each. Add the read-only tool that shows it: the sources that serve the type, the key namespaces between them, and the value namespaces that can be compared. It returns declarations only, never data.
+
+## Context
+Line numbers are at 8427d32d.
+- docs/plan/design/catalog.md section 5 is the contract, schemas included. Section 8 item 14 is the test obligation. Decided: OD-C15 (a) with `comparableValues`, OD-C17 (a) registered with links off and showing `acceptedBy` only.
+- `DescribeSourceTool` is the shape to follow, over `ToolGate` (376), which holds the steps before the tool's own work. `Capability.DESCRIBE_ENTITY_MODEL` exists.
+- `LinkTargets.forNamespace` is the rule the link builder and `follow` both use, direct before translated. Build the relations on it, in `orchestration.links`, so that they cannot drift. It marks a target `eligible: false` when its entity type cannot be decided.
+- `ContextOrchestrator.describe` gives each source's fields with their key and value namespaces, for Java and configured JSON sources alike, and gives key namespaces only while links are on.
+- `CatalogQueries` has no resolvers today. `CatalogWiring` can take them from `OrchestrationOptions.links()`. Keep the existing constructor: `DataPrismAssembly` uses it.
+- `SourceLabels.forRequest` decides what a caller may see: the grant of the called tool, then `SourceVisibility` (354).
+
+## Where the code differs from the design
+- Labels are capped at 64 (331), not 128.
+- `producedBy` and `acceptedBy` can name the same source, as the design's example shows; the link builder never links a source to itself. The property test leaves those pairs out.
+- `acceptedBy` lists an ineligible target, because it does declare the key. The property test compares eligible targets.
+
+## Acceptance
+- [ ] AC1 The tool is served whenever the catalog is, needs `DESCRIBE_ENTITY_MODEL`, and serves the two schemas of section 5 with 64-character labels.
+- [ ] AC2 For generated estates, the direct and translated relations equal the links `LinkBuilder` issues for the same declarations, apart from the two exceptions above. A target that is direct is not also listed as translated. No relation uses two resolvers.
+- [ ] AC3 With links off, `producedBy` and `reachesAs` are absent and `acceptedBy` is present.
+- [ ] AC4 `comparableValues` lists a value namespace only when two or more permitted sources of the type have a `SYNTHETIC` or `TOKEN` field in it.
+- [ ] AC5 Every list is in the ascending order of section 5. Two estates that differ only in registration order give the same body.
+- [ ] AC6 A source the caller may not see appears nowhere, changes no other line, and is not counted (tested with a grant that leaves it out). No resolver name appears. Under aliases no real name appears.
+- [ ] AC7 A type no source serves, and one that only hidden sources serve, are refused with the same text and code, `ENTITY_MODEL_NOT_AVAILABLE`. The audit tells them apart: `catalog` is `REFUSED:CATALOG_UNKNOWN_ENTITY_TYPE` or `REFUSED:CATALOG_NO_PERMITTED_SOURCE`.
+- [ ] AC8 The body passes the response validators and the served schema's caps before it leaves. A failure, or a source that cannot be described, refuses with `ENTITY_MODEL_NOT_AVAILABLE` and returns no partial model.
+- [ ] AC9 One audit event per call: `tool`, the audited entity type, the real names of the sources in the response, `names`, and `ALLOW` or `DENY:<code>`. No label sent by the client is copied into it.
+- [ ] AC10 No adapter's fetch, no resolver and no read budget is touched (counting stubs).
+- [ ] AC11 `tools-list.json` gains this tool only, `codes.txt` its two new codes only (354 added `CATALOG_NO_PERMITTED_SOURCE`), and `EveryToolValidatesInputTest` expects six tools.
+- [ ] AC12 In a scratch copy each mutation fails a named test: visibility applied to `sources` but not to `acceptedBy`; translated preferred; a resolver name in the body.
+- [ ] AC13 `./mvnw -B verify` passes.
+
+## Checks
+- `relations` test — AC2, AC3
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=EntityModelRelationsTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-orchestration/target/surefire-reports/TEST-*EntityModelRelationsTest.xml`
+  min-passing: 6  max-skipped: 0
+- `model` test — AC4, AC5, AC6, AC7, AC8, AC10
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=EntityModelTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-orchestration/target/surefire-reports/TEST-*EntityModelTest.xml`
+  min-passing: 12  max-skipped: 0
+- `tool` test — AC1, AC9
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-mcp -am test -Dtest=DescribeEntityModelToolTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-mcp/target/surefire-reports/TEST-*DescribeEntityModelToolTest.xml`
+  min-passing: 6  max-skipped: 0
+- `lists` read — AC11, AC12
+  how: the diffs of the golden file and `codes.txt` hold only the additions named; the Outcome names the failing test of each mutation.
+- `verify` command — AC13
+  run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
+
+## Running tests
+- Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
+- Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
+- Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+
+## Out of scope
+- Per-source authorisation by role: 354 built it. This task adds no check of its own.
+- Paging `producedBy` and `acceptedBy`. The Outcome records the body size of a generated 500-source estate, so that the owner can judge it.
+- `docs/tools.md` and the register: 349. `DescribeSourceTool`, `list_sources` and the link builder's behaviour.

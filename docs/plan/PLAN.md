@@ -38,25 +38,73 @@ Owner decisions:
 Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11-11-wave-13b.md` (block 1).
 
 
-
-### Open work and execution state (updated 2026-12-23)
+### Open work and execution state (updated 2026-12-26)
 
 0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
-##### Open: 0.9 features with no brief yet (added 2026-12-15)
+##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-These `roadmap.md` 0.9 features have no task brief. They must be finished before the 0.9.0 freeze, because the surface freezes at 0.9.0 and 0.9.x takes fixes only:
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. None has started; each wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
-- `get_entity_contexts` batch.
-- Paged collections and status-only bulk follow (D-RM-15 (b)).
-- Per-source authorisation (D-RM-11 (a)).
-- Per-source truncation, size caps and audit-entry size handling (D-RM-12 (a)).
-- The reference example on an invented neutral domain, with its end-to-end test.
-- `describe_entity_model`.
+- `get_entity_contexts` batch: 337, 341, 342, 345.
+- Paging: 336, 338, 340.
+- Status-only `follow_bulk` (D-RM-15 (b)): 337, 343, 344, 345, 348.
+- Truncation and size caps (D-RM-12 (a)): 338, 340, 345.
+- `describe_entity_model`: 339.
+- Reference example: 347.
 
-Next: 331 to 335 are merged (PRs #311, #310, #312, #314 and #313). 280 is verified at `39e148b5`; its record PR merges once CI and the external review pass. 281 and 282 start only when the owner says so.
+Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) as 350 to 354 and 358, and audit-entry size as 355 to 357 and 359.
 
-306 expects `docs/tools.md`, which 281 owns, so 306 needs an edge to 281 when its brief is finalised.
+| Wave | Tasks |
+|---|---|
+| F, first | 338, 373, 374, 375, 376, 377 |
+| 1 | 336, 350, 364, 378 |
+| 2 | 351, 352, 353, 355, 372 |
+| 3 | 354, alone |
+| 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
+| 5 | 339, 340, 370, 371; 282 any time after 281 |
+| 6 | 341 |
+| 7 | 342, 343 |
+| 8 | 344, 345, 358 |
+| 9 | 346, 347, 357 |
+| 10 | 348, 359 |
+| 11 | 349 |
+| 12 | 306, 214, 322 |
+| after publication | 283 |
+
+281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306, 322 and 214 carry a rig note with what each needs.
+
+##### Test review: briefed as 360 to 372 (2026-12-26)
+
+From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26. Wave F is next and starts only on the owner's word.
+
+- Privacy and audit: 367, 368.
+- Flakes: 364. 322 is split; only its guard and load-test rows remain.
+- Speed: 369 to 372.
+- 369 merges before 341 starts: both edit `SourceFanOut.java`.
+- 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
+- 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).
+- 363: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` should stop the newest member first.
+- 366 f-4rmk (P3): `CONTRIBUTING.md:76` and the `upgrade-checks.yml` header overstate why the checks run; they also run weekly.
+- 366: `publish-central.yml` (347's file) builds without `-Ddataprism.spikes=true`, so it skips the eight; `release.yml` runs them first and blocks the publish.
+- 366 f-nykj: 364's spike runs need `-Ddataprism.spikes=true`.
+- 319-3 (P3, review of PR 319): `StopWithConnectedClientTest.java:154` bounds a stop of about 6.1 s at 7.5 s; a slow runner can fail correct code.
+- 320-1 (P3): the `pull_request` paths of `upgrade-checks.yml` leave out the spike sources, so a change to a spike alone does not run it until the weekly run or a release.
+
+##### Code review: briefed as 373 to 378 (2026-12-26)
+
+From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. No wave has started; each starts only on the owner's word.
+
+- 373 is first in importance: configured JSON sources that disagree give no finding (reproduced), in every release so far.
+- 374: `|` in a case id can give two scopes one pseudonym (reproduced).
+- 375: some published settings are read by nothing.
+- 376: one gate for every MCP tool, before 339, 342 and 344.
+- 377: the container stop time.
+- 378: compare nested values, lists and several values of one kind from one source. It needs 338, 373 and 374 and runs in wave 1; 338 and 378 both edit the frozen enum list. One decision is open, OD-378-1: how to report sources that share a value while one holds more. The brief recommends a new finding kind, `PARTIAL_OVERLAP`.
+
+373 to 377 share no file and can run together, and 338, in the same first row, shares no file with them. 350 waits for 373, 374 and 375; 351 for 376 and 378; 353 for 377; and 340 for 373 and 376.
+
+Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -89,18 +137,12 @@ Related, not fixed in 0.7.1: a Map of a record type has a similar element-type b
 
 #### 0.8 plan (agreed 2026-10-20)
 
-Waves 1 to 12 have landed (the table below carries one row for waves 1 to 11 and one for wave 12; the records are in `HISTORY-INDEX.md`). The re-plan of 2026-10-23 (owner decision (b), D-RM-1 (a) as amended above) deferred 224, 226, 229, 230, 231 and 264 past 1.0 (`tasks/deferred/`) and kept 225, 227 and 228; the owner cut nothing else from 0.8.0. The briefs carry their own dependencies, **Wave** lines and contract text under `docs/plan/tasks/`; the decisions made during waves 5 to 11 are in `DECISIONS.md`. The full pre-cut text, including the wave-landing records, the owner decisions of 2026-10-27 and the per-wave review notes, is in `archive/PLAN-2026-11-10.md:131-501`.
+Waves 1 to 20 have landed (`HISTORY-INDEX.md`); 306 is still open from wave 13 (`tasks/306-links-enabled-capture-fixture.md`). Decisions made during waves 5 to 11 are in `DECISIONS.md`. The introduction and the landed rows are in `archive/PLAN-2026-12-26-code-review-briefs.md` (block 1).
 
 | Wave | Briefs |
 |---|---|
-| 1 to 11 | landed 2026-10-21 to 2026-11-09 (268, 218, 219, 238, 239, 243, 258, 259, 220, 221, 240, 222, 242, 265, 244, 257, 203, 206, 223, 241, 248, 269, 245, 267, 207, 210, 225, 271, 285, 288, 208, 227, 246, 262, 284, 289, 290, 211, 228, 247, 256, 292, 294, 249, 250, 251, 272, 287, 291, 296, 297, 298, 293, 299, 252, 254, 300, 253, 286, 301, 302). 295 was deferred past 0.8.0 (`tasks/deferred/295-ack-gated-tombstone-gc-for-the-pause-document.md`) and must be reissued against F1 to F5 of the 228 contract before pickup. Per-wave detail: `archive/PLAN-2026-11-10.md:141-151` and `HISTORY-INDEX.md` |
-| 12 to 14b, 0.8.0 waves 1 and 2 | landed 2026-11-10 to 2026-11-16; the rows are in `archive/PLAN-2026-12-23-waves-12-to-0.8.0.md`. Still open from wave 13: 306 (links-enabled capture fixture, unscheduled; `tasks/306-links-enabled-capture-fixture.md`) |
-| 15 (0.9) | 273, 274 (done 2026-12-16: 274 PR #286, `441a020d`; 273 PR #288, `7ed0984d`, `tasks/retired/273-*.md`; 0.9 starter onboarding, filed 2026-10-23; see "0.9 starter onboarding plan" below. 273's OD-273-3 (a) mechanism, rewritten 2026-10-26, is in `tasks/273-default-low-stakes-settings.md`; the pre-cut row is `archive/PLAN-2026-11-10.md:155`) |
-| 16 to 19a (0.9) | landed 2026-12-17 to 2026-12-23: 275, 276, 277, 278, 279, 323, 325, 326, 327, 328, 329, 330 (`tasks/retired/`; `HISTORY-INDEX.md`) |
-| 19c, 19d (0.9) | 331 to 335 done; 334 merged as PR #314 on 2026-12-24 (`tasks/retired/`) |
-| 20 (0.9) | 280 verified; its record PR merges once CI and the external review pass |
-| 21 (0.9) | 281 (after 280: it cites 280's Outcome; only when the owner says so) |
-| 22 (0.9) | 282 (only when the owner says so) |
+| 21 (0.9) | 281 (depends on 354; see the wave order above) |
+| 22 (0.9) | 282 (any time after 281) |
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
 | deferred past 1.0 | 224, 226, 229, 230, 231, 264 (`tasks/deferred/`; see "After 1.0: untrusted-network clusters") |
 
@@ -141,15 +183,11 @@ Follow-ups from wave 6, each belonging to the task named (Lows unless said other
 
 Follow-ups from wave 7, each belonging to the task named (Lows unless said otherwise):
 
-- Audit-sink interrupt bug: done as task 297 (PR #214, 2026-11-06; kept as history). Related, recorded in wave 6: 208's recognisers do not restore the interrupt flag, to protect the audit sink; 297 removed that reason, so see the wave-8 follow-up that reconsiders it.
+- Audit-sink interrupt bug: done (297); the open question on 208's recognisers is under "Untasked security follow-ups" (archive:308).
 - 213: an operator page on `CLUSTER_LOCK_TIMEOUT` during scale-out. A member that starts or rejoins can refuse tool calls for about one tick interval after a peer's write, and a start-up card write waits up to Hazelcast's 5 s backup timeout.
 - Keep client-echoed `method`, `id` and `protocolVersion` out of the MCP SDK's WARN lines (stdio and HTTP), and the `roots/list_changed` WARN and ERROR lines that log client-returned roots. Residual of 304, found in PR #232's review.
 - 261 and 213: the "Design-doc facts" lines of `tasks/retired/228-signed-leased-pause-document.md` marked "For 213" and "261" are still owed to those tasks, including `ClusterSecurityStatus` gaining two components and `Reason.PAUSE_NOT_FRESH`.
 - 287 and 260: both task files now carry a note that 228 inserted `CLUSTER_SETTINGS_MISMATCH` into `PrivacyClusterRefusal`.
-
-Follow-ups from wave 8, each belonging to the task named (Lows unless said otherwise):
-
-- Links for configured sources must be settled before 255; settled by 254's review as task 301 (wave 11).
 
 Follow-ups from wave 9, each belonging to the task named (Lows unless said otherwise):
 
@@ -237,7 +275,6 @@ Follow-ups from wave 2 (landed 2026-10-21), each belonging to the brief named (a
 Follow-ups from the external review of PR #154 (rounds 1–4), 2026-10-23. The owner agreed on 2026-10-23 that once a review round finds nothing Medium or worse the PR merges and the Lows become follow-ups; round 4 reached that bar. Each item belongs to the brief named (also a dated Context bullet in 227, 251, 252 and 261; owner decisions stay here only):
 
 - 222/hazelcast, to 227 (the next `PrivacyCluster` editor): fix `PrivacyCluster` import grouping. Corrected 2026-10-23 (round 5): not "one remaining inline name" but dozens of inline fully qualified names in the tests 222 added, and the `ClusterMembership` constants are misplaced; 227 now owns `ClusterMembership.java` for this. The `INVALID_CLUSTER_INTERFACE` wording added to `docs/configuration.md`, `docs/multiple-instances.md` and the contract register is not fixed: it holds for a keyed solo member only, and a keyless one refuses `MISSING_CLUSTER_KEY`. 284 corrects `docs/configuration.md` and 286 the register (moved from 230, deferred, on 2026-10-23), 213 corrects `docs/multiple-instances.md`.
-- 261: `docs/audit.md` must list `REFUSED:LINK_ATTEMPTS_{LOCKED,OVER_LIMIT,CEILING,LIMITER_UNAVAILABLE,OPEN_FAILED}` (PR #157, the 269 revision) and `REFUSED:LINK_KEY_UNAVAILABLE`; it and `docs/tools.md` must list the retryable client code `LINK_CHECK_UNAVAILABLE` (OD-269-5). Closed 2026-10-23: recorded in 261's Context bullets (PR #158).
 
 Follow-ups from the external review of PR #154, round 5 (2026-10-23). Each belongs to the brief named; where a brief's body is not edited here (the bodies of 250, 251, 252, 255, 264 and 269 belong to the 269 revision, PR #158), the item is recorded here only:
 
@@ -247,7 +284,6 @@ Follow-ups from the external review of PR #154, round 5 (2026-10-23). Each belon
 Follow-ups from wave 3 (222 and 242 landed 2026-10-22), each belonging to the brief named (also recorded as dated Context bullets in the briefs, except where noted):
 
 - 211, 254, 255: extend `ClusterKeyResolution`'s shared-key check (today the privacy HMAC key only) to the audit key and the link keys. The file, its test and the `CLUSTER_KEY_SHARED` / `NAME_KEY_SHARED` rows are in all three Owns since 2026-10-23 (255's in its Owns lines only).
-- 255: supplying `LinkKeys`' held-key-id set and the health signal for a supplier that returns null or throws are done (`LinkKeyResolution.java:56`, `LinkKeysHealth.java:39-55`); no longer open.
 - 213 (corrected 2026-10-23): `docs/multiple-instances.md` calls `member.interface` optional and says a member without it binds every interface; correct it. `docs/migration-0.8.md` is not wrong but is missing the `member.interface` entry; add it. The packaged server's environment resolver no longer reads every reference with `System.getenv`: since 222's round-2 fix it refuses a `provider-reference` with `MISSING_KEY_PROVIDER`, and it is registered only when `dataprism.privacy.hmac-key.environment-variable` is set, so a cluster or name key given as `provider-reference` needs a reviewed resolver extension, as the HMAC key does.
 - Design: sealed-links obligation 10's timing soak is still unwritten (252 writes it, 263 runs it).
 
@@ -394,7 +430,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 279, 323 and 330 to 335 have landed (`HISTORY.md`). 329 gave the connector's startup refusals a code and a core type. 330 refuses two mislabelled declarations, 331 non-conforming source names and 332 scalar YAML anchors; 333 sends the path of `base-url`, and a source's `path`, as they are written; 334 refuses a JSON `path` that is not under `base-url`, and 335 passes the member port to Kubernetes discovery and refuses an override that differs from it. 279 made startup refusals name the property, an example and the doc anchor. 280 (verified, record PR open) adds three runnable examples. 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 280, 323 and 329 to 335 have landed (`HISTORY.md`; detail in `archive/PLAN-2026-12-26-code-review-briefs.md`, block 2). 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
@@ -435,7 +471,6 @@ Findings of 277:
 - f-d5ch (P3): the starter's `package-info.java` lists what the starter pulls in and omits `data-prism-connectors-rest`. It ships in the published javadoc jar.
 - f-13sk (NOTE): the comment at `IdentityResolverGuardStartupTest.java:104` says the starter does not know `config-location`, which 277 makes untrue.
 - f-q3nz (NOTE): the YAML-only test (`EmbeddedJsonSourcesHttpTest.java:71`) checks only the raw name for absence; asserting the raw upstream id `J-1` absent as well would cover every sensitive fixture value.
-- Run `StdioCatalogToolsTest` and `StdioProductionProfileTest` in a child process, not in the Surefire JVM (links to 237-7); see the first entry in `known-flakes.md`.
 
 Still open from 273 and listed below: f-0b5z (before the 0.9.0 freeze) and f-3cra. Task 276's two Owns gaps (`JsonSourcesPropertiesTest`, `ArchitectureTest.java`) were settled in its brief on 2026-12-17.
 
@@ -523,6 +558,8 @@ P3, no brief yet:
 - f-pex9: `KeyMaterialNotCommittedTest.java:38` also scans uncommitted `node_modules`, so a local `npm install` in `examples/correlation-header` turns the build red.
 - f-8n75: in a tree without `.git`, a failing leak scan in the three example tests writes to `/logs` and loses the capture (`YamlExampleTest.java:184`).
 - f-fsmm: `KeyMaterialNotCommittedTest.java:69` throws `NullPointerException` for a module copied directly under the filesystem root.
+- 315-1 (external review of PR #315): `KeyMaterialNotCommittedTest.java:29` misses a private JWK written as an escaped Java string literal.
+- 315-2: the first leak assertions run before the `try` that calls `preserve`, so that leak saves no capture (`YamlExampleTest.java:147`, `RecordExampleTest.java:138`, `HttpInterfaceExampleTest.java:139`).
 
 ##### 335 follow-ups (merge `3950ad9d`, 2026-12-24)
 
@@ -592,7 +629,6 @@ Follow-ups from 235 (found in its review, none scheduled):
 Follow-ups from the cluster-refusal retry docs fix (0.8, none scheduled):
 
 - `forgetOne` aborts on `CLUSTER_OPERATION_REFUSED` while the other maps are already deleted. It fails closed, but unlike the `CLUSTER_LOCK_TIMEOUT` path.
-- Done in 245: `OversightOperatorController.resume` now follows OD-08-14 (a), with a linked `DENY` when the apply fails.
 
 Follow-ups from 234 (none scheduled):
 
@@ -604,7 +640,6 @@ Follow-ups from 234 (none scheduled):
 
 Follow-ups from 233 (none scheduled):
 
-- Done in 244 (tools) and 245 (re-identification and operator): a denial whose audit write fails answers `AUDIT_UNAVAILABLE` and counts a metric. Original note: a denial whose audit write fails answers `AUDIT_UNAVAILABLE` and counts a metric, consistently across the re-identification, operator and tool paths. Today `ReidentificationService.refuse` and `refuseApproval` and the operator controller's `recordDenial` swallow the failed audit and still refuse. The 233 brief wrongly called the `AUDIT_UNAVAILABLE` answer existing behaviour; the owner waived that acceptance item.
 - P3: `ClusterRefusals` in the hazelcast module holds a mutable static logger, which would break under parallel tests.
 - P3: the sentinel log test runs at `ClusterRefusals.refused` rather than at a real throw site.
 
@@ -617,7 +652,6 @@ Follow-ups from 199 and 209 (none scheduled):
 
 Follow-ups from 232 (found in its review and bug hunt, none scheduled):
 
-- Done in 235: `ReidentificationService` re-reads with `find` on an uncertain outcome before auditing DENY.
 - `endScope` and `forgetScope` have no production caller. Wire scope end to them, or note in the docs that they are unused.
 - The endScope wiring test relies on brittle `arg$1` reflection; replace it.
 - A forget during a split is undone by the heal.
@@ -665,15 +699,12 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 
 ##### 279 follow-ups (merges `ca1370e4`, `803a6a24` and `eba90a33`, 2026-12-23)
 
-- f-jx2x and f-k08q: closed by 335.
 - f-m4yq (P3, on `main` before 279): `DUPLICATE_CALLER_CLAIM` is never raised, because `Set.of` throws first (`DataPrismPropertiesValidator.java:662`), so the operator sees a raw stack trace.
 - f-060e and f-ee22: in 281's brief.
 - f-cbb8 (P3): a quoted empty key at the root of a `json-sources:` file is not named in `Where:`.
 - f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
 - f-f1fv (NOTE): one server IT method starts the server for two codes.
 - f-9tfw (NOTE): no test holds that `where` stays empty for an unknown `tls` key with no location.
-- A JSON source's `path` that is a full URL: fixed by 334, PR #314 (0.8.0 has the bug).
-- f-9vkn (residual, D17) and f-nex6: closed by 333.
 - f-k00y (P3): with several entries, a refusal of a `dataprism.sources` entry or a role does not say which one (nor did it before 279).
 - f-efa6 (P3): `docs/extending.md:152` says that every refusal names its source; not so for a blank name or a class that cannot be loaded.
 - 306-2 of the last external review of PR #306 (P3): `SOURCE_HEADER_NOT_ALLOWED` from the startup probe gives only the source in `Where:`, and its hint omits one cause: `dataprism.correlation.outbound.header` names the same header as the `@RequestHeader` subject.
@@ -711,11 +742,11 @@ Text of a hint, no brief (D14). "Protection" marks a hint that touches one:
 The register (`docs/plan/design/contract-register.md`, section 16) names six successor tasks. Ids are not yet allocated. The planner writes the briefs; none is a task file today.
 
 - S1 (0.8, before the 0.8 briefs): correct the stale rows in the design documents (`sealed-links.md` closing and relation tables, `key-resolvers.md` closing and failure tables, `cluster-security.md` lock-timeout rows) and apply the OD-200-4 length caps, OD-200-3, -6, -7, -8, -9 and -10 renames. Depends on the decisions above, now made.
-- S2 (0.7, done): task 233 (OD-200-2 and OD-200-14), landed 2026-10-20.
 - S3 (0.8): document the shipped codes the shipped pages lack ("Docs: no" in register section 3) (`CLUSTER_OPERATION_REFUSED` is already in `docs/tools.md`). Part of this lands in 201.
 - S4 (0.8, before the 0.9 freeze): add the freeze tests of register section 15 that need no decision: code extraction and frozen lists (run E1c as well as E1), golden `tools/list`, map names, operator endpoints, SPI signature snapshot. Its frozen list must classify the five enums whose exits were not traced.
-- S5 (done): the D-070-3 line in `PLAN.md` is corrected by the OD-200-1 decision, recorded 2026-10-20.
-- S6 (0.9, before the 0.9 briefs): design the 0.9 contract with no name yet (register section 6.5): per-source role authorisation (D-RM-11), audit-entry size handling, and the `compare_entity_sources` review.
+- S6 (0.9): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is still open, has no task, and must happen before the 0.9.0 freeze.
+- The offline audit verifier loads the whole log into memory (`AuditChainVerifier.java:386-417`), so it cannot check about 2 GB or more. No brief yet.
+- No task briefs the 5,000-item scale run (`design/batch-and-bulk-follow.md` section 8, item 28). It belongs to the roadmap's load and soak item.
 
 
 ### 0.7.0 follow-ups found in review
@@ -734,39 +765,13 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 
 ---
 
-## Decided
-
-The five choices that blocked S0 were settled on 2026-09-08. Recorded here in
-brief; the reasoning and the rejected alternatives are in
-`docs/architecture.md#decisions-worth-knowing`.
-
-| | Decision |
-|---|---|
-| Coordinates | Group `io.github.aindriub`, artifacts `data-prism-*`, package root `io.github.aindriub.dataprism` |
-| MCP | Official MCP Java SDK directly, with Spring wiring written here. stdio in development, streamable HTTP in production |
-| HMAC key | Local key supplied at startup through a `SecretKeyProvider` SPI. No vendor client in core |
-| Audit sink | `AuditSink` SPI with a file/SLF4J implementation. No vendor client in core |
-| Re-identification | Reverse map built in S7. The operator surface (S10) was deferred past V1; that deferral was lifted 2026-10-06 (D1) |
-
-## Release checklists
-
-The 0.4.0, 0.4.1 and 0.5.0 release checklists are closed and moved verbatim to `archive/PLAN-2026-11-10-wave-13a.md`.
-
 ## Closed work, moved to the archive
 
+The closed sections cut on 2026-12-25 are in `archive/PLAN-2026-12-25-0.9-briefs.md`.
+
+Finished text cut on 2026-12-26 is in `archive/PLAN-2026-12-26-code-review-briefs.md`.
+
 Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-for-byte copy of this file at `3dbc3324`. Landed work is in `HISTORY.md` (scan `HISTORY-INDEX.md`). Decisions and accepted residuals that lived only in the cut text are in `DECISIONS.md`. Cut sections, by line in the archive: the 0.7.0 state and design outcomes (618-684); the EU AI Act plan and releases 0.4.0 and 0.4.1 (732-971); release 0.5.0 and its open owner questions and lettered follow-ups (997-1176); the 0.6.0 plan and its owner decisions (1199-1536); tasks 09 to 58 and the 0.2.0 release (1537-2135); the v0.3.0 plan, discoverability, site polish and task 91 (2136-2974).
-
-## Remaining slices past the adopted core
-
-S10-S12 were deferred past V1 on 2026-09-09, and adoption work (tasks 14-25)
-has continued since without revisiting that deferral — it closes packaging and
-configuration gaps the deferred slices do not touch.
-
-S10 was deferred past V1 by decision and the index it needs already exists. S11
-is the Elasticsearch connector and Docker Compose — most of that surface is now
-covered by task 18's quickstart instead, and the three divergent stub sources
-it was going to build landed in S6. S12's mutation and load testing is for a
-system with users.
 
 ### Small open items, unscheduled
 
@@ -786,10 +791,6 @@ Found during `/verify` on tasks 21-24, 18 and 25 (2026-09-14): moved verbatim to
 Found by the 2026-09-09 documentation audit, not fixed there because none of
 it is a doc fix:
 
-- `ArchitectureTest.pseudonymisationIsDeterministic`'s missing `Instant.now()`
-  check, and boundaries 2, 3, 5, 6 in `docs/architecture.md` having no
-  enforcing test — see that file's boundaries section for the full
-  enforcement audit — are now tasks 12 and 13 above, not free-floating items.
 - No `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, or issue/PR
   templates. Security reporting is folded into `CONTRIBUTING.md`, which works
   but is non-standard for a public repository.
@@ -826,36 +827,9 @@ Found by task 10, not fixed there because neither is that task's work:
   straight to `main`. This repository cannot fix it; it belongs to the
   repository owner to update in the kit itself, or the next `/record`
   invocation will attempt a push that branch protection now rejects.
-- The seventh cannot-fail assertion this survey found —
-  `RestDataSourceAdapterHttpTest.java:97`'s bare
-  `isInstanceOf(RuntimeException.class)`, the same vacuous form task 08
-  removed from its neighbour — is now task 11 above, not a free-floating
-  item. A survey of every test module found no other test asserting on a
-  platform-specific exception type or message, so the cross-platform problem
-  task 10 fixed appears confined to the one test it fixed.
 
 ## Someday
 
-Ordered, not scheduled. S5, S6 and S7 are independent of one another once S3
-lands and are the natural parallelisation point.
-
-- **S5 — Connectors and orchestration.** `RestClient` sources, virtual-thread
-  fan-out with timeouts and circuit breakers, `IdentityResolver` SPI, request and
-  cost limits.
-- **S6 — Canonical model and correlation.** Canonical entity, provenance,
-  per-scope pseudonymisation of source names, normalisation-aware consistency
-  findings, the injection-heuristic finding type.
-- **S7 — Hazelcast.** Client–server topology, forward and reverse maps, TTL,
-  scope purge, and the test proving output is identical with the cluster killed.
-- **S8 — Security.** OAuth2 resource server, mTLS, RBAC and ABAC, purpose
-  validation, scope lifecycle held entirely outside the MCP surface.
-- **S9 — Audit and observability.** Per-writer hash chain, append-only sink,
-  pseudonymised subject ids in audit, metrics, and a log-scanning test that fails
-  on any PII in a full integration run.
-- **S10 — Re-identification surface.** Separate application, separate port,
-  separate authorisation scope, mandatory purpose and audit. Deferred past V1 by
-  decision; the reverse map it will read is still built in S7, because one added
-  after the fact cannot resolve any pseudonym issued before it existed.
 - **S11 — Example application and search.** Three divergent stub APIs, the
   Elasticsearch connector with allowlists and caps, `search_entity_data` and
   `describe_entity_model`, Docker Compose.

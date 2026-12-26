@@ -110,6 +110,12 @@ Status "open" means `PLAN.md` records the item as an open owner decision with a 
 | OD-W6-7 | 2026-10-28/29 (wave 6) | Member-card grace applies only to members that join after this instance is already serving. | Not stated in PLAN.md. | PLAN.md@5beb829a:222 |
 | OD-W6-8 | 2026-10-28/29 (wave 6) | The grace clock is cluster-wide; its reset clause is superseded by OD-W6-9. | Not stated in PLAN.md. | PLAN.md@5beb829a:222 |
 | OD-W6-9 | 2026-10-28/29 (wave 6) | (a) The grace clock resets only after zero unverified members have been seen continuously for at least GRACE. | Not stated in PLAN.md. | PLAN.md@5beb829a:222 |
+| OD-SA-1 | 2026-12-25 (owner) | (a) A caller may use a source through a tool only if one role the caller holds grants both the tool's capability and a pattern that matches the source. | Joining all capabilities and all sources separately lets two roles together allow a read that neither allows. Relaxing (a) later widens access; tightening (b) later breaks deployments. | rig note n-zh1w; specs/2026-12-25-per-source-authorisation.md section 3 |
+| OD-AS-1 | 2026-12-25 (owner) | (a) Keep the audit format, cap an entry at 4MB (`dataprism.audit.max-entry-size`) and refuse the call over the cap. Rejected: compacting the disposition map, and splitting one event over several records. | Both rejected forms pay a permanent price for sizes nobody has observed, and the format frozen at 0.9.0 is then the one that exists today. | rig note n-zh1w; specs/2026-12-25-audit-entry-size.md section 2 |
+| OD-AS-2 | 2026-12-25 (owner) | (a) A 1.x minor release may add an audit record version if every old record still verifies; `docs/audit.md` says so before 0.9.0. | It keeps compaction or splitting possible if a real deployment needs it. | rig note n-zh1w; specs/2026-12-25-audit-entry-size.md section 4 |
+| OD-340-1 | 2026-12-25 (owner) | (a) The per-source caps apply only while links are on. While they are off, a source is refused alone only when it passes the whole-call caps by itself. | Links are off by default, so applying the per-source caps would refuse in a default installation every source with more than 60 records, which 0.8 returns. | rig note n-zh1w; tasks/340-truncate-and-page-collections.md |
+| OD-341-1 | 2026-12-25 (owner) | (a) Amends OD-B19: an item that was read and then deferred by the response cap is audited with its subject pseudonym, sources and dispositions, as `DENY:BATCH_DEFERRED`. Only an item deferred by the deadline has the empty event. | Otherwise a read of personal data would leave no record of its subject or its sources. | rig note n-zh1w; tasks/341-run-a-batch-of-entity-contexts.md |
+| OD-348-1 | 2026-12-25 (owner) | (a) The group link is an entry in `_links` with `rel` `group`, issued wherever two or more links from one collection to one target are. | No new field or frozen name, and a whole collection is covered from its first result. | rig note n-zh1w; tasks/348-group-links-for-bulk-follow.md |
 
 ## Accepted residuals
 
@@ -561,3 +567,9 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 
 - **OD-280-1 (owner, 2026-12-24): (a).** `data-prism-spring-boot-starter` depends on `spring-boot-starter-micrometer-metrics`, because a starter-only application refused to start with `MISSING_METRICS_SINK`. Every application on the starter gets a Micrometer registry and no Actuator. Rejected: a separate task; Actuator in each example application; dropping the metrics requirement.
 - **280, f-jz09 (orchestrator, in review; not an owner decision):** the two Java examples run `data-prism-processor`, since `docs/extending.md` already tells adopters to.
+
+## Owner decisions of 2026-12-25 and 2026-12-26 (test review)
+
+- **TR-1 (a):** eight Hazelcast spikes (Q03, Q04, Q06, Q08 to Q11, Q13) leave the pull request build. They run when the root `pom.xml` changes, weekly and at release (366). Rejected: keep them on every pull request.
+- **TR-2 (a):** the 30-second server stop with a connected MCP client is its own task, and starts with a test that confirms it (362). Rejected: leave it for now.
+- **TR-3 (a):** 360, 361, 362, 363, 365 and 366 run as their own wave before the first feature wave. Rejected: fit them in before wave 2.

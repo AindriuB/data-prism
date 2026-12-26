@@ -120,9 +120,9 @@ class McpTransportWiring {
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     ServletRegistrationBean<HttpServlet> dataPrismMcpServlet(
             DataPrismMcpServer.HttpTransport transport, DataPrismProperties properties) {
+        // The registration of the guarded servlet also ends its streams at a stop: see McpStreamShutdown.
         ServletRegistrationBean<HttpServlet> registration =
-                new ServletRegistrationBean<>(transport.servlet(),
-                        properties.getTransport().getHttp().getPath());
+                new McpStreamShutdown(transport, properties.getTransport().getHttp().getPath());
         registration.setAsyncSupported(true);
         return registration;
     }

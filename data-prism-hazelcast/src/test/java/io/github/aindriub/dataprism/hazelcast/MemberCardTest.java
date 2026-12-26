@@ -68,6 +68,9 @@ class MemberCardTest {
 
     private final Fixture fixture = new Fixture();
 
+    /** For a test that waits the card write limit out on purpose. */
+    private static final Duration SHORT_WAIT = Duration.ofMillis(500);
+
     @AfterEach
     void shutDown() {
         fixture.closeAll();
@@ -137,6 +140,8 @@ class MemberCardTest {
         }
 
         final TestClock clock = new TestClock();
+        /** The card write limit of the members started from here on. */
+        Duration writeTimeout = PrivacyCluster.DEFAULT_CARD_WRITE_TIMEOUT;
         private final List<PrivacyCluster> clusters = new ArrayList<>();
 
         static ClusterSecuritySettings settings(UnverifiedMemberAction action) {
@@ -147,16 +152,15 @@ class MemberCardTest {
 
         /** Looks at the cluster only when a test says so: the schedule is an hour. */
         PrivacyCluster.Environment environment(Metrics metrics, RecordingLogger log) {
-            return new PrivacyCluster.Environment(clock, metrics, log.logger(), Duration.ofHours(1),
-                    PrivacyCluster.DEFAULT_CARD_WRITE_TIMEOUT);
+            return new PrivacyCluster.Environment(clock, metrics, log.logger(), Duration.ofHours(1), writeTimeout);
         }
 
         PrivacyCluster keyed(String clusterName, int port, List<String> peers, ClusterKeys keys,
                              ClusterSecuritySettings settings, Metrics metrics, RecordingLogger log,
                              boolean reidentification) {
-            ClusterMembership membership = ClusterMembership.tcpIp(clusterName, peers).withPort(port)
-                    .withInterface("127.0.0.1");
-            PrivacyCluster started = PrivacyCluster.embedded(membership, reidentification, OptionalInt.of(1),
+            Config config = ClusterMembership.tcpIp(clusterName, TestMembers.reachable(port, peers)).withPort(port)
+                    .withInterface("127.0.0.1").toConfig();
+            PrivacyCluster started = PrivacyCluster.embedded(TestMembers.quickBackups(config), reidentification, OptionalInt.of(1),
                     Duration.ofMinutes(1), keys, settings, environment(metrics, log));
             clusters.add(started);
             return started;
@@ -171,7 +175,7 @@ class MemberCardTest {
             var join = config.getNetworkConfig().getJoin();
             join.getAutoDetectionConfig().setEnabled(false);
             join.getMulticastConfig().setEnabled(false);
-            join.getTcpIpConfig().setEnabled(true).setMembers(peers);
+            join.getTcpIpConfig().setEnabled(true).setMembers(TestMembers.reachable(port, peers));
             config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
             config.setProperty("hazelcast.socket.bind.any", "false");
             return Hazelcast.newHazelcastInstance(config);
@@ -224,9 +228,7 @@ class MemberCardTest {
         }
 
         void closeAll() {
-            for (PrivacyCluster cluster : clusters) {
-                cluster.close();
-            }
+            TestMembers.closeNewestFirst(clusters, Hazelcast.getAllHazelcastInstances(), HazelcastInstance::shutdown);
             clusters.clear();
             Hazelcast.shutdownAll();
         }
@@ -259,6 +261,11 @@ class MemberCardTest {
     }
 
     private Pair pair(ClusterKeys keysA, ClusterKeys keysB) {
+        return pair(keysA, keysB, fixture.writeTimeout);
+    }
+
+    /** Only A gets {@code writeTimeoutOfA}: B writes while it joins, which is meant to succeed. */
+    private Pair pair(ClusterKeys keysA, ClusterKeys keysB, Duration writeTimeoutOfA) {
         String name = TestMembers.uniqueName("cards");
         int first = FreePorts.consecutive(2);
         List<String> both = List.of("127.0.0.1:" + first, "127.0.0.1:" + (first + 1));
@@ -266,7 +273,10 @@ class MemberCardTest {
         var metricsB = new Fixture.Metrics();
         var logA = new RecordingLogger();
         ClusterSecuritySettings settings = Fixture.settings(UnverifiedMemberAction.REFUSE);
+        Duration otherwise = fixture.writeTimeout;
+        fixture.writeTimeout = writeTimeoutOfA;
         PrivacyCluster a = fixture.keyed(name, first, both, keysA, settings, metricsA, logA, false);
+        fixture.writeTimeout = otherwise;
         PrivacyCluster b = fixture.keyed(name, first + 1, both, keysB, settings, metricsB, new RecordingLogger(),
                 false);
         assertThat(Fixture.awaitMembers(a, 2)).as("A sees B").isTrue();
@@ -277,6 +287,10 @@ class MemberCardTest {
 
     private Pair pair() {
         return pair(TestMembers.KEYS, TestMembers.KEYS);
+    }
+
+    private Pair pairWithShortWaitsOnA() {
+        return pair(TestMembers.KEYS, TestMembers.KEYS, SHORT_WAIT);
     }
 
     // ---- what a card holds ---------------------------------------------------------------------------------
@@ -528,7 +542,7 @@ class MemberCardTest {
     @Test
     @Timeout(120)
     void aLockedCardKeyDoesNotBlockTheRefreshAndTheMemberStopsServing() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         IMap<String, String> lockerView = Fixture.cardMap(pair.b());
         String keyA = cards.keyForTest(Fixture.uuidOf(pair.a()));
@@ -616,7 +630,7 @@ class MemberCardTest {
     @Test
     @Timeout(120)
     void aFailedPublishLeavesTheMemberNotServingEvenWhileItsOwnCardIsStillReadable() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         Fixture.cardMap(pair.b()).lock(cards.keyForTest(Fixture.uuidOf(pair.a())));
 
@@ -632,7 +646,7 @@ class MemberCardTest {
     @Test
     @Timeout(120)
     void aTickOnACommonPoolThreadIsBoundedWhileTheCardKeyIsLocked() throws Exception {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         Fixture.cardMap(pair.b()).lock(cards.keyForTest(Fixture.uuidOf(pair.a())));
         fixture.clock.advance(LEASE);
@@ -645,7 +659,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void atMostOneCardWriteIsOutstandingWhileTheCardKeyIsLocked() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         IMap<String, String> locker = Fixture.cardMap(pair.b());
         String keyA = cards.keyForTest(Fixture.uuidOf(pair.a()));
@@ -813,8 +827,9 @@ class MemberCardTest {
     void aWrapperThatIsStillStartingDoesNotOpenTheInstanceGate() throws Exception {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("starting"), everyone)
-                .withPort(port).withInterface("127.0.0.1").toConfig());
+        Config config = TestMembers.quickBackups(PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("starting"),
+                        List.of("127.0.0.1:" + port))
+                .withPort(port).withInterface("127.0.0.1").toConfig()));
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
         var settings = Fixture.settings(UnverifiedMemberAction.REFUSE);
@@ -858,7 +873,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void atMostOneSentinelWriteIsOutstandingWhileTheSentinelKeyIsLockedAndDeleted() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         IMap<String, Object> lockerView = pair.b().instance().getMap(PrivacyCluster.MEMBER_CARD_MAP);
         lockerView.lock(ClusterSentinel.KEY);
@@ -920,7 +935,8 @@ class MemberCardTest {
     void theStoresOfEveryWrapperRefuseWheneverTheInstanceGateRefuses() {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("policies"), everyone)
+        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("policies"),
+                        List.of("127.0.0.1:" + port))
                 .withPort(port).withInterface("127.0.0.1").toConfig());
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
@@ -1067,8 +1083,9 @@ class MemberCardTest {
     void aWrapperBlockedInStartDoesNotCloseTheGateOfAServingWrapper() throws Exception {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("blocked"), everyone)
-                .withPort(port).withInterface("127.0.0.1").toConfig());
+        Config config = TestMembers.quickBackups(PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("blocked"),
+                        List.of("127.0.0.1:" + port))
+                .withPort(port).withInterface("127.0.0.1").toConfig()));
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
         var settings = Fixture.settings(UnverifiedMemberAction.ALERT);
@@ -1336,8 +1353,7 @@ class MemberCardTest {
             }
             assertThat(reached).as("the caller saw the owner's exception").isTrue();
         } finally {
-            members[0].close();
-            members[1].close();
+            TestMembers.close(members);
         }
     }
 
@@ -1936,13 +1952,18 @@ class MemberCardTest {
         }
     }
 
+    /** The tick that started the held write; it returns when the write completes or its wait times out. */
+    private CompletableFuture<Void> heldTick;
+
     /** Holds a card write of A in flight by locking its card key from B, and returns the key. */
     private String holdAWriteOfA(Pair pair) {
         MemberCards cards = pair.a().memberCards().orElseThrow();
         String keyA = cards.keyForTest(Fixture.uuidOf(pair.a()));
         Fixture.cardMap(pair.b()).lock(keyA);
         fixture.clock.advance(LEASE.dividedBy(2));
-        cards.tick();
+        int before = cards.writesStarted();
+        heldTick = CompletableFuture.runAsync(cards::tick);
+        assertThat(Fixture.await(30, () -> cards.writesStarted() > before)).as("the write was started").isTrue();
         assertThat(cards.writeOutstanding()).as("a write is held in flight").isTrue();
         return keyA;
     }
@@ -1960,6 +1981,7 @@ class MemberCardTest {
         Fixture.cardMap(pair.b()).unlock(keyA);
 
         waiting.get(60, TimeUnit.SECONDS);
+        heldTick.get(30, TimeUnit.SECONDS);
         assertThat(cards.writesStarted() - before).as("the held write, then its own").isEqualTo(1);
         assertThat(cards.writeOutstanding()).isFalse();
     }
@@ -1967,7 +1989,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void publishNowThrowsWhenTheHeldWriteOutlastsTheWriteTimeoutAndItNeverClearsTheOtherWritesFlag() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         String keyA = holdAWriteOfA(pair);
         try {
@@ -1977,6 +1999,7 @@ class MemberCardTest {
             Fixture.cardMap(pair.b()).unlock(keyA);
         }
         assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
+        heldTick.join();
     }
 
     @Test
@@ -2010,6 +2033,7 @@ class MemberCardTest {
         assertThat(declarations.marked()).isEqualTo(markBefore);
         Fixture.cardMap(pair.b()).unlock(keyA);
         assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
+        heldTick.get(30, TimeUnit.SECONDS);
     }
 
     private final ScheduledExecutorService keyHolder = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -2048,7 +2072,7 @@ class MemberCardTest {
 
     private PrivacyCluster wrapperOn(HazelcastInstance instance, Clock clock) {
         var environment = new PrivacyCluster.Environment(clock, new Fixture.Metrics(),
-                new RecordingLogger().logger(), Duration.ofHours(1));
+                new RecordingLogger().logger(), Duration.ofHours(1), fixture.writeTimeout);
         return PrivacyCluster.using(instance, false, Duration.ofMinutes(1), TestMembers.KEYS,
                 Fixture.settings(UnverifiedMemberAction.REFUSE), environment);
     }
@@ -2056,6 +2080,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void entryPointsUnderAHeldFlagNeverThrowSetOnlyTheMarkTheySpecifyAndCloseSetsNone() {
+        fixture.writeTimeout = SHORT_WAIT;
         PrivacyCluster[] wrappers = twoWrappers();
         MemberCards first = wrappers[0].memberCards().orElseThrow();
         MemberCards second = wrappers[1].memberCards().orElseThrow();
@@ -2116,6 +2141,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void aLateWriteStampsNoWrapperPastItsBuildInstantAndEveryWrapperReadsNotServingOnceThatInstantPlusALeasePasses() {
+        fixture.writeTimeout = SHORT_WAIT;
         PrivacyCluster[] wrappers = twoWrappers();
         MemberCards first = wrappers[0].memberCards().orElseThrow();
         MemberCards second = wrappers[1].memberCards().orElseThrow();
@@ -2167,7 +2193,9 @@ class MemberCardTest {
     void aJoinerBehindAHeldWriteIsSeededWhenTheLastBuildIsUnderALeaseOldAndNotSeededWhenOlder() {
         long[] nanos = {1_000_000_000L};
         HazelcastInstance instance = instanceWithNano(nanos);
+        fixture.writeTimeout = SHORT_WAIT;
         PrivacyCluster first = wrapperOn(instance, fixture.clock);
+        fixture.writeTimeout = PrivacyCluster.DEFAULT_CARD_WRITE_TIMEOUT;
         String keyA = first.memberCards().orElseThrow().keyForTest(Fixture.uuidOf(first));
         holdKey(instance, keyA);
         PrivacyCluster second;
@@ -2299,7 +2327,7 @@ class MemberCardTest {
         int port = FreePorts.consecutive(2);
         List<String> both = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
         HazelcastInstance good = Hazelcast.newHazelcastInstance(PrivacyCluster.configure(
-                ClusterMembership.tcpIp(name, both).withPort(port).withInterface("127.0.0.1").toConfig()));
+                ClusterMembership.tcpIp(name, List.of("127.0.0.1:" + port)).withPort(port).withInterface("127.0.0.1").toConfig()));
         HazelcastInstance other = Hazelcast.newHazelcastInstance(PrivacyCluster.configure(
                 ClusterMembership.tcpIp(name, both).withPort(port + 1).withInterface("127.0.0.1").toConfig()));
         PrivacyCluster sentinelWriter = wrapperOn(good, fixture.clock);
@@ -2538,10 +2566,11 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void aWriteWhoseCallersWaitTimedOutLaterCompletesAndMarksTheMovedDigestSoTheNextPassWritesIt() {
-        Pair pair = pair();
+        Pair pair = pairWithShortWaitsOnA();
         MemberCards cards = pair.a().memberCards().orElseThrow();
         MemberCards.Declarations declarations = MemberCards.declarations(pair.a().instance());
         String keyA = holdAWriteOfA(pair);
+        heldTick.join(); // the caller's wait has timed out
         PauseDocument.Digest moved = cardDoc(4, "x", "y", "z").digest();
         declarations.report(moved);
         Fixture.cardMap(pair.b()).unlock(keyA);
@@ -2829,6 +2858,7 @@ class MemberCardTest {
             assertThat(Duration.ofNanos(System.nanoTime() - started)).as("the change notice never waits for a write")
                     .isLessThan(Duration.ofSeconds(3));
             Fixture.cardMap(pair.b()).unlock(keyA);
+            heldTick.join();
             MemberCards cards = pair.a().memberCards().orElseThrow();
             assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
             fixture.clock.advance(Duration.ofSeconds(1));
@@ -2857,6 +2887,7 @@ class MemberCardTest {
     @Test
     @Timeout(240)
     void closingAWrapperWhileACardWriteIsHeldSetsNoMarkButTheCompletionSetsOneBecauseTheGenerationMoved() {
+        fixture.writeTimeout = SHORT_WAIT;
         PrivacyCluster[] wrappers = twoWrappers();
         MemberCards first = wrappers[0].memberCards().orElseThrow();
         MemberCards.Declarations declarations = MemberCards.declarations(wrappers[0].instance());

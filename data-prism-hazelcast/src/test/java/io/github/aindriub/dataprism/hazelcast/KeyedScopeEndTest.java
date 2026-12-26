@@ -47,9 +47,7 @@ class KeyedScopeEndTest {
     @AfterEach
     void stop() {
         if (members != null) {
-            for (PrivacyCluster member : members) {
-                member.close();
-            }
+            TestMembers.close(members);
         }
     }
 
@@ -649,14 +647,13 @@ class KeyedScopeEndTest {
         java.util.List<String> all = java.util.List.of("127.0.0.1:" + first, "127.0.0.1:" + (first + 1),
                 "127.0.0.1:" + (first + 2));
         var fixture = new MemberCardTest.Fixture();
-        com.hazelcast.core.HazelcastInstance outsider = null;
         try {
             var settings = MemberCardTest.Fixture.settings(ClusterSecuritySettings.UnverifiedMemberAction.REFUSE);
             PrivacyCluster a = fixture.keyed(name, first, all, TestMembers.KEYS, settings,
                     new MemberCardTest.Fixture.Metrics(), new RecordingLogger(), false);
             PrivacyCluster b = fixture.keyed(name, first + 1, all, TestMembers.KEYS, settings,
                     new MemberCardTest.Fixture.Metrics(), new RecordingLogger(), false);
-            outsider = MemberCardTest.Fixture.plain(name, first + 2, all);
+            MemberCardTest.Fixture.plain(name, first + 2, all);
             assertThat(MemberCardTest.Fixture.awaitMembers(a, 3)).isTrue();
             assertThat(MemberCardTest.Fixture.awaitMembers(b, 3)).isTrue();
             HazelcastOversightTest.tickCardsAndWait(a, "a");
@@ -675,9 +672,6 @@ class KeyedScopeEndTest {
             assertThat(document(a).live(Target.scope(ENDED))).as("the pause is kept").hasSize(1);
             state.close();
         } finally {
-            if (outsider != null) {
-                outsider.shutdown();
-            }
             fixture.closeAll();
         }
     }
