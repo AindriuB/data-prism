@@ -67,9 +67,7 @@ class ApprovalBoundedCleanupTest {
     @AfterEach
     void stop() {
         pool.shutdownNow();
-        for (PrivacyCluster member : members) {
-            member.close();
-        }
+        TestMembers.close(members);
     }
 
     private static ApprovalRequest request(String id, String scope, String requester) {

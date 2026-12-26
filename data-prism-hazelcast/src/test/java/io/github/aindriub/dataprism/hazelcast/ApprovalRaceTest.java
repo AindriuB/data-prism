@@ -56,9 +56,7 @@ class ApprovalRaceTest {
     @AfterEach
     void stop() {
         pool.shutdownNow();
-        for (PrivacyCluster m : members) {
-            m.close();
-        }
+        TestMembers.close(members);
     }
 
     private <T> List<T> race(java.util.function.IntFunction<T> call) throws Exception {

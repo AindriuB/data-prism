@@ -96,7 +96,7 @@ class PrivacyClusterMembershipTest {
     }
 
     @Test
-    void noneMemberRefusesAnIncomingJoinFromTheSameConfiguredClusterName() throws Exception {
+    void noneMemberRefusesAnIncomingJoinFromTheSameConfiguredClusterName() {
         int nonePort = FreePorts.consecutive(1);
         int otherPort = FreePorts.consecutive(1);
         HazelcastInstance solo = Hazelcast.newHazelcastInstance(
@@ -106,17 +106,11 @@ class PrivacyClusterMembershipTest {
             other = Hazelcast.newHazelcastInstance(
                     ClusterMembership.tcpIp("solo-join", List.of("127.0.0.1:" + nonePort))
                             .withPort(otherPort).withInterface("127.0.0.1").toConfig());
-            long deadline = System.nanoTime() + java.time.Duration.ofSeconds(15).toNanos();
-            while (System.nanoTime() < deadline) {
-                assertThat(solo.getCluster().getMembers()).hasSize(1);
-                assertThat(other.getCluster().getMembers()).hasSize(1);
-                Thread.sleep(500);
-            }
+            // The join is decided before newHazelcastInstance returns, so there is nothing to wait for.
+            assertThat(solo.getCluster().getMembers()).hasSize(1);
+            assertThat(other.getCluster().getMembers()).hasSize(1);
         } finally {
-            if (other != null) {
-                other.shutdown();
-            }
-            solo.shutdown();
+            TestMembers.closeNewestFirst(List.of(), java.util.Arrays.asList(solo, other), HazelcastInstance::shutdown);
         }
     }
 
@@ -343,11 +337,7 @@ class PrivacyClusterMembershipTest {
             assertThat(first.instance().getCluster().getMembers()).hasSize(2);
             assertThat(other.instance().getCluster().getMembers()).hasSize(1);
         } finally {
-            for (PrivacyCluster c : new PrivacyCluster[]{a, b, other}) {
-                if (c != null) {
-                    c.close();
-                }
-            }
+            TestMembers.close(a, b, other);
         }
     }
 

@@ -25,8 +25,9 @@ jobs:
 
       # Signing is Central's concern (publish-central.yml), so GPG is skipped
       # here. The SBOMs this build also makes are not used (task 257).
+      # The property also runs the Hazelcast spikes the normal build skips.
       - name: Build and test
-        run: ./mvnw -B --no-transfer-progress -Prelease -Dgpg.skip=true verify
+        run: ./mvnw -B --no-transfer-progress -Prelease -Dgpg.skip=true -Ddataprism.spikes=true verify
 
       # A JDK 25 toolchain that lost --release 21 would ship bytecode Java 21
       # consumers cannot load. Fail before anything is uploaded or released.

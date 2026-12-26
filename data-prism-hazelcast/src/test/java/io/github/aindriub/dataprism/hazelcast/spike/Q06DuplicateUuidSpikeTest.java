@@ -8,7 +8,9 @@ import com.hazelcast.instance.impl.HazelcastInstanceFactory;
 import com.hazelcast.instance.impl.Node;
 import com.hazelcast.instance.impl.NodeExtension;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Question 6: what does 5.7 do when a member joins with the UUID of a live member? The joiner is started through
  * Hazelcast's own node extension hook, which is how an attacker with the jar would choose a UUID.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q06DuplicateUuidSpikeTest {
 
     private HazelcastInstance first;

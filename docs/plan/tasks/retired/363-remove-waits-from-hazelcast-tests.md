@@ -82,3 +82,15 @@ AC6 asked for fewer than 10 lines. The finished branch has 18, down from 192: 4 
 - The open flakes and the `FreePorts` limit: 364. Fix no flake here, even in a file you own.
 - The spike tests: 366. Splitting `MemberCardTest` and parallel JVMs: 372.
 - Sharing one cluster between tests: worth little once these waits are gone.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `c9636008`, verified at `2e8868e0`. The Hazelcast module went from 23:00 to 9:48, measured on homelab under load, one run after the other, with 994 tests in both and none skipped. Mastership claim lines went from 192 to 18. Only test files changed.
+
+**Verification.** A full `verify` at `2e8868e0` in four parts: 6,596 tests, 0 failed, 3 skipped. The code review was clean in the first round; it also broke the main code on purpose and saw the three held-write tests fail.
+
+**What changed.** A first member starts alone, tear-downs stop the newest member first, the waited-out write and lock limits are 500 ms, and the test member configs bound the backup timeout to 1,000 ms. The one AC1 exception is `PrivacyClusterMembershipTest.twoMembersWithTheSameNameClusterAndADifferentNameDoesNot`, where both members still list each other. Three held-write tests keep 5 s and no longer wait it out, because the tick that starts the held write now runs off the test thread.
+
+**Mutations** (AC8). A card write that ignores its timeout fails `MemberCardTest.aTickOnACommonPoolThreadIsBoundedWhileTheCardKeyIsLocked`; other card tests can hang under that fault, because the unbounded join cannot be interrupted. A pause that reports success without its lock fails one `HazelcastOversightTest` test and three `PauseDocumentTest` tests.
+
+**Limits.** AC6 was relaxed by the owner from fewer than 10 lines to fewer than 20 (the amendment above). Three notes need no action: `aWaiterOnATentativeRecordWaitsPastTheStartupBound...` still waits out the default 17 s start budget (f-7q47), three tests wait out an explicit 1 s lock limit that their assertions are tied to (f-5s0a), and `ClusterCutoverTest.java:146` stops members newest first without the shared helper (f-kygp).

@@ -68,3 +68,17 @@ Corrections to `known-flakes.md`, found in CI history:
 - The mcp module's tests that build a stdio server: they end before the clash, and none has stalled since 2026-11-06.
 - Running the link scans in one JVM: 370.
 - A fix for the 404. This task makes the next one explain itself; the row stays `open`.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `feac141d`, verified at `378c4ede`. The two stdio tests pipe `System.in` and assert that the guard thread ends, the link log scan uses letter-only subject ids, a Tomcat context that did not start fails set-up with its cause, and a failed build job uploads `logs/*.log`. No main source file changed.
+
+**Verification.** A full `verify` at `378c4ede` in four parts: 6,599 tests, 0 failed, 3 skipped. There was one fix round: the first review found that AC4 (`target/`) contradicted `docs/conventions.md` and that CI kept neither folder. The owner chose `logs/` with an upload on failure (AC10). The second review was clean.
+
+**Evidence.** Five runs of the module in a row had no `exit has elapsed 30 seconds` line; before the fix the stdio run logged it. In a scratch copy, a `LOG.info` of the subject key in the follow path failed `PiiLogScanTest.linkSurfaceLeaksNothingIntoTheLog`. A second listener on `::1` is not possible while Tomcat holds its port (Linux, `bindv6only=0`), so that idea does not explain the 404.
+
+**Limits.**
+
+- The upload step has not been seen working: it needs a failing CI run.
+- The 404 is not fixed and its `known-flakes.md` row stays `open`.
+- The note f-e196 says the size check on `run.tokens` proves no less than on `main`; no action.

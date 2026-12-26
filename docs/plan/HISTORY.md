@@ -17,6 +17,18 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 366: eight Hazelcast spikes run on an upgrade, weekly and at release
+Brief and Outcome: `docs/plan/tasks/retired/366-run-hazelcast-spikes-on-upgrade.md`; landed as merge `8ed9b83e`, verified at `6c5f71e8`. A plain `./mvnw verify` now skips eight of the twelve Hazelcast spikes; `upgrade-checks.yml` (weekly, by hand, and on a pull request that changes the root `pom.xml` or itself) and the release build run them. Neither the new workflow nor its weekly load-test build had run on GitHub when this was written.
+**Cost:** `Q02` stays in the plain build and asserts the Hazelcast version, so a version bump still fails a pull request and is the reminder to run the rest. A pull request that edits only a spike or `SpikePorts.java` runs none of the eight; pass `-Ddataprism.spikes=true`. `publish-central.yml` builds without the property and skips them.
+
+## 2026-12-26 — 365: the integration tests no longer read the real standard input
+Brief and Outcome: `docs/plan/tasks/retired/365-fix-the-integration-test-flakes.md`; landed as merge `feac141d`, verified at `378c4ede`. The two stdio tests no longer leave a thread on the JVM's standard input, which had cost 30 seconds in 47 of 80 sampled green CI jobs. The link log scan uses subject ids that no time can contain, writes a failing log to `logs/`, and CI uploads it (not yet seen working).
+**Cost:** The brief's AC4 said `target/`, against `docs/conventions.md`, and CI kept neither folder, so a failure would have lost the captured text again; check that evidence a test saves survives the CI job. A second listener on `::1` is impossible beside Tomcat's wildcard bind, so do not retry that explanation of the 404, which is still open.
+
+## 2026-12-26 — 363: the Hazelcast tests run in under half the time
+Brief and Outcome: `docs/plan/tasks/retired/363-remove-waits-from-hazelcast-tests.md`; landed as merge `c9636008`, verified at `2e8868e0`. The module's tests took 9:48 where they took 23:00, with the same 994 tests (measured on a loaded host).
+**Cost:** The time was waiting: a first member that lists a peer not yet up waits 1 s, stopping the oldest member first costs about 1 s of mastership claim, and tests waited out 2 s and 5 s production limits. Start the first member alone and stop the newest first. Do not shorten the limit in the held-write tests: it times out the `publishNow` meant to succeed or empties the under-3 s assertion, so start the held write off the test thread. The target of fewer than 10 claim lines needed files outside `Owns`; the owner accepted 18.
+
 ## 2026-12-26 — 362: a server with a connected MCP client stops at once
 Brief and Outcome: `docs/plan/tasks/retired/362-stop-fast-with-a-connected-client.md`; landed as merge `120e5a02`, verified at `3a06ef8a`. A server with an MCP client connected now stops in 10 to 14 ms instead of 30,053 ms, after letting running calls finish. An application that declares its own `dataPrismMcpServlet` still waits out the phase timeout (f-h7vd), and a call longer than 10 s can still be cut by `docker stop`.
 **Cost:** Closing the transport earlier is not enough, because closing a session closes response streams too and would cut calls in flight; count the requests in `HttpInboundGuard` and close when only listening streams are left. Do not count every request that stays open as a call: the first build counted the stream a `HEAD` request opens, and the 30 s wait came back. Only an asynchronous `POST` is a running call. The lifecycle is the servlet registration itself, because a new bean changes the bean inventories.

@@ -7,7 +7,9 @@ import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.EntryProcessor;
 import com.hazelcast.map.IMap;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +22,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * Question 4: can {@code java-serialization-filter} with {@code defaults-disabled} and an allowlist of String,
  * Integer and Boolean run every operation Data Prism uses, and what fails when a class is not listed?
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q04SerializationFilterSpikeTest {
 
     /** Mirrors the shape of Data Prism's entry processors: a Serializable record of Strings and a long. */

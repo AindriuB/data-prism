@@ -57,9 +57,7 @@ class ClusterLockTimeoutTest {
     @AfterEach
     void stop() {
         caller.shutdownNow();
-        for (PrivacyCluster member : members) {
-            member.close();
-        }
+        TestMembers.close(members);
     }
 
     private interface Call {

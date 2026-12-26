@@ -142,6 +142,6 @@
  *
  * <p>So {@code ManagementCenterConfig.trustedInterfaces} is the OSS switch that stops these messages. It is
  * address-based and so as strong as the network path; it is not tested here whether it covers every MC message
- * type, only change-state. Data Prism does not set it today.
+ * type, only change-state. Data Prism sets it, to an address no client can have ({@code PrivacyCluster}).
  */
 package io.github.aindriub.dataprism.hazelcast.spike;

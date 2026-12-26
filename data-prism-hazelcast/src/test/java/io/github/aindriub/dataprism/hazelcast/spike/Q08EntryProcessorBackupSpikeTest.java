@@ -8,7 +8,9 @@ import com.hazelcast.map.ExtendedMapEntry;
 import com.hazelcast.map.IMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * every run on every member. The backup is read by killing the primary and reading from the survivor, which
  * promotes its backup.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q08EntryProcessorBackupSpikeTest {
 
     static final AtomicInteger PROCESS_RUNS = new AtomicInteger();
