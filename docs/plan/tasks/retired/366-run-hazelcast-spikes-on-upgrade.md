@@ -65,3 +65,18 @@ Line numbers are at 8427d32d.
 - A required check for the new workflow, and any change to `ci-gate`.
 - Making the spikes faster, or deleting one.
 - `publish-central.yml`: 347 owns it. If the release run there also builds the tests, say so in the Outcome.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `8ed9b83e`, verified at `6c5f71e8`. The eight spikes Q03, Q04, Q06, Q08, Q09, Q10, Q11 and Q13 now need `-Ddataprism.spikes=true`, which the new `upgrade-checks.yml` and `release.yml` set. A plain run of the spike classes is 12 passed and 39 skipped; with the property it is 51 passed.
+
+**Verification.** A full `verify` at `6c5f71e8` in four parts: 6,596 tests, 0 failed, 42 skipped, of which 39 are the eight spike classes. The code review was clean in the first round.
+
+**Evidence** (AC7). In a scratch copy with `hazelcast.version` 5.5.0, `Q02LogLineSpikeTest.aLogLineCarriesTheAddressThenTheClusterNameThenTheVersionEachInBrackets` fails in the plain build.
+
+**Limits.**
+
+- `upgrade-checks.yml` has not run on GitHub yet. The pull request that records this is its first run, for the spikes only. The weekly load-test job has not run anywhere.
+- `publish-central.yml` also builds the tests, without the property, so it skips the eight; 347 owns that file. Its publish job needs the GitHub release that `release.yml` creates, so a spike failure there still blocks a publish.
+- f-4rmk (P3): `CONTRIBUTING.md:76` and the header of `upgrade-checks.yml` overstate why the checks run; they also run weekly.
+- f-nykj: a pull request that edits only a spike class or its helpers compiles the eight and runs none of them.

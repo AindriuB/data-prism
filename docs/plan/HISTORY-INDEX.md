@@ -23,6 +23,9 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-26 | 366 | `## 2026-12-26 — 366: eight Hazelcast spikes run on an upgrade, weekly and at release` |
+| 2026-12-26 | 365 | `## 2026-12-26 — 365: the integration tests no longer read the real standard input` |
+| 2026-12-26 | 363 | `## 2026-12-26 — 363: the Hazelcast tests run in under half the time` |
 | 2026-12-26 | 362 | `## 2026-12-26 — 362: a server with a connected MCP client stops at once` |
 | 2026-12-26 | 361 | `## 2026-12-26 — 361: end-to-end tests compare the pseudonym across scopes` |
 | 2026-12-26 | 360 | `## 2026-12-26 — 360: the build fails when anything but the fan-out calls a source` |

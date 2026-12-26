@@ -58,6 +58,7 @@ Line numbers are at 8427d32d; 363 moves them.
 - Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
 - Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
 - Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+- Since 366 the eight spikes are skipped unless `-Ddataprism.spikes=true` is set, and the checks above do not set it. A change to `SpikePorts.java` needs a spike run with it: add `-Dtest=*SpikeTest -Ddataprism.spikes=true`.
 
 ## For the record of this task
 Corrections to `known-flakes.md`, found in CI history:

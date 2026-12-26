@@ -39,7 +39,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 
 
-### Open work and execution state (updated 2026-12-25)
+### Open work and execution state (updated 2026-12-26)
 
 0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
@@ -58,7 +58,6 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| T, first | 363, 365, 366 |
 | 1 | 336, 338, 350, 364 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
@@ -77,15 +76,20 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
-From a review of all 491 test classes. Wave T runs before wave 1 and started 2026-12-26 (owner); 360 to 362 landed; 363, 365, 366 are left.
+From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26. Wave 1 is next and starts only on the owner's word.
 
 - Privacy and audit: 367, 368.
-- Flakes: 364, 365. 322 is split; only its guard and load-test rows remain.
-- Speed: 363, 366 (eight spikes leave the pull request build), 369 to 372.
+- Flakes: 364. 322 is split; only its guard and load-test rows remain.
+- Speed: 369 to 372.
 - 369 merges before 341 starts: both edit `SourceFanOut.java`.
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
 - 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).
 - Owner: a stop grace period in the compose and Kubernetes files; a call can outlast `docker stop`'s 10 s.
+- 363: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` should stop the newest member first.
+- 366 f-4rmk (P3): `CONTRIBUTING.md:76` and the `upgrade-checks.yml` header overstate why the checks run; they also run weekly.
+- 366: `publish-central.yml` (347's file) builds without `-Ddataprism.spikes=true`, so it skips the eight; `release.yml` runs them first and blocks the publish.
+- 366 f-nykj: 364's spike runs need `-Ddataprism.spikes=true`.
+- 319-3 (P3, review of PR 319): `StopWithConnectedClientTest.java:154` bounds a stop of about 6.1 s at 7.5 s; a slow runner can fail correct code.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -464,7 +468,6 @@ Findings of 277:
 - f-d5ch (P3): the starter's `package-info.java` lists what the starter pulls in and omits `data-prism-connectors-rest`. It ships in the published javadoc jar.
 - f-13sk (NOTE): the comment at `IdentityResolverGuardStartupTest.java:104` says the starter does not know `config-location`, which 277 makes untrue.
 - f-q3nz (NOTE): the YAML-only test (`EmbeddedJsonSourcesHttpTest.java:71`) checks only the raw name for absence; asserting the raw upstream id `J-1` absent as well would cover every sensitive fixture value.
-- Run `StdioCatalogToolsTest` and `StdioProductionProfileTest` in a child process, not in the Surefire JVM (links to 237-7); see the first entry in `known-flakes.md`.
 
 Still open from 273 and listed below: f-0b5z (before the 0.9.0 freeze) and f-3cra. Task 276's two Owns gaps (`JsonSourcesPropertiesTest`, `ArchitectureTest.java`) were settled in its brief on 2026-12-17.
 
