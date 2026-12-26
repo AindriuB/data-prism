@@ -81,7 +81,7 @@ public final class LinkCodec {
 
     // ---- seal ----
 
-    /** The link, or empty when the chained key is over 256 bytes or the encoding exceeds {@code maxLength}. */
+    /** The link, or empty when {@link #sealDetailed} omits it. */
     public Optional<SealedLink> seal(LinkPayload payload, LinkBinding binding) {
         return sealDetailed(payload, binding) instanceof SealResult.Issued issued
                 ? Optional.of(issued.link())
@@ -95,11 +95,21 @@ public final class LinkCodec {
         if (!binding.withinBounds()) {
             return new SealResult.Omitted(SealResult.OmitReason.BINDING_TOO_LONG);
         }
-        if (payload instanceof FollowPayload follow
-                && follow.target().getBytes(StandardCharsets.UTF_8).length > LinkLayout.MAX_TARGET) {
+        String target = switch (payload) {
+            case FollowPayload follow -> follow.target();
+            case CollectionPagePayload slice -> slice.target();
+            case CatalogPagePayload page -> "";
+        };
+        byte[] targetBytes = target.getBytes(StandardCharsets.UTF_8);
+        if (targetBytes.length > LinkLayout.MAX_TARGET) {
             return new SealResult.Omitted(SealResult.OmitReason.TARGET_TOO_LONG);
         }
-        if (payload instanceof FollowPayload follow && follow.chainedKey().length > LinkLayout.MAX_CHAINED_KEY) {
+        int keyLength = switch (payload) {
+            case FollowPayload follow -> follow.chainedKey().length;
+            case CollectionPagePayload slice -> slice.key().length;
+            case CatalogPagePayload page -> 0;
+        };
+        if (keyLength > LinkLayout.MAX_CHAINED_KEY) {
             return new SealResult.Omitted(SealResult.OmitReason.KEY_TOO_LONG);
         }
         Instant now = clock.instant();
@@ -108,8 +118,6 @@ public final class LinkCodec {
             return new SealResult.Omitted(SealResult.OmitReason.ALREADY_EXPIRED);
         }
         long expirySeconds = expiry.getEpochSecond();
-        String target = payload instanceof FollowPayload follow ? follow.target() : "";
-        byte[] targetBytes = target.getBytes(StandardCharsets.UTF_8);
         byte[] keyIdBytes = settings.keyId().getBytes(StandardCharsets.US_ASCII);
         LinkRelation relation = payload.relation();
 
@@ -138,8 +146,7 @@ public final class LinkCodec {
         out.writeBytes(nonce);
         out.writeBytes(ciphertext);
         String token = ENCODER.encodeToString(out.toByteArray());
-        // Defensive: unreachable at legal settings, because the maxLength floor equals the worst-case follow
-        // link. Kept so that a layout change can never issue an over-length link (fail closed).
+        // The maxLength floor holds the worst-case follow link, not the worst-case collection page link.
         if (token.length() > settings.maxLength()) {
             return new SealResult.Omitted(SealResult.OmitReason.TOO_LONG);
         }
@@ -214,7 +221,7 @@ public final class LinkCodec {
                 || !now.isBefore(binding.tokenExpiry());
         LinkRelation relation = LinkRelation.fromCode(header.relationCode);
         boolean relationAccepted = relation != null && accepted.contains(relation)
-                && relation != LinkRelation.COLLECTION_PAGE && relation != LinkRelation.GROUP;
+                && relation != LinkRelation.GROUP;
         LinkPayload payload = authenticated ? decodePayload(plain, relation, header) : null;
         boolean parsed = !authenticated || payload != null;
         boolean future = payload != null
@@ -380,11 +387,7 @@ public final class LinkCodec {
             case FollowPayload follow -> {
                 writeText(out, follow.keyNamespace());
                 writeText(out, follow.resolverName().orElse(""));
-                byte[] key = follow.chainedKey();
-                out.write(key.length >>> 8);
-                out.write(key.length);
-                out.writeBytes(key);
-                out.writeBytes(new byte[LinkLayout.paddedLength(key.length) - key.length]);
+                writeKey(out, follow.chainedKey());
             }
             case CatalogPagePayload page -> {
                 writeText(out, page.entityTypeFilter().orElse(""));
@@ -395,8 +398,26 @@ public final class LinkCodec {
                 writeText(out, page.lastLabel());
                 out.writeBytes(page.catalogTag());
             }
+            case CollectionPagePayload slice -> {
+                writeText(out, slice.entityType());
+                writeText(out, slice.keyNamespace());
+                writeKey(out, slice.key());
+                writeText(out, slice.collectionPath());
+                out.writeBytes(ByteBuffer.allocate(LinkLayout.OFFSET_BYTES).putInt(slice.offset()).array());
+                out.writeBytes(slice.boundaryFingerprint());
+                out.write(slice.pageRecords() >>> 8);
+                out.write(slice.pageRecords());
+            }
         }
         return out.toByteArray();
+    }
+
+    /** A two-byte length, the key and zero padding to the 64-byte bucket. */
+    private static void writeKey(ByteArrayOutputStream out, byte[] key) {
+        out.write(key.length >>> 8);
+        out.write(key.length);
+        out.writeBytes(key);
+        out.writeBytes(new byte[LinkLayout.paddedLength(key.length) - key.length]);
     }
 
     private static void writeText(ByteArrayOutputStream out, String value) {
@@ -423,19 +444,9 @@ public final class LinkCodec {
                 case DIRECT, TRANSLATED -> {
                     String namespace = readText(in, LinkLayout.MAX_NAMESPACE);
                     String resolver = readText(in, LinkLayout.MAX_RESOLVER);
-                    int length = in.getShort() & 0xFFFF;
-                    int padded = LinkLayout.paddedLength(length);
-                    if (length < 1 || length > LinkLayout.MAX_CHAINED_KEY || in.remaining() != padded) {
+                    byte[] key = readKey(in);
+                    if (in.hasRemaining()) {
                         return null;
-                    }
-                    byte[] key = new byte[length];
-                    in.get(key);
-                    byte[] padding = new byte[padded - length];
-                    in.get(padding);
-                    for (byte b : padding) {
-                        if (b != 0) {
-                            return null;
-                        }
                     }
                     payload = new FollowPayload(linkId, issued, namespace,
                             resolver.isEmpty() ? Optional.empty() : Optional.of(resolver), key,
@@ -457,6 +468,22 @@ public final class LinkCodec {
                             namespace.isEmpty() ? Optional.empty() : Optional.of(namespace),
                             kind, pageSize, last, tag);
                 }
+                case COLLECTION_PAGE -> {
+                    String entityType = readText(in, LinkLayout.MAX_ENTITY_TYPE);
+                    String namespace = readText(in, LinkLayout.MAX_NAMESPACE);
+                    byte[] key = readKey(in);
+                    String path = readText(in, LinkLayout.MAX_PATH);
+                    int offset = in.getInt();
+                    byte[] boundary = new byte[LinkLayout.FINGERPRINT_BYTES];
+                    in.get(boundary);
+                    int pageRecords = in.getShort() & 0xFFFF;
+                    if (in.hasRemaining()) {
+                        return null;
+                    }
+                    payload = new CollectionPagePayload(linkId, issued,
+                            new String(header.targetBytes, StandardCharsets.UTF_8), entityType, key, namespace,
+                            path, offset, boundary, pageRecords);
+                }
                 default -> {
                     return null;
                 }
@@ -465,6 +492,24 @@ public final class LinkCodec {
         } catch (RuntimeException malformed) {
             return null;
         }
+    }
+
+    /** A padded key of 1 to 256 bytes; throws when the length or the padding is wrong. */
+    private static byte[] readKey(ByteBuffer in) {
+        int length = in.getShort() & 0xFFFF;
+        if (length < 1 || length > LinkLayout.MAX_CHAINED_KEY) {
+            throw new IllegalArgumentException("key length");
+        }
+        byte[] key = new byte[length];
+        in.get(key);
+        byte[] padding = new byte[LinkLayout.paddedLength(length) - length];
+        in.get(padding);
+        for (byte b : padding) {
+            if (b != 0) {
+                throw new IllegalArgumentException("padding");
+            }
+        }
+        return key;
     }
 
     private static String readText(ByteBuffer in, int max) {

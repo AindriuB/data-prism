@@ -61,6 +61,15 @@ final class LinkVectors {
         return Arrays.copyOf(hmac(key, prefixedAll(ascii("dataprism/link/v1/fingerprint"), value)), 12);
     }
 
+    /** HMAC(fingerprint key, prefixed(label) || record), first 12 bytes: the record is last, so unprefixed. */
+    static byte[] recordFingerprint(byte[] master, String scope, byte[] record) throws Exception {
+        byte[] key = derive(master, "dataprism/link/v1/fingerprint", scope);
+        ByteArrayOutputStream message = new ByteArrayOutputStream();
+        prefixed(message, ascii("dataprism/link/v1/record-fingerprint"));
+        message.writeBytes(record);
+        return Arrays.copyOf(hmac(key, message.toByteArray()), 12);
+    }
+
     /** HMAC(fingerprint key, prefixed(label) || prefixed(each label)), first 16 bytes. */
     static byte[] catalogTag(byte[] master, String scope, java.util.List<String> labels) throws Exception {
         byte[] key = derive(master, "dataprism/link/v1/fingerprint", scope);

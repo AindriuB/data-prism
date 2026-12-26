@@ -17,6 +17,9 @@ final class LinkLayout {
     static final int MAX_RESOLVER = 32;
     static final int MAX_ENTITY_TYPE = 64;
     static final int MAX_LABEL = 64;
+    static final int MAX_PATH = 64;
+    static final int OFFSET_BYTES = 4;
+    static final int PAGE_RECORDS_BYTES = 2;
     static final int EXPIRY_BYTES = 8;
     static final int NONCE_BYTES = 12;
     static final int TAG_BYTES = 16;
@@ -65,6 +68,11 @@ final class LinkLayout {
                 + CATALOG_TAG_BYTES;
     }
 
+    static int collectionPayloadBytes(int entityType, int namespace, int key, int path) {
+        return LINK_ID_BYTES + ISSUE_BYTES + 1 + 1 + entityType + 1 + namespace + 2 + paddedLength(key) + 1 + path
+                + OFFSET_BYTES + FINGERPRINT_BYTES + PAGE_RECORDS_BYTES;
+    }
+
     static int paddedLength(int length) {
         return ((length + PAD_BUCKET - 1) / PAD_BUCKET) * PAD_BUCKET;
     }
@@ -72,6 +80,11 @@ final class LinkLayout {
     static int worstCaseFollowChars() {
         return base64Length(headerBytes(MAX_KEY_ID, MAX_TARGET)
                 + followPayloadBytes(MAX_NAMESPACE, MAX_RESOLVER, MAX_CHAINED_KEY) + TAG_BYTES);
+    }
+
+    static int worstCaseCollectionPageBytes() {
+        return headerBytes(MAX_KEY_ID, MAX_TARGET)
+                + collectionPayloadBytes(MAX_ENTITY_TYPE, MAX_NAMESPACE, MAX_CHAINED_KEY, MAX_PATH) + TAG_BYTES;
     }
 
     static int worstCasePageChars() {
