@@ -42,7 +42,7 @@ class ClusterCutoverTest {
         var join = config.getNetworkConfig().getJoin();
         join.getMulticastConfig().setEnabled(false);
         join.getAutoDetectionConfig().setEnabled(false);
-        join.getTcpIpConfig().setEnabled(true).addMember("127.0.0.1:" + newPort);
+        join.getTcpIpConfig().setEnabled(true).addMember("127.0.0.1:" + oldPort);
         config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
         config.setProperty("hazelcast.socket.bind.any", "false");
         old = Hazelcast.newHazelcastInstance(config);
@@ -53,9 +53,14 @@ class ClusterCutoverTest {
         old.getLifecycleService().terminate();
     }
 
+    /** Both ports while the old member runs; once it is stopped, only the new member's own. */
+    private List<String> peersOfTheNewMember() {
+        return TestMembers.reachable(newPort, List.of("127.0.0.1:" + oldPort, "127.0.0.1:" + newPort));
+    }
+
     private PrivacyCluster startNewMember() {
         return PrivacyCluster.embedded(ClusterMembership
-                .tcpIp(cluster, List.of("127.0.0.1:" + oldPort, "127.0.0.1:" + newPort)).withPort(newPort)
+                .tcpIp(cluster, peersOfTheNewMember()).withPort(newPort)
                 .withInterface("127.0.0.1"), false, OptionalInt.empty(), PendingSweeper.DEFAULT_INTERVAL,
                         TestMembers.KEYS, TestMembers.TRUSTED);
     }
@@ -128,7 +133,7 @@ class ClusterCutoverTest {
         old.getMap("dataprism.callerrate").put("caller" + NUL + "1", "7");
         // A hardened member, so that nothing but the old state can refuse it.
         Config config = PrivacyCluster.configure(ClusterMembership
-                .tcpIp(cluster, List.of("127.0.0.1:" + oldPort, "127.0.0.1:" + newPort)).withPort(newPort)
+                .tcpIp(cluster, peersOfTheNewMember()).withPort(newPort)
                 .withInterface("127.0.0.1").toConfig());
         HazelcastInstance supplied = Hazelcast.newHazelcastInstance(config);
         try {
@@ -162,24 +167,22 @@ class ClusterCutoverTest {
         HazelcastInstance late = null;
         HazelcastInstance trigger = null;
         try (PrivacyCluster running = startNewMember()) {
-            assertThat(running.legacyEntries()).isZero();
-            late = rawMember(FreePorts.consecutive(1));
-            assertThat(await(30, () -> running.instance().getCluster().getMembers().size() == 2)).isTrue();
-            late.getMap("dataprism.budget").put("scope-a" + NUL + "subject-a", 3);
-            // The next membership change re-runs the check, off the listener thread.
-            trigger = rawMember(FreePorts.consecutive(1));
-            assertThat(await(30, () -> running.legacyEntries() > 0)).as("legacy entries counted").isTrue();
-            // A running member is never shut down by what it finds: it keeps serving its own maps.
-            assertThat(running.instance().getLifecycleService().isRunning()).isTrue();
-            running.instance().<String, String>getMap(PrivacyCluster.CALLER_RATE_MAP).put("k", "v");
-            assertThat(running.instance().<String, String>getMap(PrivacyCluster.CALLER_RATE_MAP).get("k"))
-                    .isEqualTo("v");
-        } finally {
-            if (trigger != null) {
-                trigger.getLifecycleService().terminate();
-            }
-            if (late != null) {
-                late.getLifecycleService().terminate();
+            try {
+                assertThat(running.legacyEntries()).isZero();
+                late = rawMember(FreePorts.consecutive(1));
+                assertThat(await(30, () -> running.instance().getCluster().getMembers().size() == 2)).isTrue();
+                late.getMap("dataprism.budget").put("scope-a" + NUL + "subject-a", 3);
+                // The next membership change re-runs the check, off the listener thread.
+                trigger = rawMember(FreePorts.consecutive(1));
+                assertThat(await(30, () -> running.legacyEntries() > 0)).as("legacy entries counted").isTrue();
+                // A running member is never shut down by what it finds: it keeps serving its own maps.
+                assertThat(running.instance().getLifecycleService().isRunning()).isTrue();
+                running.instance().<String, String>getMap(PrivacyCluster.CALLER_RATE_MAP).put("k", "v");
+                assertThat(running.instance().<String, String>getMap(PrivacyCluster.CALLER_RATE_MAP).get("k"))
+                        .isEqualTo("v");
+            } finally {
+                TestMembers.closeNewestFirst(List.of(running), java.util.Arrays.asList(late, trigger),
+                        instance -> instance.getLifecycleService().terminate());
             }
         }
     }
@@ -190,18 +193,16 @@ class ClusterCutoverTest {
         HazelcastInstance late = null;
         HazelcastInstance trigger = null;
         try (PrivacyCluster running = startNewMember()) {
-            assertThat(running.legacyEntries()).isZero();
-            late = rawMember(FreePorts.consecutive(1));
-            assertThat(await(30, () -> running.instance().getCluster().getMembers().size() == 2)).isTrue();
-            late.getMap(PrivacyCluster.OVERSIGHT_MAP).put("CASE-A" + NUL + "paused", Boolean.TRUE);
-            trigger = rawMember(FreePorts.consecutive(1));
-            assertThat(await(30, () -> running.legacyEntries() > 0)).as("raw NUL pause counted").isTrue();
-        } finally {
-            if (trigger != null) {
-                trigger.getLifecycleService().terminate();
-            }
-            if (late != null) {
-                late.getLifecycleService().terminate();
+            try {
+                assertThat(running.legacyEntries()).isZero();
+                late = rawMember(FreePorts.consecutive(1));
+                assertThat(await(30, () -> running.instance().getCluster().getMembers().size() == 2)).isTrue();
+                late.getMap(PrivacyCluster.OVERSIGHT_MAP).put("CASE-A" + NUL + "paused", Boolean.TRUE);
+                trigger = rawMember(FreePorts.consecutive(1));
+                assertThat(await(30, () -> running.legacyEntries() > 0)).as("raw NUL pause counted").isTrue();
+            } finally {
+                TestMembers.closeNewestFirst(List.of(running), java.util.Arrays.asList(late, trigger),
+                        instance -> instance.getLifecycleService().terminate());
             }
         }
     }
@@ -210,44 +211,47 @@ class ClusterCutoverTest {
     void aStalledLegacyCheckIsInterruptedAtTheLimitAndNeverHoldsUpTheNextJoin() throws Exception {
         List<HazelcastInstance> joiners = new java.util.ArrayList<>();
         try (PrivacyCluster running = startNewMember()) {
-            running.legacyCheckLimit = java.time.Duration.ofMillis(500);
-            java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
-            java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
-            running.legacyProbe = instance -> {
-                started.countDown();
-                try {
-                    new java.util.concurrent.CountDownLatch(1).await();
-                } catch (InterruptedException atTheLimit) {
-                    interrupted.countDown();
-                }
-                return java.util.Map.of();
-            };
-            joiners.add(rawMember(FreePorts.consecutive(1)));
-            assertThat(started.await(30, TimeUnit.SECONDS)).isTrue();
-            assertThat(interrupted.await(15, TimeUnit.SECONDS)).as("the stalled check was interrupted").isTrue();
-
-            // A check that ignores its interrupt cannot be freed; the next join's check must still run.
-            java.util.concurrent.CountDownLatch stuck = new java.util.concurrent.CountDownLatch(1);
-            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-            running.legacyProbe = instance -> {
-                stuck.countDown();
-                while (true) {
+            try {
+                running.legacyCheckLimit = java.time.Duration.ofMillis(500);
+                java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.CountDownLatch interrupted = new java.util.concurrent.CountDownLatch(1);
+                running.legacyProbe = instance -> {
+                    started.countDown();
                     try {
-                        release.await();
-                        return java.util.Map.of();
-                    } catch (InterruptedException ignored) {
-                        // keeps waiting
+                        new java.util.concurrent.CountDownLatch(1).await();
+                    } catch (InterruptedException atTheLimit) {
+                        interrupted.countDown();
                     }
-                }
-            };
-            joiners.add(rawMember(FreePorts.consecutive(1)));
-            assertThat(stuck.await(30, TimeUnit.SECONDS)).isTrue();
-            running.legacyProbe = instance -> java.util.Map.of("dataprism.budget", 7);
-            joiners.add(rawMember(FreePorts.consecutive(1)));
-            assertThat(await(30, () -> running.legacyEntries() == 7)).as("the later check ran").isTrue();
-            release.countDown();
-        } finally {
-            joiners.forEach(j -> j.getLifecycleService().terminate());
+                    return java.util.Map.of();
+                };
+                joiners.add(rawMember(FreePorts.consecutive(1)));
+                assertThat(started.await(30, TimeUnit.SECONDS)).isTrue();
+                assertThat(interrupted.await(15, TimeUnit.SECONDS)).as("the stalled check was interrupted").isTrue();
+
+                // A check that ignores its interrupt cannot be freed; the next join's check must still run.
+                java.util.concurrent.CountDownLatch stuck = new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+                running.legacyProbe = instance -> {
+                    stuck.countDown();
+                    while (true) {
+                        try {
+                            release.await();
+                            return java.util.Map.of();
+                        } catch (InterruptedException ignored) {
+                            // keeps waiting
+                        }
+                    }
+                };
+                joiners.add(rawMember(FreePorts.consecutive(1)));
+                assertThat(stuck.await(30, TimeUnit.SECONDS)).isTrue();
+                running.legacyProbe = instance -> java.util.Map.of("dataprism.budget", 7);
+                joiners.add(rawMember(FreePorts.consecutive(1)));
+                assertThat(await(30, () -> running.legacyEntries() == 7)).as("the later check ran").isTrue();
+                release.countDown();
+            } finally {
+                TestMembers.closeNewestFirst(List.of(running), joiners,
+                        instance -> instance.getLifecycleService().terminate());
+            }
         }
     }
 

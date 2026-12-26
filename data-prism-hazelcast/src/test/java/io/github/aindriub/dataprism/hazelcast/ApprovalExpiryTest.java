@@ -30,9 +30,7 @@ class ApprovalExpiryTest {
 
     @AfterEach
     void stop() {
-        for (PrivacyCluster member : members) {
-            member.close();
-        }
+        TestMembers.close(members);
     }
 
     private ApprovalRequest pending(String id, Instant now) {

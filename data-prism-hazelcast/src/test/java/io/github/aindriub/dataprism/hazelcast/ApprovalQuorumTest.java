@@ -21,11 +21,7 @@ class ApprovalQuorumTest {
 
     @AfterEach
     void stop() {
-        for (PrivacyCluster m : members) {
-            if (m.instance().getLifecycleService().isRunning()) {
-                m.close();
-            }
-        }
+        TestMembers.close(members);
     }
 
     @Test

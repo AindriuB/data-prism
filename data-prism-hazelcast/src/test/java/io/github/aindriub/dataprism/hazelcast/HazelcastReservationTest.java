@@ -56,9 +56,7 @@ class HazelcastReservationTest {
 
     @AfterEach
     void stop() {
-        for (PrivacyCluster member : members) {
-            member.close();
-        }
+        TestMembers.close(members);
     }
 
     /** The key the scope total is stored under, and the key of the scope's lock. */

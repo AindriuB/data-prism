@@ -9,6 +9,7 @@ import com.hazelcast.map.EntryProcessor;
 import com.hazelcast.map.IMap;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.hazelcast.FreePorts;
+import io.github.aindriub.dataprism.hazelcast.TestMembers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class SealedWritesTest {
         int second = first + 1;
         String name = "sealed-writes-" + System.nanoTime();
         List<String> both = List.of("127.0.0.1:" + first, "127.0.0.1:" + second);
-        caller = Hazelcast.newHazelcastInstance(config(name, first, both));
+        caller = Hazelcast.newHazelcastInstance(config(name, first, List.of("127.0.0.1:" + first)));
         owner = Hazelcast.newHazelcastInstance(config(name, second, both));
         assertThat(await(20, () -> caller.getCluster().getMembers().size() == 2)).isTrue();
         assertThat(await(30, () -> caller.getPartitionService().isClusterSafe()
@@ -69,15 +70,8 @@ class SealedWritesTest {
     @AfterEach
     void stop() {
         release.countDown();
-        for (HazelcastInstance instance : new HazelcastInstance[]{owner, caller}) {
-            if (instance != null) {
-                try {
-                    instance.getLifecycleService().terminate();
-                } catch (RuntimeException ignored) {
-                    // best effort
-                }
-            }
-        }
+        TestMembers.closeNewestFirst(List.of(), java.util.Arrays.asList(caller, owner),
+                instance -> instance.getLifecycleService().terminate());
     }
 
     @Test
