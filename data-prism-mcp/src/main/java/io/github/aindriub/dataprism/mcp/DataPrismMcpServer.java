@@ -286,7 +286,7 @@ public final class DataPrismMcpServer {
         McpSyncServer server = syncServer(wiring, transport);
 
         HttpTransport http = new HttpTransport(server, transport);
-        GUARD_MAPPERS.put(transport, contentFree);
+        GUARDS.put(transport, new Guard(contentFree, new HttpInboundGuard.Gate()));
         return http;
     }
 
@@ -373,19 +373,35 @@ public final class DataPrismMcpServer {
          * Each call returns a new wrapper over the same provider; mount one.
          */
         public HttpServlet servlet() {
-            McpJsonMapper mapper = GUARD_MAPPERS.get(transportProvider);
-            if (mapper == null) {
+            Guard guard = GUARDS.get(transportProvider);
+            if (guard == null) {
                 throw new IllegalStateException("not built by DataPrismMcpServer.streamableHttp: build the transport with it; a directly mounted transportProvider() is unguarded");
             }
-            return new HttpInboundGuard(transportProvider, mapper, HttpInboundGuard.SDK_REQUEST_MAX_SIZE);
+            return new HttpInboundGuard(transportProvider, guard.mapper(), HttpInboundGuard.SDK_REQUEST_MAX_SIZE,
+                    guard.gate());
+        }
+
+        /**
+         * For a stop: from now on {@link #servlet()} refuses every request, and {@code onIdle} runs once no
+         * request but a listening stream is left in it, at once if none is. It runs on the caller's thread or
+         * on that of the last request to end. Closing the transport before then would cut the calls in flight.
+         * On a transport not built by {@code DataPrismMcpServer.streamableHttp} this does nothing.
+         */
+        public void refuseAndAwaitIdle(Runnable onIdle) {
+            Guard guard = GUARDS.get(transportProvider);
+            if (guard != null) {
+                guard.gate().stop(onIdle);
+            }
         }
     }
 
+    private record Guard(McpJsonMapper mapper, HttpInboundGuard.Gate gate) { }
+
     /**
-     * The mapper each HTTP provider was given, by provider identity and weakly keyed, since the provider
-     * does not expose it and the record's components do not change.
+     * The mapper each HTTP provider was given and its request gate, by provider identity and weakly keyed,
+     * since the provider exposes neither and the record's components do not change.
      */
-    private static final Map<HttpServletStreamableServerTransportProvider, McpJsonMapper> GUARD_MAPPERS =
+    private static final Map<HttpServletStreamableServerTransportProvider, Guard> GUARDS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     /** The build's {@code project.version}, from a Maven-filtered resource; {@code "unknown"} if unreadable. */
