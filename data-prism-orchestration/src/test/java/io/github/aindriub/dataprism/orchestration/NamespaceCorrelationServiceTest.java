@@ -308,6 +308,8 @@ class NamespaceCorrelationServiceTest {
                 .isEqualTo(ConsistencyFinding.Kind.INCONSISTENT);
         assertThat(only(names("Patrick Murphy", "Bea Holt"), names("P. Murphy")).kind())
                 .isEqualTo(ConsistencyFinding.Kind.INCONSISTENT);
+        assertThat(only(names("Patrick Murphy"), names("Patrick Murphy", "P. Murphy")).kind())
+                .isEqualTo(ConsistencyFinding.Kind.PARTIAL_OVERLAP);
     }
 
     @Test

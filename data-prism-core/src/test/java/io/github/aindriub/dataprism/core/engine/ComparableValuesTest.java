@@ -103,6 +103,19 @@ class ComparableValuesTest {
             Object amount) {
     }
 
+    @LlmExposedModel
+    record Household(
+            @InternalIdentifier String id,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.REDACT) Guarantor guarantor,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.ADDRESS,
+                    suggestedAction = PrivacyAction.REDACT) Address home,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.ADDRESS,
+                    suggestedAction = PrivacyAction.REDACT) List<Address> previous,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.REDACT) List<String> names) {
+    }
+
     @SensitiveObject
     record Chain(
             @NonSensitive(reason = "reviewed") String note,
@@ -304,6 +317,17 @@ class ComparableValuesTest {
 
         assertThat(fields).extracting(FieldMetadata::fieldName)
                 .containsExactly("customerId", "guarantorId", "holder");
+    }
+
+    @Test
+    void aRootFieldTheWalkDescendsIntoIsNotOneOfThem() {
+        var fields = ComparableValues.ownRootFields(
+                () -> json("""
+                        {'id':'C-1','guarantor':{'id':'G-9','name':'Bea'},'home':{'street':'One Way'},
+                         'previous':[{'street':'Two Way'}],'names':['Ann','Annie']}"""),
+                Household.class, RESOLVER, Optional.empty());
+
+        assertThat(fields).extracting(FieldMetadata::fieldName).containsExactly("id", "names");
     }
 
     @Test

@@ -63,11 +63,16 @@ public final class ComparableValues {
         return out;
     }
 
-    /** The root fields that belong to the record's own subject. The tree is read only where one names a sibling. */
+    /**
+     * The root fields that belong to the record's own subject, without those whose value the walk descends into.
+     * The tree is read only where a field names a sibling or has a type the walk descends into.
+     */
     public static List<FieldMetadata> ownRootFields(Supplier<JsonNode> tree, Class<?> type,
                                                     FieldMetadataResolver resolver, Optional<String> subject) {
         List<FieldMetadata> fields = resolver.resolve(type);
-        if (fields.stream().allMatch(md -> md.subjectField().isEmpty())) {
+        Walk types = new Walk(resolver, null, new ArrayList<>());
+        if (fields.stream().allMatch(md -> md.subjectField().isEmpty()
+                && types.nested(md, 0) == null && types.nested(md, 1) == null)) {
             return fields;
         }
         JsonNode root = tree.get();
@@ -75,6 +80,7 @@ public final class ComparableValues {
         Map<String, FieldMetadata> byName = byName(fields);
         return fields.stream()
                 .filter(md -> md.subjectField().isEmpty() || walk.namesSubject(root, byName, md.subjectField()))
+                .filter(md -> !walk.descendsInto(root.get(md.fieldName()), md))
                 .toList();
     }
 
@@ -126,9 +132,8 @@ public final class ComparableValues {
         /** @param arrays how many arrays deep the value sits under its field */
         private void value(JsonNode value, FieldMetadata md, String path, int depth, boolean own, int arrays) {
             if (value.isObject()) {
-                // The scrubber has no type for an object in an array inside an array.
-                Class<?> nested = arrays > 1 ? null : SourceValues.nestedType(md, arrays == 1);
-                if (nested != null && resolver.descendable(nested)) {
+                Class<?> nested = nested(md, arrays);
+                if (nested != null) {
                     object(value, nested, path + ".", depth + 1, belongs(value, nested, own));
                 }
             } else if (value.isArray()) {
@@ -141,6 +146,31 @@ public final class ComparableValues {
             } else {
                 leaf(value, md, path, own);
             }
+        }
+
+        /** The type an object this many arrays deep is walked with; null where the walk does not descend. */
+        private Class<?> nested(FieldMetadata md, int arrays) {
+            // The scrubber has no type for an object in an array inside an array.
+            Class<?> nested = arrays > 1 ? null : SourceValues.nestedType(md, arrays == 1);
+            return nested != null && resolver.descendable(nested) ? nested : null;
+        }
+
+        /** Whether a root field's value is an object, or a list with one, that the walk descends into. */
+        private boolean descendsInto(JsonNode value, FieldMetadata md) {
+            if (value == null) {
+                return false;
+            }
+            if (value.isObject()) {
+                return nested(md, 0) != null;
+            }
+            if (value.isArray()) {
+                for (JsonNode element : value) {
+                    if (element.isObject() && nested(md, 1) != null) {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private boolean belongs(JsonNode node, Class<?> type, boolean inherited) {
