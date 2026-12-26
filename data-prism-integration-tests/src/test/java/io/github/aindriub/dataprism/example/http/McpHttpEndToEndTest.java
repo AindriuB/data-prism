@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -189,6 +190,39 @@ class McpHttpEndToEndTest {
                 .orElseThrow(() -> new AssertionError("orchestrator produced no audit event"));
     }
 
+    /** Who an answer says the person is. Each value is checked present before anything compares it. */
+    private record Identity(String subject, List<String> customerNames) {
+    }
+
+    private static Identity identity(String body) {
+        JsonNode response = JsonMapper.builder().build().readTree(body);
+        assertThat(response.path("subject").isString()).as("subject present").isTrue();
+        String subject = response.path("subject").asString();
+        assertThat(subject).startsWith("SUBJ-");
+
+        // Every source holding the name: source labels and their order are scope-local.
+        List<String> customerNames = new ArrayList<>();
+        for (JsonNode source : response.path("sources")) {
+            JsonNode name = source.path("entity").path("customerName");
+            if (name.isString()) {
+                customerNames.add(name.asString());
+            }
+        }
+        assertThat(customerNames).as("customerName present").isNotEmpty()
+                .allSatisfy(name -> assertThat(name).isNotBlank());
+        return new Identity(subject, customerNames);
+    }
+
+    private static void assertSamePerson(Identity actual, Identity expected) {
+        assertThat(actual.subject()).isEqualTo(expected.subject());
+        assertThat(actual.customerNames()).containsExactlyInAnyOrderElementsOf(expected.customerNames());
+    }
+
+    private static void assertDifferentPerson(Identity actual, Identity other) {
+        assertThat(actual.subject()).isNotEqualTo(other.subject());
+        assertThat(actual.customerNames()).doesNotContainAnyElementsOf(other.customerNames());
+    }
+
     @Test
     @DisplayName("the health probe answers without a token")
     void healthProbeIsUnauthenticated() throws Exception {
@@ -289,10 +323,12 @@ class McpHttpEndToEndTest {
         McpSyncClient first = clientWithToken(firstToken);
         McpSyncClient second = clientWithToken(secondToken);
         try {
-            String firstBody = text(callGetEntityContext(first, "123"));
-            String secondBody = text(callGetEntityContext(second, "123"));
+            Identity inFirstScope = identity(text(callGetEntityContext(first, "123")));
+            Identity inSecondScope = identity(text(callGetEntityContext(second, "123")));
+            Identity inFirstScopeAgain = identity(text(callGetEntityContext(first, "123")));
 
-            assertThat(firstBody).isNotEqualTo(secondBody);
+            assertSamePerson(inFirstScopeAgain, inFirstScope);
+            assertDifferentPerson(inSecondScope, inFirstScope);
         } finally {
             first.closeGracefully();
             second.closeGracefully();
