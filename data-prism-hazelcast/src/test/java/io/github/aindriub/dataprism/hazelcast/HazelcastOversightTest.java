@@ -100,6 +100,8 @@ class HazelcastOversightTest {
         assertThat(viaB.scopePaused("CASE-A")).isTrue();
         assertThat(viaB.snapshot().pausedTools()).containsExactly("search");
         assertThat(viaB.snapshot().pausedScopes()).containsExactly("CASE-A");
+        // B refuses a resume while A's card shows an earlier digest, so wait for the card write behind the pauses.
+        PeerCards.awaitCoverTheStoredDocument(b, a, b);
         viaB.resumeAll();
         assertThat(viaA.allPaused()).isFalse();
     }

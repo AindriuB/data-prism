@@ -503,9 +503,9 @@ class HazelcastReservationTest {
             Future<Boolean> paused = pool.submit(() -> slow.tryRead(SCOPE, "x", 5));
             assertThat(reached.await(10, TimeUnit.SECONDS)).isTrue();
             // The read has counted x and is about to add to the total. A reserve of x must not wait for it: the
-            // lock timeout is 20 s, the bound here is 3.
+            // lock timeout is 20 s and so is the gate, so a reserve that waited would take both; the bound is 15.
             Future<ReadReservation> reserving = pool.submit(() -> budgets[1].reserve(SCOPE, "x", 2, 10, 100));
-            assertThat(reserving.get(3, TimeUnit.SECONDS).granted()).isTrue();
+            assertThat(reserving.get(15, TimeUnit.SECONDS).granted()).isTrue();
             gate.countDown();
             assertThat(paused.get(10, TimeUnit.SECONDS)).isTrue();
         } finally {

@@ -9,8 +9,6 @@ import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Doc;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Id;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Target;
-import io.github.aindriub.dataprism.hazelcast.seal.Opened;
-import io.github.aindriub.dataprism.hazelcast.seal.ServingGate;
 import io.github.aindriub.dataprism.oversight.ApprovalRequest.Status;
 import com.hazelcast.map.IMap;
 import io.github.aindriub.dataprism.core.refusal.ClusterLockTimeoutException;
@@ -61,16 +59,6 @@ class KeyedScopeEndTest {
         members = TestMembers.pair(TestMembers.uniqueName("scope-end-2"), OptionalInt.empty());
     }
 
-    /** The authentic pause document now stored by the cluster of {@code on}. */
-    private static Doc document(PrivacyCluster on) {
-        String key = on.keyedNames().mapKey(PrivacyCluster.OVERSIGHT_MAP, PauseDocument.CANONICAL);
-        Object stored = on.instance().getMap(PrivacyCluster.OVERSIGHT_MAP).get(key);
-        Opened opened = IdentityMaps.sealerFor(on, PrivacyMetrics.none(), ServingGate.open())
-                .open(PrivacyCluster.OVERSIGHT_MAP, key, (String) stored);
-        assertThat(opened.outcome()).isEqualTo(Opened.Outcome.AUTHENTIC);
-        return Doc.decode(opened.plaintext());
-    }
-
     private static ScopeIdentityIndex index(PrivacyCluster on) {
         return new ScopeIdentityIndex(on, PrivacyMetrics.none(), TIMEOUT);
     }
@@ -95,30 +83,14 @@ class KeyedScopeEndTest {
     }
 
     /**
-     * Ending a scope on a member needs the member's view of every peer to cover the document it reads (R6): a peer
-     * whose card still shows an earlier digest, because its card write lags, is not covered and the pause step refuses
-     * with OVERSIGHT_UNAVAILABLE. The cards are asynchronous and real, so wait on that state, bounded and asserted:
-     * the main document and the cards of every member are ticked until the ender's completed look shows every peer at the stored digest.
+     * Ending a scope on a member needs the member's view of every peer to cover the document it reads (R6); see
+     * {@link PeerCards}.
      */
     private void awaitEveryPeerCardCoversTheStoredDocument(PrivacyCluster ender) {
         if (members.length < 2) {
             return;
         }
-        PauseDocument.Digest stored = document(ender).digest();
-        assertThat(MemberCardTest.Fixture.await(30, () -> {
-            for (int i = 0; i < members.length; i++) {
-                // The member's main document merges what is stored (its tick), then its card reports the digest.
-                Object main = members[i].instance().getUserContext()
-                        .get(HazelcastOversightState.MAIN_DOCUMENT_CONTEXT_KEY);
-                if (main instanceof PauseDocument document) {
-                    document.tick();
-                }
-                HazelcastOversightTest.tickCardsAndWait(members[i], "member " + i);
-            }
-            PauseDocument.PeerView view = MemberCards.peers(ender).snapshot();
-            return view.lookCompleted() && view.unverifiedCount() == 0 && !view.peerDigests().isEmpty()
-                    && view.peerDigests().values().stream().allMatch(stored::equals);
-        })).as("every peer card of the ender shows the stored document's digest").isTrue();
+        PeerCards.awaitCoverTheStoredDocument(ender, members);
     }
 
     private int total() {
@@ -150,7 +122,7 @@ class KeyedScopeEndTest {
         assertThat(new HazelcastOversightState(ender, TIMEOUT).scopePaused(ENDED)).isFalse();
         assertThat(new HazelcastOversightState(ender, TIMEOUT).scopePaused(KEPT)).isTrue();
         // In the document the ended scope's element is tombstoned, not deleted, and the other scope's is live.
-        Doc paused = document(ender);
+        Doc paused = PeerCards.document(ender);
         assertThat(paused.live(Target.scope(ENDED))).isEmpty();
         assertThat(paused.live(Target.scope(KEPT))).hasSize(1);
         assertThat(paused.elements().values().stream().filter(Target.scope(ENDED)::equals)).hasSize(1);

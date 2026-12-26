@@ -383,8 +383,11 @@ class ApprovalBoundedCleanupTest {
         var other = new HazelcastApprovalStore(members[1], TIMEOUT);
         store.create(request("x-1", "scope-a", "alice"), 5);
         CountDownLatch release = hold(PrivacyCluster.APPROVAL_PENDING_MAP, pendingKey());
+        // The re-creation below has to finish while the forget still waits for the held key, so it waits 20 s, not
+        // the 300 ms the other tests need it to give up after.
+        var forgetter = new HazelcastApprovalStore(members[0], Duration.ofSeconds(20), metrics);
         Future<?> forgetting = pool.submit(() -> {
-            store.forgetScope("scope-a");
+            forgetter.forgetScope("scope-a");
             return null;
         });
         IMap<String, String> approvals = members[0].instance().getMap(PrivacyCluster.APPROVAL_MAP);
