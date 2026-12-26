@@ -27,6 +27,11 @@ public record PrivacyContext(
         if (scopeId.isBlank()) {
             throw new IllegalArgumentException("scopeId must not be blank");
         }
+        // '|' separates the parts of the pseudonym HMAC input, and UTF-8 turns a lone surrogate into '?'.
+        if (scopeId.indexOf('|') >= 0
+                || scopeId.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
+            throw new IllegalArgumentException("scopeId must not contain '|' or a lone surrogate");
+        }
     }
 
     public boolean expired(Instant now) {
