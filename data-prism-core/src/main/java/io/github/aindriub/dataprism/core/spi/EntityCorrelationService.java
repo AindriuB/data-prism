@@ -3,6 +3,8 @@ package io.github.aindriub.dataprism.core.spi;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Compares what the sources said about one subject.
@@ -25,7 +27,18 @@ public interface EntityCorrelationService {
 
     List<ConsistencyFinding> correlate(List<SourceRecord> records, PrivacyContext context);
 
-    /** One source's raw record, before scrubbing. */
-    record SourceRecord(String sourceName, Object record) {
+    /**
+     * One source's raw record, before scrubbing. A reader uses {@code view} when there is one, and the record's
+     * class otherwise.
+     */
+    record SourceRecord(String sourceName, Object record, Optional<RecordView> view) {
+
+        public SourceRecord {
+            Objects.requireNonNull(view, "view");
+        }
+
+        public SourceRecord(String sourceName, Object record) {
+            this(sourceName, record, Optional.empty());
+        }
     }
 }

@@ -7,6 +7,7 @@ import io.github.aindriub.dataprism.core.spi.EntityCorrelationService;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.core.spi.RecordView;
 import io.github.aindriub.dataprism.core.engine.SourceTree;
 
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -56,9 +58,13 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
             // may see which. See SourceAliasing.
             String alias = source.sourceName();
             allSources.add(alias);
-            JsonNode tree = SourceTree.of(source.record());
+            // An engine's view wins: a record's class does not say which configured source it came from.
+            Optional<RecordView> view = source.view();
+            JsonNode tree = view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record()));
+            List<FieldMetadata> fields = view.map(RecordView::rootFields)
+                    .orElseGet(() -> resolver.resolve(source.record().getClass()));
 
-            for (FieldMetadata field : resolver.resolve(source.record().getClass())) {
+            for (FieldMetadata field : fields) {
                 JsonNode value = tree.get(field.fieldName());
                 if (value == null || value.isNull() || !value.isTextual()
                         || value.asString().isBlank()) {

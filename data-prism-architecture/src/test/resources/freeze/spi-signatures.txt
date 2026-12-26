@@ -256,11 +256,13 @@ core.spi.DataSourceAdapter | type | public abstract interface core.spi.DataSourc
 core.spi.EntityCorrelationService | method | public abstract java.util.List<core.model.ConsistencyFinding> core.spi.EntityCorrelationService.correlate(java.util.List<core.spi.EntityCorrelationService$SourceRecord>,core.model.PrivacyContext)
 core.spi.EntityCorrelationService | type | public abstract interface core.spi.EntityCorrelationService
 core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object)
+core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object,java.util.Optional<core.spi.RecordView>)
 core.spi.EntityCorrelationService$SourceRecord | method | public final boolean core.spi.EntityCorrelationService$SourceRecord.equals(java.lang.Object)
 core.spi.EntityCorrelationService$SourceRecord | method | public final int core.spi.EntityCorrelationService$SourceRecord.hashCode()
 core.spi.EntityCorrelationService$SourceRecord | method | public final java.lang.String core.spi.EntityCorrelationService$SourceRecord.toString()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.Object core.spi.EntityCorrelationService$SourceRecord.record()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.String core.spi.EntityCorrelationService$SourceRecord.sourceName()
+core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<core.spi.RecordView> core.spi.EntityCorrelationService$SourceRecord.view()
 core.spi.EntityCorrelationService$SourceRecord | type | public static final record core.spi.EntityCorrelationService$SourceRecord
 core.spi.FieldMetadataResolver | method | public abstract java.util.List<core.model.FieldMetadata> core.spi.FieldMetadataResolver.resolve(java.lang.Class<?>)
 core.spi.FieldMetadataResolver | method | public default boolean core.spi.FieldMetadataResolver.descendable(java.lang.Class<?>)
@@ -327,6 +329,16 @@ core.spi.PassThroughIdentityResolver | implements | core.spi.IdentityResolver
 core.spi.PassThroughIdentityResolver | method | public core.spi.IdentityResolver$CanonicalId core.spi.PassThroughIdentityResolver.resolve(core.spi.IdentityResolver$SourceRef)
 core.spi.PassThroughIdentityResolver | method | public java.util.List<core.spi.IdentityResolver$SourceRef> core.spi.PassThroughIdentityResolver.expand(core.spi.IdentityResolver$CanonicalId,java.util.List<java.lang.String>)
 core.spi.PassThroughIdentityResolver | type | public final class core.spi.PassThroughIdentityResolver
+core.spi.RecordView | constructor | public core.spi.RecordView(tools.jackson.databind.JsonNode,java.lang.Class<?>,core.spi.FieldMetadataResolver,java.util.Optional<java.lang.String>)
+core.spi.RecordView | method | public core.spi.FieldMetadataResolver core.spi.RecordView.resolver()
+core.spi.RecordView | method | public final boolean core.spi.RecordView.equals(java.lang.Object)
+core.spi.RecordView | method | public final int core.spi.RecordView.hashCode()
+core.spi.RecordView | method | public java.lang.Class<?> core.spi.RecordView.type()
+core.spi.RecordView | method | public java.lang.String core.spi.RecordView.toString()
+core.spi.RecordView | method | public java.util.List<core.model.FieldMetadata> core.spi.RecordView.rootFields()
+core.spi.RecordView | method | public java.util.Optional<java.lang.String> core.spi.RecordView.subject()
+core.spi.RecordView | method | public tools.jackson.databind.JsonNode core.spi.RecordView.tree()
+core.spi.RecordView | type | public final record core.spi.RecordView
 core.spi.ResolutionContext | constructor | public core.spi.ResolutionContext(java.lang.String,java.lang.String,java.lang.String,java.time.Instant)
 core.spi.ResolutionContext | method | public final boolean core.spi.ResolutionContext.equals(java.lang.Object)
 core.spi.ResolutionContext | method | public final int core.spi.ResolutionContext.hashCode()
@@ -340,6 +352,7 @@ core.spi.ScrubbingEngine | method | public abstract core.model.ScrubResult core.
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.model.ModelDescription> core.spi.ScrubbingEngine.describe(java.lang.Class<?>,core.model.PrivacyContext,boolean)
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.model.ModelDescription> core.spi.ScrubbingEngine.describe(java.lang.String,java.lang.Class<?>,core.model.PrivacyContext,boolean)
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.spi.ChainableView> core.spi.ScrubbingEngine.chainableView(java.lang.String,java.lang.Object)
+core.spi.ScrubbingEngine | method | public default java.util.Optional<core.spi.RecordView> core.spi.ScrubbingEngine.recordView(java.lang.String,java.lang.Object)
 core.spi.ScrubbingEngine | type | public abstract interface core.spi.ScrubbingEngine
 core.spi.SecretKeyProvider | method | public abstract byte[] core.spi.SecretKeyProvider.secret(java.lang.String)
 core.spi.SecretKeyProvider | type | public abstract interface core.spi.SecretKeyProvider
