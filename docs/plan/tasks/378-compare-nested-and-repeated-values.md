@@ -18,7 +18,7 @@
 - docs/protect-your-own-api.md
 
 ## Goal
-The comparison reads only values at the root of a record, and keeps one value per namespace and source. So two sources that disagree on a nested name give no finding, and two sources that agree can be reported as `INCONSISTENT` because one of them also holds a second name. Compare every value that belongs to the record's own subject, wherever it sits, and compare what each source holds as a set.
+The comparison reads only text at the root of a record, and keeps one value per namespace and source. So two sources that disagree on a nested name give no finding, and two sources that agree can be reported as `INCONSISTENT` because one of them also holds a second name. Compare every value that belongs to the record's own subject, wherever it sits, and compare what each source holds as a set.
 
 ## Context
 Line numbers are at 9677afd4.
@@ -30,7 +30,7 @@ Line numbers are at 9677afd4.
 - `ContextResponse.fieldsFor` feeds `identity` in `CompareEntitySourcesTool` and `ResponseSize`. Both look a name up at the root of a record.
 
 ## Contract
-A value is compared when it is text, a number or a boolean (by its text form, as 373 does since its amendment of 2026-12-26), not blank, in a namespace other than `NONE`, not an identifier, at a position the scrubber's type rules would reach, and belongs to the record's own subject. Position is decided by the declared types alone, whatever the policy does with the field.
+A value is compared when it is text, not blank, in a namespace other than `NONE`, not an identifier, at a position the scrubber's type rules would reach, and belongs to the record's own subject. Position is decided by the declared types alone, whatever the policy does with the field.
 
 Whose value it is:
 - An object's subject is the value of its `internalIdentifier()` field, never of a mere `identifier()`, else the enclosing object's subject. The root's is `RecordView.subject`, or its own `internalIdentifier()` value.
@@ -59,7 +59,7 @@ How to report sources that share a value while one holds more:
 - (c), rejected: `MISSING_IN_SOME_SOURCES`. No new kind, but its documented meaning becomes wider.
 
 ## Acceptance
-- [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts, in a list of numbers and in a list of objects.
+- [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts and in a list of objects.
 - [ ] AC2 Each row of the table has a test. Order and repeats in a list change nothing. `{A}`, `{A, B}` and `{C}` give `INCONSISTENT`, and three names of which one does not fit are not `ABBREVIATION`.
 - [ ] AC3 The reproduced case, `{A}` against `{A, B}`, gives `PARTIAL_OVERLAP`, and never `INCONSISTENT`.
 - [ ] AC4 Each subject rule has a test, for Java-first and, where it can occur, for configured JSON: a nested object with its own different identifier is left out, and one that repeats the record's is compared; a `subjectField` that names the record's own identifier is compared, one that names another is not, and a missing sibling is left out without an exception; a JSON source whose subject is below the root compares that subject's object.

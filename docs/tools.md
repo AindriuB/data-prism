@@ -446,10 +446,6 @@ Derived from `ConsistencyFinding.java`, not paraphrased:
 | `SUSPECTED_INSTRUCTION_CONTENT` | a source value contains something shaped like an instruction to a model. Flagged, never removed or rewritten — rewriting it would hide an attack from the person best placed to notice it, and would change the business truth |
 | `CONSISTENT` | more than one source held the field and their raw values matched exactly. Reported explicitly rather than left to be inferred from the field's absence — without it, a caller cannot tell "compared across sources and found consistent" from "never compared" |
 
-Text, numbers and booleans are compared, a number or a boolean by its text form:
-`12` and `"12"` agree, `12` and `12.0` do not. `null` and blank text count as not
-held.
-
 `ConsistencyFinding.disagreement()` — and so `compare_entity_sources`'s
 `consistent` field, which is exactly its negation — treats only
 `SUSPECTED_INSTRUCTION_CONTENT` and `CONSISTENT` as non-disagreements. The

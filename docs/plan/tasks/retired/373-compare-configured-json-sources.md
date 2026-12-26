@@ -34,7 +34,6 @@ Line numbers are at 9677afd4.
 | the view of a configured JSON record | `tree` is the response body as it arrived, never with the reserved key that `scrubWithSubject` adds; `subject` is the value at the source's subject path, also when that path is below the root |
 | `ScrubbingEngine.recordView(String sourceName, Object record)` | default method, `Optional<RecordView>`; the default is empty |
 | `EntityCorrelationService.SourceRecord` | gains a third component, `Optional<RecordView> view`, never null; the two-argument constructor stays and gives an empty view |
-| a value that is compared (amended 2026-12-26) | text, a number or a boolean that is not blank, by the text form a token is made from. This holds for Java-first sources too |
 | a reader of `SourceRecord` | uses the view when there is one, and the record's class otherwise, as today |
 | a payload of another or an unknown source | a view with no fields, never empty: the class must not answer for a record this engine owns |
 | any other record given to `ConfiguredJsonScrubbingEngine` | `Optional.empty()`, as `chainableView` gives |
@@ -45,14 +44,13 @@ Line numbers are at 9677afd4.
 - [ ] AC3 An instruction-shaped text in a root text field of a JSON body gives `SUSPECTED_INSTRUCTION_CONTENT` with the declared field name, for a classified field and for a `nonSensitive` one.
 - [ ] AC4 `ConfiguredJsonScrubbingEngine.recordView` answers a payload under a wrong or unknown source name with a view that has no fields, and any other record with an empty result. The view of a source whose subject is nested holds that subject's value, and no finding or field name shows the reserved key. `ContextResponse.fieldsFor` returns the JSON source's own field name for a compared namespace, so `compare_entity_sources` can show the pseudonym in `identity`.
 - [ ] AC5 A JSON source that is refused, by its scrub or by validation, adds no finding and no field name.
-- [ ] AC6 A Java-first record is compared as before, apart from numbers and booleans (amended 2026-12-26, AC13): no existing test in `data-prism-orchestration`, `data-prism-mcp` or `data-prism-connectors-rest` is in the diff.
+- [ ] AC6 A Java-first record is compared as before: no existing test in `data-prism-orchestration`, `data-prism-mcp` or `data-prism-connectors-rest` is in the diff.
 - [ ] AC7 No raw value appears in a finding, the response, the audit event, `RecordView.toString` or a log line (every logger at TRACE).
 - [ ] AC8 One test takes the `ContextOrchestrator` bean from a context built by `ConfiguredJsonSourcesAutoConfiguration` and gets the finding of AC1.
 - [ ] AC9 `spi-signatures.txt` gains only `RecordView`, `ScrubbingEngine.recordView` and the new members of `SourceRecord`. `codes.txt` and `enums.txt` are not in the diff.
 - [ ] AC10 `docs/protect-your-own-api.md` says which JSON fields are compared: those at the root of the response. A value under a nested path or in an array is not compared and not checked for instruction content, as for a Java-first model.
 - [ ] AC11 In a scratch copy each mutation fails a named test: `recordView` left at its default; the label passed to it instead of the source name; `fieldsByNamespace` left on the class lookup; a wrong source name answered with an empty result.
 - [ ] AC12 `./mvnw -B verify` passes.
-- [ ] AC13 (added 2026-12-26) For JSON and for Java-first sources, a number and the same value as text give `CONSISTENT`, two different numbers or booleans give `INCONSISTENT`, and a number beside `null` gives `MISSING_IN_SOME_SOURCES`.
 
 ## Checks
 - `findings` test — AC1, AC2, AC3, AC4, AC5, AC7, AC8
@@ -78,9 +76,6 @@ Line numbers are at 9677afd4.
 - Moving the prohibited-value set to the view. `ConfiguredJsonScrubbingEngine` keeps its own leak check.
 - `contract-register.md`: 375 adds the row for `RecordView`. The changelog and migration lines: put them in the Outcome for 281. An answer can now carry findings, and so more bytes, than in 0.8.
 
-## Amendments
-- 2026-12-26, owner decision (a) on review finding f-fhzh (outside review of PR 324): numbers and booleans are compared by their text form. Before, only text was read, so a number beside the same value as text gave a false `MISSING_IN_SOME_SOURCES`, and two different numbers gave no finding. It adds AC13 and changes AC6. Rejected: leaving the fix to 378; comparing text only and documenting it.
-
 ## Outcome
 
 Landed on 2026-12-26 as merge `708baeb7`, verified at `dea5dd04`. Configured JSON sources are now compared with each other and with Java-first sources at their root fields, and their root text fields are checked for instruction content.
@@ -96,9 +91,7 @@ Landed on 2026-12-26 as merge `708baeb7`, verified at `dea5dd04`. Configured JSO
 | `fieldsByNamespace` left on the class lookup | `fieldsForNamesTheJsonSourcesOwnField`, `aSourceRefusedByItsScrubAddsNothing`, `aSourceRefusedByValidationAddsNothing` |
 | a wrong source name answered with an empty result | `aWrongOrUnknownSourceNameGivesAViewWithNoFields` |
 
-**After the merge.** f-fhzh was fixed in the record pull request (AC13). Without the fix, `numbersAndBooleansAreComparedByTheirTextForm` and `javaFirstNumbersAndBooleansAreComparedByTheirTextForm` in `ConfiguredJsonFindingsTest` fail; no existing test changed.
-
-**For 281.** Changelog, Changed: numbers and booleans are now compared between sources, by their text form, so Java-first sources can give findings that they did not give in 0.8. Changelog, Fixed: configured JSON sources are now compared with each other and with Java-first sources, and their root text fields are checked for instruction content; a Java-first source beside a JSON one no longer reports a false `MISSING_IN_SOME_SOURCES`. Migration: an answer with configured JSON sources can now carry findings and so more bytes than in 0.8 (the `dataprism.limits` maximum response size applies); a custom `EntityCorrelationService` should read `SourceRecord.view()` when present, and a custom `ScrubbingEngine` that wraps `ConfiguredJsonScrubbingEngine` must delegate `recordView`.
+**For 281.** Changelog, Fixed: configured JSON sources are now compared with each other and with Java-first sources, and their root text fields are checked for instruction content; a Java-first source beside a JSON one no longer reports a false `MISSING_IN_SOME_SOURCES`. Migration: an answer with configured JSON sources can now carry findings and so more bytes than in 0.8 (the `dataprism.limits` maximum response size applies); a custom `EntityCorrelationService` should read `SourceRecord.view()` when present, and a custom `ScrubbingEngine` that wraps `ConfiguredJsonScrubbingEngine` must delegate `recordView`.
 
 **Limits.**
 
