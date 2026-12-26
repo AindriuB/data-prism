@@ -446,6 +446,11 @@ Derived from `ConsistencyFinding.java`, not paraphrased:
 | `SUSPECTED_INSTRUCTION_CONTENT` | a source value contains something shaped like an instruction to a model. Flagged, never removed or rewritten — rewriting it would hide an attack from the person best placed to notice it, and would change the business truth |
 | `CONSISTENT` | more than one source held the field and their raw values matched exactly. Reported explicitly rather than left to be inferred from the field's absence — without it, a caller cannot tell "compared across sources and found consistent" from "never compared" |
 
+Only text values are compared. A source that holds a number or a boolean counts
+as not holding the field. So an answer can carry a false
+`MISSING_IN_SOME_SOURCES`, and sources whose numbers differ give no finding.
+No finding for a field is therefore not a sign that the sources agree.
+
 `ConsistencyFinding.disagreement()` — and so `compare_entity_sources`'s
 `consistent` field, which is exactly its negation — treats only
 `SUSPECTED_INSTRUCTION_CONTENT` and `CONSISTENT` as non-disagreements. The
@@ -763,6 +768,7 @@ refusals"), which takes the call's place when every source that answered was ref
 |---|---|
 | `NO_AUTHENTICATED_CALLER` | The transport supplied no authenticated caller. |
 | `MISSING_PRINCIPAL`, `MISSING_CLIENT`, `MISSING_PURPOSE`, `MISSING_CASE` | The token has no usable value for the claim that carries the principal, the client, the purpose or the case id. The message names the claim, never a value. |
+| `INVALID_CASE` | The token's case id contains `\|` or a lone surrogate (half of a UTF-16 surrogate pair), neither of which is allowed in a case id. The message never quotes the case id. |
 | `MALFORMED_EXPIRY` | The token's `exp` claim is not a number. |
 | `TOKEN_EXPIRED` | The token's expiry has passed. |
 | `UNKNOWN_PURPOSE` | The token's purpose is not in `dataprism.security-policy.purposes`. |

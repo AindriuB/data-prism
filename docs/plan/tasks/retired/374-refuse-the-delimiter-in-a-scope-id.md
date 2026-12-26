@@ -57,3 +57,22 @@ Line numbers are at 9677afd4.
 
 ## Amendments
 - 2026-12-26, owner decision (a) on review finding f-hamh: a lone surrogate in a case id or scope id is refused as well, with the same code. It changes the Goal, AC1, AC3, AC4, AC6 and AC7. It follows the owner's choice for subjects in 328: refuse, do not re-encode.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `46ed7ca0`, verified at `0a61f23b`. A case id that contains `|` or a lone surrogate is refused with `INVALID_CASE`, and `PrivacyContext` refuses such a scope id. No pseudonym of an accepted scope changes.
+
+**Verification.** A full `verify` in four parts: 6,630 tests, 0 failed, 42 skipped. One fix round, after the owner's decision (a) on f-hamh added the lone surrogate.
+
+**Mutations**, each in a scratch copy, each failing one test:
+
+| Refusal removed | Failed test |
+|---|---|
+| resolver, `\|` | `ScopeResolverTest.delimiterInCaseIdIsRefused` |
+| resolver, surrogate | `ScopeResolverTest.loneSurrogateInCaseIdIsRefused` |
+| `PrivacyContext`, `\|` | `PrivacyContextTest.delimiterInScopeIdIsRefused` |
+| `PrivacyContext`, surrogate | `PrivacyContextTest.loneSurrogateInScopeIdIsRefused` |
+
+**For 281.** Changelog, Breaking: a case id containing `|` or a lone surrogate is now refused with `INVALID_CASE`, and a `PrivacyContext` scope id containing either throws `IllegalArgumentException`; two such scopes could share a pseudonym. Migration: remove `|` and lone surrogates from case ids before upgrading to 0.9; no pseudonym of any other case id changes.
+
+**Limits.** f-50rv (P3): AC4 names `?` as an allowed character, but no test holds it.

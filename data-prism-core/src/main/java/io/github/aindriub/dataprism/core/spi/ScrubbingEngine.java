@@ -60,4 +60,13 @@ public interface ScrubbingEngine {
     default Optional<ChainableView> chainableView(String sourceName, Object record) {
         return Optional.empty();
     }
+
+    /**
+     * The raw tree of {@code record} and the fields it is compared by, as the source named {@code sourceName} declares
+     * them. The default says nothing, and the caller then reads the record by its class. An engine whose records share
+     * one class (a configured source) overrides it.
+     */
+    default Optional<RecordView> recordView(String sourceName, Object record) {
+        return Optional.empty();
+    }
 }

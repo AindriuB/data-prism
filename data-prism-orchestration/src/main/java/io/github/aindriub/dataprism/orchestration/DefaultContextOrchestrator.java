@@ -7,6 +7,7 @@ import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.audit.AuditEntry;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
+import io.github.aindriub.dataprism.core.spi.RecordView;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
@@ -495,7 +496,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             List<EntityCorrelationService.SourceRecord> raw) {
         Map<PrivacyNamespace, List<String>> out = new LinkedHashMap<>();
         for (EntityCorrelationService.SourceRecord source : raw) {
-            for (FieldMetadata field : resolver.resolve(source.record().getClass())) {
+            List<FieldMetadata> fields = source.view().map(RecordView::rootFields)
+                    .orElseGet(() -> resolver.resolve(source.record().getClass()));
+            for (FieldMetadata field : fields) {
                 if (field.namespace() == PrivacyNamespace.NONE || field.identifier()) {
                     continue;
                 }
@@ -622,8 +625,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                 + " by " + violations.get(0).detectionMethod() + "; response withheld"));
                 continue;
             }
+            // The view is asked for by the real source name; the record is compared under its label.
             raw.add(new EntityCorrelationService.SourceRecord(
-                    labels.labelOf(sourceName), s.record()));
+                    labels.labelOf(sourceName), s.record(), scrubber.recordView(sourceName, s.record())));
             emitted.addAll(s.result().emitted());
             // Real source name, never the alias: the audit trail is operator-facing.
             s.result().dispositions().forEach((pointer, action) ->

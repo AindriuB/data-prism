@@ -17,6 +17,22 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 338: a scrubbed source can be cut and paged at record boundaries
+Brief and Outcome: `docs/plan/tasks/retired/338-truncation-and-page-results.md`; landed as merge `0b8db342`, verified at `ac3f3719`. The cutter, the `_truncated` and `_page` result fields, their size and the per-source caps (60 records, 64 KB) exist. Nothing calls them yet, so no response changes until 340.
+**Cost:** A page that only took whole records could never pass a first record too big for it, and its marker's `next` would always refuse; such a record now goes alone with its nested arrays cut (owner, 1a). A source whose markers alone do not fit is refused even if some arrays would fit whole; looking ahead for those was rejected (2a). Sizes are summed with saturation, so an unmeasurable value never passes a cap.
+
+## 2026-12-26 — 376: every MCP tool goes through one gate
+Brief and Outcome: `docs/plan/tasks/retired/376-one-gate-for-every-mcp-tool.md`; landed as merge `bd5eb1b0`, verified at `7b1c8e4e`. The steps from caller to admission exist once in `ToolGate`, and an architecture rule stops another class in `data-prism-mcp` calling `authorize`, `resolve` or `admit`. No behaviour changes.
+**Cost:** The every-tool refusal test was written first and run on the unchanged tools, which is what showed the refactor changed nothing. Differences between the tools that look like mistakes were kept, since an approval covers one binding. Removing only the `allowed()` check fails no test, because `ScopeResolver` refuses a denied decision itself. A runtime exception from `authorize` or `resolve` still leaves no audit event.
+
+## 2026-12-26 — 374: a case id that could let two scopes share a pseudonym is refused
+Brief and Outcome: `docs/plan/tasks/retired/374-refuse-the-delimiter-in-a-scope-id.md`; landed as merge `46ed7ca0`, verified at `0a61f23b`. A case id or scope id that contains `|` or a lone surrogate is refused (`INVALID_CASE` for a tool call), so no two accepted scopes can give the same HMAC input. Every release before 0.9 accepts them.
+**Cost:** The first build refused only `|`. Review found that a lone surrogate is encoded as `?`, so `case:A` plus one and `case:A?` also collided; check what the encoder does to a string, not only the delimiter. Escaping the HMAC input was rejected because it changes every pseudonym.
+
+## 2026-12-26 — 373: configured JSON sources that disagree now give a finding
+Brief and Outcome: `docs/plan/tasks/retired/373-compare-configured-json-sources.md`; landed as merge `708baeb7`, verified at `dea5dd04`. Root fields of configured JSON sources are compared with each other and with Java-first sources, and checked for instruction content; before, a disagreement gave no finding and a mixed pair gave a false `MISSING_IN_SOME_SOURCES`.
+**Cost:** Field rules were looked up by the record's class, and every configured source returns the same wrapper class with no classified field, in every release so far. The engine now gives a `RecordView` keyed by the real source name, not the label. A value under a nested path or in an array is still not compared, and neither is a number or a boolean (378). Comparing `asString` of a number was tried and taken out: `BigDecimal` 1200 reads as `1.2E+3`.
+
 ## 2026-12-26 — 377: a stopping server container gets 45 seconds
 Brief and Outcome: `docs/plan/tasks/retired/377-give-the-container-time-to-stop.md`; landed as merge `1dcfbd8b`, verified at `dd871f44`. The shipped Compose and Kubernetes files give the server 45 seconds to stop, where `docker stop` killed it after 10 and Kubernetes after 30, so a running call and its audit event are no longer cut off within the server's own 30-second wait.
 **Cost:** The value depends on `spring.lifecycle.timeout-per-shutdown-phase`: whoever raises `dataprism.limits.request-timeout` past it must raise that timeout and then these two values. The soak and smoke Compose files are unchanged.

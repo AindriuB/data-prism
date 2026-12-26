@@ -14,8 +14,13 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/NamespaceCorrelationServiceTest.java
 - data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFindingsTest.java
 - data-prism-architecture/src/test/resources/freeze/enums.txt
+- data-prism-integration-tests/src/test/resources/characterisation/get-entity-context.text.json
+- data-prism-integration-tests/src/test/resources/characterisation/get-entity-context.structured.json
+- data-prism-integration-tests/src/test/resources/characterisation/compare-entity-sources.text.json
+- data-prism-integration-tests/src/test/resources/characterisation/compare-entity-sources.structured.json
 - docs/tools.md
 - docs/protect-your-own-api.md
+- docs/agents/stdio.md
 
 ## Goal
 The comparison reads only text at the root of a record, and keeps one value per namespace and source. So two sources that disagree on a nested name give no finding, and two sources that agree can be reported as `INCONSISTENT` because one of them also holds a second name. Compare every value that belongs to the record's own subject, wherever it sits, and compare what each source holds as a set.
@@ -26,11 +31,14 @@ Line numbers are at 9677afd4.
 - The instruction-content check runs in the same loop, so it misses nested text too.
 - 373 gives a configured JSON record a `RecordView`: its raw tree, the type and resolver its fields are read with, and its subject. For any other record use `SourceTree.of(record)`, the record's class and the service's resolver, in `correlate` and in `fieldsByNamespace`.
 - `JsonTreeScrubbingEngine` is the walk to follow: `scrubObject`, and `scrubArray` (:345), which reads text at any array depth but no object inside an inner array. Reuse `nestedType` from `SourceValues`; do not add a fourth copy.
+- Numbers and booleans are skipped today (373 f-fhzh): the number 12345678 beside the text `12345678` gives a false `MISSING_IN_SOME_SOURCES`, and two different numbers give no finding. A fix in the pull request of 373 (`21e31d66`, reverted) compared `asString`, the form a token is made from. Its review found, and probes confirmed: a Java-first `BigDecimal` of 1200 reads as `1.2E+3` and a JSON 10000000.5 as `1.00000005E7`, so each differed from the same number written plainly; with one value kept per namespace, a number replaced a text and hid that two texts differ; and the balance of the shipped example, held by one source of three, gave a new finding.
 - `scrubObject` (:235) also says whose value a field is, through `subjectValue`, which throws when a named sibling is missing. The walk must not throw.
 - `ContextResponse.fieldsFor` feeds `identity` in `CompareEntitySourcesTool` and `ResponseSize`. Both look a name up at the root of a record.
 
 ## Contract
-A value is compared when it is text, not blank, in a namespace other than `NONE`, not an identifier, at a position the scrubber's type rules would reach, and belongs to the record's own subject. Position is decided by the declared types alone, whatever the policy does with the field.
+A value is compared when it is text, a number or a boolean, not blank, in a namespace other than `NONE`, not an identifier, at a position the scrubber's type rules would reach, and belongs to the record's own subject. Position is decided by the declared types alone, whatever the policy does with the field.
+
+A number is compared by its value, as plain digits with no exponent and no trailing zeros after the decimal point: 1200, 1200.00 and 1.2E+3 are one value. A text is compared as it is written, so the text `1200` equals that number and the text `1200.00` does not. A number whose plain form would be longer than 64 characters keeps its short form, so that a large exponent cannot fill memory. A boolean is `true` or `false`. A token is made from another text form of a number, and that does not change here: two sources can agree on a number and still show different tokens.
 
 Whose value it is:
 - An object's subject is the value of its `internalIdentifier()` field, never of a mere `identifier()`, else the enclosing object's subject. The root's is `RecordView.subject`, or its own `internalIdentifier()` value.
@@ -48,7 +56,7 @@ For each namespace, each source holds a set of such values. The loose form is th
 | have at least one loose form that is in every one of them | `PARTIAL_OVERLAP` (new, OD-378-1) |
 | anything else | `INCONSISTENT` |
 
-`agreementGroups` puts sources with equal raw sets together. `distinctValues` counts the distinct raw values of all of them. `MISSING_IN_SOME_SOURCES` is as today. With one value per source, every answer is the one given today.
+`agreementGroups` puts sources with equal raw sets together. `distinctValues` counts the distinct raw values of all of them. `MISSING_IN_SOME_SOURCES` is as today. With one text value per source, every answer is the one given today.
 
 The instruction-content check reads every text at such a position, whoever it belongs to. It gives one finding per source and field path: the declared names joined by `.`, with one `[]` per array level (`address.note`, `orders[].note`).
 
@@ -67,26 +75,27 @@ How to report sources that share a value while one holds more:
 - [ ] AC6 No value is read where the scrubber would not descend: an undeclared structure, an object in an array inside an array, or a depth beyond the engine's limit. Text in an array inside an array is read. The walk throws nothing on such a record.
 - [ ] AC7 `fieldsFor` returns only root fields that belong to the record's own subject. A finding about a nested value adds nothing to `identity`.
 - [ ] AC8 No raw value or payload key appears in a finding, a log line or an exception (every logger at TRACE).
-- [ ] AC9 The characterisation files in `data-prism-integration-tests`, `WorkedExampleTest` and the existing tests of `CompareEntitySourcesTool` are not in the diff, and pass.
-- [ ] AC10 `enums.txt` gains only the new kind. `docs/tools.md` describes it, corrects the places that count the kinds (:324, :438, :452), says that sets are compared, and says that another subject's values are not. `docs/protect-your-own-api.md` drops the limit that 373 wrote.
+- [ ] AC9 (amended 2026-12-26) The four characterisation files under Owns change only by what the `FINANCIAL_VALUE` balance adds: a `MISSING_IN_SOME_SOURCES` finding, and its redacted entry in the `identity` of `compare_entity_sources`. The other characterisation files, `WorkedExampleTest` and the existing tests of `CompareEntitySourcesTool` are not in the diff, and pass.
+- [ ] AC10 `enums.txt` gains only the new kind. `docs/tools.md` describes it, corrects the places that count the kinds (:324, :438, :452), says that sets are compared, and says that another subject's values are not. Both pages drop the limits that 373 wrote (nested values; numbers and booleans) and give the number rule. The example answers for customer 123 in `docs/tools.md` and `docs/agents/stdio.md` are captured again.
 - [ ] AC11 In a scratch copy each mutation fails a named test: the last value kept instead of the set; a guarantor's name compared; lists skipped; the path built from a payload key.
 - [ ] AC12 `./mvnw -B verify` passes.
+- [ ] AC13 (added 2026-12-26) For Java-first and for configured JSON sources: a number and its plain digits as text give `CONSISTENT`; so do `BigDecimal` 1200.00, long 1200 and JSON 1200, and JSON 10000000.5 and the text `10000000.5`; two different numbers, and `true` beside `false`, give `INCONSISTENT`. A text and a number in one namespace are both kept: `{X, 1}` against `{Y, 1}` gives `PARTIAL_OVERLAP`, never `CONSISTENT`. A number with an exponent of a billion is compared without an error and within the memory limit of the test.
 
 ## Checks
-- `values` test — AC4, AC5, AC6
+- `values` test — AC4, AC5, AC6, AC13
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=ComparableValuesTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-core/target/surefire-reports/TEST-*ComparableValuesTest.xml`
   min-passing: 12  max-skipped: 0
-- `kinds` test — AC1, AC2, AC3, AC8
+- `kinds` test — AC1, AC2, AC3, AC8, AC13
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=NamespaceCorrelationServiceTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-orchestration/target/surefire-reports/TEST-*NamespaceCorrelationServiceTest.xml`
   min-passing: 22  max-skipped: 0
-- `json` test — AC1, AC5, AC7
+- `json` test — AC1, AC5, AC7, AC13
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*ConfiguredJsonFindingsTest.xml`
   min-passing: 16  max-skipped: 0
 - `diff` read — AC9, AC10, AC11
-  how: the diff holds none of the files AC9 names; the pages say what AC10 asks; the Outcome names the test each mutation failed.
+  how: the diff changes the characterisation files only as AC9 says; the pages say what AC10 asks; the Outcome names the test each mutation failed.
 - `verify` command — AC12
   run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
 

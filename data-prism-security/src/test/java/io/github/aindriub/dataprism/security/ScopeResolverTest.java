@@ -262,4 +262,95 @@ class ScopeResolverTest {
         assertThat(resolver.usesCaseAuthorizer(CaseAuthorizer.tokenTrusted())).isFalse();
         assertThat(resolver.usesCaseAuthorizer(null)).isFalse();
     }
+
+    @Test
+    @DisplayName("a case id containing the delimiter is refused with INVALID_CASE before the authorizer, quoting no part")
+    void delimiterInCaseIdIsRefused() {
+        AtomicInteger calls = new AtomicInteger();
+        ScopeResolver resolver = resolverWith(request -> {
+            calls.incrementAndGet();
+            return true;
+        });
+
+        assertThatThrownBy(() -> resolver.resolve(caller("alpha-77|bravo-88", null), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class, e -> {
+                    assertThat(e.code()).isEqualTo("INVALID_CASE");
+                    assertThat(e.getMessage()).doesNotContain("alpha", "77", "bravo", "88", "|");
+                });
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("an expired token is refused as such even when the case id holds the delimiter")
+    void expiryWinsOverDelimiter() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(caller("a|b", CLOCK.instant()), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("TOKEN_EXPIRED"));
+    }
+
+    @Test
+    @DisplayName("a denied decision keeps its own code even when the case id holds the delimiter")
+    void denialWinsOverDelimiter() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(
+                caller("a|b", null), AuthorizationDecision.denied("NO_CAPABILITIES"), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("NO_CAPABILITIES"));
+    }
+
+    @Test
+    @DisplayName("an unknown purpose is refused as such even when the case id holds the delimiter")
+    void purposeWinsOverDelimiter() {
+        ScopeResolver resolver = new ScopeResolver(VERSION, Duration.ofHours(8),
+                new PurposeValidator(Set.of()), CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(caller("a|b", null), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo(PurposeValidator.UNKNOWN_PURPOSE));
+    }
+
+    @Test
+    @DisplayName("spaces, colons, slashes and non-ASCII characters in a case id resolve unchanged")
+    void otherCharactersResolveUnchanged() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+        String caseId = "case 1:a/b-\u00e9\u6848\uff5c";
+
+        PrivacySession session = resolver.resolve(caller(caseId, null), allowed(), CLOCK);
+
+        assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
+    }
+
+    @Test
+    @DisplayName("a case id containing a lone surrogate is refused with INVALID_CASE before the authorizer, quoting no part")
+    void loneSurrogateInCaseIdIsRefused() {
+        AtomicInteger calls = new AtomicInteger();
+        ScopeResolver resolver = resolverWith(request -> {
+            calls.incrementAndGet();
+            return true;
+        });
+
+        // lone high, lone low, a pair in the wrong order, and one at the end
+        for (String caseId : List.of("alpha\uD800bravo", "alpha\uDC00bravo", "alpha\uDC00\uD800bravo", "alpha\uD800")) {
+            assertThatThrownBy(() -> resolver.resolve(caller(caseId, null), allowed(), CLOCK))
+                    .isInstanceOfSatisfying(SecurityRefusedException.class, e -> {
+                        assertThat(e.code()).isEqualTo("INVALID_CASE");
+                        assertThat(e.getMessage()).doesNotContain("alpha", "bravo");
+                    });
+        }
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("a case id containing a complete surrogate pair resolves unchanged")
+    void surrogatePairResolvesUnchanged() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+        String caseId = "case-\uD83D\uDE00";
+
+        PrivacySession session = resolver.resolve(caller(caseId, null), allowed(), CLOCK);
+
+        assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
+    }
 }

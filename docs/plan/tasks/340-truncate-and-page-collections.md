@@ -30,6 +30,8 @@ Line numbers are at 8427d32d.
 - `LinkReason.ORIGIN_DRIFT` exists and nothing uses it.
 - `DefaultContextOrchestrator.linkNode` writes `namespace` always, and a page link has none.
 - A page link, a real key or a record value never goes into a log, an audit value, a metric or an exception.
+- What 338 built (landed 2026-12-26). `SourceTruncation.page(tree, path, offset, pageSize, bounds)` answers `Page(entity, kept, last, cuts)`, `NoSuchArray` or `CannotCut(code)`. `cuts` is in path order and has no `next` yet. Build `PageInfo(path, offset, kept, last)` from the requested path and offset and from `kept` and `last`. The cut whose path is the paged array continues at the requested offset plus its `cut.kept`, and its `omitted` counts only the records after the page. Every other cut is a nested array that continues at offset `cut.kept`, with its path in the source's indexes. An offset at or past the end of the array can answer an empty last page, so the boundary check cannot rely on `page` to refuse it. `ResponseSize.add` is public.
+- An array with one null or non-object element is not an array of objects for the cutter, so a source over a cap with such an array is refused (338 f-n3aj).
 
 ## OD-340-1 (decided (a), owner, 2026-12-25): the per-source caps while links are off
 Links are off by default. The design says that nothing is then cut and that an over-large source is refused, but not which cap decides. With the default of 60 records, a source with 61 to 500 records, which 0.8 returns, would be refused in every default installation.

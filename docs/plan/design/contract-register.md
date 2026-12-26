@@ -306,7 +306,7 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 | `MISSING_CLIENT` | shipped | 0.1.0 | security:AuthenticatedCaller.java:55 | no |  |
 | `MISSING_PURPOSE` | shipped | 0.1.0 | security:AuthenticatedCaller.java:60 | no |  |
 | `MISSING_CASE` | shipped | 0.1.0 | security:AuthenticatedCaller.java:65 | no |  |
-| `INVALID_CASE` | proposed | 0.9 | security:ScopeResolver.java | task 374 | call refusal: the caller's case id contains `\|`, the scope id delimiter; the message holds no part of the case id |
+| `INVALID_CASE` | shipped | 0.9.0 | security:ScopeResolver.java | task 374 | call refusal: the caller's case id contains `\|`, the scope id delimiter, or a lone surrogate; the message holds no part of the case id |
 | `MALFORMED_EXPIRY` | shipped | 0.1.0 | security:AuthenticatedCaller.java:130 | no |  |
 | `NO_CAPABILITIES` | shipped | 0.1.0 | security:AuthorizationService.java:35 | no | the caller holds no capability |
 | `TOOL_NOT_PERMITTED` | shipped | 0.1.0 | security:AuthorizationService.java:38 | yes | the role lacks the tool's capability |
@@ -1173,7 +1173,7 @@ These are shipped types whose public signature the proposals change in place, wi
 | `KeyResolver` | proposed | 0.8 | design/key-resolvers.md:228 | key-resolvers OD-R1..R10 (delegated) | SPI interface (core) |
 | `KeyResolutionException` | proposed | 0.8 | design/key-resolvers.md:229 | key-resolvers OD-R1..R10 (delegated) | SPI exception |
 | `SourceCallRefusedException` | shipped | 0.9.0 | core:spi/SourceCallRefusedException.java | task 326 | SPI exception (core), final, extends `IllegalStateException`: an adapter throws it from `fetch` to refuse a call before sending, with a code (`[A-Z][A-Z0-9_]{0,63}`). The fan-out records the source `REFUSED` with the code and gives the breaker no verdict; no other exception does. |
-| `RecordView` | proposed | 0.9 | core:spi/RecordView.java | task 373 | SPI type (core): the raw tree of one record, the type and resolver its fields are read with, and the record's subject value; prints nothing |
+| `RecordView` | shipped | 0.9.0 | core:spi/RecordView.java | task 373 | SPI type (core): the raw tree of one record, the type and resolver its fields are read with, and the record's subject value; prints nothing |
 | `ResolutionContext` | proposed | 0.8 | design/key-resolvers.md:230 | key-resolvers OD-R1..R10 (delegated) | SPI record |
 | `Resolution` | proposed | 0.8 | design/key-resolvers.md:231 | key-resolvers OD-R1..R10 (delegated) | SPI record (`keys`, `more`) |
 | `@Chainable` | proposed | 0.8 | design/key-resolvers.md:232 | key-resolvers OD-R1..R10 (delegated) | annotation |

@@ -16,6 +16,7 @@ import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.refusal.RefusalPaths;
+import io.github.aindriub.dataprism.core.spi.RecordView;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.engine.SourceValues;
@@ -250,6 +251,35 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
         return Optional.of(new ChainableView(source == null ? List.of() : source.chainableFields(), payload.body()));
     }
 
+    /**
+     * The response body as it arrived, read with the named source's catalogue. A payload of another source, or one
+     * this engine holds no catalogue for, gives a view with no fields, as {@link #chainableView} does.
+     */
+    @Override
+    public Optional<RecordView> recordView(String sourceName, Object record) {
+        if (!(record instanceof ConfiguredJsonPayload payload)) {
+            return Optional.empty();
+        }
+        ConfiguredJsonFieldMetadataResolver resolver = sourceName == null || !sourceName.equals(payload.sourceName())
+                ? null : resolvers.get(sourceName);
+        if (resolver == null) {
+            return Optional.of(new RecordView(payload.body(), ConfiguredJsonPayload.class, type -> List.of(),
+                    Optional.empty()));
+        }
+        return Optional.of(new RecordView(payload.body(), ConfiguredJsonPayload.class, resolver,
+                subjectValue(payload.body(), resolver.compiled()).map(tools.jackson.databind.JsonNode::asString)));
+    }
+
+    /** The scalar at the source's subject path, if the response holds one. */
+    private static Optional<tools.jackson.databind.JsonNode> subjectValue(ObjectNode body,
+                                                                          ConfiguredJsonPaths.Compiled plan) {
+        tools.jackson.databind.JsonNode value = body;
+        for (String name : plan.subjectPath()) {
+            value = value != null && value.isObject() ? value.get(name) : null;
+        }
+        return Optional.ofNullable(value).filter(v -> !v.isNull() && !v.isContainer());
+    }
+
     private static FieldProtection withPath(FieldProtection f, String path) {
         return new FieldProtection(path, f.protection(), f.valueNamespace(), f.keyNamespace());
     }
@@ -373,14 +403,8 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
         if (!plan.hoist()) {
             return engine.scrub(body, context);
         }
-        tools.jackson.databind.JsonNode value = body;
-        for (String name : plan.subjectPath()) {
-            value = value != null && value.isObject() ? value.get(name) : null;
-        }
         ObjectNode input = body.objectNode();
-        if (value != null && !value.isNull() && !value.isContainer()) {
-            input.set(ConfiguredJsonPaths.HOIST_KEY, value);
-        }
+        subjectValue(body, plan).ifPresent(value -> input.set(ConfiguredJsonPaths.HOIST_KEY, value));
         input.setAll(body);
         ScrubResult scrubbed = engine.scrub(input, context);
         scrubbed.tree().remove(ConfiguredJsonPaths.HOIST_KEY);
