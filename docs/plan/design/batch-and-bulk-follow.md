@@ -624,7 +624,7 @@ The relation byte is in the cleartext header and the AAD. Each tool or argument 
 
 `follow_bulk` `links` therefore does not take page or group links: a `0x02`, `0x03` or `0x04` entry in `links` is counted in `invalidLinks` (section 5) and is not read. `follow` does not take a group link, and `list_sources` does not take a `follow` link.
 
-The `follow` result of a page link is the same envelope as any `follow` (one entry in `sources`). The `entity` of that entry contains only the collection path (its ancestor objects are present, sibling fields are not), so a page does not repeat the scalars of the first read. The entry carries `_page` always, and `_truncated` with a new `next` when more records remain. It carries `_links` and `_linksOmitted` for the records returned, built as for any result (a record returned by a page is a record like any other, and its chainable fields produce links under the same cap):
+The `follow` result of a page link is the same envelope as any `follow` (one entry in `sources`). The `entity` of that entry contains only the collection path (its ancestor objects are present, sibling fields are not), so a page does not repeat the scalars of the first read. The entry carries `_page` always, and `_truncated` with a new `next` when more records remain. A page takes whole records of its array. (Changed 2026-12-26, decision 338 1a:) when the first record of a page does not fit whole, the page holds that record alone, with its nested arrays cut and one marker for each, so `_truncated` may hold more than one marker; marker paths carry the indexes of the source's tree, not those of the page. The entry carries `_links` and `_linksOmitted` for the records returned, built as for any result (a record returned by a page is a record like any other, and its chainable fields produce links under the same cap):
 
 ```json
 {
@@ -676,7 +676,6 @@ The `follow` result of a page link is the same envelope as any `follow` (one ent
         "_truncated": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
           "items": {
             "type": "object",
             "properties": {
@@ -713,7 +712,7 @@ An example, the last page of the `scans` collection of the first item in section
 }
 ```
 
-`_page.last` is the end-of-collection marker. It is true exactly when no `_truncated` entry is present. `_page.offset` is the index of the first record returned (its position in the source's order, which is a count and not a value), and `kept` the number returned.
+`_page.last` is the end-of-collection marker. It is true exactly when no marker is for the path of `_page`; a page may still carry markers for arrays nested in its one record (changed 2026-12-26, decision 338 1a). `_page.offset` is the index of the first record returned (its position in the source's order, which is a count and not a value), and `kept` the number returned.
 
 A page link costs one source read, charged to the read budget like any `follow` (D-RM-4). Reading a collection of *n* records in pages of *k* costs *n / k* reads, each of which fetches the whole response; this is a stated cost of the mechanism and the reason OD-B12 lists adapter-native paging as an alternative. An expired page link is `LINK_INVALID`; the client repeats the original call. All the rules of `sealed-links.md` section 4 (uniform refusal, limiter, audit) apply unchanged.
 
@@ -725,7 +724,7 @@ When `dataprism.links.enabled` is `false` there is no link key and no `follow` (
 
 ### What is truncated
 
-D-070-5 defines a record: a source's top-level record plus each object in an array. In 0.9 the server may remove whole records from an array of a source's `entity`, never part of a record, never a scalar field, and never an array that is not an array of objects (a list of strings is one field). It does so when a source exceeds a per-source cap, and only after that source has been scrubbed and validated, so what remains is exactly as safe as an untruncated source. Truncation happens only if a `next` link can be issued for every array it truncates (links enabled, key fits `max-length`). A source that is too large because of the part that cannot be truncated (scalars, or the top-level record), or whose arrays cannot be truncated because no link can be issued, is not truncated and not partly returned: it is refused. Whether that is a per-source refusal (the source marked `REFUSED` with the audit value `REFUSED:RESPONSE_TOO_LARGE` or `REFUSED:TOO_MANY_RECORDS`, D-070-2 style, the call refused only if every answered source is refused) or the whole-call refusal that task 193 built is OD-B18; the text in this document that shows a per-source refusal follows OD-B18's recommendation.
+D-070-5 defines a record: a source's top-level record plus each object in an array. In 0.9 the server may remove whole records from an array of a source's `entity`, never part of a record, never a scalar field, and never an array that is not an array of objects (a list of strings is one field). It does so when a source exceeds a per-source cap, and only after that source has been scrubbed and validated, so what remains is exactly as safe as an untruncated source. Truncation happens only if a `next` link can be issued for every array it truncates (links enabled, key fits `max-length`). A source whose arrays need more room for markers than the size cap leaves is refused with `RESPONSE_TOO_LARGE`, even when some of those arrays would fit whole (added 2026-12-26, decision 338 2a). A source that is too large because of the part that cannot be truncated (scalars, or the top-level record), or whose arrays cannot be truncated because no link can be issued, is not truncated and not partly returned: it is refused. Whether that is a per-source refusal (the source marked `REFUSED` with the audit value `REFUSED:RESPONSE_TOO_LARGE` or `REFUSED:TOO_MANY_RECORDS`, D-070-2 style, the call refused only if every answered source is refused) or the whole-call refusal that task 193 built is OD-B18; the text in this document that shows a per-source refusal follows OD-B18's recommendation.
 
 ### Per-source caps (keys proposed, defaults OD-B13)
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Embedded Tomcat is managed at 11.0.29, up from 11.0.27. Tomcat 11.0.27 is
+  affected by GHSA-hjgg-fgrg-v37h (CVE-2026-118028, critical), a flaw in the
+  rewrite valve, which Data Prism does not use; it is fixed in 11.0.29. An
+  application that embeds `data-prism-spring-boot-starter` and imports its own
+  Spring Boot BOM must manage `org.apache.tomcat.embed` at 11.0.29 or later
+  itself, ahead of that BOM (`docs/extending.md`, "The pom shape").
+
 ## [0.8.0] - 2026-11-14
 
 ### Security
