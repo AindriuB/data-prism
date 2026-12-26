@@ -96,6 +96,7 @@ public final class DataPrismPropertiesValidator {
             refuse("INVALID_TRANSPORT", "dataprism.transport.mode must be http or stdio");
         }
         rootedPath(transport.getHttp().getPath(), "dataprism.transport.http.path");
+        refuseUnreadSettings();
         boolean stdioFixture = fixture && transport.getMode() == TransportProperties.Mode.STDIO;
         if (!stdioFixture) {
             protectedDeployment();
@@ -115,6 +116,19 @@ public final class DataPrismPropertiesValidator {
         validatePaging();
         validateLinks();
         validateKeyResolvers();
+    }
+
+    /** Bound keys that no code reads: refused in every mode, so that nobody relies on one. */
+    private void refuseUnreadSettings() {
+        unread(hazelcast.getIdentityCacheTtl(), "INVALID_HAZELCAST_TTL", "dataprism.hazelcast.identity-cache-ttl");
+        unread(audit.getCredentialReference(), "INVALID_AUDIT_REFERENCE", "dataprism.audit.credential-reference");
+        unread(metrics.getRegistryReference(), "INVALID_METRICS_REFERENCE", "dataprism.metrics.registry-reference");
+    }
+
+    private static void unread(Object value, String code, String property) {
+        if (value != null) {
+            refuse(code, "Data Prism does not read " + property + "; remove it");
+        }
     }
 
     private static final java.util.regex.Pattern HEADER_TOKEN =
@@ -747,22 +761,12 @@ public final class DataPrismPropertiesValidator {
         if (!blank(audit.getWriterId()) && audit.getWriterId().indexOf('/') >= 0) {
             refuse("INVALID_AUDIT_WRITER", "dataprism.audit.writer-id must not contain '/'");
         }
-        if (audit.getCredentialReference() != null && audit.getCredentialReference().isBlank()) {
-            refuse("INVALID_AUDIT_REFERENCE", "dataprism.audit.credential-reference");
-        }
         required(metrics.getSink(), "MISSING_METRICS_SINK", "dataprism.metrics.sink");
         if (!Set.of("micrometer").contains(metrics.getSink())) {
             refuse("UNKNOWN_METRICS_SINK", metrics.getSink());
         }
-        if (metrics.getRegistryReference() != null && metrics.getRegistryReference().isBlank()) {
-            refuse("INVALID_METRICS_REFERENCE", "dataprism.metrics.registry-reference");
-        }
         if (hazelcast.getTopology() == null || !Set.of("embedded", "single-node").contains(hazelcast.getTopology())) {
             refuse("UNSUPPORTED_HAZELCAST_TOPOLOGY", "topology must be embedded or single-node");
-        }
-        if (hazelcast.getIdentityCacheTtl() != null
-                && (hazelcast.getIdentityCacheTtl().isZero() || hazelcast.getIdentityCacheTtl().isNegative())) {
-            refuse("INVALID_HAZELCAST_TTL", "dataprism.hazelcast.identity-cache-ttl must be positive");
         }
         if (hazelcast.lockTimeoutSet() && (hazelcast.getLockTimeout() == null
                 || hazelcast.getLockTimeout().compareTo(java.time.Duration.ofMillis(100)) < 0

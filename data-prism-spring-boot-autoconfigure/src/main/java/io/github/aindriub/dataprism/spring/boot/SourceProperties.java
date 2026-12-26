@@ -5,7 +5,10 @@ import java.time.Duration;
 public class SourceProperties {
     /** Server-controlled HTTPS base URL of the source. */
     private String baseUrl;
-    /** Reference to the service credential. A reference only, never a literal secret. */
+    /**
+     * Reference to the service credential, never a literal secret. Data Prism does not read it; only the
+     * deployment's own adapter can act on it.
+     */
     private String serviceCredentialReference;
     /** Positive request timeout for the source. */
     private Duration timeout;
@@ -44,9 +47,15 @@ public class SourceProperties {
     }
 
     public static class Mtls {
-        /** Reference to the mTLS client key material. */
+        /**
+         * Reference to the mTLS client key material. Data Prism does not read it and gives the source no client
+         * certificate; only the deployment's own adapter can act on it.
+         */
         private String keyReference;
-        /** Reference to the mTLS trust material. */
+        /**
+         * Reference to the mTLS trust material. Data Prism does not read it and gives the source no client
+         * certificate; only the deployment's own adapter can act on it.
+         */
         private String trustReference;
 
         public String getKeyReference() {

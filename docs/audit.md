@@ -20,8 +20,7 @@ There are three audit sinks:
 - a bring-your-own sink, selected with `dataprism.audit.sink: approved-sink`
   and requiring the deployment to also supply an `AuditSink` bean of its own —
   startup refuses with `AUDIT_SINK_BEAN_REQUIRED` if that bean is missing.
-  `dataprism.audit.credential-reference` is unrelated: setting it does not
-  select or configure this sink. Out of scope here.
+  Out of scope here.
 - `hash-chained` — `FileAuditSink` plus `AuditRecorder`, described below.
   This is the sink this page is about.
 

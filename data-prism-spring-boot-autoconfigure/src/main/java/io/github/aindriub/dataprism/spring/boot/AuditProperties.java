@@ -11,7 +11,7 @@ public class AuditProperties {
     private String sink;
     /** Identity of this writer in the audit trail. Derived from spring.application.name when unset. */
     private String writerId;
-    /** Reference to the sink credentials. A reference only, never a literal secret. */
+    /** Refused if set: Data Prism does not read it. */
     private String credentialReference;
     /** Single hash-chained audit file. Required with sink hash-chained unless directory is set; mutually exclusive with directory. */
     private String filePath;

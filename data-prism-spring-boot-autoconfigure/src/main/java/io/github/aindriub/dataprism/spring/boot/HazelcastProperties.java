@@ -13,7 +13,7 @@ public class HazelcastProperties {
     private String tlsTrustReference;
     /** Reference to the reviewed re-identification controls. Needed to enable the re-identification index. */
     private String reidentificationControlsReference;
-    /** Identity cache time to live. Follows the privacy scope lifetime when unset. */
+    /** Refused if set: Data Prism does not read it. The identity cache follows the privacy scope lifetime. */
     private Duration identityCacheTtl;
     /** Whether the re-identification index is kept in the cluster. Defaults to false. */
     private boolean reidentificationEnabled;
