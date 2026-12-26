@@ -96,6 +96,9 @@ services:
   # retry.
   server:
     image: ghcr.io/aindriub/data-prism-quickstart-server:${QUICKSTART_IMAGE_TAG:-0.8.0}
+    # Time for running calls to finish on stop. Keep above spring.lifecycle.timeout-per-shutdown-phase
+    # (30s); if dataprism.limits.request-timeout is raised past that, raise the timeout, then this.
+    stop_grace_period: 45s
     depends_on:
       cert-init:
         condition: service_completed_successfully
