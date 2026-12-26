@@ -72,7 +72,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 12 | 306, 214, and what is left of 322 once split |
 | after publication | 283 |
 
-281 now depends on 354, since both edit `docs/configuration.md`. The owner has not yet confirmed when 281 comes off hold. 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306, 322 and 214 carry a rig note with what each needs.
+281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306, 322 and 214 carry a rig note with what each needs.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
