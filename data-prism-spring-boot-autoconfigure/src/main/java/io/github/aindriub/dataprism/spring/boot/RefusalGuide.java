@@ -364,7 +364,8 @@ final class RefusalGuide {
                 "dataprism.sources.customer.timeout: 2s");
         property(hints, "INVALID_SOURCE_MTLS",
                 "dataprism.sources.<name>.mtls.key-reference and dataprism.sources.<name>.mtls.trust-reference: set "
-                    + "both, or neither, which connects with no client certificate",
+                    + "both, or neither. Data Prism does not read them and gives the source no client certificate; "
+                    + "only an adapter of your own can act on them",
                 "dataprism.sources: {customer: {mtls: {key-reference: CUSTOMER_MTLS_KEY_REF, trust-reference: CUSTOMER_MTLS_TRUST_REF}}}");
         property(hints, "INVALID_SOURCE_CREDENTIAL_REFERENCE",
                 "dataprism.sources.<name>.service-credential-reference",
@@ -495,7 +496,7 @@ final class RefusalGuide {
                 "dataprism.audit.writer-id: data-prism-1");
         property(hints, "INVALID_AUDIT_WRITER", "dataprism.audit.writer-id", "dataprism.audit.writer-id: data-prism-1");
         property(hints, "INVALID_AUDIT_REFERENCE",
-                "dataprism.audit.credential-reference",
+                "dataprism.audit.credential-reference: refused if set, Data Prism does not read it",
                 "remove dataprism.audit.credential-reference");
         property(hints, "MISSING_AUDIT_FILE_PATH",
                 "dataprism.audit.file-path or dataprism.audit.directory",
@@ -621,7 +622,7 @@ final class RefusalGuide {
         property(hints, "MISSING_METRICS_SINK", "dataprism.metrics.sink", "dataprism.metrics.sink: micrometer");
         property(hints, "UNKNOWN_METRICS_SINK", "dataprism.metrics.sink", "dataprism.metrics.sink: micrometer");
         property(hints, "INVALID_METRICS_REFERENCE",
-                "dataprism.metrics.registry-reference",
+                "dataprism.metrics.registry-reference: refused if set, Data Prism does not read it",
                 "remove dataprism.metrics.registry-reference");
         bean(hints, "MISSING_METRICS_BINDING",
                 "MeterRegistry, or PrivacyMetrics",
@@ -780,8 +781,8 @@ final class RefusalGuide {
                     + "again those you still need",
                 "a full restart of every member; a rolling upgrade is not supported");
         property(hints, "INVALID_HAZELCAST_TTL",
-                "dataprism.hazelcast.identity-cache-ttl",
-                "dataprism.hazelcast.identity-cache-ttl: 10m");
+                "dataprism.hazelcast.identity-cache-ttl: refused if set, Data Prism does not read it",
+                "remove dataprism.hazelcast.identity-cache-ttl");
         property(hints, "INVALID_LOCK_TIMEOUT",
                 "dataprism.hazelcast.lock-timeout",
                 "dataprism.hazelcast.lock-timeout: PT5S");

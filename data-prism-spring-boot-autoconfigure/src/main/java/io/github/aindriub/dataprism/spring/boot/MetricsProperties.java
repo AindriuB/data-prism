@@ -3,7 +3,7 @@ package io.github.aindriub.dataprism.spring.boot;
 public class MetricsProperties {
     /** Metrics sink to use; micrometer is the accepted value. Required in production. */
     private String sink;
-    /** Reference to the approved registry binding. */
+    /** Refused if set: Data Prism does not read it. */
     private String registryReference;
 
     public String getSink() {
