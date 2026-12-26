@@ -128,7 +128,8 @@ class KeyedLockHoldTest {
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             assertThat(failure).isInstanceOf(ClusterLockTimeoutException.class);
             assertThat(((ClusterLockTimeoutException) failure).code()).isEqualTo("CLUSTER_LOCK_TIMEOUT");
-            assertThat(elapsed).isLessThanOrEqualTo(TIMEOUT.toMillis() + 500);
+            // Under the 2 s default timeout, which a store that ignored the 300 ms one would wait.
+            assertThat(elapsed).isLessThanOrEqualTo(TIMEOUT.toMillis() + 1_500);
             assertThat(running.isDone()).as("no thread is left blocked").isTrue();
         } finally {
             held.forceUnlock(key);

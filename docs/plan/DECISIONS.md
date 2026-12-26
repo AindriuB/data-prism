@@ -581,3 +581,5 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 - **374 (owner, 2026-12-26): (a).** A lone surrogate in a case id or scope id is refused with `INVALID_CASE`, as `|` is. Rejected: recording it as a known limit; a task of its own.
 - **338, 1a (owner, 2026-12-26).** A page returns a first record that does not fit whole alone, with its nested arrays cut and marked. Rejected: refusing the whole source at the first read; documenting the dead end.
 - **338, 2a (owner, 2026-12-26).** A source whose arrays need more room for markers than the size cap leaves is refused, not cut. Rejected: looking ahead for arrays that fit whole.
+- **OD-378-2 (owner, 2026-12-26): (a).** JSON numbers with a decimal point or an exponent are read as doubles before the comparison; 378 accepts and documents the limit, and 379 reads them exactly before 0.9.0. Rejected: widening 378; accepting the limit for good.
+- **OD-378-3 (owner, 2026-12-26): (a).** AC7 of 378 accepts one gap (f-611k), and 380 looks `identity` up per source before 0.9.0. Rejected: fixing it inside 378; accepting it for good.

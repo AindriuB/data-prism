@@ -1,0 +1,138 @@
+# 379 — Read JSON numbers exactly, so that two of them are compared by the value the source sent
+
+**Repo:** .
+**Release:** 0.9.0
+**Depends on:** 378
+**Owns:**
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonDataSourceAdapter.java
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ExactJsonBodies.java *(new)*
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonScrubbingEngine.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/NumberText.java *(new)*
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/ComparableValues.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/JsonTreeScrubbingEngine.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/SourceRecordWalker.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/SourceValues.java
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/NumberTextTest.java *(new)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ExactJsonNumbersTest.java *(new)*
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFindingsTest.java
+- data-prism-architecture/src/test/java/io/github/aindriub/dataprism/architecture/ArchitectureTest.java *(insertions only: the allowlist entry and the read-only rule for the new reader)*
+- docs/tools.md
+- docs/protect-your-own-api.md
+
+**Do not start before OD-379-1 to OD-379-4 are decided.** The criteria are written for the recommended options.
+
+## Goal
+A JSON number with a decimal point or an exponent is read as a double before anything looks at it, so 378 can report different numbers as agreeing and equal ones as differing. Compare two JSON numbers by the value the source sent, however many digits it has. A number with a huge exponent costs no memory.
+
+## Context
+Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task removes. Class names without a path are in the files under Owns, or are found by name.
+
+**Who reads the body**
+
+| Route | Where | Client | Mapper |
+|---|---|---|---|
+| Configured JSON source | `ConfiguredJsonDataSourceAdapter.java:39` asks `RestDataSourceAdapter.java:107` for an `ObjectNode` | Data Prism's: `ConfiguredJsonSourcesInitializer.java:70`, `MutualTlsRestClients.java:40` | the default converter of Spring Framework. Not Spring Boot's, so `spring.jackson.*` has no effect |
+| `@DataPrismSource` record or interface | `DeclaredSourcesRegistrar.java:305`, `:355` | Data Prism's: `DeclaredSourceSettings.java:95` | the same |
+| Either public constructor, called by an adopter | `ConfiguredJsonDataSourceAdapter.java:35`, `RestDataSourceAdapter.java:48` | the adopter's | the adopter's (Spring Boot's, if they inject its `RestClient.Builder`) |
+
+- In a Java-first record a `BigDecimal` component is already exact on every route. A `double` loses digits by its own type. A `JsonNode`, `Object` or `Number` component gets a double.
+- With Jackson's `USE_BIG_DECIMAL_FOR_FLOATS` the tree holds a `DecimalNode`, digits as sent. Probed on 3.1.8.
+
+**What a decimal node changes downstream.** Probed on 2026-12-26. "Plain" asks whether the step can write an exponent of a billion out in digits.
+
+| Place | Output changes? | Plain? |
+|---|---|---|
+| `SourceRecordWalker.java:599` (behind `SourceTree.of`) | Yes: it strips trailing zeros, so 1200.0 becomes `1.2E+3` and 5.0 becomes `5`. A double is copied as it is (:596) | No |
+| Token and hash text, `JsonTreeScrubbingEngine.java:453`, `:455` | Yes, see OD-379-1 | No: `asString` uses the short form |
+| Subject text, `JsonTreeScrubbingEngine.java:482`, `ConfiguredJsonScrubbingEngine.java:270` | Yes, for an identifier sent with a point or an exponent. The second reads the unwalked body, where 1200.0 and 1200.00 become two texts | No |
+| `Generalizer.java:34` | Only where the double was wrong: 999.99999999999999999 is now under a bound of 1000. 1E400 gets the top band; today it throws a Jackson exception that is not a refusal | No: `compareTo` compares the magnitudes first |
+| Prohibited values, `SourceValues.java:142`, and `RawValueLeakValidator.java:81` | Yes. Both sides are walked, so number against number still matches. A text `4200.0` elsewhere in the response matches today and would not match `4.2E+3` | No |
+| `SensitiveDataScanner.java:152` | Yes, see OD-379-4 | No |
+| `ResponseSize.java:275` | Exact, as the output mapper writes the same text. A number can now be 1,000 characters long, not about 24 | No |
+| Output mapper, `DataPrismObjectMapper.java:30`, `GetEntityContextTool.java:161` | Yes: a passed-through number shows the walker's text, and 1E400 is a number, not the text `"Infinity"` | No, while `WRITE_BIGDECIMAL_AS_PLAIN` stays off |
+| Link key, `LinkBuilder.java:307` | Yes: 10000000.0 in configured JSON is sealed as `10000000.0`, not `1.0E7`. That is what the source sent, so the file does not change | No |
+| `ComparableValues` (378) | Exact; its 64-character rule already covers decimals | No, by that rule |
+
+- Two calls would write the digits out: `toPlainString()` (runs out of memory) and `toBigInteger()`. No step above calls either on a source value.
+- Jackson refuses a number longer than 1,000 characters, today as well.
+- `ArchitectureTest.java:108` lists the classes that may make a mapper, and `:403` holds the readers among them to reading.
+
+## Contract
+- A configured JSON source's body is read with every number exact.
+- One class makes the exact reader. It only reads, it is not public, and it is on the architecture allowlist.
+- Two numbers that are equal in value are equal to the subject rules of 378, whatever form each was sent in.
+- The raw-value leak check refuses every response it refuses today, apart from a match on the text `Infinity`.
+- No step writes out the digits of an exponent. A number whose plain form is longer than 64 characters keeps its short form.
+- No message, log line or audit entry carries a number that could not be read.
+
+## OD-379-1 (open): the text a number is tokenised and shown as
+Some tokens change whatever is chosen: two numbers that share a double share a token today. Tokens last for one scope, so a scope that is open during the upgrade sees both.
+
+| Sent | Today | (a) | (b) | (c) |
+|---|---|---|---|---|
+| JSON 1200.0 | `1200.0` | `1200` | `1.2E+3` | `1200.0` |
+| JSON 10000000.5 | `1.00000005E7` | `10000000.5` | `10000000.5` | `1.00000005E7` |
+| JSON 1234567890123456.80 | `1.2345678901234568E15` | `1234567890123456.8` | `1234567890123456.8` | `1234567890123456.8` |
+| Java-first `BigDecimal` 1200.00 | `1.2E+3` | `1200` | `1.2E+3` | `1.2E+3` |
+
+- **(a), recommended:** the plain form that 378 compares by, for the token, hash and subject text of every number, Java-first too, and for a passed-through JSON number. Sources that agree then show one token, and 0.9.0 is the last release that can change it. Cost: the tokens of Java-first numbers with trailing zeros change as well.
+- (b): what the engine gives with no further change. Java-first keeps its tokens, but a model is shown `1.2E+3` for 1200.0, and JSON 1200.0 and 1200 still differ in token.
+- (c): today's text wherever the double holds the same value. The fewest tokens change, but two rules for one number are frozen.
+
+With (a) or (b), a sensitive 5.0 also prohibits the text `5` in the response, as a sensitive 5 does today.
+
+## OD-379-2 (open): whose client is read exactly
+- **(a), recommended:** a configured JSON source always, also with an adopter's own `RestClient`, whose other converters and settings are kept. Java-first records are left alone: `BigDecimal` is exact already, and the docs say to declare it.
+- (b): only clients that Data Prism builds. The adopter's settings are never touched, but the same source file then compares differently in two applications.
+- (c): (a), and `JsonNode`, `Object` and `Number` components of `@DataPrismSource` records. More is exact, but an adopter's code that casts such a value to `Double` breaks.
+
+## OD-379-3 (open): an exponent too large for a `BigDecimal`, such as 1E2147483648
+Read exactly, it throws a `NumberFormatException` whose message quotes the number. It is not a Jackson exception. Today it is read as infinity.
+- **(a), recommended:** that source fails, as for any body that cannot be read, and the message is dropped. One absurd number loses the source, and nothing is compared wrongly.
+- (b): read that one number as a double. The source answers, and two such numbers still agree falsely.
+
+## OD-379-4 (open): the pattern check sees the digits
+Today a decimal of ten million or more has an `E` form that no detector matches. Exact, a passed-through 1234567890123456.80 matches the payment-card shape, and 1E1000000000 matches the phone shape through `+1000000000`. Either refuses the whole response, as an integer of 13 to 19 digits does today.
+- **(a), recommended:** accept it, and say so in the docs. A card number sent as 4111111111111111.0 is caught, which it is not today. Declaring such an amount with a policy that hides or generalises it avoids the refusal.
+- (b): do not check a number that has a fraction or an exponent. No new refusals, but the check gets a hole.
+
+## Acceptance
+- [ ] AC1 Over HTTP, for configured JSON sources: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `INCONSISTENT`. A Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `CONSISTENT`.
+- [ ] AC2 JSON 1200, 1200.0, 1200.00 and 1.2E3 give `CONSISTENT` with each other, and every other number case of 378 still holds.
+- [ ] AC3 A configured JSON record with 1E1000000000 goes through each privacy action, the comparison, the link code, the size count and the checks without its digits being written out. In a scratch copy, a `toPlainString()` in the number's text fails a named test.
+- [ ] AC4 The token, hash, subject and passed-through text of each row in OD-379-1 is the one decided. Two JSON numbers that share a double and differ in value have different tokens.
+- [ ] AC5 A response that holds a sensitive JSON 4200.0 of one field as the text `4200.0` in another is refused, as today.
+- [ ] AC6 With a bound at 1000, `GENERALIZE` puts 999.99999999999999999 in the band below it and 1E1000000000 in the top band.
+- [ ] AC7 AC1 holds as OD-379-2 decides for a configured JSON source built on an adopter's own `RestClient`, and a setting of that client's own mapper still applies. A `double` component of a Java-first record is read as before.
+- [ ] AC8 A source that sends 1E2147483648 ends as OD-379-3 decides, and the other sources answer. The number is in no log line (every logger at TRACE), audit entry or response.
+- [ ] AC9 A passed-through 4111111111111111.0 is treated as OD-379-4 decides.
+- [ ] AC10 The mapper allowlist gains one class, and the read-only rule covers it. No other architecture rule or fixture changes.
+- [ ] AC11 `docs/tools.md` and `docs/protect-your-own-api.md` drop the limit that 378 wrote, and state what is left as plainly: a `double`, `JsonNode`, `Object` or `Number` in a Java-first record; a number longer than 1,000 characters; the outcomes of OD-379-1, OD-379-3 and OD-379-4.
+- [ ] AC12 In a scratch copy each mutation fails a named test: the body read with doubles; the prohibited values without today's text; the subject compared as text.
+- [ ] AC13 `./mvnw -B verify` passes, and no characterisation file is in the diff.
+
+## Checks
+- `text` test — AC3, AC4
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=NumberTextTest,ComparableValuesTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-core/target/surefire-reports/TEST-*.xml`
+  min-passing: 20  max-skipped: 0
+- `json` test — AC1 to AC9
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ExactJsonNumbersTest,ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-connectors-rest/target/surefire-reports/TEST-*.xml`
+  min-passing: 38  max-skipped: 0
+- `diff` read — AC3, AC10, AC11, AC12, AC13
+  how: the architecture diff only inserts; the pages say what AC11 asks; no characterisation file is in the diff; the Outcome names the test each mutation failed.
+- `verify` command — AC10, AC13
+  run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
+
+## Running tests
+- Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
+- Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
+- Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+
+## Out of scope
+- `LinkBuilder`: a Java-first `BigDecimal` key of 1200 is sealed as `1.2E+3` today. A follow-up; 340 owns the file.
+- How a passed-through Java-first number is written: `SourceRecordWalkerParityTest` pins it.
+- An adopter's own adapter class that reads its own body.
+- The changelog and migration lines (which tokens change, and what is newly refused): put them in the Outcome for 281.
+- Not beside this task, as they share files: 351 (connector tests), 371 (`ArchitectureTest`), and 281, 306, 349, 358 and 359 (the two pages).

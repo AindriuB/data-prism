@@ -65,8 +65,14 @@ class ClusterLockTimeoutTest {
     }
 
     /**
+     * The refusal comes after the 300 ms timeout. A store that waited the 2 s default instead would exceed this; the
+     * rest of the margin is for a slow host.
+     */
+    private static final long REFUSED_WITHIN_MILLIS = TIMEOUT.toMillis() + 1_500;
+
+    /**
      * Holds {@code key} on another thread, runs {@code call} on the caller thread and waits at most
-     * three times the timeout. Returns the failure it ended with, which is null if it returned normally.
+     * ten seconds. Returns the failure it ended with, which is null if it returned normally.
      * Always releases the lock, so a call that hangs cannot hang the suite.
      */
     private Throwable callWhileLocked(String map, String key, Call call, long[] elapsedMillis) throws Exception {
@@ -90,12 +96,12 @@ class ClusterLockTimeoutTest {
             return null;
         });
         try {
-            running.get(3 * TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            running.get(10, TimeUnit.SECONDS);
             return null;
         } catch (ExecutionException failed) {
             return failed.getCause();
         } catch (TimeoutException hung) {
-            throw new AssertionError("the call hung on a held lock for more than 3 x the lock timeout");
+            throw new AssertionError("the call hung on a held lock for more than ten seconds");
         } finally {
             elapsedMillis[0] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             held.forceUnlock(key);
@@ -108,7 +114,7 @@ class ClusterLockTimeoutTest {
         long[] elapsed = new long[1];
         Throwable failure = callWhileLocked(map, key, call, elapsed);
         assertThat(failure).isInstanceOf(ClusterLockTimeoutException.class);
-        assertThat(elapsed[0]).isLessThanOrEqualTo(TIMEOUT.toMillis() + 500);
+        assertThat(elapsed[0]).isLessThanOrEqualTo(REFUSED_WITHIN_MILLIS);
         assertThat(((ClusterLockTimeoutException) failure).code()).isEqualTo("CLUSTER_LOCK_TIMEOUT");
     }
 

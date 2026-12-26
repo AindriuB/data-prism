@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 378: nested values, lists and numbers are compared between sources
+Brief and Outcome: `docs/plan/tasks/retired/378-compare-nested-and-repeated-values.md`; landed as merge `d2fb3875`, verified at `457367f6`. Sources that disagree on a nested or listed name, or on a number or boolean, now give a finding, and two that share a value while one holds more give `PARTIAL_OVERLAP` where they could give a false `INCONSISTENT`.
+**Cost:** Three fix rounds, mostly on `identity`: it looks a name up at the root, so a field the walk descends into could copy a whole other person's object, and deciding by what one record holds failed because `fieldsFor` is the union over sources. Do not patch that lookup again; 380 does it per source. Comparing `asString` of a number is the wrong rule, and a JSON decimal is already a double before anything sees it (379).
+
+## 2026-12-26 — 364: the Hazelcast tests wait on state, and the port allocator tries 100 times
+Brief and Outcome: `docs/plan/tasks/retired/364-fix-the-hazelcast-test-flakes.md`; landed as merge `deae92ad`, verified at `9f04a508`. The named card tests wait for the state they assert, the real-time limits are wide enough that only the guarded fault should reach them, and a port held by another build no longer fails a set-up. Test sources only.
+**Cost:** A plain delay did not make the old pruning test fail; only an overlap forced with a hook in main code did, so the cause of its CI failure stays inferred. The lock refusal limits cannot go above 1800 ms, because the default timeout they must catch is 2 s.
+
 ## 2026-12-26 — 350: a role's source patterns are read and carried with each call
 Brief and Outcome: `docs/plan/tasks/retired/350-carry-a-source-grant-per-call.md`; landed as merge `d8b9e9da`, verified at `1544e345`. `dataprism.security-policy.role-sources` is read, and the grant of the called tool reaches `InvestigationContext.sources`, joined only from the held roles that grant the required capability. No source is denied by it until 354.
 **Cost:** The visibility predicate sees only the union of the caller's capabilities, so the grant has to be computed at `authorize` and carried; it cannot be derived later. The old constructors give a grant of nothing and stay until 351 to 353 have moved about 90 fixtures, so 354 must not enforce before then. `SourceGrant` holds its own copy of the source-name grammar because core may not depend on orchestration.

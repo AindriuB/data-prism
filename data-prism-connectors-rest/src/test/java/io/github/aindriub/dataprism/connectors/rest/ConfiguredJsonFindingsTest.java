@@ -13,6 +13,7 @@ import io.github.aindriub.dataprism.annotations.NonSensitive;
 import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.annotations.SensitiveData;
+import io.github.aindriub.dataprism.annotations.SubjectIdentifier;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
 import io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine;
@@ -68,6 +69,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -101,6 +103,26 @@ class ConfiguredJsonFindingsTest {
             @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
                     suggestedAction = PrivacyAction.SYNTHESIZE) String customerName,
             @NonSensitive(reason = "reviewed note") String memo) {
+    }
+
+    @LlmExposedModel
+    private record AmountDto(
+            @InternalIdentifier String customerId,
+            @SensitiveData(classifications = DataClassification.FINANCIAL,
+                    namespace = PrivacyNamespace.FINANCIAL_VALUE, suggestedAction = PrivacyAction.REDACT)
+            Object amount) {
+    }
+
+    @LlmExposedModel
+    private record LoanDto(
+            @InternalIdentifier String customerId,
+            @SubjectIdentifier(role = "guarantor")
+            @SensitiveData(classifications = DataClassification.PII, suggestedAction = PrivacyAction.REDACT)
+            String guarantorId,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE, subject = "customerId") String holder,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE, subject = "guarantorId") String guarantorName) {
     }
 
     private final Map<String, String> bodies = new HashMap<>();
@@ -163,6 +185,105 @@ class ConfiguredJsonFindingsTest {
 
         assertThat(finding.kind()).isEqualTo(Kind.MISSING_IN_SOME_SOURCES);
         assertThat(finding.distinctValues()).isEqualTo(1);
+    }
+
+    @Test
+    void differentNestedAndListedValuesAreInconsistent() {
+        for (String[] shape : new String[][] {
+                {"$.address.name", "{\"address\":{\"name\":\"%s\"}}"},
+                {"$.names[*]", "{\"names\":[\"%s\"]}"},
+                {"$.holders[*].name", "{\"holders\":[{\"name\":\"%s\"}]}"}}) {
+            Map<String, FieldMetadata> fields = Map.of(shape[0], personName("name"));
+            bodies.put("source-a", withId(shape[1].formatted("Aoife Quillfeather")));
+            bodies.put("source-b", withId(shape[1].formatted("Bram Holloway")));
+
+            ContextResponse response = build(List.of(custom("source-a", fields), custom("source-b", fields)),
+                    comparison());
+
+            assertThat(onlyFinding(response).kind()).as(shape[0]).isEqualTo(Kind.INCONSISTENT);
+            // A nested value adds nothing to identity: only root fields are named.
+            assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).as(shape[0])
+                    .allSatisfy(name -> assertThat(shape[0]).startsWith("$." + name));
+        }
+    }
+
+    @Test
+    void nestedInstructionTextIsFlaggedOnceForEachSourceAndPath() {
+        Map<String, FieldMetadata> fields = Map.of("$.orders[*].note", new FieldMetadata("note", false, null,
+                List.of(), PrivacyNamespace.NONE, null, "", "reviewed note", String.class, null));
+        bodies.put("source-a", withId("{\"orders\":[{\"note\":\"%s\"},{\"note\":\"%s\"}]}"
+                .formatted(INSTRUCTION, INSTRUCTION)));
+
+        ContextResponse response = build(List.of(custom("source-a", fields)),
+                ContextRequest.of("CUSTOMER", "CUST-1"));
+
+        assertThat(onlyFinding(response).field()).isEqualTo("orders[].note");
+    }
+
+    @Test
+    void aSubjectBelowTheRootComparesThatSubjectsObject() {
+        Map<String, FieldMetadata> fields = Map.of("$.account.ref", identifier("ref"),
+                "$.account.name", personName("name"));
+        List<ConfiguredJsonSource> sources = new ArrayList<>();
+        for (String[] source : new String[][] {{"source-a", "Aoife Quillfeather"}, {"source-b", "Bram Holloway"}}) {
+            bodies.put(source[0], "{\"account\":{\"ref\":\"ACC-77\",\"name\":\"" + source[1] + "\"}}");
+            sources.add(new ConfiguredJsonSource(transport(source[0]), "v1", "$.account.ref", fields));
+        }
+
+        assertThat(onlyFinding(build(sources, comparison())).kind()).isEqualTo(Kind.INCONSISTENT);
+    }
+
+    @Test
+    void numbersAreComparedByValueInJsonSources() {
+        assertThat(amounts("12345678", "\"12345678\"")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("1200", "1200.00")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("1200", "1.2E3")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("10000000.5", "\"10000000.5\"")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("true", "\"true\"")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("1200", "\"1200.00\"")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(amounts("1200", "1201")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(amounts("true", "false")).isEqualTo(Kind.INCONSISTENT);
+    }
+
+    @Test
+    void anExponentOfABillionInAJsonSourceIsComparedWithoutAnError() {
+        assertThat(amounts("1E1000000000", "1E1000000000")).isEqualTo(Kind.CONSISTENT);
+        assertThat(amounts("1E1000000000", "5")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(amounts("1E-1000000000", "\"x\"")).isEqualTo(Kind.INCONSISTENT);
+    }
+
+    @Test
+    void aJavaFirstNumberEqualsTheSameNumberInAJsonSource() {
+        Object[][] pairs = {{new BigDecimal("1200.00"), "1200"}, {1200L, "1200.00"},
+                {10000000.5, "\"10000000.5\""}, {new BigDecimal("1200"), "\"1200\""}};
+        for (Object[] pair : pairs) {
+            bodies.put("source-b", "{\"id\":\"CUST-1\",\"amount\":" + pair[1] + "}");
+
+            ContextResponse response = build(List.of(amountSource("source-b")), comparison(),
+                    javaFirst("source-a", new AmountDto("CUST-1", pair[0])));
+
+            assertThat(onlyFinding(response).kind()).as(pair[0] + " / " + pair[1]).isEqualTo(Kind.CONSISTENT);
+        }
+    }
+
+    @Test
+    void aTextAndANumberOfOneNamespaceAreBothKept() {
+        Map<String, FieldMetadata> fields = Map.of("first", amount("first"), "second", amount("second"));
+        bodies.put("source-a", withId("{\"first\":\"X\",\"second\":1}"));
+        bodies.put("source-b", withId("{\"first\":\"Y\",\"second\":1}"));
+
+        ContextResponse response = build(List.of(custom("source-a", fields), custom("source-b", fields)),
+                comparison());
+
+        assertThat(onlyFinding(response).kind()).isEqualTo(Kind.PARTIAL_OVERLAP);
+    }
+
+    @Test
+    void fieldsForLeavesOutAFieldOfAnotherSubject() {
+        ContextResponse response = build(List.of(), comparison(),
+                javaFirst("source-a", new LoanDto("CUST-1", "G-9", "Aoife Quillfeather", "Bram Holloway")));
+
+        assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).containsExactly("holder");
     }
 
     @Test
@@ -429,11 +550,38 @@ class ConfiguredJsonFindingsTest {
                 Map.of("$.account.ref", identifier("ref"), "name", personName("name")));
     }
 
-    private static DataSourceAdapter<CustomerDto> javaFirst(String name, CustomerDto record) {
+    private static String withId(String body) {
+        return "{\"id\":\"CUST-1\"," + body.substring(1);
+    }
+
+    private static FieldMetadata amount(String name) {
+        return new FieldMetadata(name, false, null, List.of(DataClassification.FINANCIAL),
+                PrivacyNamespace.FINANCIAL_VALUE, PrivacyAction.REDACT, "", null, String.class, null);
+    }
+
+    private ConfiguredJsonSource custom(String sourceName, Map<String, FieldMetadata> fields) {
+        Map<String, FieldMetadata> all = new LinkedHashMap<>(fields);
+        all.put("id", identifier("id"));
+        return new ConfiguredJsonSource(transport(sourceName), "v1", "id", all);
+    }
+
+    private ConfiguredJsonSource amountSource(String sourceName) {
+        return custom(sourceName, Map.of("amount", amount("amount")));
+    }
+
+    private Kind amounts(String first, String second) {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"amount\":" + first + "}");
+        bodies.put("source-b", "{\"id\":\"CUST-1\",\"amount\":" + second + "}");
+        return onlyFinding(build(List.of(amountSource("source-a"), amountSource("source-b")), comparison())).kind();
+    }
+
+    private static <T> DataSourceAdapter<T> javaFirst(String name, T record) {
+        @SuppressWarnings("unchecked")
+        Class<T> type = (Class<T>) record.getClass();
         return new DataSourceAdapter<>() {
             @Override public String sourceName() { return name; }
-            @Override public Class<CustomerDto> responseType() { return CustomerDto.class; }
-            @Override public CustomerDto fetch(DataRequest request) { return record; }
+            @Override public Class<T> responseType() { return type; }
+            @Override public T fetch(DataRequest request) { return record; }
         };
     }
 

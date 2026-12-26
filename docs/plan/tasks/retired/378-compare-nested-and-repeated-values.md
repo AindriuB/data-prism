@@ -40,6 +40,8 @@ A value is compared when it is text, a number or a boolean, not blank, in a name
 
 A number is compared by its value, as plain digits with no exponent and no trailing zeros after the decimal point: 1200, 1200.00 and 1.2E+3 are one value. A text is compared as it is written, so the text `1200` equals that number and the text `1200.00` does not. A number whose plain form would be longer than 64 characters keeps its short form, so that a large exponent cannot fill memory. A boolean is `true` or `false`. A token is made from another text form of a number, and that does not change here: two sources can agree on a number and still show different tokens.
 
+A JSON number with a decimal point or an exponent is compared by the double it is read as (OD-378-2): digits beyond a double's precision are lost, and a number outside its range is read as infinity or as 0. A JSON integer and a Java-first `BigDecimal` are exact.
+
 Whose value it is:
 - An object's subject is the value of its `internalIdentifier()` field, never of a mere `identifier()`, else the enclosing object's subject. The root's is `RecordView.subject`, or its own `internalIdentifier()` value.
 - A field with a `subjectField` belongs to the value of that sibling. A missing or unknown sibling leaves the field out.
@@ -66,6 +68,18 @@ How to report sources that share a value while one holds more:
 - (b), rejected: `INCONSISTENT`, as before. No new kind, but it says that agreeing sources disagree.
 - (c), rejected: `MISSING_IN_SOME_SOURCES`. No new kind, but its documented meaning becomes wider.
 
+## OD-378-2 (decided (a), owner, 2026-12-26)
+A JSON number with a decimal point or an exponent has already been read as a double before this task compares it (f-jkda). Observed over HTTP: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `CONSISTENT`; a Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `INCONSISTENT`.
+- **(a), chosen:** accept the limit here and state it in full in both docs pages. Reading such numbers exactly is a task of its own, 379, to land before 0.9.0.
+- (b), rejected: widen this task to read them exactly.
+- (c), rejected: accept the limit for good.
+
+## OD-378-3 (decided (a), owner, 2026-12-26)
+`identity` in `compare_entity_sources` can still show a root field that no comparison is about (f-611k, f-7p94), or another person's node under the record's own field name, because it looks a name up in the first source that answered (f-e58j). All values shown are scrubbed. The code is in `CompareEntitySourcesTool` and `ResponseSize`, outside this task.
+- **(a), chosen:** accept the gap of f-611k here, as AC7 states it. One task, 380, fixes all three findings before 0.9.0, by looking `identity` up per source.
+- (b), rejected: fix it inside this task.
+- (c), rejected: accept both for good.
+
 ## Acceptance
 - [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts and in a list of objects.
 - [ ] AC2 Each row of the table has a test. Order and repeats in a list change nothing. `{A}`, `{A, B}` and `{C}` give `INCONSISTENT`, and three names of which one does not fit are not `ABBREVIATION`.
@@ -73,13 +87,13 @@ How to report sources that share a value while one holds more:
 - [ ] AC4 Each subject rule has a test, for Java-first and, where it can occur, for configured JSON: a nested object with its own different identifier is left out, and one that repeats the record's is compared; a `subjectField` that names the record's own identifier is compared, one that names another is not, and a missing sibling is left out without an exception; a JSON source whose subject is below the root compares that subject's object.
 - [ ] AC5 A nested text shaped like an instruction gives one finding per source and path. A path holds declared names only, never a key from the payload.
 - [ ] AC6 No value is read where the scrubber would not descend: an undeclared structure, an object in an array inside an array, or a depth beyond the engine's limit. Text in an array inside an array is read. The walk throws nothing on such a record.
-- [ ] AC7 `fieldsFor` returns only root fields that belong to the record's own subject. A finding about a nested value adds nothing to `identity`.
+- [ ] AC7 `fieldsFor` returns only root fields that belong to the record's own subject. A finding about a nested value adds nothing to `identity`. (Amended 2026-12-26, OD-378-3) One exception is accepted: an instruction finding on a nested value in a namespace still adds that namespace's own root field, scrubbed, to `identity` (f-611k).
 - [ ] AC8 No raw value or payload key appears in a finding, a log line or an exception (every logger at TRACE).
 - [ ] AC9 (amended 2026-12-26) The four characterisation files under Owns change only by what the `FINANCIAL_VALUE` balance adds: a `MISSING_IN_SOME_SOURCES` finding, and its redacted entry in the `identity` of `compare_entity_sources`. The other characterisation files, `WorkedExampleTest` and the existing tests of `CompareEntitySourcesTool` are not in the diff, and pass.
-- [ ] AC10 `enums.txt` gains only the new kind. `docs/tools.md` describes it, corrects the places that count the kinds (:324, :438, :452), says that sets are compared, and says that another subject's values are not. Both pages drop the limits that 373 wrote (nested values; numbers and booleans) and give the number rule. The example answers for customer 123 in `docs/tools.md` and `docs/agents/stdio.md` are captured again.
+- [ ] AC10 `enums.txt` gains only the new kind. `docs/tools.md` describes it, corrects the places that count the kinds (:324, :438, :452), says that sets are compared, and says that another subject's values are not. Both pages drop the limits that 373 wrote (nested values; numbers and booleans) and give the number rule. (Amended 2026-12-26, OD-378-2) Both pages state the limit on JSON numbers with a decimal point or an exponent in full, as plainly as a feature: different numbers can be reported as agreeing, equal ones as differing, and a number outside the range of a double is read as infinity or as 0. The example answers for customer 123 in `docs/tools.md` and `docs/agents/stdio.md` are captured again.
 - [ ] AC11 In a scratch copy each mutation fails a named test: the last value kept instead of the set; a guarantor's name compared; lists skipped; the path built from a payload key.
 - [ ] AC12 `./mvnw -B verify` passes.
-- [ ] AC13 (added 2026-12-26) For Java-first and for configured JSON sources: a number and its plain digits as text give `CONSISTENT`; so do `BigDecimal` 1200.00, long 1200 and JSON 1200, and JSON 10000000.5 and the text `10000000.5`; two different numbers, and `true` beside `false`, give `INCONSISTENT`. A text and a number in one namespace are both kept: `{X, 1}` against `{Y, 1}` gives `PARTIAL_OVERLAP`, never `CONSISTENT`. A number with an exponent of a billion is compared without an error and within the memory limit of the test.
+- [ ] AC13 (added 2026-12-26) For Java-first and for configured JSON sources: a number and its plain digits as text give `CONSISTENT`; so do `BigDecimal` 1200.00, long 1200 and JSON 1200, and JSON 10000000.5 and the text `10000000.5`; two different numbers, and `true` beside `false`, give `INCONSISTENT`. A text and a number in one namespace are both kept: `{X, 1}` against `{Y, 1}` gives `PARTIAL_OVERLAP`, never `CONSISTENT`. A number with an exponent of a billion is compared without an error and within the memory limit of the test. (Amended 2026-12-26, OD-378-2) A JSON number with a decimal point or an exponent is compared by the double it is read as, so none of this is asked of it beyond a double's precision or range.
 
 ## Checks
 - `values` test — AC4, AC5, AC6, AC13
@@ -105,6 +119,37 @@ How to report sources that share a value while one holds more:
 - Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
 
 ## Out of scope
+- Reading a JSON number with a decimal point or an exponent exactly: 379-read-json-numbers-exactly.
+- Looking `identity` up per source: 380-show-only-own-values-in-identity.
 - Comparing two sources' values about another subject, such as the same guarantor in both.
 - Showing nested values in `identity`.
 - `contract-register.md`: 350 adds the new kind. The changelog and migration lines: put them in the Outcome for 281.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `d2fb3875`, verified at `457367f6`. The comparison reads every value of the record's own subject, nested or listed, numbers and booleans included, and compares what each source holds as a set; `PARTIAL_OVERLAP` is a new finding kind. This fixes f-fhzh of 373.
+
+**Verification.** Three fix rounds, then a clean review; acceptance approved. A full `verify`: 6,771 tests, 0 failed, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only). Not run together with 364, 336 or 350.
+
+**Mutations**, each in a scratch copy:
+
+| Mutation | Failed tests |
+|---|---|
+| keep the last value instead of the set | `NamespaceCorrelationServiceTest.aSharedValueIsAPartialOverlap`, `aTextAndANumberAreBothKept`, `equalSetsAreConsistent` and 2 more |
+| compare the guarantor's name | `ComparableValuesTest.aNestedObjectWithAnotherIdentifierIsLeftOutAndOneThatRepeatsTheRecordsIsCompared` and 2 more |
+| skip lists | `ComparableValuesTest.nestedValuesAndValuesInListsAreComparedUnderTheirDeclaredPath`, `NamespaceCorrelationServiceTest.nestedAndListedValuesAreCompared` and more |
+| build the path from a payload key | `ComparableValuesTest.nothingIsReadWhereTheScrubberWouldNotDescend` |
+| drop the one-loose-form condition of `ABBREVIATION` | `NamespaceCorrelationServiceTest.oneNameEachShortenedIsAnAbbreviation` |
+
+**For 281, changelog.** The source comparison now reads nested objects and lists, numbers and booleans, and compares what each source holds as a set; new finding kind `PARTIAL_OVERLAP`; values of another subject are left out.
+
+**For 281, migration.** Handle `PARTIAL_OVERLAP` where `ConsistencyFinding.Kind` is switched on. Expect new findings (the example gains `MISSING_IN_SOME_SOURCES` on `FINANCIAL_VALUE` and `balance` in `identity`). The field of an instruction finding can be a path such as `orders[].note`. `fieldsFor` returns only root fields of the own subject. f-y04j (NOTE): a Java-first model with no `@InternalIdentifier` whose field says `subject=` a `@SubjectIdentifier` is no longer compared, where it was before.
+
+**Limits.**
+
+- A JSON number with a decimal point or an exponent is compared by the double it is read as (OD-378-2; 379).
+- A token is made from another text form of a number than the comparison uses (OD-379-1).
+- Values about another subject are not compared between sources, and undeclared properties are not read.
+- `identity` shows root fields only, and can show a field no comparison is about or another person's node (f-611k, f-7p94, f-e58j; 380).
+
+**Follow-ups.** f-djdc and f-v5hp (P3): three guards of the walk have no test that fails without them (the array depth limit off by one, `siblings.containsKey` in `namesSubject`, a blank subject read as none). f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze. f-yhxn was fixed by this record.

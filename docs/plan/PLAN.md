@@ -57,10 +57,11 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| F, landed 2026-12-26 | 338, 373, 374, 375, 376, 377 |
-| 1 | 364, 378 (336 and 350 landed 2026-12-26) |
+| F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
+| 3a, proposed | 379, alone |
+| 3b, proposed | 380, alone |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341 |
@@ -79,7 +80,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26.
 
 - Privacy and audit: 367, 368.
-- Flakes: 364. 322 is split; only its guard and load-test rows remain.
+- Flakes: 364, landed 2026-12-26. 322 is split; only its guard and load-test rows remain.
 - Speed: 369 to 372.
 - 369 merges before 341 starts: both edit `SourceFanOut.java`.
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
@@ -87,19 +88,25 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 - 363: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` should stop the newest member first.
 - 366 f-4rmk (P3): `CONTRIBUTING.md:76` and the `upgrade-checks.yml` header overstate why the checks run; they also run weekly.
 - 366: `publish-central.yml` (347's file) builds without `-Ddataprism.spikes=true`, so it skips the eight; `release.yml` runs them first and blocks the publish.
-- 366 f-nykj: 364's spike runs need `-Ddataprism.spikes=true`.
+- 364 f-mygs (P3): the comment at `HazelcastReservationTest.java:506` reads as 40 s; a waiting reserve takes about 20 s.
+- 364 f-bbsz (NOTE): three more real-time limits of the same kind (`ClusterLockTimeoutTest.java:281`, `ApprovalBoundedCleanupTest` `WITHIN`, `KeyedScopeEndTest`).
 - 319-3 (P3, review of PR 319): `StopWithConnectedClientTest.java:154` bounds a stop of about 6.1 s at 7.5 s; a slow runner can fail correct code.
 - 320-1 (P3): the `pull_request` paths of `upgrade-checks.yml` leave out the spike sources (`**/spike/**`), so a change that breaks a gated spike merges green and fails at the weekly run or a release.
 
-##### Code review: briefed as 373 to 378 (2026-12-26)
+##### Code review: briefed as 373 to 380 (2026-12-26)
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 378: compare nested values, lists, numbers and several values of one kind from one source. It fixes the known P2 f-fhzh of 373 and must land before 0.9.0. Unblocked, since 338, 373 and 374 have landed; wave 1, on the owner's word. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
+- 379: read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; blocked on the owner (OD-379-1 to OD-379-4).
+- 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; blocked on the owner (OD-380-1).
+- 351, 379 and 380 overlap in files pairwise, so they run one after another (rows 3a and 3b are a proposal until the owner names a wave). 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
+- 378 landed 2026-12-26 and fixes the P2 f-fhzh of 373.
 - 339, 342 and 344 have their gate (376).
 
 Follow-ups:
 
+- 378 f-djdc and f-v5hp (P3): three guards of the walk in `ComparableValues` have no test that fails without them.
+- 378 f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze.
 - 375 f-0sxj (P3): an empty `dataprism.hazelcast.identity-cache-ttl` still starts, since the binder makes it null; nothing takes effect.
 - 375 f-m4jj (NOTE): the `StaticHeaders.java:10` Javadoc still sends a declared source to `service-credential-reference` or `mtls`, which it refuses.
 - 373 f-xpym (NOTE): the AC7 leak assertion (`ConfiguredJsonFindingsTest.java:315`) does not list the subject id.
@@ -687,8 +694,6 @@ Landed 2026-11-13 (PRs #266, #267, #265; records in `HISTORY-INDEX.md`). Open it
 - 267-3 to 267-11: listed in `tasks/retired/305-http-parse-error-leak-flake.md`, "Follow-ups (from PR #267 review)".
 - Content-Length test gap (round-3 P3): the `HttpInboundGuardTest` `post()` helper never stubs `getContentLengthLong`, so mutating `>` to `>=`, or refusing on -1, would pass.
 - Move `GUARD_MAPPERS` inside the `HttpTransport` record.
-- 303 reviewer suggestion: the new deterministic test never asserts the card was stale before release (`MemberCardTest` ~:1841).
-- 303 reviewer note: `aSecondWrapperUsesTheSameMainDocument...` (:1901) has the same weak `pauseDigest() != null` wait.
 - 263-1 (Low): follow-up (e) under wave 14b, about "Shared state" in `docs/multiple-instances.md` saying raw subject ids, names no line; cite it or drop it.
 - The 404 variant of the 305 flake (`refused:152`) is unexplained; the `known-flakes.md` row stays `open`.
 - Direct `transportProvider()` mounts bypass the guard (accepted residual; four tests and any integrator). Check the external demo project. **D6 (2026-11-13): switch the external demo project to `servlet()`, or retire it; a 0.9 follow-up, not a 0.8 blocker.**
