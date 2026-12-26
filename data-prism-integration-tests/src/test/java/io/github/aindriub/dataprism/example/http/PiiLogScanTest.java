@@ -1425,15 +1425,17 @@ class PiiLogScanTest {
         assertThat(failure).isInstanceOf(AssertionError.class);
         assertThat(failure.getMessage()).contains("dataprism.audit").contains("aaaa-aaaaaaa-aaaaa")
                 .doesNotContain(SCAN_SUBJECT).doesNotContain("simulated");
-        Matcher file = Pattern.compile("target/link-log-scan-selftest-\\S+\\.log").matcher(failure.getMessage());
-        assertThat(file.find()).isTrue();
-        assertThat(Path.of(file.group())).content(StandardCharsets.UTF_8).isEqualTo(log);
-        Files.delete(Path.of(file.group()));
+        Matcher named = Pattern.compile("captured log in (\\S+link-log-scan-selftest-\\S+\\.log)")
+                .matcher(failure.getMessage());
+        assertThat(named.find()).isTrue();
+        Path file = Path.of(named.group(1));
+        assertThat(file).hasParent(repoRoot().resolve("logs")).content(StandardCharsets.UTF_8).isEqualTo(log);
+        Files.delete(file);
     }
 
     /**
      * Fails without printing a value: each reported line is its logger and its shape (letters as {@code a},
-     * digits as {@code 9}). The captured log itself goes under {@code target/}.
+     * digits as {@code 9}). The captured log itself goes under {@code logs/}.
      */
     private static void assertNoLeak(String log, List<String> banned, String name) throws IOException {
         String stripped = withoutTimestamps(log);
@@ -1447,9 +1449,7 @@ class PiiLogScanTest {
                             ? logger.group(1) : "(no logger)";
                     return from + " | " + line.replaceAll("\\p{L}", "a").replaceAll("\\p{N}", "9");
                 }).toList();
-        Files.createDirectories(Path.of("target"));
-        Path file = Files.createTempFile(Path.of("target"), name + "-", ".log");
-        Files.writeString(file, log, StandardCharsets.UTF_8);
+        Path file = writeLogFile(name, log);
         throw new AssertionError("banned values in " + lines.size() + " log line(s); captured log in " + file
                 + "\n" + String.join("\n", lines));
     }
