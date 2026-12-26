@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| T, first | 360, 361, 362, 363, 365, 366 |
+| T, first | 361, 362, 363, 365, 366 |
 | 1 | 336, 338, 350, 364 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
@@ -77,9 +77,9 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
-From a review of all 491 test classes. Wave T runs before wave 1 (owner, 2026-12-26); it has not started.
+From a review of all 491 test classes. Wave T runs before wave 1 and started 2026-12-26 (owner); 360 landed; 361, 362, 363, 365, 366 are in it.
 
-- Privacy and audit: 360 (only the fan-out calls a source), 361 (scopes), 367, 368.
+- Privacy and audit: 361 (scopes), 367, 368.
 - Product: 362 (30 s stop with a connected MCP client); it starts with a test that confirms it.
 - Flakes: 364, 365. 322 is split; only its guard and load-test rows remain.
 - Speed: 363, 366 (eight spikes leave the pull request build), 369 to 372.

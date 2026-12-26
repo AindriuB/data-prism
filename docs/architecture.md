@@ -186,7 +186,12 @@ the boundary is crossed; catching a violation depends on review.
    negative fixtures. **Known limit** — ArchUnit cannot see a class-literal
    `getBean(JsonMapper.class)` in a class with no Spring dependency; by the
    construction of the Spring rule no such class can obtain a context, so none
-   exists.
+   exists. **Enforced, for calling a source** (task 360) —
+   `SourceCallArchitectureTest.onlyTheFanOutCallsASource` allows only
+   `SourceFanOut` and `ConfiguredJsonDataSourceAdapter`, their nested classes
+   included, to call or reference `fetch` on `DataSourceAdapter` or a type
+   assignable to it. It ignores accesses from compiler-written bridge methods,
+   and covers the main classes of this repository, not an adopter's own code.
 2. **The privacy engine operates on a data tree, not on the Java object graph.**
    Records are immutable and their constructors validate; reflective field
    mutation is not an option and `Unsafe` is not acceptable in a security
