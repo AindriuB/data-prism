@@ -1,0 +1,234 @@
+package io.github.aindriub.dataprism.core.engine;
+
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.core.model.FieldMetadata;
+import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import tools.jackson.databind.JsonNode;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+/**
+ * The values of one raw record that sources are compared by, and the texts the instruction check reads.
+ *
+ * <p>The walk goes where the scrubber's type rules go, follows declared fields only, so no key from a payload
+ * is ever part of a path, and throws nothing on the shape of the tree. What it returns holds raw values.
+ */
+public final class ComparableValues {
+
+    /** A number whose plain form is longer than this keeps its short form. */
+    private static final int MAX_PLAIN = 64;
+
+    /** Any integer with more bits than this has more than {@link #MAX_PLAIN} digits. */
+    private static final int MAX_PLAIN_BITS = 213;
+
+    /**
+     * One value at one position. {@code path} is the declared names joined by {@code .}, with one {@code []} per
+     * array level.
+     *
+     * @param text     a text as written, whoever it belongs to; null for a number or a boolean
+     * @param compared the form to compare by; null when the value is not compared
+     */
+    public record Value(String path, PrivacyNamespace namespace, String text, String compared) {
+
+        @Override
+        public String toString() {
+            return "Value[redacted]";
+        }
+    }
+
+    private ComparableValues() {
+    }
+
+    /**
+     * @param tree    the raw record
+     * @param type    the type its root fields are read with
+     * @param subject the record's subject where an engine states it; otherwise the root's own
+     *                {@code internalIdentifier()} value is used
+     */
+    public static List<Value> of(JsonNode tree, Class<?> type, FieldMetadataResolver resolver,
+                                 Optional<String> subject) {
+        List<Value> out = new ArrayList<>();
+        if (tree.isObject()) {
+            Walk walk = new Walk(resolver, subjectOf(tree, type, resolver, subject), out);
+            walk.object(tree, type, "", 0, true);
+        }
+        return out;
+    }
+
+    /** The root fields that belong to the record's own subject. The tree is read only where one names a sibling. */
+    public static List<FieldMetadata> ownRootFields(Supplier<JsonNode> tree, Class<?> type,
+                                                    FieldMetadataResolver resolver, Optional<String> subject) {
+        List<FieldMetadata> fields = resolver.resolve(type);
+        if (fields.stream().allMatch(md -> md.subjectField().isEmpty())) {
+            return fields;
+        }
+        JsonNode root = tree.get();
+        Walk walk = new Walk(resolver, subjectOf(root, type, resolver, subject), new ArrayList<>());
+        Map<String, FieldMetadata> byName = byName(fields);
+        return fields.stream()
+                .filter(md -> md.subjectField().isEmpty() || walk.namesSubject(root, byName, md.subjectField()))
+                .toList();
+    }
+
+    private static String subjectOf(JsonNode root, Class<?> type, FieldMetadataResolver resolver,
+                                    Optional<String> stated) {
+        String subject = stated.orElseGet(() -> {
+            String field = resolver.internalIdentifierField(type);
+            return field == null ? null : scalar(root.get(field));
+        });
+        return subject == null || subject.isBlank() ? null : subject;
+    }
+
+    /** The text the scrubber reads a subject as; null for anything that is not a scalar. */
+    private static String scalar(JsonNode node) {
+        return node != null && (node.isString() || node.isNumber() || node.isBoolean()) ? node.asString() : null;
+    }
+
+    private static Map<String, FieldMetadata> byName(List<FieldMetadata> fields) {
+        return fields.stream().collect(Collectors.toMap(FieldMetadata::fieldName, Function.identity(),
+                (first, second) -> first));
+    }
+
+    /**
+     * {@code own} means the position belongs to the record's subject. It is inherited, and set again by an
+     * object's own identifier and by a field's {@code subjectField}.
+     */
+    private record Walk(FieldMetadataResolver resolver, String subject, List<Value> out) {
+
+        private void object(JsonNode node, Class<?> type, String prefix, int depth, boolean own) {
+            if (depth > SourceValues.MAX_DEPTH) {
+                return;
+            }
+            List<FieldMetadata> fields = resolver.resolve(type);
+            Map<String, FieldMetadata> byName = byName(fields);
+            for (FieldMetadata md : fields) {
+                JsonNode value = node.get(md.fieldName());
+                if (value == null || value.isNull()) {
+                    continue;
+                }
+                boolean owned = md.subjectField().isEmpty() ? own : namesSubject(node, byName, md.subjectField());
+                value(value, md, prefix + md.fieldName(), depth, owned, 0);
+            }
+        }
+
+        private boolean namesSubject(JsonNode node, Map<String, FieldMetadata> siblings, String field) {
+            return subject != null && siblings.containsKey(field) && subject.equals(scalar(node.get(field)));
+        }
+
+        /** @param arrays how many arrays deep the value sits under its field */
+        private void value(JsonNode value, FieldMetadata md, String path, int depth, boolean own, int arrays) {
+            if (value.isObject()) {
+                // The scrubber has no type for an object in an array inside an array.
+                Class<?> nested = arrays > 1 ? null : SourceValues.nestedType(md, arrays == 1);
+                if (nested != null && resolver.descendable(nested)) {
+                    object(value, nested, path + ".", depth + 1, belongs(value, nested, own));
+                }
+            } else if (value.isArray()) {
+                if (arrays > 0 && depth + arrays + 1 > SourceValues.MAX_DEPTH) {
+                    return;
+                }
+                for (JsonNode element : value) {
+                    value(element, md, path + "[]", depth, own, arrays + 1);
+                }
+            } else {
+                leaf(value, md, path, own);
+            }
+        }
+
+        private boolean belongs(JsonNode node, Class<?> type, boolean inherited) {
+            String field = resolver.internalIdentifierField(type);
+            JsonNode id = field == null ? null : node.get(field);
+            if (id == null || id.isNull()) {
+                return inherited;
+            }
+            return subject != null && subject.equals(scalar(id));
+        }
+
+        private void leaf(JsonNode value, FieldMetadata md, String path, boolean own) {
+            String text = null;
+            String form;
+            if (value.isString()) {
+                text = value.asString();
+                if (text.isBlank()) {
+                    return;
+                }
+                form = text;
+            } else if (value.isNumber()) {
+                form = number(value);
+            } else if (value.isBoolean()) {
+                form = value.asString();
+            } else {
+                return;
+            }
+            boolean compared = own && md.namespace() != PrivacyNamespace.NONE && !md.identifier();
+            if (compared || text != null) {
+                out.add(new Value(path, md.namespace(), text, compared ? form : null));
+            }
+        }
+    }
+
+    private static String number(JsonNode value) {
+        if (value.isFloat() || value.isDouble()) {
+            if (!Double.isFinite(value.doubleValue())) {
+                return value.asString();
+            }
+            // Through the shortest text of its own width, so that 0.1f is 0.1.
+            BigDecimal decimal = new BigDecimal(value.isFloat()
+                    ? Float.toString(value.floatValue()) : Double.toString(value.doubleValue()));
+            return plain(decimal.unscaledValue(), decimal.scale());
+        }
+        if (value.isBigDecimal()) {
+            BigDecimal decimal = value.decimalValue();
+            return plain(decimal.unscaledValue(), decimal.scale());
+        }
+        return plain(value.bigIntegerValue(), 0);
+    }
+
+    /**
+     * {@code unscaled * 10^-scale} with no exponent and no trailing zeros after the point. The length is worked
+     * out before any digit of an exponent is written, so a huge one costs nothing.
+     */
+    private static String plain(BigInteger unscaled, long scale) {
+        if (unscaled.signum() == 0) {
+            return "0";
+        }
+        // Trailing zeros are removed by powers 10, 10^2, 10^4 and so on, up and then down.
+        List<BigInteger> powers = new ArrayList<>(List.of(BigInteger.TEN));
+        BigInteger digits = unscaled;
+        long places = scale;
+        int top = 0;
+        for (BigInteger[] split = digits.divideAndRemainder(powers.get(0)); split[1].signum() == 0;
+                split = digits.divideAndRemainder(powers.get(top))) {
+            digits = split[0];
+            places -= 1L << top;
+            powers.add(powers.get(top).multiply(powers.get(top)));
+            top++;
+        }
+        for (int i = top - 1; i >= 0; i--) {
+            BigInteger[] split = digits.divideAndRemainder(powers.get(i));
+            if (split[1].signum() == 0) {
+                digits = split[0];
+                places -= 1L << i;
+            }
+        }
+        if (digits.bitLength() <= MAX_PLAIN_BITS) {
+            String written = digits.abs().toString();
+            int length = written.length();
+            long size = (digits.signum() < 0 ? 1 : 0)
+                    + (places <= 0 ? length - places : length > places ? length + 1 : places + 2);
+            if (size <= MAX_PLAIN) {
+                return new BigDecimal(digits, (int) places).toPlainString();
+            }
+        }
+        // A scale past an int cannot be a BigDecimal; its short form is written out as digits and exponent.
+        return places == (int) places ? new BigDecimal(digits, (int) places).toString() : digits + "E" + -places;
+    }
+}
