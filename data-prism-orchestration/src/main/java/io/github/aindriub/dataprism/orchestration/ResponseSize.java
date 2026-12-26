@@ -214,19 +214,24 @@ public final class ResponseSize {
     /** Root records plus object elements of arrays, at any depth; scalar elements do not count. */
     static long records(ContextResponse response) {
         long records = 0;
-        ArrayDeque<JsonNode> pending = new ArrayDeque<>();
         for (SourceResult source : response.sources().values()) {
             if (source.entity() != null) {
-                records = add(records, 1);
-                pending.add(source.entity());
+                records = add(records, records(source.entity()));
             }
             for (SourceResult.Item item : source.items()) {
                 if (item.entity() != null) {
-                    records = add(records, 1);
-                    pending.add(item.entity());
+                    records = add(records, records(item.entity()));
                 }
             }
         }
+        return records;
+    }
+
+    /** One source record: itself plus the object elements of its arrays. */
+    public static long records(JsonNode entity) {
+        long records = 1;
+        ArrayDeque<JsonNode> pending = new ArrayDeque<>();
+        pending.add(entity);
         while (!pending.isEmpty()) {
             JsonNode node = pending.removeLast();
             if (node.isContainer()) {
@@ -246,7 +251,7 @@ public final class ResponseSize {
      * but encodes to fewer, so it can push the result past three times that size. The
      * overcount is safe: it can only refuse a body that would have fitted.
      */
-    static long tree(JsonNode root) {
+    public static long tree(JsonNode root) {
         long bytes = 0;
         ArrayDeque<JsonNode> pending = new ArrayDeque<>();
         pending.add(root);

@@ -56,6 +56,7 @@ io.github.aindriub.dataprism.orchestration.SourceOutcome$Status | out | status o
 io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog$LabelKind | out | labels in catalog and describe_source results, and the audit names key | ALIAS,REAL
 io.github.aindriub.dataprism.orchestration.catalog.SourceLabels$Reason | out | unavailable reason of describe_source and a NOT_AVAILABLE refusal (CatalogQueries.describeSource, SourceSelection.targeted) | CATALOG_SOURCE_NOT_PERMITTED,CATALOG_UNKNOWN_SOURCE
 io.github.aindriub.dataprism.orchestration.links.ResolverOutcome$Reason | internal | mapped to a Metric by ResolverInvoker.metricFor | INVALID_OUTPUT,REJECTED,TIMEOUT,TOO_MANY,UNAVAILABLE
+io.github.aindriub.dataprism.orchestration.truncation.TruncationReason | out | reason of a _truncated marker (SourceResult.truncated) | RECORD_CAP,SIZE_CAP
 io.github.aindriub.dataprism.oversight.ApprovalRefusedException$Code | out | re-identification approval refusal code (exception message) | EXPIRED,NOT_PENDING,SELF_APPROVAL,TOO_MANY_PENDING,UNKNOWN_APPROVAL
 io.github.aindriub.dataprism.oversight.ApprovalRequest$Kind | out | kind of an operator approval entry; cluster map value | REIDENTIFICATION,TOOL_CALL
 io.github.aindriub.dataprism.oversight.ApprovalRequest$Status | out | status of an operator approval entry; cluster map value | APPROVED,CONSUMED,EXPIRED,PENDING,REJECTED
