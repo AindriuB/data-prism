@@ -64,6 +64,9 @@ spec:
       labels:
         app: data-prism
     spec:
+      # Time for running calls to finish on stop. Keep above spring.lifecycle.timeout-per-shutdown-phase
+      # (30s); if dataprism.limits.request-timeout is raised past that, raise the timeout, then this.
+      terminationGracePeriodSeconds: 45
       # DNS join mode needs no Kubernetes API access, so no token is mounted.
       # Set this to true (or remove it) only for the API mode alternative at
       # the end of this file, and use its dedicated ServiceAccount.

@@ -8,6 +8,7 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -188,5 +189,19 @@ class MultiInstanceManifestTest {
         assertThat(comments).contains(DEMO_SENTENCE).contains(ENGINE_SENTENCE);
         // Two copies: the header and the comment above the setting.
         assertThat(comments.split(java.util.regex.Pattern.quote(ENGINE_SENTENCE), -1)).hasSizeGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("Compose and Kubernetes give a stopping server more than the 30 s shutdown phase")
+    void aStoppingServerGetsTimeToFinish() throws IOException {
+        String compose = YAML.readTree(Files.readString(ROOT.resolve("compose.yaml")))
+                .path("services").path("server").path("stop_grace_period").asString("0s");
+        assertThat(Duration.parse("PT" + compose)).as("compose.yaml server stop_grace_period")
+                .isGreaterThan(Duration.ofSeconds(30));
+        JsonNode deployment = documents(read("kubernetes.yaml")).stream()
+                .filter(d -> "Deployment".equals(d.path("kind").asString())).findFirst().orElseThrow();
+        int kubernetes = deployment.path("spec").path("template").path("spec")
+                .path("terminationGracePeriodSeconds").asInt(0);
+        assertThat(kubernetes).as("kubernetes.yaml terminationGracePeriodSeconds").isGreaterThan(30);
     }
 }
