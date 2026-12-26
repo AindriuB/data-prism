@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-26 | 360 | `## 2026-12-26 — 360: the build fails when anything but the fan-out calls a source` |
 | 2026-12-24 | 280 | `## 2026-12-24 — 280: three runnable starter examples, and the starter brings a metrics registry` |
 | 2026-12-24 | 334 | `## 2026-12-24 — 334: a JSON source `path` that is not under `base-url` is refused at startup` |
 | 2026-12-24 | 335 | `## 2026-12-24 — 335: on Kubernetes members look for each other on the member port` |

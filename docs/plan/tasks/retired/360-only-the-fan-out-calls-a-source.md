@@ -48,3 +48,19 @@ Line numbers are at 8427d32d.
 ## Out of scope
 - Sharing one import of the class graph between the architecture tests: 371.
 - Any change to who may call a source. If the rule finds a third caller, stop and report it.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `7d69922e`, verified at `62f648f2`. The architecture tests now fail when a main class other than `SourceFanOut` or `ConfiguredJsonDataSourceAdapter`, their nested classes included, calls or references `fetch` on `DataSourceAdapter` or a type assignable to it. The three name-matched rules now have tests that the methods they name are declared. No third caller of `fetch` was found, and no main source file changed.
+
+The rule ignores accesses from compiler-written bridge methods, because each generic adapter's bridge calls its own `fetch`. It is an architecture test: it covers the main classes that `ModuleGraph` imports in this repository, not an adopter's own code.
+
+**Verification.** A full `verify` at `62f648f2`, run in four parts: 6,604 tests, 0 failed, 3 skipped. The code review was clean in the first round, with one note that needed no action (f-1ghq).
+
+**Mutations**, each in its own scratch copy of `62f648f2`.
+
+| Mutation | Tests that failed |
+|---|---|
+| A class in `data-prism-mcp` calls `DataSourceAdapter.fetch` | `SourceCallArchitectureTest.onlyTheFanOutCallsASource`, `bothAllowedCallersAreSeenCallingFetch` |
+| `IdentityMaps.subjectOf` renamed with its caller | `ArchitectureTest.theSubjectOfRuleNamesAMethodThatIsDeclaredAndCalled` |
+| The rule matches the interface as owner only | `SourceCallArchitectureTest.ruleCatchesACallOnAnImplementingClass`, `bothAllowedCallersAreSeenCallingFetch` |
