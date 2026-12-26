@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.mcp;
 
+import io.github.aindriub.dataprism.audit.AuditedEntityTypes;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
@@ -8,31 +9,26 @@ import io.github.aindriub.dataprism.core.refusal.RefusalCodes;
 import io.github.aindriub.dataprism.orchestration.AuditedRefusalException;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
 import io.github.aindriub.dataprism.orchestration.DenialAuditFailedException;
-import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
-import io.github.aindriub.dataprism.security.AdmissionDecision;
-import io.github.aindriub.dataprism.security.AuthenticatedCaller;
+import io.github.aindriub.dataprism.security.PrivacySession;
 import io.github.aindriub.dataprism.security.ReservedArguments;
-import io.github.aindriub.dataprism.security.ToolAdmission;
 import io.github.aindriub.dataprism.core.correlation.InboundCorrelation;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** What both tools share: the admission step, the rejected-argument names and the result {@code _meta}. */
+/** What the tools share: argument names, bindings, refusal results and the entity tools' input. */
 final class ToolCalls {
 
     /** The {@code _meta} key every tool result carries its call's correlation id under. */
     static final String CORRELATION_ID_META_KEY = "io.github.aindriub.dataprism/correlationId";
-
-    /** Refusal code when admission itself could not be evaluated. */
-    static final String OVERSIGHT_UNAVAILABLE = "OVERSIGHT_UNAVAILABLE";
 
     /** Refusal code when a denial could not be written to the audit trail. */
     static final String AUDIT_UNAVAILABLE = DenialAuditFailedException.CODE;
@@ -75,25 +71,6 @@ final class ToolCalls {
             }
         }
         return Set.copyOf(out);
-    }
-
-    /**
-     * Admission before the orchestrator. Any failure to evaluate it, including
-     * one while fingerprinting the binding, refuses the call.
-     */
-    static AdmissionDecision admit(ToolAdmission admission, ParameterFingerprinter fingerprinter,
-                                   AuthenticatedCaller caller, String tool, PrivacyContext context,
-                                   String bindingValue) {
-        try {
-            String binding = fingerprinter == null ? "" : fingerprinter.fingerprint(bindingValue, context);
-            AdmissionDecision decision = admission.admit(caller, tool, context.scopeId(), binding);
-            if (decision == null || (!decision.admitted() && (decision.code() == null || decision.code().isBlank()))) {
-                return AdmissionDecision.refuse(OVERSIGHT_UNAVAILABLE);
-            }
-            return decision;
-        } catch (RuntimeException e) {
-            return AdmissionDecision.refuse(OVERSIGHT_UNAVAILABLE);
-        }
     }
 
     /**
@@ -185,6 +162,89 @@ final class ToolCalls {
     private static void append(StringBuilder out, String part) {
         String value = part == null ? "" : part;
         out.append(value.length()).append(':').append(value).append('\u0000');
+    }
+
+    /** The input schema of both entity tools, served and checked. */
+    static final Map<String, Object> ENTITY_INPUT_SCHEMA = Map.of(
+            "type", "object",
+            "required", List.of("entityType", "subjectId"),
+            "properties", Map.of(
+                    "entityType", Map.of(
+                            "type", "string",
+                            "description", "The kind of entity, e.g. CUSTOMER"),
+                    "subjectId", Map.of(
+                            "type", "string",
+                            "description", "The correlation identifier for the subject"),
+                    "targetSources", Map.of(
+                            "type", "array",
+                            "description", "Source labels as returned by list_sources. When "
+                                    + "absent, every permitted source is asked, and the call is "
+                                    + "refused if there are too many.",
+                            "items", Map.of("type", "string", "minLength", 1, "maxLength",
+                                    MAX_TARGET_LABEL_CODE_POINTS),
+                            "minItems", 1,
+                            "uniqueItems", true)));
+
+    /** What a call to an entity tool asked. Only ever built from arguments {@link ToolInput} has passed. */
+    record EntityArguments(String entityType, String subjectId, List<String> targetSources) {
+    }
+
+    /** What both entity tools state to {@link ToolGate}. */
+    static ToolGate.Steps<EntityArguments> entitySteps(AuditedEntityTypes entityTypes) {
+        return new ToolGate.Steps<>() {
+            @Override
+            public EntityArguments parse(Map<String, Object> arguments) {
+                return parseEntityArguments(arguments);
+            }
+
+            @Override
+            public String entityType(EntityArguments input) {
+                return entityTypes.audited(input == null ? null : input.entityType());
+            }
+
+            @Override
+            public String unauthenticatedEntityType(Map<String, Object> arguments) {
+                // The one place an argument is read before ToolInput: a string is audited only if registered.
+                return entityTypes.audited(arguments.get("entityType") instanceof String raw ? raw : null);
+            }
+
+            @Override
+            public String binding(EntityArguments input, PrivacySession session) {
+                return ToolCalls.binding(input.entityType(), input.subjectId(), session.privacyContext(),
+                        session.investigationContext(), input.targetSources());
+            }
+        };
+    }
+
+    /**
+     * The conversion, and the one check the schema cannot express: a blank {@code entityType} or
+     * {@code subjectId}. {@code null} refuses the call as invalid. Never logged.
+     */
+    private static EntityArguments parseEntityArguments(Map<String, Object> arguments) {
+        if (!(arguments.get("entityType") instanceof String entityType) || entityType.isBlank()
+                || !(arguments.get("subjectId") instanceof String subjectId) || subjectId.isBlank()) {
+            return null;
+        }
+        List<String> targetSources = null;
+        if (arguments.containsKey("targetSources")) {
+            if (!(arguments.get("targetSources") instanceof Collection<?> items)) {
+                return null;
+            }
+            LinkedHashSet<String> labels = new LinkedHashSet<>();
+            for (Object item : items) {
+                if (!(item instanceof String label)) {
+                    return null;
+                }
+                labels.add(label);
+            }
+            targetSources = List.copyOf(labels);
+        }
+        return new EntityArguments(entityType, subjectId, targetSources);
+    }
+
+    /** An error that no audit event of this class stands behind. */
+    static McpSchema.CallToolResult error(String message) {
+        return McpSchema.CallToolResult.builder().isError(true).addTextContent(message).build();
     }
 
     /**

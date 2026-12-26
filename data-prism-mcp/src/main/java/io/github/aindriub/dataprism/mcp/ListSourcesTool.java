@@ -4,24 +4,15 @@ import io.github.aindriub.dataprism.audit.AuditEntry;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.audit.AuditedEntityTypes;
-import io.github.aindriub.dataprism.core.correlation.CorrelationMdc;
-import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
-import io.github.aindriub.dataprism.core.correlation.InboundCorrelation;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.Capability;
-import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
 import io.github.aindriub.dataprism.security.AdmissionDecision;
 import io.github.aindriub.dataprism.security.AuthenticatedCaller;
-import io.github.aindriub.dataprism.security.AuthorizationDecision;
 import io.github.aindriub.dataprism.security.AuthorizationService;
 import io.github.aindriub.dataprism.security.PrivacySession;
 import io.github.aindriub.dataprism.security.ScopeResolver;
-import io.github.aindriub.dataprism.security.SecurityRefusedException;
-import io.github.aindriub.dataprism.security.ToolAdmission;
-import io.github.aindriub.dataprism.security.ToolInvocation;
-import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
@@ -43,8 +34,8 @@ import java.util.UUID;
 /**
  * {@code list_sources}: the sources the caller may use, in pages, with no data and no source call.
  *
- * <p>The sequence is that of {@link GetEntityContextTool}: caller, correlation requirement, authorisation
- * under {@link Capability#LIST_SOURCES}, scope, admission under this tool's own name, then the answer from
+ * <p>{@link ToolGate} takes the call through authorisation under {@link Capability#LIST_SOURCES} and admission
+ * under this tool's own name; then the answer from
  * {@link CatalogQueries}, then one audit event. Scope, principal, purpose and case come from the session;
  * a client-sent reserved argument is noted by name and never read. A page link is opened inside
  * {@code CatalogQueries}: this class never sees a link type.
@@ -88,7 +79,7 @@ public final class ListSourcesTool extends CatalogTool<ListSourcesTool.Arguments
                     ScopeResolver scopeResolver, ObjectMapper mapper, PrivacyMetrics metrics, AuditRecorder audit,
                     Clock clock, AuthenticatedCaller developmentCaller, ToolOptions options,
                     JsonSchemaValidator validator) {
-        super(NAME, new ToolInvocation(NAME, Capability.LIST_SOURCES), queries, authorizationService, scopeResolver,
+        super(NAME, Capability.LIST_SOURCES, queries, authorizationService, scopeResolver,
                 mapper, metrics, audit, clock, developmentCaller, options, validator,
                 schema("list_sources.input.json", mapper, pageMaxLength));
         if (pageMaxLength < 1) {
@@ -230,57 +221,39 @@ public final class ListSourcesTool extends CatalogTool<ListSourcesTool.Arguments
 }
 
 /**
- * The sequence both catalog tools share. A subclass says what it parses, what it audits and what it runs.
+ * What both catalog tools do once {@link ToolGate} admits a call. A subclass says what it parses, audits and runs.
  */
 abstract class CatalogTool<A> {
 
     private static final Logger LOG = LoggerFactory.getLogger(CatalogTool.class);
-    private static final String UNAUTHENTICATED_PRINCIPAL = "unauthenticated";
     /** The one text for a refused page link, whatever the reason (sealed-links.md section on refusals). */
     private static final String LINK_INVALID_CODE = "LINK_INVALID";
     private static final String LINK_INVALID_TEXT = "The link is not valid.";
 
     final String name;
-    final ToolInvocation invocation;
     final CatalogQueries queries;
     final ObjectMapper mapper;
     /** The input schema served and checked: one object, so what is validated is what the client was told. */
     final Map<String, Object> inputSchema;
-    private final ToolInput input;
-    private final AuthorizationService authorizationService;
-    private final ScopeResolver scopeResolver;
     private final PrivacyMetrics metrics;
     private final AuditRecorder audit;
-    private final Clock clock;
-    private final AuthenticatedCaller developmentCaller;
-    private final ToolAdmission admission;
-    private final ParameterFingerprinter fingerprinter;
-    private final CorrelationRequirement correlationRequirement;
-    private final CorrelationMdc mdc;
     private final AuditedEntityTypes entityTypes;
+    private final ToolGate<A> gate;
 
-    CatalogTool(String name, ToolInvocation invocation, CatalogQueries queries,
+    CatalogTool(String name, String capability, CatalogQueries queries,
                 AuthorizationService authorizationService, ScopeResolver scopeResolver, ObjectMapper mapper,
                 PrivacyMetrics metrics, AuditRecorder audit, Clock clock, AuthenticatedCaller developmentCaller,
                 ToolOptions options, JsonSchemaValidator validator, Map<String, Object> inputSchema) {
         Objects.requireNonNull(options, "options");
         this.inputSchema = inputSchema;
-        this.input = new ToolInput(validator, inputSchema);
         this.name = name;
-        this.invocation = invocation;
         this.queries = Objects.requireNonNull(queries, "queries");
-        this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
-        this.scopeResolver = Objects.requireNonNull(scopeResolver, "scopeResolver");
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.audit = Objects.requireNonNull(audit, "audit");
-        this.clock = Objects.requireNonNull(clock, "clock");
-        this.developmentCaller = developmentCaller;
-        this.admission = options.admission();
-        this.fingerprinter = options.fingerprinter();
-        this.correlationRequirement = options.correlationRequirement();
-        this.mdc = options.mdc();
         this.entityTypes = options.entityTypes();
+        this.gate = new ToolGate<>(name, capability, new ToolInput(validator, inputSchema), new CatalogSteps(),
+                authorizationService, scopeResolver, metrics, audit, clock, developmentCaller, options);
     }
 
     /**
@@ -320,67 +293,55 @@ abstract class CatalogTool<A> {
                                         String correlationId);
 
     final McpSchema.CallToolResult handle(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
-        InboundCorrelation inbound = ToolCalls.inboundCorrelation(exchange);
-        try (CorrelationMdc.Scope ignored = mdc.open(inbound)) {
-            return handle(exchange, request, inbound);
+        return gate.call(exchange, request, this::answer);
+    }
+
+    /** What a catalog tool states to the gate, from the subclass's answers. */
+    private final class CatalogSteps implements ToolGate.Steps<A> {
+        @Override
+        public A parse(Map<String, Object> arguments) {
+            return CatalogTool.this.parse(arguments);
+        }
+
+        // Only input that broke the schema may be a forged link; a call that passed it and could not be
+        // converted is plain invalid input, and counts against no limiter.
+        @Override
+        public A onInvalid(Map<String, Object> arguments) {
+            return CatalogTool.this.onInvalid(arguments);
+        }
+
+        @Override
+        public String entityType(A arguments) {
+            return arguments == null ? invalidEntityType() : auditedEntityType(arguments, entityTypes);
+        }
+
+        @Override
+        public String unauthenticatedEntityType(Map<String, Object> arguments) {
+            return CatalogTool.this.unauthenticatedEntityType(arguments, entityTypes);
+        }
+
+        @Override
+        public String binding(A arguments, PrivacySession session) {
+            return ToolCalls.binding(name, bindingValue(arguments), session.privacyContext(),
+                    session.investigationContext());
+        }
+
+        @Override
+        public String names(PrivacySession session) {
+            return effectiveNames(session);
         }
     }
 
-    private McpSchema.CallToolResult handle(McpSyncServerExchange exchange, McpSchema.CallToolRequest request,
-                                            InboundCorrelation inbound) {
-        String externalId = inbound.id().map(ExternalCorrelationId::value).orElse("");
-        // A call may omit arguments or send null: that is the empty call, for every tool.
-        Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
-        Set<String> rejected = ToolCalls.rejectedArguments(arguments);
-
-        AuthenticatedCaller caller = callerFrom(exchange);
-        if (caller == null) {
-            return denyUnauthenticated(unauthenticatedEntityType(arguments, entityTypes), rejected, externalId);
-        }
-        // Checked here, acted on after authorisation and scope: a role without the capability is
-        // TOOL_NOT_PERMITTED whether or not its input is valid.
-        // Only input that broke the schema may be a forged link; a call that passed it and could not be
-        // converted is plain invalid input, and counts against no limiter.
-        A parsed;
-        if (input.valid(arguments)) {
-            parsed = parse(arguments);
-        } else {
-            parsed = onInvalid(arguments);
-        }
-        String entityType = parsed == null ? invalidEntityType() : auditedEntityType(parsed, entityTypes);
-
-        if (correlationRequirement == CorrelationRequirement.REQUIRED && !inbound.isPresent()) {
-            return deny(caller, inbound.isRejected() ? DataPrismMcpServer.EXTERNAL_CORRELATION_ID_INVALID
-                    : DataPrismMcpServer.EXTERNAL_CORRELATION_ID_REQUIRED, null, entityType, rejected, externalId,
-                    null);
-        }
-        AuthorizationDecision decision = authorizationService.authorize(caller, invocation);
-        if (!decision.allowed()) {
-            return deny(caller, decision.denialCode(), null, entityType, rejected, externalId, null);
-        }
-        PrivacySession session;
-        try {
-            session = scopeResolver.resolve(caller, decision, clock);
-        } catch (SecurityRefusedException refused) {
-            return deny(caller, refused.code(), null, entityType, rejected, externalId, null);
-        }
-        if (parsed == null) {
-            return deny(caller, ToolInput.TOOL_INPUT_INVALID, null, entityType, rejected, externalId, null);
-        }
-        String names = effectiveNames(session);
-
-        AdmissionDecision admitted = ToolCalls.admit(admission, fingerprinter, caller, name,
-                session.privacyContext(), ToolCalls.binding(name, bindingValue(parsed), session.privacyContext(),
-                        session.investigationContext()));
-        if (!admitted.admitted()) {
-            return deny(caller, admitted.code(), admitted.approvalId(), entityType, rejected, externalId, names);
-        }
-        metrics.increment(Metric.MCP_REQUESTS);
+    /** Runs the admitted call and writes its one audit event. */
+    private McpSchema.CallToolResult answer(ToolGate.Admitted<A> call) {
+        PrivacySession session = call.session();
+        AuthenticatedCaller caller = call.caller();
+        AdmissionDecision admitted = call.admission();
 
         String correlationId = UUID.randomUUID().toString();
         CatalogQueries.Outcome outcome;
         try {
-            outcome = run(parsed, session, caller, correlationId);
+            outcome = run(call.input(), session, caller, correlationId);
         } catch (RuntimeException failure) {
             // Fail closed. The message of an unexpected failure is not copied anywhere.
             outcome = new CatalogQueries.Outcome(null, CatalogQueries.REQUEST_FAILED, Set.of(), Map.of(),
@@ -402,13 +363,13 @@ abstract class CatalogTool<A> {
         Map<String, String> dispositions = new LinkedHashMap<>(outcome.dispositions());
         dispositions.put(AuditEvent.NAMES_KEY, outcome.names().name());
         try {
-            audit.record(new AuditEntry(caller.principalId(), caller.clientId(), name, entityType, "", "",
+            audit.record(new AuditEntry(caller.principalId(), caller.clientId(), name, call.entityType(), "", "",
                     session.privacyContext().redactionProfile(), session.privacyContext().scopeId(),
                     caller.purpose(), caller.caseId(),
                     outcome.refused() ? ToolCalls.denyDecision(outcome.refusalCode()) : "ALLOW",
-                    outcome.sourceSystems(), rejected, correlationId, dispositions,
+                    outcome.sourceSystems(), call.rejectedArguments(), correlationId, dispositions,
                     admitted.approvalId() == null ? "" : admitted.approvalId(),
-                    admitted.approverPrincipalId() == null ? "" : admitted.approverPrincipalId(), externalId));
+                    admitted.approverPrincipalId() == null ? "" : admitted.approverPrincipalId(), call.externalId()));
         } catch (RuntimeException auditFailure) {
             LOG.error("audit record failed for a catalog call; refusing it as AUDIT_UNAVAILABLE rather than "
                     + "serving an unaudited decision", auditFailure);
@@ -430,48 +391,6 @@ abstract class CatalogTool<A> {
         } catch (RuntimeException failure) {
             return null;
         }
-    }
-
-    private AuthenticatedCaller callerFrom(McpSyncServerExchange exchange) {
-        McpTransportContext context = exchange == null ? McpTransportContext.EMPTY : exchange.transportContext();
-        Object value = context == null ? null
-                : context.get(GetEntityContextTool.TRANSPORT_CONTEXT_CALLER_KEY);
-        return value instanceof AuthenticatedCaller caller ? caller : developmentCaller;
-    }
-
-    private McpSchema.CallToolResult denyUnauthenticated(String entityType, Set<String> rejected,
-                                                         String externalId) {
-        metrics.increment(Metric.MCP_DENIED);
-        String correlationId = UUID.randomUUID().toString();
-        try {
-            audit.record(new AuditEntry(UNAUTHENTICATED_PRINCIPAL, UNAUTHENTICATED_PRINCIPAL, name, entityType,
-                    "", "", "", "", "", "", ToolCalls.denyDecision(GetEntityContextTool.NO_AUTHENTICATED_CALLER),
-                    Set.of(), rejected, correlationId, Map.of(), "", "", externalId));
-        } catch (RuntimeException auditFailure) {
-            LOG.error("audit record failed for an unauthenticated denial; refusing the call as "
-                    + "AUDIT_UNAVAILABLE rather than serving an unaudited decision", auditFailure);
-            return ToolCalls.auditUnavailable(metrics);
-        }
-        return denied(GetEntityContextTool.NO_AUTHENTICATED_CALLER, correlationId);
-    }
-
-    /** A denial before the call ran: its code, one audit event, and the event's id. */
-    private McpSchema.CallToolResult deny(AuthenticatedCaller caller, String code, String approvalId,
-                                          String entityType, Set<String> rejected, String externalId,
-                                          String names) {
-        metrics.increment(Metric.MCP_DENIED);
-        String correlationId = UUID.randomUUID().toString();
-        try {
-            audit.record(new AuditEntry(caller.principalId(), caller.clientId(), name, entityType, "", "", "",
-                    "", caller.purpose(), caller.caseId(), ToolCalls.denyDecision(code), Set.of(), rejected,
-                    correlationId, names == null ? Map.of() : Map.of(AuditEvent.NAMES_KEY, names),
-                    approvalId == null ? "" : approvalId, "", externalId));
-        } catch (RuntimeException auditFailure) {
-            LOG.error("audit record failed for a denial; refusing the call as AUDIT_UNAVAILABLE rather than "
-                    + "serving an unaudited decision", auditFailure);
-            return ToolCalls.auditUnavailable(metrics);
-        }
-        return denied(ToolCalls.refusalText(code, approvalId), correlationId);
     }
 
     private static McpSchema.CallToolResult denied(String text, String correlationId) {

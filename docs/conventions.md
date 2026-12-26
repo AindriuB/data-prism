@@ -70,11 +70,11 @@ the caller carries a fixed, code-only message with no text derived from the
 caught object. This has been widened twice as new sites earned it, so treat
 the list as illustrative, not exhaustive, and check new sites against the
 rule above before assuming they need adding here individually:
-- `GetEntityContextTool` and `CompareEntitySourcesTool` (`data-prism-mcp`)
-  call `LOG.error(msg, auditFailure)` at the `audit.record(...)` call sites
-  task 74 added, keeping a sink exception that can name a server filesystem
-  path (e.g. `FileAuditSink`'s `PoisonedException`) out of the client-visible
-  `AuditUnavailableException`.
+- `ToolGate`, for every tool's refusals, and `CatalogTool`, for the catalog
+  tools' outcome (`data-prism-mcp`), call `LOG.error(..., auditFailure)` at
+  their `audit.record(...)` call sites, keeping a sink exception that can name
+  a server filesystem path (e.g. `FileAuditSink`'s `PoisonedException`) out of
+  the client-visible `refused: AUDIT_UNAVAILABLE` answer.
 - `dataPrismHashChainedAuditSink` (`AuditSinkSelection`,
   `data-prism-spring-boot-autoconfigure`, task 67) calls
   `LOG.error(msg, e)` on `FileAuditSink.OpenFailedException` at startup,

@@ -9,7 +9,6 @@ import io.github.aindriub.dataprism.security.AuthenticatedCaller;
 import io.github.aindriub.dataprism.security.AuthorizationService;
 import io.github.aindriub.dataprism.security.PrivacySession;
 import io.github.aindriub.dataprism.security.ScopeResolver;
-import io.github.aindriub.dataprism.security.ToolInvocation;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -58,7 +57,7 @@ public final class DescribeSourceTool extends CatalogTool<DescribeSourceTool.Arg
                        ScopeResolver scopeResolver, ObjectMapper mapper, PrivacyMetrics metrics, AuditRecorder audit,
                        Clock clock, AuthenticatedCaller developmentCaller, ToolOptions options,
                        JsonSchemaValidator validator) {
-        super(NAME, new ToolInvocation(NAME, Capability.DESCRIBE_SOURCE), queries, authorizationService,
+        super(NAME, Capability.DESCRIBE_SOURCE, queries, authorizationService,
                 scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator,
                 ListSourcesTool.schema("describe_source.input.json", mapper,
                         ListSourcesTool.DEFAULT_PAGE_MAX_LENGTH));
