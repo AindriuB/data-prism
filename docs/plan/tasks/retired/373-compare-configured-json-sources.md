@@ -75,3 +75,25 @@ Line numbers are at 9677afd4.
 - Nested values, lists, and a source with two fields in one namespace, where the last one wins today: 378.
 - Moving the prohibited-value set to the view. `ConfiguredJsonScrubbingEngine` keeps its own leak check.
 - `contract-register.md`: 375 adds the row for `RecordView`. The changelog and migration lines: put them in the Outcome for 281. An answer can now carry findings, and so more bytes, than in 0.8.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `708baeb7`, verified at `dea5dd04`. Configured JSON sources are now compared with each other and with Java-first sources at their root fields, and their root text fields are checked for instruction content.
+
+**Verification.** A full `verify` in four parts: 6,638 tests, 0 failed, 42 skipped.
+
+**Mutations**, each in a scratch copy, in `ConfiguredJsonFindingsTest`:
+
+| Mutation | Failed tests |
+|---|---|
+| `recordView` left at its default | `differentNamesInTwoJsonSourcesAreInconsistent` and 15 others |
+| the label passed instead of the source name | `differentNamesInTwoJsonSourcesAreInconsistent` and 13 others |
+| `fieldsByNamespace` left on the class lookup | `fieldsForNamesTheJsonSourcesOwnField`, `aSourceRefusedByItsScrubAddsNothing`, `aSourceRefusedByValidationAddsNothing` |
+| a wrong source name answered with an empty result | `aWrongOrUnknownSourceNameGivesAViewWithNoFields` |
+
+**For 281.** Changelog, Fixed: configured JSON sources are now compared with each other and with Java-first sources, and their root text fields are checked for instruction content; a Java-first source beside a JSON one no longer reports a false `MISSING_IN_SOME_SOURCES`. Migration: an answer with configured JSON sources can now carry findings and so more bytes than in 0.8 (the `dataprism.limits` maximum response size applies); a custom `EntityCorrelationService` should read `SourceRecord.view()` when present, and a custom `ScrubbingEngine` that wraps `ConfiguredJsonScrubbingEngine` must delegate `recordView`.
+
+**Limits.**
+
+- A value under a nested path or in an array is not compared or checked, and its source is reported as not holding it. 378 takes this. If 378 slips from 0.9.0, the changelog should say so too.
+- f-xpym (NOTE): the AC7 leak assertion does not list the subject id, which `RecordView.subject` now carries.

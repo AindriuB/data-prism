@@ -62,7 +62,7 @@ Line numbers are at 8427d32d; 363 moves them.
 
 ## For the record of this task
 Corrections to `known-flakes.md`, found in CI history:
-- `aPauseSetOnOneMemberIsObservedOnTheOther` is not local only: run 50887866510 on `main`, 2026-12-21, build (25), and a local three-JVM trial on 2026-12-25.
+- `aPauseSetOnOneMemberIsObservedOnTheOther` is not local only: run 50887866510 on `main`, 2026-12-21, build (25), and a local three-JVM trial on 2026-12-25. Seen again on 2026-12-26 in the split verify of 338 at ac3f3719 (two builds side by side; it passed alone).
 - It needs a row for `MemberCardTest.whatIsRememberedAboutDepartedMembersIsPruned:1042`: run 43706250356 on `main`, 2026-11-15, build (21).
 - `ApprovalRaceTest:78` (run 40925073599) and `MultiMemberOperatorTest` (runs 40580722625 and 40650012684) have no row; later changes fixed both.
 - These open rows were closed by later changes: the three with the serialisation-filter rejection (227), `SealedWritesTest` and the `UnverifiedMemberTest` set-ups (294), and `SourceCircuitBreakerTrialTest` (246).

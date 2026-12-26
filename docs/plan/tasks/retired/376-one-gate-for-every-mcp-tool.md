@@ -87,3 +87,30 @@ One thing may change: the log line for a failed audit write may come from `ToolG
 - What a tool does once admitted: how the entity tools map orchestrator failures, and how the catalog tools audit their outcome.
 - Fewer constructors on the tools or the server, and named audit entries.
 - A difference between the tools that looks like a mistake: keep it, and report it in the Outcome.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `bd5eb1b0`, verified at `7b1c8e4e`. The gate steps of the five tools exist once, in `ToolGate`, and an architecture rule keeps `authorize`, `resolve` and `admit` there. `ToolGate` also logs a failed write of a denial audit.
+
+**Verification.** A full `verify` in four parts: 6,642 tests, 0 failed, 42 skipped. No existing test changed.
+
+**Written first (AC5).** `EveryToolRefusalTest` at `ad4b9db9`, with the tools unchanged: 19 run, 0 failed, 0 skipped.
+
+**Mutations**, each in a scratch copy, in `EveryToolRefusalTest`:
+
+| Mutation | Failed tests |
+|---|---|
+| authorisation replaced by allow-all | `refusalIsAuditedOnce` (`CAPABILITY_MISSING`), `invalidInputIsRefusedAfterAuthorisation`, `bindingsAreUnchanged` |
+| `TOOL_INPUT_INVALID` answered before authorisation | `invalidInputIsRefusedAfterAuthorisation` |
+| an audit failure answered with the refusal's own code | `failedAuditWriteIsAuditUnavailable` (all seven refusals) |
+| admission skipped | `refusalIsAuditedOnce`, `failedAuditWriteIsAuditUnavailable`, `bindingsAreUnchanged`, `unreadableNamesAreLeftOut` |
+
+Removing only the `allowed()` check survives, because `ScopeResolver` refuses a denied decision itself.
+
+**Kept differences that look like mistakes.** `describe_source` audits invalid input with an empty `entityType` where the others use `<unregistered>`. `follow` audits `<unregistered>` with a caller and empty without one. With no caller and no argument, `entityType` is `<unregistered>` for the entity tools and empty for the others.
+
+**Existing gap.** A runtime exception from `authorize`, or one other than `SecurityRefusedException` from `resolve`, leaves `ToolGate` with no audit event.
+
+**For 281.** Nothing: no behaviour changes for a caller.
+
+**Limits.** f-bq9p, f-tjm1 and f-x0s5 (P3) are a Javadoc link that no longer resolves, a misleading comment on `ToolCalls.error` and a missing blank line. f-sfgn (NOTE): a class in the package could still build an `Admitted`; none does.

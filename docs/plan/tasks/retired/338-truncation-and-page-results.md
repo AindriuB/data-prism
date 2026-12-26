@@ -93,3 +93,28 @@ The counts for existing classes start from their test methods at 8427d32d, or fr
 - `DefaultContextOrchestrator`, sealing a `next`, and the drift check: 340.
 - The two configuration keys and `INVALID_REQUEST_LIMITS`: 345.
 - How large an audit entry may be: designed separately. Nothing here changes the audit.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `0b8db342`, verified at `ac3f3719`. `SourceTruncation` cuts and pages a scrubbed tree at record boundaries, `SourceResult` can carry `_truncated` and `_page`, `ResponseSize` counts them, and `RequestLimits` has per-source caps of 60 records and 64 KB. Nothing calls the cutter yet: 340 puts it into the pipeline, so no response changes.
+
+**Verification.** A full `verify` in four parts: 6,661 tests, 1 error, 42 skipped. The error was the known flake `HazelcastOversightTest.aPauseSetOnOneMemberIsObservedOnTheOther`, which passed alone. One fix round, for the owner's decision 1a.
+
+**Mutations**, each in a scratch copy, in `SourceTruncationTest`:
+
+| Mutation | Failed tests |
+|---|---|
+| keep a suffix | `oneRecordOverTheCapIsCut`, `everyCutKeepsAPrefixAndStaysWithinBothCaps` |
+| cut a scalar array | `scalarsScalarArraysAndNestedObjectsAreNeverChanged` |
+| leave the markers out of the size | `theMarkersCountAgainstTheSizeCap` |
+| drain one array before the next | `arraysShareTheCapInTurn` |
+| refuse a page whose first record does not fit whole | `aFirstRecordThatDoesNotFitWholeIsReturnedAloneAndCut`, `followingEveryMarkerGivesEveryRecordBackOnceAndInOrder` |
+| no last-page branch | `aLastPageThatFitsOnlyWithoutAMarkerIsNotTruncated` |
+| no release of a marker's room | `aCompletedArrayGivesItsMarkerRoomToTheOthers` |
+| plain addition in place of the saturating sum | `anUnmeasurableValueNeverPassesTheSizeCap` |
+
+**For 281.** Changelog: `RequestLimits` gains `maxRecordsPerSource` and `maxSourceResponseBytes` (defaults 60 and 64 KB; the eight-argument constructor stays); `SourceResult` gains `_truncated` and `_page`, absent unless set (the six-argument constructor stays); `IssuedLink.namespace` may be null for `rel` `page`. No migration.
+
+**For 340.** The API of `SourceTruncation.page` is in the Context of its brief.
+
+**Limits.** f-n3aj (NOTE): one null or non-object element in an array makes a source over a cap refused, not cut.

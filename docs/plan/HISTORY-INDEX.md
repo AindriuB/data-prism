@@ -23,6 +23,10 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-26 | 338 | `## 2026-12-26 — 338: a scrubbed source can be cut and paged at record boundaries` |
+| 2026-12-26 | 376 | `## 2026-12-26 — 376: every MCP tool goes through one gate` |
+| 2026-12-26 | 374 | `## 2026-12-26 — 374: a case id that could let two scopes share a pseudonym is refused` |
+| 2026-12-26 | 373 | `## 2026-12-26 — 373: configured JSON sources that disagree now give a finding` |
 | 2026-12-26 | 377 | `## 2026-12-26 — 377: a stopping server container gets 45 seconds` |
 | 2026-12-26 | 375 | `## 2026-12-26 — 375: three settings that nothing read now refuse startup` |
 | 2026-12-26 | 366 | `## 2026-12-26 — 366: eight Hazelcast spikes run on an upgrade, weekly and at release` |

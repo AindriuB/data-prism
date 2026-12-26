@@ -44,7 +44,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 338 is in progress; each later wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 338 landed 2026-12-26; each later wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -57,7 +57,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| F, first | 338, 373, 374, 375, 376, 377 |
+| F, landed 2026-12-26 | 338, 373, 374, 375, 376, 377 |
 | 1 | 336, 350, 364, 378 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
@@ -93,19 +93,25 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 ##### Code review: briefed as 373 to 378 (2026-12-26)
 
-From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. 375 and 377 landed 2026-12-26. 338, 373, 374 and 376 are in progress; 338 and 374 were amended on 2026-12-26.
+From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 373 is first in importance: configured JSON sources that disagree give no finding (reproduced), in every release so far.
-- 374: `|` in a case id can give two scopes one pseudonym (reproduced).
-- 376: one gate for every MCP tool, before 339, 342 and 344.
-- 378: compare nested values, lists and several values of one kind from one source. It needs 338, 373 and 374 and runs in wave 1; 338 and 378 both edit the frozen enum list. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
-
-373, 374, 376 and 338 share no file. 350 waits for 373 and 374; 351 for 376 and 378; and 340 for 373 and 376.
+- 378: compare nested values, lists and several values of one kind from one source. Unblocked, since 338, 373 and 374 have landed; wave 1, on the owner's word. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
+- 339, 342 and 344 have their gate (376).
 
 Follow-ups:
 
 - 375 f-0sxj (P3): an empty `dataprism.hazelcast.identity-cache-ttl` still starts, since the binder makes it null; nothing takes effect.
 - 375 f-m4jj (NOTE): the `StaticHeaders.java:10` Javadoc still sends a declared source to `service-credential-reference` or `mtls`, which it refuses.
+- 373 f-xpym (NOTE): the AC7 leak assertion (`ConfiguredJsonFindingsTest.java:315`) does not list the subject id.
+- 374 f-50rv (P3): no test holds `?` as an allowed case id character (`ScopeResolverTest.java:318`).
+- 376 f-bq9p (P3): the `{@link ParameterFingerprinter}` on `CatalogTool.bindingValue` no longer resolves.
+- 376 f-tjm1 (P3): the comment on `ToolCalls.error` (`ToolCalls.java:245`) misleads.
+- 376 f-x0s5 (P3): `FollowTool.java:63` lost the blank line between constants and fields.
+- 376 f-sfgn (NOTE): a class in the package could still build an `Admitted`, against the `ToolGate` Javadoc.
+- 376, kept difference: `describe_source` audits invalid input with an empty `entityType`, the others with `<unregistered>`.
+- 376, kept difference: `follow` audits `<unregistered>` with a caller and empty without one.
+- 376, kept difference: with no caller and no argument, the entity tools audit `<unregistered>` and the others empty.
+- 376, existing gap: a runtime exception from `authorize` or `resolve` leaves no audit event.
 - `pom.xml:84-88`: the Tomcat comment still says 11.0.25 or later; GHSA-hjgg-fgrg-v37h needs 11.0.29.
 
 Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.

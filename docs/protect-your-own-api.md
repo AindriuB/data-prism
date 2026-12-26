@@ -237,7 +237,9 @@ text value is also checked for content shaped like an instruction to a model.
 
 Only fields at the root of the response are compared and checked. A value under
 a nested path or in an array is neither compared nor checked for instruction
-content, as for a Java-first model.
+content, as for a Java-first model. A source that holds a value only there is
+reported as not holding it (`MISSING_IN_SOME_SOURCES`) when another source holds
+it at the root.
 
 ## Load the connector — no Java, no `META-INF`
 
