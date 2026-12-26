@@ -74,6 +74,12 @@ A JSON number with a decimal point or an exponent has already been read as a dou
 - (b), rejected: widen this task to read them exactly.
 - (c), rejected: accept the limit for good.
 
+## OD-378-3 (decided (a), owner, 2026-12-26)
+`identity` in `compare_entity_sources` can still show a root field that no comparison is about (f-611k, f-7p94), or another person's node under the record's own field name, because it looks a name up in the first source that answered (f-e58j). All values shown are scrubbed. The code is in `CompareEntitySourcesTool` and `ResponseSize`, outside this task.
+- **(a), chosen:** accept the gap of f-611k here, as AC7 states it. One task, 380, fixes all three findings before 0.9.0, by looking `identity` up per source.
+- (b), rejected: fix it inside this task.
+- (c), rejected: accept both for good.
+
 ## Acceptance
 - [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts and in a list of objects.
 - [ ] AC2 Each row of the table has a test. Order and repeats in a list change nothing. `{A}`, `{A, B}` and `{C}` give `INCONSISTENT`, and three names of which one does not fit are not `ABBREVIATION`.
@@ -81,7 +87,7 @@ A JSON number with a decimal point or an exponent has already been read as a dou
 - [ ] AC4 Each subject rule has a test, for Java-first and, where it can occur, for configured JSON: a nested object with its own different identifier is left out, and one that repeats the record's is compared; a `subjectField` that names the record's own identifier is compared, one that names another is not, and a missing sibling is left out without an exception; a JSON source whose subject is below the root compares that subject's object.
 - [ ] AC5 A nested text shaped like an instruction gives one finding per source and path. A path holds declared names only, never a key from the payload.
 - [ ] AC6 No value is read where the scrubber would not descend: an undeclared structure, an object in an array inside an array, or a depth beyond the engine's limit. Text in an array inside an array is read. The walk throws nothing on such a record.
-- [ ] AC7 `fieldsFor` returns only root fields that belong to the record's own subject. A finding about a nested value adds nothing to `identity`.
+- [ ] AC7 `fieldsFor` returns only root fields that belong to the record's own subject. A finding about a nested value adds nothing to `identity`. (Amended 2026-12-26, OD-378-3) One exception is accepted: an instruction finding on a nested value in a namespace still adds that namespace's own root field, scrubbed, to `identity` (f-611k).
 - [ ] AC8 No raw value or payload key appears in a finding, a log line or an exception (every logger at TRACE).
 - [ ] AC9 (amended 2026-12-26) The four characterisation files under Owns change only by what the `FINANCIAL_VALUE` balance adds: a `MISSING_IN_SOME_SOURCES` finding, and its redacted entry in the `identity` of `compare_entity_sources`. The other characterisation files, `WorkedExampleTest` and the existing tests of `CompareEntitySourcesTool` are not in the diff, and pass.
 - [ ] AC10 `enums.txt` gains only the new kind. `docs/tools.md` describes it, corrects the places that count the kinds (:324, :438, :452), says that sets are compared, and says that another subject's values are not. Both pages drop the limits that 373 wrote (nested values; numbers and booleans) and give the number rule. (Amended 2026-12-26, OD-378-2) Both pages state the limit on JSON numbers with a decimal point or an exponent in full, as plainly as a feature: different numbers can be reported as agreeing, equal ones as differing, and a number outside the range of a double is read as infinity or as 0. The example answers for customer 123 in `docs/tools.md` and `docs/agents/stdio.md` are captured again.
@@ -114,6 +120,7 @@ A JSON number with a decimal point or an exponent has already been read as a dou
 
 ## Out of scope
 - Reading a JSON number with a decimal point or an exponent exactly: 379-read-json-numbers-exactly.
+- Looking `identity` up per source: 380-show-only-own-values-in-identity.
 - Comparing two sources' values about another subject, such as the same guarantor in both.
 - Showing nested values in `identity`.
 - `contract-register.md`: 350 adds the new kind. The changelog and migration lines: put them in the Outcome for 281.
