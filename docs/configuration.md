@@ -175,6 +175,7 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.security.caller-claims.investigation` | unset | The trusted claim carrying the investigation or case attribute |
 | `dataprism.security-policy.purposes` | unset | The permitted purposes; at least one |
 | `dataprism.security-policy.roles` | unset | Map of role name to the capabilities it holds; at least one role |
+| `dataprism.security-policy.role-sources` | empty | Map of role name to the source patterns it may use: a source name, a prefix ending in one `*` (`crm-*`), or `*` for every source. Matched case-sensitively and untrimmed; `"*"` needs quotes in YAML; a source added later is granted if an existing pattern matches it. Not enforced yet |
 | `dataprism.security-policy.case-authorisation` | unset (no default) | Only `token-trusted`: trust the case claim in the token without assignment checks. Unset, supply a `CaseAuthorizer` bean |
 | `dataprism.security-policy.allowed-clients` | unset (no default) | The clients allowed to call, each matched exactly. Unset, supply a `ClientAllowlist` bean or set `client-allowlist` |
 | `dataprism.security-policy.client-allowlist` | unset (no default) | Only `unrestricted`: allow every client. Cannot be combined with `allowed-clients` |

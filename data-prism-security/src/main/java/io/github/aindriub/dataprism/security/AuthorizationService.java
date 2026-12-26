@@ -1,7 +1,9 @@
 package io.github.aindriub.dataprism.security;
 
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
@@ -53,6 +55,18 @@ public final class AuthorizationService {
         if (!capabilities.contains(invocation.requiredCapability())) {
             return AuthorizationDecision.denied("TOOL_NOT_PERMITTED");
         }
-        return new AuthorizationDecision(true, privacyProfile, scopeType, capabilities, null);
+        return new AuthorizationDecision(true, privacyProfile, scopeType, capabilities, null,
+                grantFor(caller.roles(), invocation.requiredCapability()));
+    }
+
+    // One role must grant both the tool's capability and the source, so other roles' patterns stay out.
+    private SourceGrant grantFor(Set<String> roles, String requiredCapability) {
+        Set<String> patterns = new LinkedHashSet<>();
+        for (String role : roles) {
+            if (policy.roleCapabilities().getOrDefault(role, Set.of()).contains(requiredCapability)) {
+                patterns.addAll(policy.roleSources().getOrDefault(role, Set.of()));
+            }
+        }
+        return SourceGrant.of(patterns);
     }
 }

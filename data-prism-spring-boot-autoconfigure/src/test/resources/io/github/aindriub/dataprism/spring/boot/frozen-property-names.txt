@@ -166,6 +166,7 @@ dataprism.security-policy.allowed-clients | java.util.List<java.lang.String> | r
 dataprism.security-policy.case-authorisation | java.lang.String | rw | null
 dataprism.security-policy.client-allowlist | java.lang.String | rw | null
 dataprism.security-policy.purposes | java.util.List<java.lang.String> | rw | []
+dataprism.security-policy.role-sources | java.util.Map<java.lang.String,java.util.List<java.lang.String>> | rw | {}
 dataprism.security-policy.roles | java.util.Map<java.lang.String,java.util.List<java.lang.String>> | rw | {}
 dataprism.sources | java.util.Map<java.lang.String,bean> | rw | {}
 dataprism.sources.*.base-url | java.lang.String | rw | null

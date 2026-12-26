@@ -477,8 +477,10 @@ security.AuthenticatedCaller | method | public java.util.Set<java.lang.String> s
 security.AuthenticatedCaller | method | public static security.AuthenticatedCaller security.AuthenticatedCaller.fromClaims(java.util.Map<java.lang.String, java.lang.Object>,security.ClaimNames)
 security.AuthenticatedCaller | type | public final record security.AuthenticatedCaller
 security.AuthorizationDecision | constructor | public security.AuthorizationDecision(boolean,java.lang.String,core.model.PrivacyScopeType,java.util.Set<java.lang.String>,java.lang.String)
+security.AuthorizationDecision | constructor | public security.AuthorizationDecision(boolean,java.lang.String,core.model.PrivacyScopeType,java.util.Set<java.lang.String>,java.lang.String,core.model.SourceGrant)
 security.AuthorizationDecision | method | public boolean security.AuthorizationDecision.allowed()
 security.AuthorizationDecision | method | public core.model.PrivacyScopeType security.AuthorizationDecision.scopeType()
+security.AuthorizationDecision | method | public core.model.SourceGrant security.AuthorizationDecision.sources()
 security.AuthorizationDecision | method | public final boolean security.AuthorizationDecision.equals(java.lang.Object)
 security.AuthorizationDecision | method | public final int security.AuthorizationDecision.hashCode()
 security.AuthorizationDecision | method | public final java.lang.String security.AuthorizationDecision.toString()
@@ -555,10 +557,12 @@ security.ScopeResolver | method | public boolean security.ScopeResolver.usesCase
 security.ScopeResolver | method | public security.PrivacySession security.ScopeResolver.resolve(security.AuthenticatedCaller,security.AuthorizationDecision,java.time.Clock)
 security.ScopeResolver | type | public final class security.ScopeResolver
 security.SecurityPolicy | constructor | public security.SecurityPolicy(java.util.Set<java.lang.String>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>)
+security.SecurityPolicy | constructor | public security.SecurityPolicy(java.util.Set<java.lang.String>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>)
 security.SecurityPolicy | method | public final boolean security.SecurityPolicy.equals(java.lang.Object)
 security.SecurityPolicy | method | public final int security.SecurityPolicy.hashCode()
 security.SecurityPolicy | method | public final java.lang.String security.SecurityPolicy.toString()
 security.SecurityPolicy | method | public java.util.Map<java.lang.String, java.util.Set<java.lang.String>> security.SecurityPolicy.roleCapabilities()
+security.SecurityPolicy | method | public java.util.Map<java.lang.String, java.util.Set<java.lang.String>> security.SecurityPolicy.roleSources()
 security.SecurityPolicy | method | public java.util.Set<java.lang.String> security.SecurityPolicy.allowedPurposes()
 security.SecurityPolicy | method | public java.util.Set<java.lang.String> security.SecurityPolicy.capabilitiesFor(java.util.Set<java.lang.String>)
 security.SecurityPolicy | method | public static security.SecurityPolicy security.SecurityPolicy.fromYaml(java.io.InputStream)

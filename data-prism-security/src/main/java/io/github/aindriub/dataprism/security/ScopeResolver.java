@@ -105,7 +105,8 @@ public final class ScopeResolver {
                 pseudonymisationVersion);
 
         InvestigationContext investigationContext = new InvestigationContext(
-                caller.principalId(), caller.clientId(), caller.caseId(), decision.capabilities());
+                caller.principalId(), caller.clientId(), caller.caseId(), decision.capabilities(),
+                decision.sources());
 
         return new PrivacySession(privacyContext, investigationContext);
     }
