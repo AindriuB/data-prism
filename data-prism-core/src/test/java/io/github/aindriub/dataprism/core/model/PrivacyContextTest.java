@@ -26,4 +26,22 @@ class PrivacyContextTest {
     void otherPunctuationIsKept() {
         assertThat(scoped("case:a b/c:d").scopeId()).isEqualTo("case:a b/c:d");
     }
+
+    @Test
+    @DisplayName("a scope id containing a lone surrogate is refused without being quoted")
+    void loneSurrogateInScopeIdIsRefused() {
+        // lone high, lone low, a pair in the wrong order, and one at the end
+        for (String scopeId : new String[] {
+                "case:alpha\uD800bravo", "case:alpha\uDC00bravo", "case:alpha\uDC00\uD800bravo", "case:alpha\uD800"}) {
+            assertThatThrownBy(() -> scoped(scopeId))
+                    .isInstanceOfSatisfying(IllegalArgumentException.class,
+                            e -> assertThat(e.getMessage()).doesNotContain("alpha", "bravo"));
+        }
+    }
+
+    @Test
+    @DisplayName("a scope id with a complete surrogate pair is kept unchanged")
+    void surrogatePairIsKept() {
+        assertThat(scoped("case:\uD83D\uDE00").scopeId()).isEqualTo("case:\uD83D\uDE00");
+    }
 }

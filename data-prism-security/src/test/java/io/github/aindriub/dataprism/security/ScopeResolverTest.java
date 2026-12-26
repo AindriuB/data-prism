@@ -322,4 +322,35 @@ class ScopeResolverTest {
 
         assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
     }
+
+    @Test
+    @DisplayName("a case id containing a lone surrogate is refused with INVALID_CASE before the authorizer, quoting no part")
+    void loneSurrogateInCaseIdIsRefused() {
+        AtomicInteger calls = new AtomicInteger();
+        ScopeResolver resolver = resolverWith(request -> {
+            calls.incrementAndGet();
+            return true;
+        });
+
+        // lone high, lone low, a pair in the wrong order, and one at the end
+        for (String caseId : List.of("alpha\uD800bravo", "alpha\uDC00bravo", "alpha\uDC00\uD800bravo", "alpha\uD800")) {
+            assertThatThrownBy(() -> resolver.resolve(caller(caseId, null), allowed(), CLOCK))
+                    .isInstanceOfSatisfying(SecurityRefusedException.class, e -> {
+                        assertThat(e.code()).isEqualTo("INVALID_CASE");
+                        assertThat(e.getMessage()).doesNotContain("alpha", "bravo");
+                    });
+        }
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("a case id containing a complete surrogate pair resolves unchanged")
+    void surrogatePairResolvesUnchanged() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+        String caseId = "case-\uD83D\uDE00";
+
+        PrivacySession session = resolver.resolve(caller(caseId, null), allowed(), CLOCK);
+
+        assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
+    }
 }

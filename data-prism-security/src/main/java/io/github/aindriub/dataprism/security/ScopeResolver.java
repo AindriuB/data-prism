@@ -71,7 +71,7 @@ public final class ScopeResolver {
      *                                  with code {@link PurposeValidator#UNKNOWN_PURPOSE} when
      *                                  {@code caller}'s purpose is not in the configured list,
      *                                  with code {@code INVALID_CASE} when the case id contains
-     *                                  {@code |}, with code {@code CASE_NOT_AUTHORISED} when the
+     *                                  {@code |} or a lone surrogate, with code {@code CASE_NOT_AUTHORISED} when the
      *                                  {@link CaseAuthorizer} refuses, or with code
      *                                  {@code CASE_AUTHORISATION_UNAVAILABLE} when it throws
      */
@@ -88,7 +88,7 @@ public final class ScopeResolver {
             throw new SecurityRefusedException(decision.denialCode(), "caller is not authorised");
         }
         String purpose = purposeValidator.validate(caller.purpose());
-        requireNoDelimiter(caller.caseId());
+        requireUnambiguous(caller.caseId());
         requireCaseAccess(caller);
 
         Instant configuredExpiry = now.plus(maxScopeLifetime);
@@ -110,9 +110,11 @@ public final class ScopeResolver {
         return new PrivacySession(privacyContext, investigationContext);
     }
 
-    // '|' separates the scope id from the rest of the pseudonym HMAC input: with one inside, two scopes can share it.
-    private static void requireNoDelimiter(String caseId) {
-        if (caseId.indexOf('|') >= 0) {
+    // Two scopes can share a pseudonym HMAC input: '|' separates its parts, and UTF-8 turns a lone surrogate into '?'.
+    private static void requireUnambiguous(String caseId) {
+        // codePoints() joins a complete pair, so only a lone surrogate is left in the surrogate range.
+        if (caseId.indexOf('|') >= 0
+                || caseId.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
             throw new SecurityRefusedException("INVALID_CASE", "case id holds a character that is not allowed");
         }
     }
