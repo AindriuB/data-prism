@@ -447,7 +447,7 @@ Derived from `ConsistencyFinding.java`, not paraphrased:
 | `CONSISTENT` | more than one source held the field and their raw values matched exactly. Reported explicitly rather than left to be inferred from the field's absence — without it, a caller cannot tell "compared across sources and found consistent" from "never compared" |
 
 Only text values are compared. A source that holds a number or a boolean counts
-as not holding the field, so it can be named in a false
+as not holding the field. So an answer can carry a false
 `MISSING_IN_SOME_SOURCES`, and sources whose numbers differ give no finding.
 No finding for a field is therefore not a sign that the sources agree.
 
