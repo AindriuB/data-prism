@@ -488,10 +488,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     /**
      * The serialised field name(s) each namespace appeared under at the root, across every
      * source that answered — namespaced, non-identifier root fields that belong to the
-     * record's own subject, read from the same raw records {@code correlate} reads. {@code entity} is keyed by these field names, never
-     * by a namespace's own name, so this is how {@code compare_entity_sources}
-     * finds the node a namespace-compared finding is about without ever reading
-     * a raw value itself.
+     * record's own subject, read from the same raw records {@code correlate} reads. {@code entity} is
+     * keyed by these field names, never by a namespace's own name, so this is how
+     * {@code compare_entity_sources} finds the node a namespace-compared finding is about without ever
+     * reading a raw value itself.
      */
     private Map<PrivacyNamespace, List<String>> fieldsByNamespace(
             List<EntityCorrelationService.SourceRecord> raw) {

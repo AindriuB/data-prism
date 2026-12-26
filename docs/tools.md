@@ -478,6 +478,12 @@ whose plain form would be longer than 64 characters keeps its short form. A
 boolean is `true` or `false`. A token is made from another text form of a
 number, so two sources can agree on a number and still show different tokens.
 
+A limit of this version applies to a JSON number with a decimal point or an
+exponent, which is read as a double before it is compared. Different numbers can
+be reported as agreeing, equal ones as differing, and a number outside the range
+of a double is read as infinity or as 0. A JSON integer and a Java `BigDecimal`
+are exact.
+
 ### `ConsistencyFinding.Kind` — all seven
 
 With two or more sources holding a value, the first of `CONSISTENT`,

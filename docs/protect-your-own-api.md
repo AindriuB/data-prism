@@ -254,9 +254,13 @@ plain digits with no exponent and no trailing zeros after the decimal point:
 the text `"1200"` equals that number and the text `"1200.00"` does not. A number
 whose plain form would be longer than 64 characters keeps its short form. A
 boolean is `true` or `false`. A token is made from another text form of a
-number, so two sources can agree on a number and still show different tokens. A
-JSON number with a decimal point or an exponent is read as a double, so digits
-beyond a double's precision are not compared.
+number, so two sources can agree on a number and still show different tokens.
+
+A limit of this version applies to a JSON number with a decimal point or an
+exponent, which is read as a double before it is compared. Different numbers can
+be reported as agreeing, equal ones as differing, and a number outside the range
+of a double is read as infinity or as 0. A JSON integer and a Java `BigDecimal`
+are exact.
 
 ## Load the connector — no Java, no `META-INF`
 
