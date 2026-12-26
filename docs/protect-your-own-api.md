@@ -235,18 +235,28 @@ When more than one source answers, their values are compared by `namespace` and
 the answer carries a finding for a disagreement, as for Java-first sources. A
 text value is also checked for content shaped like an instruction to a model.
 
-Only fields at the root of the response are compared and checked. A value under
-a nested path or in an array is neither compared nor checked for instruction
-content, as for a Java-first model. A source that holds a value only there is
-reported as not holding it (`MISSING_IN_SOME_SOURCES`) when another source holds
-it at the root.
+A value is compared wherever it sits: at the root of the response, in a nested
+object or in a list, at any position your `fields:` paths declare. A Java-first
+model is compared at the positions its declared types reach. Each source holds a
+set of values per namespace, and the sets are compared, so order and repeats
+change nothing.
 
-Only text is compared, here and for a Java-first model. A number or a boolean is
-skipped, with two effects:
+Only values about the record's own subject are compared. A configured JSON
+source declares one identifier, so all of its values are about that subject. In
+a Java-first model another person's values are left out only where the model
+says so: by `subject=` on a field, or by an `@InternalIdentifier` of its own on
+a nested object. A `@SubjectIdentifier` alone does not change the subject. Text
+is checked for instruction content whoever it belongs to.
 
-- A source that sends `12345678` is reported as not holding the value
-  (`MISSING_IN_SOME_SOURCES`) when another source sends `"12345678"`.
-- Two sources that send different numbers give no finding.
+Text, numbers and booleans are compared. A number is compared by its value, as
+plain digits with no exponent and no trailing zeros after the decimal point:
+1200, 1200.00 and 1.2E+3 are one value. A text is compared as it is written, so
+the text `"1200"` equals that number and the text `"1200.00"` does not. A number
+whose plain form would be longer than 64 characters keeps its short form. A
+boolean is `true` or `false`. A token is made from another text form of a
+number, so two sources can agree on a number and still show different tokens. A
+JSON number with a decimal point or an exponent is read as a double, so digits
+beyond a double's precision are not compared.
 
 ## Load the connector — no Java, no `META-INF`
 
