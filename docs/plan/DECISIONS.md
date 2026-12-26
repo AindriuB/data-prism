@@ -577,6 +577,7 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 ## Owner decisions of 2026-12-26 (first wave of the 0.9 code work)
 
 - **OD-378-1 (owner, 2026-12-26): (a).** A new finding kind, `PARTIAL_OVERLAP`, that counts as a disagreement, for sources that share a value while one holds more (378). Rejected: `INCONSISTENT`, which says that agreeing sources disagree; `MISSING_IN_SOME_SOURCES`, whose documented meaning would become wider.
+- **373, f-fhzh (owner, 2026-12-26).** The comparison skips numbers and booleans. The fix goes into 378, by value and not by text form, and 373 is merged with this known P2 and both limits in the docs. First chosen: a fix in the pull request of 373, withdrawn when its review showed that the text form is the wrong rule. It amends 378 (contract, AC9, AC10, AC13).
 - **374 (owner, 2026-12-26): (a).** A lone surrogate in a case id or scope id is refused with `INVALID_CASE`, as `|` is. Rejected: recording it as a known limit; a task of its own.
 - **338, 1a (owner, 2026-12-26).** A page returns a first record that does not fit whole alone, with its nested arrays cut and marked. Rejected: refusing the whole source at the first read; documenting the dead end.
 - **338, 2a (owner, 2026-12-26).** A source whose arrays need more room for markers than the size cap leaves is refused, not cut. Rejected: looking ahead for arrays that fit whole.

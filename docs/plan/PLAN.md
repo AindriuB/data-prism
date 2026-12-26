@@ -95,7 +95,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 378: compare nested values, lists and several values of one kind from one source. Unblocked, since 338, 373 and 374 have landed; wave 1, on the owner's word. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
+- 378: compare nested values, lists, numbers and several values of one kind from one source. It fixes the known P2 f-fhzh of 373 and must land before 0.9.0. Unblocked, since 338, 373 and 374 have landed; wave 1, on the owner's word. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
 - 339, 342 and 344 have their gate (376).
 
 Follow-ups:

@@ -241,6 +241,13 @@ content, as for a Java-first model. A source that holds a value only there is
 reported as not holding it (`MISSING_IN_SOME_SOURCES`) when another source holds
 it at the root.
 
+Only text is compared, here and for a Java-first model. A number or a boolean is
+skipped, with two effects:
+
+- A source that sends `12345678` is reported as not holding the value
+  (`MISSING_IN_SOME_SOURCES`) when another source sends `"12345678"`.
+- Two sources that send different numbers give no finding.
+
 ## Load the connector — no Java, no `META-INF`
 
 `-Dloader.path` adds the connector jar's own classes to the running server's
