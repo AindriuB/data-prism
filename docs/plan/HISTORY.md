@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 362: a server with a connected MCP client stops at once
+Brief and Outcome: `docs/plan/tasks/retired/362-stop-fast-with-a-connected-client.md`; landed as merge `120e5a02`, verified at `3a06ef8a`. A server with an MCP client connected now stops in 10 to 14 ms instead of 30,053 ms, after letting running calls finish. An application that declares its own `dataPrismMcpServlet` still waits out the phase timeout (f-h7vd), and a call longer than 10 s can still be cut by `docker stop`.
+**Cost:** Closing the transport earlier is not enough, because closing a session closes response streams too and would cut calls in flight; count the requests in `HttpInboundGuard` and close when only listening streams are left. Do not count every request that stays open as a call: the first build counted the stream a `HEAD` request opens, and the 30 s wait came back. Only an asynchronous `POST` is a running call. The lifecycle is the servlet registration itself, because a new bean changes the bean inventories.
+
+## 2026-12-26 — 361: end-to-end tests compare the pseudonym across scopes
+Brief and Outcome: `docs/plan/tasks/retired/361-prove-scopes-get-own-pseudonyms.md`; landed as merge `d69a5584`, verified at `ce8329e9`. The end-to-end tests now fail when a person gets the same pseudonym in two scopes; before, they could not. The product already behaved correctly.
+**Cost:** The old tests compared whole response texts, which differ through scope-local source aliases, so they passed with a generator that ignored the scope. Compare the value the claim is about, and mutate to see the test fail. Offline, a `-pl data-prism-integration-tests -am` run also needs `data-prism-processor` in `-pl`.
+
 ## 2026-12-26 — 360: the build fails when anything but the fan-out calls a source
 Brief and Outcome: `docs/plan/tasks/retired/360-only-the-fan-out-calls-a-source.md`; landed as merge `7d69922e`, verified at `62f648f2`. A main class in this repository that calls or references `fetch` on a source adapter, other than `SourceFanOut` and `ConfiguredJsonDataSourceAdapter`, now fails the architecture tests; before, only a dependency on an adapter implementation did. It does not cover an adopter's own code.
 **Cost:** Each generic adapter has a compiler-written bridge method that calls its own `fetch`, so the rule ignores accesses from bridge methods. Match on "assignable to `DataSourceAdapter`": a rule that matches the interface as owner only misses a call on an implementing class. A rule that matches by name passes when nothing matches, so assert that the method it names exists.

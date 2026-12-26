@@ -21,6 +21,8 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -84,6 +86,43 @@ class EndToEndTest {
                 .apply(exchangeFor(caller), new McpSchema.CallToolRequest(GetEntityContextTool.NAME, arguments));
     }
 
+    private static String text(McpSchema.CallToolResult result) {
+        return ((McpSchema.TextContent) result.content().get(0)).text();
+    }
+
+    /** Who an answer says the person is. Each value is checked present before anything compares it. */
+    private record Identity(String subject, List<String> customerNames) {
+    }
+
+    private static Identity identity(String body) {
+        JsonNode response = JsonMapper.builder().build().readTree(body);
+        assertThat(response.path("subject").isString()).as("subject present").isTrue();
+        String subject = response.path("subject").asString();
+        assertThat(subject).startsWith("SUBJ-");
+
+        // Every source holding the name: source labels and their order are scope-local.
+        List<String> customerNames = new ArrayList<>();
+        for (JsonNode source : response.path("sources")) {
+            JsonNode name = source.path("entity").path("customerName");
+            if (name.isString()) {
+                customerNames.add(name.asString());
+            }
+        }
+        assertThat(customerNames).as("customerName present").isNotEmpty()
+                .allSatisfy(name -> assertThat(name).isNotBlank());
+        return new Identity(subject, customerNames);
+    }
+
+    private static void assertSamePerson(Identity actual, Identity expected) {
+        assertThat(actual.subject()).isEqualTo(expected.subject());
+        assertThat(actual.customerNames()).containsExactlyInAnyOrderElementsOf(expected.customerNames());
+    }
+
+    private static void assertDifferentPerson(Identity actual, Identity other) {
+        assertThat(actual.subject()).isNotEqualTo(other.subject());
+        assertThat(actual.customerNames()).doesNotContainAnyElementsOf(other.customerNames());
+    }
+
     @Test
     @DisplayName("a known subject comes back pseudonymised, with nothing raw in it")
     void returnsPseudonymisedContext() {
@@ -111,21 +150,23 @@ class EndToEndTest {
     @Test
     @DisplayName("two subjects do not read as the same person")
     void distinctSubjectsReadDifferently() {
-        String one = call(Map.of("entityType", "CUSTOMER", "subjectId", "123")).content().toString();
-        String two = call(Map.of("entityType", "CUSTOMER", "subjectId", "456")).content().toString();
+        Identity one = identity(text(call(Map.of("entityType", "CUSTOMER", "subjectId", "123"))));
+        Identity two = identity(text(call(Map.of("entityType", "CUSTOMER", "subjectId", "456"))));
 
-        assertThat(two).isNotEqualTo(one);
+        assertDifferentPerson(two, one);
     }
 
     @Test
     @DisplayName("two callers with different case_id claims read the same subject as two different pseudonyms")
     void scopeIsolationHoldsAcrossCallers() {
-        String first = call(assembly, "DEFAULT", caller("case-1"),
-                Map.of("entityType", "CUSTOMER", "subjectId", "123")).content().toString();
-        String second = call(assembly, "DEFAULT", caller("case-2"),
-                Map.of("entityType", "CUSTOMER", "subjectId", "123")).content().toString();
+        Map<String, Object> arguments = Map.of("entityType", "CUSTOMER", "subjectId", "123");
 
-        assertThat(first).isNotEqualTo(second);
+        Identity first = identity(text(call(assembly, "DEFAULT", caller("case-1"), arguments)));
+        Identity second = identity(text(call(assembly, "DEFAULT", caller("case-2"), arguments)));
+        Identity firstAgain = identity(text(call(assembly, "DEFAULT", caller("case-1"), arguments)));
+
+        assertSamePerson(firstAgain, first);
+        assertDifferentPerson(second, first);
     }
 
     @Test

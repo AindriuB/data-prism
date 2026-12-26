@@ -22,6 +22,8 @@ Every name these tasks add is frozen at 0.9.0 and has to be on a page a user rea
 - Boundary with 306: that task owns the captured `_links` and `follow` examples and the note that they are not captured. It runs after this one. This task adds the new parts of those sections and leaves the existing shapes alone.
 - Worked examples come from a run of `examples/parcel-trace` (347), with its invented data. State the command.
 - `docs/configuration.md` has its rows already (345, 348).
+- From 362, for `docs/operations.md`: "A stop refuses new MCP requests, lets running calls finish within spring.lifecycle.timeout-per-shutdown-phase (30s by default) and then closes the MCP streams, so give the container a stop grace period longer than your longest request (docker stop allows 10s by default)." Check it against f-h7vd: an application that mounts its own `dataPrismMcpServlet` still waits out the timeout.
+- From 362, for `CHANGELOG.md` `[Unreleased]`: the server no longer waits 30s to stop while an MCP client is connected, and `HttpTransport.refuseAndAwaitIdle(Runnable)` is a new public method.
 
 ## Acceptance
 - [ ] AC1 `docs/tools.md` has a section for each of `get_entity_contexts`, `follow_bulk` and `describe_entity_model`: capability, arguments, result fields, codes, one example from a run. "Not yet built" names only what is not built.

@@ -2,6 +2,8 @@ package io.github.aindriub.dataprism.mcp;
 
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -15,11 +17,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -37,7 +41,7 @@ class HttpInboundGuardTest {
             + "{\"name\":\"get_entity_context\",\"arguments\":{\"a\":\"b\"}}}";
 
     /** The SDK servlet stand-in: records the calls and the body it is replayed. */
-    private static final class Recording extends HttpServlet {
+    private static class Recording extends HttpServlet {
         int calls;
         byte[] body;
         ServletConfig config;
@@ -386,6 +390,99 @@ class HttpInboundGuardTest {
         assertThat(sdk.calls).isEqualTo(1);
         guard.destroy();
         assertThat(sdk.destroyed).isTrue();
+    }
+
+    @Test
+    @DisplayName("once stopped, every method is refused 503 and reaches no SDK servlet")
+    void stoppedGateRefuses() throws Exception {
+        Recording sdk = new Recording();
+        HttpInboundGuard.Gate gate = new HttpInboundGuard.Gate();
+        HttpInboundGuard guard = new HttpInboundGuard(sdk, JSON, 4096, gate);
+        AtomicInteger idle = new AtomicInteger();
+        gate.stop(idle::incrementAndGet);
+        assertThat(idle).as("nothing is inside").hasValue(1);
+
+        for (String method : new String[] {"POST", "GET", "DELETE"}) {
+            Exchange exchange = new Exchange();
+            HttpServletRequest request = post("{}");
+            when(request.getMethod()).thenReturn(method);
+            run(guard, request, exchange.response);
+            verify(exchange.response).sendError(503, "Server is shutting down");
+        }
+        assertThat(sdk.calls).isZero();
+        assertThat(idle).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("a stop waits for the request inside, also one that fails")
+    void stopWaitsForTheRequestInside() throws Exception {
+        for (boolean fails : new boolean[] {false, true}) {
+            HttpInboundGuard.Gate gate = new HttpInboundGuard.Gate();
+            AtomicInteger idle = new AtomicInteger();
+            Recording sdk = new Recording() {
+                @Override
+                public void service(ServletRequest request, ServletResponse response) throws IOException {
+                    gate.stop(idle::incrementAndGet);
+                    assertThat(idle).hasValue(0);
+                    if (fails) {
+                        throw new IOException("client gone");
+                    }
+                }
+            };
+            HttpInboundGuard guard = new HttpInboundGuard(sdk, JSON, 4096, gate);
+            try {
+                run(guard, post("{}"), new Exchange().response);
+            } catch (IOException expected) {
+                assertThat(fails).isTrue();
+            }
+            assertThat(idle).as("fails=" + fails).hasValue(1);
+        }
+    }
+
+    @Test
+    @DisplayName("an async request is inside until it completes, and leaves once; a GET only until it returns")
+    void stopWaitsForAsyncCompletion() throws Exception {
+        HttpInboundGuard.Gate gate = new HttpInboundGuard.Gate();
+        HttpInboundGuard guard = new HttpInboundGuard(new Recording() {
+            @Override
+            public void service(ServletRequest request, ServletResponse response) {
+            }
+        }, JSON, 4096, gate);
+        AsyncContext async = mock(AsyncContext.class);
+        HttpServletRequest call = post("{}");
+        when(call.isAsyncStarted()).thenReturn(true);
+        when(call.getAsyncContext()).thenReturn(async);
+        HttpServletRequest listening = post("");
+        when(listening.getMethod()).thenReturn("GET");
+        when(listening.isAsyncStarted()).thenReturn(true);
+        run(guard, listening, new Exchange().response);
+        run(guard, call, new Exchange().response);
+        run(guard, post("{}"), new Exchange().response);
+        ArgumentCaptor<AsyncListener> listener = ArgumentCaptor.forClass(AsyncListener.class);
+        verify(async).addListener(listener.capture());
+
+        AtomicInteger idle = new AtomicInteger();
+        gate.stop(idle::incrementAndGet);
+        listener.getValue().onError(null);
+        assertThat(idle).hasValue(0);
+        listener.getValue().onComplete(null);
+        listener.getValue().onComplete(null);
+        assertThat(idle).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("a HEAD that goes async is a listening stream too: a stop does not wait for it")
+    void stopDoesNotWaitForAnAsyncHead() throws Exception {
+        HttpInboundGuard.Gate gate = new HttpInboundGuard.Gate();
+        HttpServletRequest head = post("");
+        when(head.getMethod()).thenReturn("HEAD");
+        when(head.isAsyncStarted()).thenReturn(true);
+        when(head.getAsyncContext()).thenReturn(mock(AsyncContext.class));
+        run(new HttpInboundGuard(new Recording(), JSON, 4096, gate), head, new Exchange().response);
+
+        AtomicInteger idle = new AtomicInteger();
+        gate.stop(idle::incrementAndGet);
+        assertThat(idle).hasValue(1);
     }
 
     /** A mapper whose every read fails with a non-content exception. */

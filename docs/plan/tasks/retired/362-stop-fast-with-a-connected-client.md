@@ -68,3 +68,24 @@ Line numbers are at 8427d32d.
 - `server.shutdown=immediate`, or a shorter default timeout: either would cut running calls.
 - A `stop_grace_period` or `terminationGracePeriodSeconds` in the compose and Kubernetes files. If a call can still need more than 10 seconds, say so in the Outcome and leave the choice to the owner.
 - The docs line for `docs/operations.md`: 349 owns that file. Give the sentence in the Outcome.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `120e5a02`, verified at `3a06ef8a`. With a client connected, the stop took 30,053 ms on the unchanged code and takes 10 to 14 ms after. Once a closing context stops, the server refuses new MCP requests, lets running calls finish, and closes the listening streams before the web server waits. A stop without a context close keeps the old behaviour.
+
+**Verification.** A full `verify` at `3a06ef8a`, run in four parts: 6,608 tests, 0 failed, 3 skipped. There was one fix round: the first review found that a `HEAD` request opened a listening stream that was counted as a running call, so the 30 s wait came back, and that one test could not fail. Now only an asynchronous `POST` stays counted.
+
+**Design.** `McpStreamShutdown` is the `dataPrismMcpServlet` registration itself, so the bean inventories are unchanged. One public method was added, `HttpTransport.refuseAndAwaitIdle(Runnable)`.
+
+**Limits.**
+
+- An application that declares its own `dataPrismMcpServlet`, the mount `docs/migration-0.8.md:376` recommends, still waits out the phase timeout with a client connected (f-h7vd, P3, from reading, not run). The Javadoc reason at `McpStreamShutdown.java:26` is wrong for that mount.
+- A call can still need more than 10 seconds, so the default of `docker stop` can still cut a busy server. A stop grace period in the compose and Kubernetes files is left to the owner.
+- f-74eb (P3): a second `refuseAndAwaitIdle` call drops the first callback (`HttpInboundGuard.java:256`).
+- The notes f-1nvs (the 5 s bound on the close is never consulted) and f-5qxm (AC7 without HTTP rests on the startup refusals) need no action.
+
+**Mutations** (AC9). The lifecycle in a phase after the web server's fails `stopWithAConnectedClientIsPrompt`. Streams closed without waiting fail `aCallRunningWhenTheStopBeginsCompletesAndIsAuditedOnce` and `aRequestArrivingAfterTheStopBeganIsRefusedAndReachesNoSource`. With a 4 s phase timeout, a call that never finishes stops in about 6.1 s.
+
+**Server module** (AC10, unit tests only, base `c78582e3` against the branch). Before: 2:08, 101 tests, 1 `still running after timeout` line. After: 1:51, 106 tests, 1 line, which the AC6 test forces.
+
+**For 349.** The sentence for `docs/operations.md` and the changelog line are in 349's brief.
