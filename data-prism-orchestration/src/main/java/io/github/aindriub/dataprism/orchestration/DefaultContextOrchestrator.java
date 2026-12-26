@@ -32,6 +32,8 @@ import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.spi.SourceCallContext;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+import io.github.aindriub.dataprism.core.engine.ComparableValues;
+import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.engine.SourceValues;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
@@ -484,10 +486,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * The serialised field name(s) each namespace appeared under, across every
-     * source that answered — the same filter {@code NamespaceCorrelationService}
-     * applies (namespaced, non-identifier fields), read from the same raw
-     * records it correlates. {@code entity} is keyed by these field names, never
+     * The serialised field name(s) each namespace appeared under at the root, across every
+     * source that answered — namespaced, non-identifier root fields that belong to the
+     * record's own subject, read from the same raw records {@code correlate} reads. {@code entity} is keyed by these field names, never
      * by a namespace's own name, so this is how {@code compare_entity_sources}
      * finds the node a namespace-compared finding is about without ever reading
      * a raw value itself.
@@ -496,8 +497,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             List<EntityCorrelationService.SourceRecord> raw) {
         Map<PrivacyNamespace, List<String>> out = new LinkedHashMap<>();
         for (EntityCorrelationService.SourceRecord source : raw) {
-            List<FieldMetadata> fields = source.view().map(RecordView::rootFields)
-                    .orElseGet(() -> resolver.resolve(source.record().getClass()));
+            Optional<RecordView> view = source.view();
+            List<FieldMetadata> fields = ComparableValues.ownRootFields(
+                    () -> view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record())),
+                    view.<Class<?>>map(RecordView::type).orElseGet(() -> source.record().getClass()),
+                    view.map(RecordView::resolver).orElse(resolver),
+                    view.flatMap(RecordView::subject));
             for (FieldMetadata field : fields) {
                 if (field.namespace() == PrivacyNamespace.NONE || field.identifier()) {
                     continue;
