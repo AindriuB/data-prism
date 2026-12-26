@@ -86,7 +86,7 @@
          Boot's own tomcat.version is interpolated inside the imported BOM, so setting it here
          changes nothing; the tomcat-embed entries in dependencyManagement below carry it.
          Remove this property and the Tomcat entries below when Spring Boot manages 11.0.25 or later. -->
-    <tomcat.version>11.0.27</tomcat.version>
+    <tomcat.version>11.0.29</tomcat.version>
 
     <!-- Maven 3.8.6 still defaults to compiler 3.1, which predates the `release`
          flag, and surefire 2.12.4, which cannot run JUnit 5 at all. Both are
