@@ -154,9 +154,9 @@ class MemberCardTest {
         PrivacyCluster keyed(String clusterName, int port, List<String> peers, ClusterKeys keys,
                              ClusterSecuritySettings settings, Metrics metrics, RecordingLogger log,
                              boolean reidentification) {
-            ClusterMembership membership = ClusterMembership.tcpIp(clusterName, peers).withPort(port)
-                    .withInterface("127.0.0.1");
-            PrivacyCluster started = PrivacyCluster.embedded(membership, reidentification, OptionalInt.of(1),
+            Config config = ClusterMembership.tcpIp(clusterName, TestMembers.reachable(port, peers)).withPort(port)
+                    .withInterface("127.0.0.1").toConfig();
+            PrivacyCluster started = PrivacyCluster.embedded(TestMembers.quickBackups(config), reidentification, OptionalInt.of(1),
                     Duration.ofMinutes(1), keys, settings, environment(metrics, log));
             clusters.add(started);
             return started;
@@ -171,7 +171,7 @@ class MemberCardTest {
             var join = config.getNetworkConfig().getJoin();
             join.getAutoDetectionConfig().setEnabled(false);
             join.getMulticastConfig().setEnabled(false);
-            join.getTcpIpConfig().setEnabled(true).setMembers(peers);
+            join.getTcpIpConfig().setEnabled(true).setMembers(TestMembers.reachable(port, peers));
             config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
             config.setProperty("hazelcast.socket.bind.any", "false");
             return Hazelcast.newHazelcastInstance(config);
@@ -224,9 +224,7 @@ class MemberCardTest {
         }
 
         void closeAll() {
-            for (PrivacyCluster cluster : clusters) {
-                cluster.close();
-            }
+            TestMembers.closeNewestFirst(clusters, Hazelcast.getAllHazelcastInstances(), HazelcastInstance::shutdown);
             clusters.clear();
             Hazelcast.shutdownAll();
         }
@@ -813,7 +811,8 @@ class MemberCardTest {
     void aWrapperThatIsStillStartingDoesNotOpenTheInstanceGate() throws Exception {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("starting"), everyone)
+        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("starting"),
+                        List.of("127.0.0.1:" + port))
                 .withPort(port).withInterface("127.0.0.1").toConfig());
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
@@ -920,7 +919,8 @@ class MemberCardTest {
     void theStoresOfEveryWrapperRefuseWheneverTheInstanceGateRefuses() {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("policies"), everyone)
+        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("policies"),
+                        List.of("127.0.0.1:" + port))
                 .withPort(port).withInterface("127.0.0.1").toConfig());
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
@@ -1067,7 +1067,8 @@ class MemberCardTest {
     void aWrapperBlockedInStartDoesNotCloseTheGateOfAServingWrapper() throws Exception {
         int port = FreePorts.consecutive(2);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
-        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("blocked"), everyone)
+        Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(TestMembers.uniqueName("blocked"),
+                        List.of("127.0.0.1:" + port))
                 .withPort(port).withInterface("127.0.0.1").toConfig());
         HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
         var environment = fixture.environment(new Fixture.Metrics(), new RecordingLogger());
@@ -1336,8 +1337,7 @@ class MemberCardTest {
             }
             assertThat(reached).as("the caller saw the owner's exception").isTrue();
         } finally {
-            members[0].close();
-            members[1].close();
+            TestMembers.close(members);
         }
     }
 
@@ -2299,7 +2299,7 @@ class MemberCardTest {
         int port = FreePorts.consecutive(2);
         List<String> both = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1));
         HazelcastInstance good = Hazelcast.newHazelcastInstance(PrivacyCluster.configure(
-                ClusterMembership.tcpIp(name, both).withPort(port).withInterface("127.0.0.1").toConfig()));
+                ClusterMembership.tcpIp(name, List.of("127.0.0.1:" + port)).withPort(port).withInterface("127.0.0.1").toConfig()));
         HazelcastInstance other = Hazelcast.newHazelcastInstance(PrivacyCluster.configure(
                 ClusterMembership.tcpIp(name, both).withPort(port + 1).withInterface("127.0.0.1").toConfig()));
         PrivacyCluster sentinelWriter = wrapperOn(good, fixture.clock);

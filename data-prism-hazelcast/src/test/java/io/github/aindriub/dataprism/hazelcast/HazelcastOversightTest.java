@@ -33,18 +33,9 @@ class HazelcastOversightTest {
 
     @AfterEach
     void shutDown() {
-        for (PrivacyCluster c : new PrivacyCluster[]{a, b}) {
-            if (c != null) {
-                try {
-                    com.hazelcast.core.HazelcastInstance started = c.instance();
-                    c.close();
-                    // close() leaves an instance it did not start, and this test started it.
-                    started.getLifecycleService().terminate();
-                } catch (RuntimeException alreadyDown) {
-                    // closed by the test
-                }
-            }
-        }
+        // close() leaves an instance it did not start, and this test started it.
+        TestMembers.closeNewestFirst(java.util.Arrays.asList(a, b), java.util.List.of(),
+                started -> started.getLifecycleService().terminate());
     }
 
     private static Config config(String name) {
@@ -72,11 +63,12 @@ class HazelcastOversightTest {
                 .isTrue();
     }
 
+    /** A member that lists {@code base}, and {@code base + 1} once it is not the first to start. */
     private static Config member(String name, int port, int base) {
-        Config config = PrivacyCluster.configure(config(name));
+        Config config = TestMembers.quickBackups(PrivacyCluster.configure(config(name)));
         config.getNetworkConfig().setPort(port).setPortAutoIncrement(false);
-        config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(true)
-                .addMember("127.0.0.1:" + base).addMember("127.0.0.1:" + (base + 1));
+        config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(true).setMembers(TestMembers.reachable(port,
+                java.util.List.of("127.0.0.1:" + base, "127.0.0.1:" + (base + 1))));
         config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
         config.setProperty("hazelcast.socket.bind.any", "false");
         config.setProperty("hazelcast.socket.server.bind.any", "false");
@@ -642,6 +634,8 @@ class HazelcastOversightTest {
         final java.util.List<com.hazelcast.core.HazelcastInstance> intruders = new java.util.ArrayList<>();
         long nowNanos = 1_000_000_000_000L;
         int nextPort;
+        /** The lock limit of the states made from here on. */
+        Duration lockTimeout = ClusterLocks.DEFAULT_TIMEOUT;
 
         Mesh(int capacity, ClusterSecuritySettings settings) {
             this.capacity = capacity;
@@ -657,8 +651,9 @@ class HazelcastOversightTest {
 
         private java.util.List<String> addresses() {
             java.util.List<String> all = new java.util.ArrayList<>();
-            for (int i = 0; i < capacity + 2; i++) {
-                all.add("127.0.0.1:" + (base + i));
+            // The ports handed out so far: a port no member has taken yet would refuse the connection.
+            for (int i = base; i < nextPort; i++) {
+                all.add("127.0.0.1:" + i);
             }
             return all;
         }
@@ -673,8 +668,9 @@ class HazelcastOversightTest {
         /** Adds a keyed member (instance and wrapper); returns its index. */
         int addMember() {
             long[] clock = {nowNanos};
-            Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(name, addresses()).withPort(nextPort++)
-                    .withInterface("127.0.0.1").toConfig());
+            int port = nextPort++;
+            Config config = TestMembers.quickBackups(PrivacyCluster.configure(ClusterMembership
+                    .tcpIp(name, addresses()).withPort(port).withInterface("127.0.0.1").toConfig()));
             config.getUserContext().put(MemberCards.NANO_CLOCK_CONTEXT_KEY,
                     (java.util.function.LongSupplier) () -> clock[0]);
             var instance = Hazelcast.newHazelcastInstance(config);
@@ -692,12 +688,13 @@ class HazelcastOversightTest {
 
         /** Adds a member without keys, an outsider that has no card. */
         void addIntruder() {
-            intruders.add(MemberCardTest.Fixture.plain(name, nextPort++, addresses()));
+            int port = nextPort++;
+            intruders.add(MemberCardTest.Fixture.plain(name, port, addresses()));
         }
 
         HazelcastOversightState state(int i) {
             if (states.get(i) == null) {
-                states.set(i, new HazelcastOversightState(wrappers.get(i), ClusterLocks.DEFAULT_TIMEOUT,
+                states.set(i, new HazelcastOversightState(wrappers.get(i), lockTimeout,
                         io.github.aindriub.dataprism.core.metrics.PrivacyMetrics.none(),
                         new PauseDocument.Environment(() -> nanos.get(i)[0], clocks.get(i), null)));
             }
@@ -812,28 +809,10 @@ class HazelcastOversightTest {
                 if (states.get(i) != null) {
                     states.get(i).close();
                 }
-                if (wrappers.get(i) != null) {
-                    try {
-                        wrappers.get(i).close();
-                    } catch (RuntimeException alreadyDown) {
-                        // closed by the test
-                    }
-                }
             }
-            for (var instance : instances) {
-                try {
-                    instance.getLifecycleService().terminate();
-                } catch (RuntimeException alreadyDown) {
-                    // ditto
-                }
-            }
-            for (var instance : intruders) {
-                try {
-                    instance.getLifecycleService().terminate();
-                } catch (RuntimeException alreadyDown) {
-                    // ditto
-                }
-            }
+            var all = new java.util.ArrayList<>(instances);
+            all.addAll(intruders);
+            TestMembers.closeNewestFirst(wrappers, all, instance -> instance.getLifecycleService().terminate());
         }
     }
 
@@ -954,7 +933,12 @@ class HazelcastOversightTest {
     }
 
     private static Mesh startedMesh(int capacity, int members) {
+        return startedMesh(capacity, members, ClusterLocks.DEFAULT_TIMEOUT);
+    }
+
+    private static Mesh startedMesh(int capacity, int members, Duration lockTimeout) {
         Mesh mesh = new Mesh(capacity);
+        mesh.lockTimeout = lockTimeout;
         for (int i = 0; i < members; i++) {
             mesh.addMember();
         }
@@ -1111,7 +1095,8 @@ class HazelcastOversightTest {
     @Test
     void anOperatorPauseWhoseWriteCannotCommitIsHeldLocallyMakesPeersLapseAndLandsOnTheNextRepairTick()
             throws Exception {
-        try (Mesh m = startedMesh(3, 2)) {
+        // This test waits the lock limit out on purpose; its other writes are uncontended.
+        try (Mesh m = startedMesh(3, 2, Duration.ofMillis(500))) {
             java.util.concurrent.ExecutorService holder = java.util.concurrent.Executors.newSingleThreadExecutor();
             try {
                 String key = m.documentKey(0);
