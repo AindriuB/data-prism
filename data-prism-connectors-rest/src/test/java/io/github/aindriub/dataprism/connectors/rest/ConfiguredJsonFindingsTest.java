@@ -103,6 +103,13 @@ class ConfiguredJsonFindingsTest {
             @NonSensitive(reason = "reviewed note") String memo) {
     }
 
+    @LlmExposedModel
+    private record AccountDto(
+            @InternalIdentifier String customerId,
+            @SensitiveData(classifications = DataClassification.FINANCIAL, namespace = PrivacyNamespace.BANK_ACCOUNT,
+                    suggestedAction = PrivacyAction.TOKENIZE) Object account) {
+    }
+
     private final Map<String, String> bodies = new HashMap<>();
     private final List<Object> auditEvents = new ArrayList<>();
     private HttpServer server;
@@ -166,6 +173,24 @@ class ConfiguredJsonFindingsTest {
     }
 
     @Test
+    void numbersAndBooleansAreComparedByTheirTextForm() {
+        assertThat(compareJson("12345678", "\"12345678\"")).isEqualTo(Kind.CONSISTENT);
+        assertThat(compareJson("12345678", "87654321")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(compareJson("12", "12.0")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(compareJson("true", "\"true\"")).isEqualTo(Kind.CONSISTENT);
+        assertThat(compareJson("true", "false")).isEqualTo(Kind.INCONSISTENT);
+        assertThat(compareJson("12345678", "null")).isEqualTo(Kind.MISSING_IN_SOME_SOURCES);
+    }
+
+    @Test
+    void javaFirstNumbersAndBooleansAreComparedByTheirTextForm() {
+        assertThat(compareJavaFirst(12345678L, "12345678")).isEqualTo(Kind.CONSISTENT);
+        assertThat(compareJavaFirst(12345678L, 87654321L)).isEqualTo(Kind.INCONSISTENT);
+        assertThat(compareJavaFirst(true, false)).isEqualTo(Kind.INCONSISTENT);
+        assertThat(compareJavaFirst(12345678L, null)).isEqualTo(Kind.MISSING_IN_SOME_SOURCES);
+    }
+
+    @Test
     void javaFirstBesideJsonIsComparedAsTwoJavaFirstSourcesAre() {
         List<String> others = new ArrayList<>(List.of("Bram Holloway", "Aoife Quillfeather",
                 "AOIFE QUILLFEATHER", "A. Quillfeather"));
@@ -173,12 +198,12 @@ class ConfiguredJsonFindingsTest {
         for (String other : others) {
             CustomerDto first = new CustomerDto("CUST-1", "Aoife Quillfeather", INSTRUCTION);
             CustomerDto second = new CustomerDto("CUST-1", other, "nothing to see");
-            ContextResponse javaOnly = build(List.of(), comparison(), javaFirst("source-a", first),
-                    javaFirst("source-b", second));
+            ContextResponse javaOnly = build(List.of(), comparison(), javaFirst("source-a", CustomerDto.class, first),
+                    javaFirst("source-b", CustomerDto.class, second));
 
             bodies.put("source-b", body("name", other, "note", "nothing to see"));
             ContextResponse mixed = build(List.of(source("source-b", "name", "note")), comparison(),
-                    javaFirst("source-a", first));
+                    javaFirst("source-a", CustomerDto.class, first));
 
             assertThat(mixed.findings()).as(String.valueOf(other))
                     .usingRecursiveFieldByFieldElementComparatorIgnoringFields("field")
@@ -371,6 +396,25 @@ class ConfiguredJsonFindingsTest {
         assertThat(auditEvents.toString()).contains(disposition);
     }
 
+    /** The finding for two JSON sources whose account field holds the given JSON literals. */
+    private Kind compareJson(String first, String second) {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"account\":" + first + "}");
+        bodies.put("source-b", "{\"id\":\"CUST-1\",\"account\":" + second + "}");
+        return onlyFinding(build(List.of(accountSource("source-a"), accountSource("source-b")), comparison())).kind();
+    }
+
+    private Kind compareJavaFirst(Object first, Object second) {
+        return onlyFinding(build(List.of(), comparison(),
+                javaFirst("source-a", AccountDto.class, new AccountDto("CUST-1", first)),
+                javaFirst("source-b", AccountDto.class, new AccountDto("CUST-1", second)))).kind();
+    }
+
+    private ConfiguredJsonSource accountSource(String sourceName) {
+        return new ConfiguredJsonSource(transport(sourceName), "v1", "id", Map.of("id", identifier("id"),
+                "account", new FieldMetadata("account", false, null, List.of(DataClassification.FINANCIAL),
+                        PrivacyNamespace.BANK_ACCOUNT, PrivacyAction.TOKENIZE, "", null, String.class, null)));
+    }
+
     private ContextResponse compareNames(String first, String second) {
         return build(nameSources(first, second), comparison());
     }
@@ -429,11 +473,11 @@ class ConfiguredJsonFindingsTest {
                 Map.of("$.account.ref", identifier("ref"), "name", personName("name")));
     }
 
-    private static DataSourceAdapter<CustomerDto> javaFirst(String name, CustomerDto record) {
+    private static <T extends Record> DataSourceAdapter<T> javaFirst(String name, Class<T> type, T record) {
         return new DataSourceAdapter<>() {
             @Override public String sourceName() { return name; }
-            @Override public Class<CustomerDto> responseType() { return CustomerDto.class; }
-            @Override public CustomerDto fetch(DataRequest request) { return record; }
+            @Override public Class<T> responseType() { return type; }
+            @Override public T fetch(DataRequest request) { return record; }
         };
     }
 

@@ -66,8 +66,7 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
 
             for (FieldMetadata field : fields) {
                 JsonNode value = tree.get(field.fieldName());
-                if (value == null || value.isNull() || !value.isTextual()
-                        || value.asString().isBlank()) {
+                if (!comparable(value) || value.asString().isBlank()) {
                     continue;
                 }
 
@@ -94,6 +93,14 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
         byNamespace.forEach((namespace, values) ->
                 compare(namespace, values, allSources).ifPresent(findings::add));
         return List.copyOf(findings);
+    }
+
+    /**
+     * Text, a number or a boolean, each compared by the text form a token is
+     * made from, so a finding and the pseudonyms agree on what is the same value.
+     */
+    private static boolean comparable(JsonNode value) {
+        return value != null && (value.isTextual() || value.isNumber() || value.isBoolean());
     }
 
     private java.util.Optional<ConsistencyFinding> compare(PrivacyNamespace namespace,
