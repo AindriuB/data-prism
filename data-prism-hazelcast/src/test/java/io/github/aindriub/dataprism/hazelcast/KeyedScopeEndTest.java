@@ -227,7 +227,7 @@ class KeyedScopeEndTest {
         assertThat(state.toolPaused("search")).isTrue();
         assertThat(state.scopePaused(ENDED)).isFalse();
         assertThat(state.snapshot().pausedScopes()).isEmpty();
-        Doc paused = document(members[0]);
+        Doc paused = PeerCards.document(members[0]);
         assertThat(paused.live(Target.ALL)).hasSize(1);
         assertThat(paused.live(Target.tool("search"))).hasSize(1);
         assertThat(paused.live(Target.scope(ENDED))).isEmpty();
@@ -265,7 +265,7 @@ class KeyedScopeEndTest {
         assertThat(cluster.instance().getMap(PrivacyCluster.IDENTITY_MAP).size()).as("refused map").isPositive();
         assertThat(cluster.instance().getMap(PrivacyCluster.REIDENTIFICATION_MAP).size()).isZero();
         assertThat(cluster.instance().getMap(PrivacyCluster.BUDGET_MAP).size()).isZero();
-        assertThat(document(cluster).live(Target.scope(ENDED))).as("a sweep failure keeps the pause").hasSize(1);
+        assertThat(PeerCards.document(cluster).live(Target.scope(ENDED))).as("a sweep failure keeps the pause").hasSize(1);
         assertThat(cluster.instance().getMap(PrivacyCluster.APPROVAL_MAP).size()).as("forgetScope ran").isZero();
     }
 
@@ -421,7 +421,7 @@ class KeyedScopeEndTest {
 
         index(members[0]).endScope(ENDED);
 
-        Doc paused = document(members[0]);
+        Doc paused = PeerCards.document(members[0]);
         assertThat(paused.live(Target.scope(ENDED))).isEmpty();
         assertThat(paused.live(Target.tool(ENDED))).as("a tool of the same name is another target").hasSize(1);
         assertThat(paused.live(Target.scope(KEPT))).hasSize(1);
@@ -441,8 +441,8 @@ class KeyedScopeEndTest {
 
         index(members[0]).endScope(ENDED);
 
-        assertThat(document(members[0]).live(Target.scope(ENDED))).isEmpty();
-        assertThat(document(members[0]).tombstones()).hasSize(3);
+        assertThat(PeerCards.document(members[0]).live(Target.scope(ENDED))).isEmpty();
+        assertThat(PeerCards.document(members[0]).tombstones()).hasSize(3);
     }
 
     @Test
@@ -486,7 +486,7 @@ class KeyedScopeEndTest {
         singleMember();
         populate(ENDED, "subject-1");
         PauseDocumentTest.plant(members[0], oldDocumentPausing(ENDED));
-        Doc before = document(members[0]);
+        Doc before = PeerCards.document(members[0]);
 
         assertThatThrownBy(() -> index(members[0]).endScope(ENDED)).isInstanceOf(IllegalStateException.class)
                 .isNotInstanceOf(ClusterOperationRefusedException.class)
@@ -495,7 +495,7 @@ class KeyedScopeEndTest {
         assertThat(members[0].instance().getMap(PrivacyCluster.IDENTITY_MAP).isEmpty()).as("data erased").isTrue();
         assertThat(members[0].instance().getMap(PrivacyCluster.BUDGET_MAP).isEmpty()).isTrue();
         assertThat(new HazelcastApprovalStore(members[0], TIMEOUT).find("approval-" + ENDED)).isEmpty();
-        assertThat(document(members[0])).as("the pause is kept").isEqualTo(before);
+        assertThat(PeerCards.document(members[0])).as("the pause is kept").isEqualTo(before);
     }
 
     @Test
@@ -515,7 +515,7 @@ class KeyedScopeEndTest {
                 .isNotInstanceOf(ClusterOperationRefusedException.class);
 
         assertThat(members[0].instance().getMap(PrivacyCluster.IDENTITY_MAP).isEmpty()).as("data erased").isTrue();
-        assertThat(document(members[0]).live(Target.scope(ENDED))).as("the pause is kept").isNotEmpty();
+        assertThat(PeerCards.document(members[0]).live(Target.scope(ENDED))).as("the pause is kept").isNotEmpty();
     }
 
     @Test
@@ -543,10 +543,10 @@ class KeyedScopeEndTest {
         Object rawBefore = map.get(key);
         PauseDocumentTest.assertUnavailable("index not covered", () -> index.endScope(uncovered));
         assertThat(map.get(key)).as("nothing written").isEqualTo(rawBefore);
-        assertThat(document(cluster).live(Target.scope(uncovered))).as("the pause is kept").isNotEmpty();
+        assertThat(PeerCards.document(cluster).live(Target.scope(uncovered))).as("the pause is kept").isNotEmpty();
         index.pauseDocument().peers = covered;
         index.endScope(uncovered);
-        assertThat(document(cluster).live(Target.scope(uncovered))).isEmpty();
+        assertThat(PeerCards.document(cluster).live(Target.scope(uncovered))).isEmpty();
 
         // The document goes absent after the index held it: unavailable, and no putIfAbsent. Restored, it ends.
         Object saved = map.get(key);
@@ -555,7 +555,7 @@ class KeyedScopeEndTest {
         assertThat(map.get(key)).as("still absent").isNull();
         map.put(key, saved);
         index.endScope(absent);
-        assertThat(document(cluster).live(Target.scope(absent))).isEmpty();
+        assertThat(PeerCards.document(cluster).live(Target.scope(absent))).isEmpty();
 
         // The member stops serving (closing it shuts the embedded instance down): CLUSTER_OPERATION_REFUSED.
         cluster.close();
@@ -586,7 +586,7 @@ class KeyedScopeEndTest {
 
         assertThatThrownBy(() -> index.endScope(ENDED)).isInstanceOf(ClusterOperationRefusedException.class);
 
-        assertThat(document(cluster).live(Target.scope(ENDED))).hasSize(1);
+        assertThat(PeerCards.document(cluster).live(Target.scope(ENDED))).hasSize(1);
         assertThat(cluster.instance().getMap(PrivacyCluster.IDENTITY_MAP).isEmpty()).isTrue();
     }
 
@@ -603,7 +603,7 @@ class KeyedScopeEndTest {
 
         index(members[0]).endScope(ENDED);
 
-        Doc paused = document(members[0]);
+        Doc paused = PeerCards.document(members[0]);
         assertThat(paused.live(Target.scope(ENDED))).isEmpty();
         assertThat(paused.live(Target.scope(KEPT))).hasSize(1);
         assertThat(paused.live(Target.tool("search"))).hasSize(1);
@@ -641,7 +641,7 @@ class KeyedScopeEndTest {
                             .isEqualTo("CLUSTER_OPERATION_REFUSED"));
 
             assertThat(a.instance().getMap(PrivacyCluster.BUDGET_MAP).isEmpty()).as("data erased").isTrue();
-            assertThat(document(a).live(Target.scope(ENDED))).as("the pause is kept").hasSize(1);
+            assertThat(PeerCards.document(a).live(Target.scope(ENDED))).as("the pause is kept").hasSize(1);
             state.close();
         } finally {
             fixture.closeAll();
@@ -684,7 +684,7 @@ class KeyedScopeEndTest {
         }
 
         assertThat(cluster.instance().getMap(PrivacyCluster.IDENTITY_MAP).isEmpty()).as("data erased").isTrue();
-        assertThat(document(cluster).live(Target.scope(ENDED))).as("the pause is kept").isNotEmpty();
+        assertThat(PeerCards.document(cluster).live(Target.scope(ENDED))).as("the pause is kept").isNotEmpty();
     }
 
     @Test
@@ -696,7 +696,7 @@ class KeyedScopeEndTest {
         assertThatThrownBy(() -> new ScopeIdentityIndex(members[0], PrivacyMetrics.none(), Duration.ofMillis(100))
                 .endScope(ENDED)).isInstanceOf(ClusterLockTimeoutException.class);
 
-        assertThat(document(members[0]).live(Target.scope(ENDED))).hasSize(1);
+        assertThat(PeerCards.document(members[0]).live(Target.scope(ENDED))).hasSize(1);
     }
 
     @Test
@@ -709,11 +709,11 @@ class KeyedScopeEndTest {
             tombstones.add(new Id(2, i));
         }
         PauseDocumentTest.plant(members[0], new Doc(3, 0, System.currentTimeMillis(), "full", elements, tombstones));
-        Doc before = document(members[0]);
+        Doc before = PeerCards.document(members[0]);
 
         assertThatThrownBy(() -> index(members[0]).endScope(ENDED)).isInstanceOf(ClusterOperationRefusedException.class);
 
-        assertThat(document(members[0])).isEqualTo(before);
-        assertThat(document(members[0]).live(Target.scope(ENDED))).hasSize(1);
+        assertThat(PeerCards.document(members[0])).isEqualTo(before);
+        assertThat(PeerCards.document(members[0]).live(Target.scope(ENDED))).hasSize(1);
     }
 }
