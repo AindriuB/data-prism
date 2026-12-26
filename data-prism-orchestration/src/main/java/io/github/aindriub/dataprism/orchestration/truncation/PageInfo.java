@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * @param offset the position of the first record returned, in the source's order
  * @param kept   records returned
- * @param last   whether no record remains
+ * @param last   whether no record of the array at {@code path} remains
  */
 public record PageInfo(String path, int offset, int kept, boolean last) {
 

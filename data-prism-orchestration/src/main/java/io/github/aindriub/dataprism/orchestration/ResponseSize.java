@@ -300,7 +300,8 @@ public final class ResponseSize {
         return bytes;
     }
 
-    private static long add(long left, long right) {
+    /** Saturates at {@code Long.MAX_VALUE}, which {@link #tree} answers for what it cannot measure. */
+    public static long add(long left, long right) {
         return Long.MAX_VALUE - left < right ? Long.MAX_VALUE : left + right;
     }
 }

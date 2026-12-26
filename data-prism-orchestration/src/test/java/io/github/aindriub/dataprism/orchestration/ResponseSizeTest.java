@@ -91,8 +91,9 @@ class ResponseSizeTest {
                 markers.add(new TruncationMarker(text(random), random.nextInt(1000), 1 + random.nextInt(1000),
                         random.nextBoolean() ? TruncationReason.RECORD_CAP : TruncationReason.SIZE_CAP, next));
             }
-            var page = random.nextBoolean() ? null
-                    : new PageInfo("p" + text(random), random.nextInt(1000), random.nextInt(1000), markers.isEmpty());
+            String paged = !markers.isEmpty() && random.nextBoolean() ? markers.getFirst().path() : "p" + text(random);
+            var page = random.nextBoolean() ? null : new PageInfo(paged, random.nextInt(1000), random.nextInt(1000),
+                    markers.stream().noneMatch(marker -> marker.path().equals(paged)));
             var result = new SourceResult("ANSWERED", NODES.objectNode(), List.of(), null, List.of(), null,
                     markers, page);
             var response = new ContextResponse("PARCEL", "SUBJ-1", Map.of("label", result), List.of(), Map.of(), "x");

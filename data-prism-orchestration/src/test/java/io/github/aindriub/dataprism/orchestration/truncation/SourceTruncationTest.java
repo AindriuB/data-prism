@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.orchestration.truncation;
 
+import io.github.aindriub.dataprism.orchestration.ResponseSize;
 import io.github.aindriub.dataprism.orchestration.links.IssuedLink;
 import io.github.aindriub.dataprism.orchestration.truncation.SourceTruncation.Bounds;
 import io.github.aindriub.dataprism.orchestration.truncation.SourceTruncation.CannotCut;
@@ -15,12 +16,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -229,7 +231,13 @@ class SourceTruncationTest {
         ObjectNode record = json("{}").put("id", random.nextInt(1000));
         if (depth == 3) record.put("root", true);
         if (random.nextBoolean()) record.putArray("tags").add("t").add(random.nextInt(9));
-        if (random.nextInt(4) == 0) record.putObject("meta").put("m", "v");
+        if (random.nextInt(4) == 0) {
+            ObjectNode meta = record.putObject("meta").put("m", "v");
+            if (depth > 0) {
+                ArrayNode notes = meta.putArray("notes");
+                for (int i = random.nextInt(3); i > 0; i--) notes.add(record(random, 0));
+            }
+        }
         for (int a = depth == 0 ? 0 : random.nextInt(3); a > 0; a--) {
             ArrayNode array = record.putArray("list" + a);
             for (int i = random.nextInt(depth == 3 ? 12 : 4); i > 0; i--) array.add(record(random, depth - 1));
@@ -286,7 +294,8 @@ class SourceTruncationTest {
 
         assertThat(page.entity()).isEqualTo(json("{\"a\":[{\"n\":2},{\"n\":3},{\"n\":4}]}"));
         assertThat(page.kept()).isEqualTo(3);
-        assertThat(page.rest()).contains(new Cut("a", 3, 5, TruncationReason.RECORD_CAP));
+        assertThat(page.last()).isFalse();
+        assertThat(page.cuts()).containsExactly(new Cut("a", 3, 5, TruncationReason.RECORD_CAP));
     }
 
     @Test
@@ -294,9 +303,10 @@ class SourceTruncationTest {
         var page = (Page) SourceTruncation.page(arrays(5), "a", 3, 3, bounds(100, ROOMY));
 
         assertThat(page.entity()).isEqualTo(json("{\"a\":[{\"n\":3},{\"n\":4}]}"));
-        assertThat(page.rest()).isEmpty();
+        assertThat(page.last()).isTrue();
+        assertThat(page.cuts()).isEmpty();
         assertThat(SourceTruncation.page(arrays(5), "a", 9, 3, bounds(100, ROOMY)))
-                .isEqualTo(new Page(json("{\"a\":[]}"), 0, Optional.empty()));
+                .isEqualTo(new Page(json("{\"a\":[]}"), 0, true, List.of()));
     }
 
     @Test
@@ -317,8 +327,8 @@ class SourceTruncationTest {
             var page = (Page) SourceTruncation.page(tree, "a", 1, 60, bounds(100, bytes));
 
             assertThat(page.kept()).isPositive();
-            assertThat(measured(page.entity(), page.rest().stream().toList())).isLessThanOrEqualTo(bytes);
-            assertThat(page.rest()).get().extracting(Cut::reason).isEqualTo(TruncationReason.SIZE_CAP);
+            assertThat(measured(page.entity(), page.cuts())).isLessThanOrEqualTo(bytes);
+            assertThat(page.cuts()).extracting(Cut::reason).containsExactly(TruncationReason.SIZE_CAP);
         }
     }
 
@@ -340,6 +350,147 @@ class SourceTruncationTest {
         assertThat(SourceTruncation.page(tree, "a", 0, 5,
                 new Bounds(100, ROOMY, "carrier", LINK, path -> false)))
                 .isEqualTo(new CannotCut("RESPONSE_TOO_LARGE"));
+    }
+
+    @Test
+    void aLastPageThatFitsOnlyWithoutAMarkerIsNotTruncated() {
+        ObjectNode expected = json("{\"a\":[{\"n\":3},{\"n\":4}]}");
+
+        var page = SourceTruncation.page(arrays(5), "a", 3, 3, bounds(100, length(expected)));
+
+        assertThat(page).isEqualTo(new Page(expected, 2, true, List.of()));
+    }
+
+    @Test
+    void aCompletedArrayGivesItsMarkerRoomToTheOthers() {
+        ObjectNode tree = arrays(1, 60);
+        ObjectNode expected = arrays(1, 20);
+        var reserved = new Cut("b", 60, 60, TruncationReason.RECORD_CAP);
+        // The size with b's marker at its longest and none for the finished a.
+        int bytes = measured(expected, List.of(reserved));
+
+        var result = truncated(tree, bounds(500, bytes));
+
+        assertThat(result.entity()).isEqualTo(expected);
+    }
+
+    @Test
+    void aSourceWhoseArraysNeedMoreMarkerRoomThanThereIsIsRefused() {
+        ObjectNode tree = arrays(1, 1, 1, 1, 1, 1);
+        tree.putArray("z").addObject().put("v", "v".repeat(900));
+
+        // Every array but z would fit whole; the refusal is kept all the same.
+        assertCannotCut(tree, bounds(100, 800), "RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void aFirstRecordThatDoesNotFitWholeIsReturnedAloneAndCut() {
+        ObjectNode tree = json("{\"routes\":[{\"id\":0},{\"id\":1,\"stops\":[{\"s\":1},{\"s\":2},{\"s\":3}]},"
+                + "{\"id\":2}]}");
+
+        var page = SourceTruncation.page(tree, "routes", 1, 5, bounds(3, ROOMY));
+
+        assertThat(page).isEqualTo(new Page(json("{\"routes\":[{\"id\":1,\"stops\":[{\"s\":1}]}]}"), 1, false,
+                List.of(new Cut("routes", 1, 1, TruncationReason.RECORD_CAP),
+                        new Cut("routes[1].stops", 1, 2, TruncationReason.RECORD_CAP))));
+    }
+
+    @Test
+    void aCutRecordThatEndsItsArrayIsTheLastPage() {
+        ObjectNode tree = json("{\"routes\":[{\"stops\":[{\"s\":1},{\"s\":2}]}]}");
+
+        var page = (Page) SourceTruncation.page(tree, "routes", 0, 5, bounds(3, ROOMY));
+
+        assertThat(page.last()).isTrue();
+        assertThat(page.cuts()).extracting(Cut::path).containsExactly("routes[0].stops");
+    }
+
+    @Test
+    void anUnmeasurableValueNeverPassesTheSizeCap() {
+        ObjectNode records = json("{}");
+        ArrayNode array = records.putArray("a");
+        for (int i = 0; i < 3; i++) array.addObject().putPOJO("scan", new byte[100_000]);
+        ObjectNode own = arrays(3);
+        own.putPOJO("scan", new byte[100_000]);
+
+        assertThat(truncated(records, bounds(100, 5000)).entity()).isEqualTo(json("{\"a\":[]}"));
+        assertThat(SourceTruncation.page(records, "a", 0, 9, bounds(100, 5000)))
+                .isEqualTo(new CannotCut("RESPONSE_TOO_LARGE"));
+        assertCannotCut(own, bounds(100, 5000), "RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void followingEveryMarkerGivesEveryRecordBackOnceAndInOrder() {
+        long seed = ThreadLocalRandom.current().nextLong();
+        try {
+            var random = new Random(seed);
+            int completed = 0;
+            int nestedThroughAPage = 0;
+            for (int i = 0; i < 600; i++) {
+                ObjectNode tree = record(random, 3);
+                Bounds bounds = bounds(4 + random.nextInt(20), 400 + random.nextInt(2000));
+                if (!(SourceTruncation.cut(tree, bounds) instanceof Truncated(var entity, var cuts))) continue;
+                var pending = new ArrayDeque<Follow>();
+                cuts.forEach(cut -> pending.add(new Follow(cut.path(), cut.kept())));
+                boolean refused = false;
+                for (int step = 0; !pending.isEmpty() && !refused; step++) {
+                    assertThat(step).isLessThan(2000);
+                    Follow follow = pending.removeFirst();
+                    var slice = SourceTruncation.page(tree, follow.path(), follow.offset(),
+                            1 + random.nextInt(5), bounds);
+                    if (!(slice instanceof Page page)) {
+                        assertThat(slice).isInstanceOf(CannotCut.class);
+                        refused = true;
+                        continue;
+                    }
+                    assertThat(measured(page.entity(), page.cuts())).isLessThanOrEqualTo(bounds.maxBytes());
+                    assertThat(ResponseSize.records(page.entity())).isLessThanOrEqualTo(bounds.maxRecords());
+                    assertThat(page.kept()).isPositive();
+                    assertThat(page.cuts()).extracting(Cut::path).isSorted();
+                    ArrayNode into = arrayAt(entity, follow.path());
+                    assertThat(into.size()).isEqualTo(follow.offset());
+                    into.addAll(arrayAt(page.entity(), unindexed(follow.path())));
+                    boolean remains = false;
+                    for (Cut cut : page.cuts()) {
+                        if (cut.path().equals(follow.path())) {
+                            remains = true;
+                            pending.add(new Follow(cut.path(), follow.offset() + cut.kept()));
+                        } else {
+                            assertThat(cut.path()).startsWith(follow.path() + "[" + follow.offset() + "].");
+                            nestedThroughAPage++;
+                            pending.add(new Follow(cut.path(), cut.kept()));
+                        }
+                    }
+                    assertThat(page.last()).isEqualTo(!remains);
+                }
+                if (!refused) {
+                    completed++;
+                    assertThat(entity).isEqualTo(tree);
+                }
+            }
+            assertThat(completed).isGreaterThan(50);
+            assertThat(nestedThroughAPage).isGreaterThan(20);
+        } catch (AssertionError | RuntimeException failure) {
+            throw new AssertionError("seed " + seed + ": " + failure.getMessage(), failure);
+        }
+    }
+
+    private record Follow(String path, int offset) { }
+
+    /** The same path into a page, which holds one element per ancestor. */
+    private static String unindexed(String path) {
+        return path.replaceAll("\\[\\d+]", "[0]");
+    }
+
+    private static ArrayNode arrayAt(ObjectNode root, String path) {
+        JsonNode node = root;
+        for (String step : path.split("\\.")) {
+            int bracket = step.indexOf('[');
+            node = bracket < 0 ? node.get(step)
+                    : node.get(step.substring(0, bracket))
+                            .get(Integer.parseInt(step.substring(bracket + 1, step.length() - 1)));
+        }
+        return (ArrayNode) node;
     }
 
     @Test

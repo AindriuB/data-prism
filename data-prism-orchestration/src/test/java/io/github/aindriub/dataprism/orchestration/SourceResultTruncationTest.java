@@ -69,12 +69,17 @@ class SourceResultTruncationTest {
     }
 
     @Test
-    void lastIsTrueExactlyWhenNothingWasTruncated() {
+    void lastIsTrueExactlyWhenNoMarkerIsForThePagedArray() {
+        var nested = new TruncationMarker("scans[4].parts", 1, 1, TruncationReason.SIZE_CAP, NEXT);
+
         assertThatThrownBy(() -> result("ANSWERED", entity(), List.of(MARKER), new PageInfo("scans", 0, 2, true)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> result("ANSWERED", entity(), List.of(), new PageInfo("scans", 0, 2, false)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(result("ANSWERED", entity(), List.of(), new PageInfo("scans", 0, 2, true)).page().last()).isTrue();
+        for (List<TruncationMarker> markers : List.of(List.<TruncationMarker>of(), List.of(nested))) {
+            assertThatThrownBy(() -> result("ANSWERED", entity(), markers, new PageInfo("scans", 4, 1, false)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(result("ANSWERED", entity(), markers, new PageInfo("scans", 4, 1, true)).page().last())
+                    .isTrue();
+        }
     }
 
     @Test

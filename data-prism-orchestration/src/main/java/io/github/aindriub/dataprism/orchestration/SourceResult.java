@@ -87,8 +87,9 @@ public record SourceResult(String status, @JsonInclude(JsonInclude.Include.NON_N
         if ((!truncated.isEmpty() || page != null) && (entity == null || !answered)) {
             throw new IllegalArgumentException("only an ANSWERED source with an entity is truncated or paged");
         }
-        if (page != null && page.last() != truncated.isEmpty()) {
-            throw new IllegalArgumentException("a page is the last exactly when nothing is truncated");
+        if (page != null
+                && page.last() != truncated.stream().noneMatch(marker -> marker.path().equals(page.path()))) {
+            throw new IllegalArgumentException("a page is the last exactly when its array has no marker");
         }
     }
 

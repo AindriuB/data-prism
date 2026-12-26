@@ -16,8 +16,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Predicate;
+
+import static io.github.aindriub.dataprism.orchestration.ResponseSize.add;
 
 /**
  * Cuts one source's scrubbed tree to its caps, between records and never inside one. A record is the top-level
@@ -70,8 +71,13 @@ public final class SourceTruncation {
     /** @param code {@code TOO_MANY_RECORDS} or {@code RESPONSE_TOO_LARGE}; it names no value and no path */
     public record CannotCut(String code) implements Result, Slice { }
 
-    /** @param rest the marker to seal when records remain */
-    public record Page(ObjectNode entity, int kept, Optional<Cut> rest) implements Slice { }
+    /**
+     * @param kept records of the paged array in this page; the next one starts at the offset plus this
+     * @param last whether no record of the paged array remains
+     * @param cuts in ascending path order: the paged array's when records remain, and one for each array cut
+     *             inside a record returned alone
+     */
+    public record Page(ObjectNode entity, int kept, boolean last, List<Cut> cuts) implements Slice { }
 
     public record NoSuchArray() implements Slice { }
 
@@ -95,20 +101,36 @@ public final class SourceTruncation {
         }
         List<Open> open = new ArrayList<>();
         ObjectNode kept = ownPart(tree, "", open);
-        long records = ResponseSize.records(kept);
-        long bytes = ResponseSize.tree(kept);
+        List<Cut> cuts = new ArrayList<>();
+        CannotCut refused = fill(open, ResponseSize.records(kept), ResponseSize.tree(kept), 0, 0, cuts, bounds);
+        if (refused != null) return refused;
+        cuts.sort(Comparator.comparing(Cut::path));
+        return new Truncated(kept, List.copyOf(cuts));
+    }
+
+    /**
+     * Takes records into the open arrays in turn until each is complete or closed, and adds a cut for each
+     * closed one. This is the only place that decides what closes an array inside a record.
+     *
+     * @param records        records already in the result
+     * @param bytes          their size
+     * @param reservedCount  markers already needed for arrays outside {@code open}
+     * @param reservedBytes  the size of those markers
+     * @return why nothing can be returned, or {@code null}
+     */
+    private static CannotCut fill(List<Open> open, long records, long bytes, long reservedCount, long reservedBytes,
+                                  List<Cut> cuts, Bounds bounds) {
         // Every array with records left has its marker's size reserved, at the longest it can be.
-        long markers = open.size();
-        long markerBytes = 0;
+        long markers = reservedCount + open.size();
+        long markerBytes = reservedBytes;
         Map<String, Integer> paths = new HashMap<>();
         for (Open array : open) {
             markerBytes += markerBytes(array.path, array.from.size(), bounds);
             paths.merge(array.path, 1, Integer::sum);
         }
         if (records > bounds.maxRecords()) return new CannotCut(TOO_MANY_RECORDS);
-        if (bytes + arrayBytes(markers, markerBytes) > bounds.maxBytes()) return new CannotCut(RESPONSE_TOO_LARGE);
+        if (add(bytes, arrayBytes(markers, markerBytes)) > bounds.maxBytes()) return new CannotCut(RESPONSE_TOO_LARGE);
 
-        List<Cut> cuts = new ArrayList<>();
         while (!open.isEmpty()) {
             List<Open> round = new ArrayList<>(open);
             round.sort(Comparator.comparing(array -> array.path));
@@ -117,7 +139,7 @@ public final class SourceTruncation {
                 ObjectNode record = ownPart(array.from.get(array.next), array.path + "[" + array.next + "]",
                         children);
                 long nextRecords = records + ResponseSize.records(record);
-                long nextBytes = bytes + ResponseSize.tree(record) + (array.next > 0 ? 1 : 0);
+                long nextBytes = add(add(bytes, ResponseSize.tree(record)), array.next > 0 ? 1 : 0);
                 boolean last = array.next + 1 == array.from.size();
                 long nextMarkers = markers + children.size() - (last ? 1 : 0);
                 long nextMarkerBytes = markerBytes - (last ? markerBytes(array.path, array.from.size(), bounds) : 0);
@@ -125,7 +147,7 @@ public final class SourceTruncation {
                     nextMarkerBytes += markerBytes(child.path, child.from.size(), bounds);
                 }
                 if (nextRecords > bounds.maxRecords()
-                        || nextBytes + arrayBytes(nextMarkers, nextMarkerBytes) > bounds.maxBytes()) {
+                        || add(nextBytes, arrayBytes(nextMarkers, nextMarkerBytes)) > bounds.maxBytes()) {
                     // Closed for good, so what was taken stays a prefix.
                     cuts.add(new Cut(array.path, array.next, array.from.size() - array.next,
                             nextRecords > bounds.maxRecords()
@@ -149,12 +171,12 @@ public final class SourceTruncation {
         for (Cut cut : cuts) {
             if (paths.get(cut.path()) > 1 || !showable(cut.path(), bounds)) return new CannotCut(RESPONSE_TOO_LARGE);
         }
-        cuts.sort(Comparator.comparing(Cut::path));
-        return new Truncated(kept, List.copyOf(cuts));
+        return null;
     }
 
     /**
-     * The records of one array from {@code offset}, whole, under their ancestors and with no sibling field.
+     * The records of one array from {@code offset}, under their ancestors and with no sibling field. They are
+     * whole, except that a first record that does not fit is returned alone and cut.
      *
      * @param pageSize the most records of this array to return; the bounds apply too
      */
@@ -181,38 +203,49 @@ public final class SourceTruncation {
         // With nothing left over there is no marker to make room for.
         if (end == from.size()) {
             long allRecords = records;
-            long allBytes = bytes + Math.max(0, end - start - 1);
+            long allBytes = add(bytes, Math.max(0, end - start - 1));
             for (int i = start; i < end; i++) {
                 allRecords += ResponseSize.records(from.get(i));
-                allBytes += ResponseSize.tree(from.get(i));
+                allBytes = add(allBytes, ResponseSize.tree(from.get(i)));
             }
             if (allRecords <= bounds.maxRecords() && allBytes <= bounds.maxBytes()) {
                 for (int i = start; i < end; i++) into.add(from.get(i).deepCopy());
-                return new Page(entity, end - start, Optional.empty());
+                return new Page(entity, end - start, true, List.of());
             }
         }
-        long marker = arrayBytes(1, markerBytes(path, from.size(), bounds));
+        long markerBytes = markerBytes(path, from.size(), bounds);
+        long marker = arrayBytes(1, markerBytes);
         TruncationReason reason = TruncationReason.RECORD_CAP;
-        String stopped = TOO_MANY_RECORDS;
         int next = start;
         for (; next < end; next++) {
             JsonNode record = from.get(next);
             long nextRecords = records + ResponseSize.records(record);
-            long nextBytes = bytes + ResponseSize.tree(record) + (next > start ? 1 : 0);
+            long nextBytes = add(add(bytes, ResponseSize.tree(record)), next > start ? 1 : 0);
             if (nextRecords > bounds.maxRecords()) break;
-            if (nextBytes + marker > bounds.maxBytes()) {
+            if (add(nextBytes, marker) > bounds.maxBytes()) {
                 reason = TruncationReason.SIZE_CAP;
-                stopped = RESPONSE_TOO_LARGE;
                 break;
             }
             into.add(record.deepCopy());
             records = nextRecords;
             bytes = nextBytes;
         }
-        int kept = next - start;
-        if (kept == 0 && next < from.size()) return new CannotCut(stopped);
-        return new Page(entity, kept, next < from.size()
-                ? Optional.of(new Cut(path, kept, from.size() - next, reason)) : Optional.empty());
+        List<Cut> cuts = new ArrayList<>();
+        if (next == start && start < from.size()) {
+            // The first record does not fit whole: it goes alone, cut as cut() does.
+            List<Open> open = new ArrayList<>();
+            ObjectNode record = ownPart(from.get(start), path + "[" + start + "]", open);
+            next = start + 1;
+            boolean remains = next < from.size();
+            CannotCut refused = fill(open, records + ResponseSize.records(record),
+                    add(bytes, ResponseSize.tree(record)), remains ? 1 : 0, remains ? markerBytes : 0, cuts, bounds);
+            if (refused != null) return refused;
+            into.add(record);
+        }
+        boolean last = next >= from.size();
+        if (!last) cuts.add(new Cut(path, next - start, from.size() - next, reason));
+        cuts.sort(Comparator.comparing(Cut::path));
+        return new Page(entity, next - start, last, List.copyOf(cuts));
     }
 
     private static boolean showable(String path, Bounds bounds) {
@@ -221,7 +254,7 @@ public final class SourceTruncation {
 
     /** The size of a {@code _truncated} array of {@code count} markers of {@code bytes} in all. */
     private static long arrayBytes(long count, long bytes) {
-        return count == 0 ? 0 : 1 + count + bytes;
+        return count == 0 ? 0 : add(1 + count, bytes);
     }
 
     private static long markerBytes(String path, int records, Bounds bounds) {
