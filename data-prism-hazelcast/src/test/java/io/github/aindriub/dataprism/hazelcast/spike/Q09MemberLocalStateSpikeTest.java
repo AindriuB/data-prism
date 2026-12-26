@@ -11,7 +11,9 @@ import com.hazelcast.spi.merge.MergingValue;
 import com.hazelcast.spi.merge.SplitBrainMergePolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Question 9: can an entry processor and a split-brain merge policy reach member-local state that is not replicated
  * (here the member's {@code Config.getUserContext()}, standing in for a key ring)? Each member is given its own tag.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q09MemberLocalStateSpikeTest {
 
     /** Writes the tag of the member it runs on, found through the injected instance. */

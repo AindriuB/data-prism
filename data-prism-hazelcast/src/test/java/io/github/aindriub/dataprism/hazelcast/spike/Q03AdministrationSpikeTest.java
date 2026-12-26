@@ -7,7 +7,9 @@ import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 
@@ -18,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * knows only the cluster name (no Data Prism cluster key)? Each test starts its own cluster, because an operation
  * that is allowed may take the cluster down.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q03AdministrationSpikeTest {
 
     private HazelcastInstance victim;

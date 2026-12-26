@@ -6,7 +6,9 @@ import com.hazelcast.config.AdvancedNetworkConfig;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.List;
 import java.util.Set;
@@ -21,6 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * not matching the client (127.0.0.1) and matching it; advanced network with a member endpoint and no client
  * endpoint (Data Prism's {@code PrivacyCluster} refuses advanced network, so that is not a usable switch).
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q13ManagementCenterProtocolSpikeTest {
 
     private HazelcastInstance member;
