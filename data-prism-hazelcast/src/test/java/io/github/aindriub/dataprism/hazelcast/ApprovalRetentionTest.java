@@ -254,7 +254,9 @@ class ApprovalRetentionTest {
             throws Exception {
         StalledInsert stall = new StalledInsert();
         try (var caller = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            var paused = new HazelcastApprovalStore(stall.over(cluster), Duration.ofMillis(300));
+            // Its locks have a lease of five times this, in real time, which must outlast the first sweep below; see
+            // ApprovalIdLockTest. 1 s gives 5 s, inside the 10 s that awaitFree waits.
+            var paused = new HazelcastApprovalStore(stall.over(cluster), Duration.ofSeconds(1));
             ApprovalRequest request = TestMembers.request("mid-1", "scope-a", Status.PENDING);
             var stalled = caller.submit(() -> paused.create(request));
             try {
