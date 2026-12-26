@@ -2,6 +2,8 @@ package io.github.aindriub.dataprism.mcp;
 
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -25,6 +27,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Wraps the SDK's streamable HTTP servlet and refuses, itself, a {@code tools/call} or {@code initialize}
@@ -38,6 +41,9 @@ import java.util.Objects;
  * {@code -32600}. Nothing refused is forwarded. Everything else, including a body that is not parseable
  * JSON (the SDK refuses those), is replayed to the SDK servlet unchanged. The guard never builds a tool
  * result, and logs one constant line per refusal: no client content, no exception.
+ *
+ * <p>It also counts the requests inside the SDK servlet, so a stop can refuse new ones and wait for the
+ * running ones before the streams are closed (see {@link Gate}).
  */
 final class HttpInboundGuard extends HttpServlet {
 
@@ -54,8 +60,14 @@ final class HttpInboundGuard extends HttpServlet {
     private final transient HttpServlet delegate;
     private final transient McpJsonMapper mapper;
     private final int limit;
+    private final transient Gate gate;
 
     HttpInboundGuard(HttpServlet delegate, McpJsonMapper mapper, int limit) {
+        this(delegate, mapper, limit, new Gate());
+    }
+
+    HttpInboundGuard(HttpServlet delegate, McpJsonMapper mapper, int limit, Gate gate) {
+        this.gate = Objects.requireNonNull(gate, "gate");
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         if (limit <= 0) {
@@ -81,6 +93,29 @@ final class HttpInboundGuard extends HttpServlet {
 
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        if (!gate.enter()) {
+            LOG.info("http: refused a request while stopping");
+            // the SDK's own answer while its transport is closing
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Server is shutting down");
+            return;
+        }
+        boolean leavesOnCompletion = false;
+        try {
+            guard(request, response);
+            // A GET is the listening stream: it is open for good, and counted only until it is established.
+            if (!"GET".equals(request.getMethod()) && request.isAsyncStarted()) {
+                request.getAsyncContext().addListener(new LeaveOnCompletion(gate));
+                leavesOnCompletion = true;
+            }
+        } finally {
+            if (!leavesOnCompletion) {
+                gate.leave();
+            }
+        }
+    }
+
+    private void guard(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             delegate.service((ServletRequest) request, (ServletResponse) response);
@@ -182,6 +217,91 @@ final class HttpInboundGuard extends HttpServlet {
         response.setContentLength(reply.length);
         response.getOutputStream().write(reply);
         response.getOutputStream().flush();
+    }
+
+    /**
+     * The requests inside one transport, shared by every guard over it. Entering and stopping take one lock,
+     * so no request can slip in between the stop and the read of the count.
+     */
+    static final class Gate {
+
+        private int inFlight;
+        private boolean stopping;
+        private Runnable whenIdle;
+
+        synchronized boolean enter() {
+            if (stopping) {
+                return false;
+            }
+            inFlight++;
+            return true;
+        }
+
+        void leave() {
+            Runnable idle;
+            synchronized (this) {
+                inFlight--;
+                idle = takeIfIdle();
+            }
+            if (idle != null) {
+                idle.run();
+            }
+        }
+
+        /** Refuses every later request, and runs {@code onIdle} once, when none is left inside. */
+        void stop(Runnable onIdle) {
+            Runnable idle;
+            synchronized (this) {
+                stopping = true;
+                whenIdle = Objects.requireNonNull(onIdle, "onIdle");
+                idle = takeIfIdle();
+            }
+            if (idle != null) {
+                idle.run();
+            }
+        }
+
+        private Runnable takeIfIdle() {
+            if (inFlight > 0) {
+                return null;
+            }
+            Runnable idle = whenIdle;
+            whenIdle = null;
+            return idle;
+        }
+    }
+
+    /** Leaves the gate once when an async request ends, however it ends. */
+    private static final class LeaveOnCompletion implements AsyncListener {
+
+        private final Gate gate;
+        private final AtomicBoolean left = new AtomicBoolean();
+
+        LeaveOnCompletion(Gate gate) {
+            this.gate = gate;
+        }
+
+        @Override
+        public void onComplete(AsyncEvent event) {
+            if (left.compareAndSet(false, true)) {
+                gate.leave();
+            }
+        }
+
+        @Override
+        public void onTimeout(AsyncEvent event) {
+            // the container completes the request after this, and reports that
+        }
+
+        @Override
+        public void onError(AsyncEvent event) {
+            // as onTimeout
+        }
+
+        @Override
+        public void onStartAsync(AsyncEvent event) {
+            event.getAsyncContext().addListener(this);
+        }
     }
 
     /** The buffered body, served again to the SDK servlet. Everything else is the original request's. */
