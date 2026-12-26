@@ -28,6 +28,7 @@ Line numbers are at 8427d32d.
 - The raw tree for a fingerprint comes from where `LinkBuilder.collect` takes it: `scrubber.chainableView`, else `SourceTree.of`. A configured JSON source nests its body, so the class path alone reads the wrong tree.
 - `LinkFollower.authorise` accepts `DIRECT` and `TRANSLATED` and checks the live target and declaration. A page link gets the same live checks.
 - `LinkReason.ORIGIN_DRIFT` exists and nothing uses it.
+- `DefaultContextOrchestrator.linkNode` writes `namespace` always, and a page link has none.
 - A page link, a real key or a record value never goes into a log, an audit value, a metric or an exception.
 
 ## OD-340-1 (decided (a), owner, 2026-12-25): the per-source caps while links are off
@@ -53,7 +54,7 @@ The boundary fingerprint is over the raw record at `offset - 1`, serialised with
 - [ ] AC1 Order: scrub, validate, cut, then links, then the final check over trees, markers and links. A record the validator refuses makes the source `REFUSED` even when it lies past the cut.
 - [ ] AC2 Each row of the contract table has a test. In the refused rows the other sources still answer.
 - [ ] AC3 `_links` holds links only for kept records, and `field` indexes into the `entity` returned.
-- [ ] AC4 Following each `next` to the end returns every record once, in the source's order. The last page has `last: true` and no `_truncated`. The result is the usual `follow` envelope with one source, whose `entity` holds only the collection under its ancestors.
+- [ ] AC4 Following every `next`, also those of nested arrays, returns every record once, in the source's order. The last page of an array has `last: true` and no marker for its path; it may have markers for arrays nested in its one record. The result is the usual `follow` envelope with one source, whose `entity` holds only the collection under its ancestors.
 - [ ] AC5 A page read is one ordinary read: one read charged to the same subject counter as the first read and to the scope total, the whole record scrubbed and validated again, one audit event with `tool` `follow`. A root page link goes through the identity resolver again.
 - [ ] AC6 A collection that changed at or ahead of the boundary, or a missing boundary record, is `LINK_INVALID` with `link` = `REFUSED:LINK_ORIGIN_DRIFT`, not counted by the limiter. A change behind the boundary shows up in the later page.
 - [ ] AC7 A page link is refused as every invalid link is: in another scope, for another caller, expired, for a target no longer permitted or no longer declaring the namespace, and in `list_sources`. The client text is byte for byte the same each time.
@@ -62,6 +63,9 @@ The boundary fingerprint is over the raw record at `offset - 1`, serialised with
 - [ ] AC10 The descriptions of `get_entity_context` and `follow` tell the agent that `_truncated` means a partial collection and that its `next` goes to `follow`. No schema changes, so the golden file does not.
 - [ ] AC11 In a scratch copy each mutation fails a named test: cut before validating; a marker without a `next`; links for omitted records; no drift check; the page read not charged.
 - [ ] AC12 `./mvnw -B verify` passes.
+
+## Amendments
+- 2026-12-26, owner decision 1a on 338: a page returns a first record that does not fit whole alone, with its nested arrays cut and marked. AC4 follows the nested `next` links too, and `last` is about the paged array only.
 
 ## Checks
 - `truncate` test — AC1, AC2, AC3, AC8

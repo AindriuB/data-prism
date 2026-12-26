@@ -52,15 +52,16 @@ For each namespace, each source holds a set of such values. The loose form is th
 
 The instruction-content check reads every text at such a position, whoever it belongs to. It gives one finding per source and field path: the declared names joined by `.`, with one `[]` per array level (`address.note`, `orders[].note`).
 
-**OD-378-1, for the owner.** How to report sources that share a value while one holds more:
-- (a) **Recommended.** A new kind, `PARTIAL_OVERLAP`, that counts as a disagreement. It says what is known, and 0.9.0 is the last release that can add a kind before the freeze.
-- (b) `INCONSISTENT`, as today. No new kind, but it says that agreeing sources disagree.
-- (c) `MISSING_IN_SOME_SOURCES`. No new kind, but its documented meaning becomes wider.
+## OD-378-1 (decided (a), owner, 2026-12-26)
+How to report sources that share a value while one holds more:
+- **(a), chosen:** a new kind, `PARTIAL_OVERLAP`, that counts as a disagreement. It says what is known, and 0.9.0 is the last release that can add a kind before the freeze.
+- (b), rejected: `INCONSISTENT`, as before. No new kind, but it says that agreeing sources disagree.
+- (c), rejected: `MISSING_IN_SOME_SOURCES`. No new kind, but its documented meaning becomes wider.
 
 ## Acceptance
 - [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts and in a list of objects.
 - [ ] AC2 Each row of the table has a test. Order and repeats in a list change nothing. `{A}`, `{A, B}` and `{C}` give `INCONSISTENT`, and three names of which one does not fit are not `ABBREVIATION`.
-- [ ] AC3 The reproduced case, `{A}` against `{A, B}`, gives the kind that OD-378-1 decides, and never `INCONSISTENT` under (a).
+- [ ] AC3 The reproduced case, `{A}` against `{A, B}`, gives `PARTIAL_OVERLAP`, and never `INCONSISTENT`.
 - [ ] AC4 Each subject rule has a test, for Java-first and, where it can occur, for configured JSON: a nested object with its own different identifier is left out, and one that repeats the record's is compared; a `subjectField` that names the record's own identifier is compared, one that names another is not, and a missing sibling is left out without an exception; a JSON source whose subject is below the root compares that subject's object.
 - [ ] AC5 A nested text shaped like an instruction gives one finding per source and path. A path holds declared names only, never a key from the payload.
 - [ ] AC6 No value is read where the scrubber would not descend: an undeclared structure, an object in an array inside an array, or a depth beyond the engine's limit. Text in an array inside an array is read. The walk throws nothing on such a record.

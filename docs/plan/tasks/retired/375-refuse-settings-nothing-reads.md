@@ -68,3 +68,16 @@ The keys stay bound, so the operator sees the coded refusal and not a binding er
 - Reading the source credential references. That is a feature with a design of its own.
 - Splitting the validator, and any other check in it.
 - The changelog and migration lines: put them in the Outcome for 281. A 0.8 configuration that sets one of the three keys no longer starts, and removing the key changes nothing.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `fd8f6f2d`, verified at `fa7efd07`. From 0.9, `dataprism.hazelcast.identity-cache-ttl`, `dataprism.audit.credential-reference` and `dataprism.metrics.registry-reference` refuse startup if set, in every mode. The pages, hints, Javadoc and register say so, and say that Data Prism does not read the source credential references.
+
+**Verification.** A full `verify` in four parts: 6,636 tests, 0 failed, 42 skipped (39 opt-in spikes, 1 opt-in timing test, 2 that need a case-sensitive file system). Code review clean. No existing test changed (AC3).
+
+**For 281.** Changelog: from 0.9 `dataprism.hazelcast.identity-cache-ttl`, `dataprism.audit.credential-reference` and `dataprism.metrics.registry-reference` refuse startup if set (`INVALID_HAZELCAST_TTL`, `INVALID_AUDIT_REFERENCE`, `INVALID_METRICS_REFERENCE`). Migration: remove the three keys; a 0.8 configuration that sets one no longer starts, and removing the key changes nothing.
+
+**Limits.**
+
+- f-0sxj (P3): an empty `identity-cache-ttl` still starts, because the binder turns it into null. Nothing takes effect.
+- f-m4jj (NOTE): the `StaticHeaders` Javadoc (outside `Owns`) still names `service-credential-reference` and `mtls` for a declared source.

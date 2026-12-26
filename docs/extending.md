@@ -929,9 +929,10 @@ to the consumer), so a bare consumer resolves whatever its own Spring Boot BOM
 manages, as it does for Jackson, whose `jackson-bom` import the snippet above
 also carries for that reason. Spring Boot 4.1.1 manages Tomcat `11.0.24`, which
 is affected by GHSA-9xv2-5v5q-p794 (CVE-2026-65905), GHSA-gcx9-497g-6cp6
-(CVE-2026-65182) and GHSA-h3x4-894j-xpx5 (CVE-2026-68525), fixed in `11.0.25`.
+(CVE-2026-65182) and GHSA-h3x4-894j-xpx5 (CVE-2026-68525), fixed in `11.0.25`,
+and by GHSA-hjgg-fgrg-v37h (CVE-2026-118028), fixed in `11.0.29`.
 Until Spring Boot manages a fixed version, manage the `org.apache.tomcat.embed`
-artifacts at `11.0.25` or later, ahead of the Spring Boot BOM import:
+artifacts at `11.0.29` or later, ahead of the Spring Boot BOM import:
 
 ```xml
   <dependencyManagement>
@@ -939,17 +940,17 @@ artifacts at `11.0.25` or later, ahead of the Spring Boot BOM import:
       <dependency>
         <groupId>org.apache.tomcat.embed</groupId>
         <artifactId>tomcat-embed-core</artifactId>
-        <version>11.0.27</version>
+        <version>11.0.29</version>
       </dependency>
       <dependency>
         <groupId>org.apache.tomcat.embed</groupId>
         <artifactId>tomcat-embed-el</artifactId>
-        <version>11.0.27</version>
+        <version>11.0.29</version>
       </dependency>
       <dependency>
         <groupId>org.apache.tomcat.embed</groupId>
         <artifactId>tomcat-embed-websocket</artifactId>
-        <version>11.0.27</version>
+        <version>11.0.29</version>
       </dependency>
       <!-- then the spring-boot-dependencies import, as above -->
     </dependencies>

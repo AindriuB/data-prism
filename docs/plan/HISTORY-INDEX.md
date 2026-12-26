@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-26 | 377 | `## 2026-12-26 — 377: a stopping server container gets 45 seconds` |
+| 2026-12-26 | 375 | `## 2026-12-26 — 375: three settings that nothing read now refuse startup` |
 | 2026-12-26 | 366 | `## 2026-12-26 — 366: eight Hazelcast spikes run on an upgrade, weekly and at release` |
 | 2026-12-26 | 365 | `## 2026-12-26 — 365: the integration tests no longer read the real standard input` |
 | 2026-12-26 | 363 | `## 2026-12-26 — 363: the Hazelcast tests run in under half the time` |

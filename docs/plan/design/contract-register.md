@@ -306,6 +306,7 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 | `MISSING_CLIENT` | shipped | 0.1.0 | security:AuthenticatedCaller.java:55 | no |  |
 | `MISSING_PURPOSE` | shipped | 0.1.0 | security:AuthenticatedCaller.java:60 | no |  |
 | `MISSING_CASE` | shipped | 0.1.0 | security:AuthenticatedCaller.java:65 | no |  |
+| `INVALID_CASE` | proposed | 0.9 | security:ScopeResolver.java | task 374 | call refusal: the caller's case id contains `\|`, the scope id delimiter; the message holds no part of the case id |
 | `MALFORMED_EXPIRY` | shipped | 0.1.0 | security:AuthenticatedCaller.java:130 | no |  |
 | `NO_CAPABILITIES` | shipped | 0.1.0 | security:AuthorizationService.java:35 | no | the caller holds no capability |
 | `TOOL_NOT_PERMITTED` | shipped | 0.1.0 | security:AuthorizationService.java:38 | yes | the role lacks the tool's capability |
@@ -897,7 +898,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 |---|---|---|---|---|---|---|
 | `dataprism.audit.checkpoint.file-path` | shipped | 0.4.0 | FZ:3 | String | null | full |
 | `dataprism.audit.checkpoint.interval` | shipped | 0.4.0 | FZ:4 | Duration | PT5M | full |
-| `dataprism.audit.credential-reference` | shipped | 0.3.0 | FZ:5 | String | null | full |
+| `dataprism.audit.credential-reference` | shipped; refused if set from 0.9.0 (task 375) | 0.3.0 | FZ:5 | String | null | full |
 | `dataprism.audit.directory` | shipped | 0.4.0 | FZ:6 | String | null | full |
 | `dataprism.audit.entity-types` | shipped | <=0.6.0 | FZ:7 | List<String> | [] | full |
 | `dataprism.audit.file-path` | shipped | 0.3.0 | FZ:8 | String | null | full |
@@ -922,7 +923,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.hazelcast.approval-minimum-members` | shipped* | 0.7.0* | FZ:45 | Integer | null | full |
 | `dataprism.hazelcast.approval-sweep-interval` | shipped* | 0.7.0* | FZ:46 | Duration | PT5M | full |
 | `dataprism.hazelcast.cluster-name` | shipped | <=0.6.0 | FZ:47 | String | null | full |
-| `dataprism.hazelcast.identity-cache-ttl` | shipped | <=0.6.0 | FZ:48 | Duration | null | full |
+| `dataprism.hazelcast.identity-cache-ttl` | shipped; refused if set from 0.9.0 (task 375) | <=0.6.0 | FZ:48 | Duration | null | full |
 | `dataprism.hazelcast.join.kubernetes.namespace` | shipped | <=0.6.0 | FZ:51 | String | null | full |
 | `dataprism.hazelcast.join.kubernetes.service-dns` | shipped | <=0.6.0 | FZ:52 | String | null | full |
 | `dataprism.hazelcast.join.kubernetes.service-name` | shipped | <=0.6.0 | FZ:53 | String | null | full |
@@ -945,7 +946,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.limits.max-sources` | shipped* | 0.7.0* | FZ:102 | int | 8 | full; from task 254 a value below 8 refuses startup (`INVALID_CATALOG_SETTING`) unless `dataprism.catalog.unselected-source-limit` is lowered to at most this value |
 | `dataprism.limits.per-source-timeout` | shipped* | 0.7.0* | FZ:103 | Duration | PT3S | full |
 | `dataprism.limits.scope-read-budget` | shipped* | 0.7.0* | FZ:105 | int | 100 | full |
-| `dataprism.metrics.registry-reference` | shipped | <=0.6.0 | FZ:121 | String | null | full |
+| `dataprism.metrics.registry-reference` | shipped; refused if set from 0.9.0 (task 375) | <=0.6.0 | FZ:121 | String | null | full |
 | `dataprism.metrics.sink` | shipped | <=0.6.0 | FZ:122 | String | null | full |
 | `dataprism.operator.address` | shipped | <=0.6.0 | FZ:124 | String | null | full |
 | `dataprism.operator.enabled` | shipped | 0.4.0 | FZ:125 | boolean | false | full |
@@ -1172,6 +1173,7 @@ These are shipped types whose public signature the proposals change in place, wi
 | `KeyResolver` | proposed | 0.8 | design/key-resolvers.md:228 | key-resolvers OD-R1..R10 (delegated) | SPI interface (core) |
 | `KeyResolutionException` | proposed | 0.8 | design/key-resolvers.md:229 | key-resolvers OD-R1..R10 (delegated) | SPI exception |
 | `SourceCallRefusedException` | shipped | 0.9.0 | core:spi/SourceCallRefusedException.java | task 326 | SPI exception (core), final, extends `IllegalStateException`: an adapter throws it from `fetch` to refuse a call before sending, with a code (`[A-Z][A-Z0-9_]{0,63}`). The fan-out records the source `REFUSED` with the code and gives the breaker no verdict; no other exception does. |
+| `RecordView` | proposed | 0.9 | core:spi/RecordView.java | task 373 | SPI type (core): the raw tree of one record, the type and resolver its fields are read with, and the record's subject value; prints nothing |
 | `ResolutionContext` | proposed | 0.8 | design/key-resolvers.md:230 | key-resolvers OD-R1..R10 (delegated) | SPI record |
 | `Resolution` | proposed | 0.8 | design/key-resolvers.md:231 | key-resolvers OD-R1..R10 (delegated) | SPI record (`keys`, `more`) |
 | `@Chainable` | proposed | 0.8 | design/key-resolvers.md:232 | key-resolvers OD-R1..R10 (delegated) | annotation |

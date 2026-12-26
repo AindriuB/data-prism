@@ -44,7 +44,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. None has started; each wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 338 is in progress; each later wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -76,7 +76,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
-From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26. Wave F is next and starts only on the owner's word.
+From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26.
 
 - Privacy and audit: 367, 368.
 - Flakes: 364. 322 is split; only its guard and load-test rows remain.
@@ -89,20 +89,24 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 - 366: `publish-central.yml` (347's file) builds without `-Ddataprism.spikes=true`, so it skips the eight; `release.yml` runs them first and blocks the publish.
 - 366 f-nykj: 364's spike runs need `-Ddataprism.spikes=true`.
 - 319-3 (P3, review of PR 319): `StopWithConnectedClientTest.java:154` bounds a stop of about 6.1 s at 7.5 s; a slow runner can fail correct code.
-- 320-1 (P3): the `pull_request` paths of `upgrade-checks.yml` leave out the spike sources, so a change to a spike alone does not run it until the weekly run or a release.
+- 320-1 (P3): the `pull_request` paths of `upgrade-checks.yml` leave out the spike sources (`**/spike/**`), so a change that breaks a gated spike merges green and fails at the weekly run or a release.
 
 ##### Code review: briefed as 373 to 378 (2026-12-26)
 
-From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. No wave has started; each starts only on the owner's word.
+From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. 375 and 377 landed 2026-12-26. 338, 373, 374 and 376 are in progress; 338 and 374 were amended on 2026-12-26.
 
 - 373 is first in importance: configured JSON sources that disagree give no finding (reproduced), in every release so far.
 - 374: `|` in a case id can give two scopes one pseudonym (reproduced).
-- 375: some published settings are read by nothing.
 - 376: one gate for every MCP tool, before 339, 342 and 344.
-- 377: the container stop time.
-- 378: compare nested values, lists and several values of one kind from one source. It needs 338, 373 and 374 and runs in wave 1; 338 and 378 both edit the frozen enum list. One decision is open, OD-378-1: how to report sources that share a value while one holds more. The brief recommends a new finding kind, `PARTIAL_OVERLAP`.
+- 378: compare nested values, lists and several values of one kind from one source. It needs 338, 373 and 374 and runs in wave 1; 338 and 378 both edit the frozen enum list. OD-378-1 is decided (a): a new finding kind, `PARTIAL_OVERLAP`.
 
-373 to 377 share no file and can run together, and 338, in the same first row, shares no file with them. 350 waits for 373, 374 and 375; 351 for 376 and 378; 353 for 377; and 340 for 373 and 376.
+373, 374, 376 and 338 share no file. 350 waits for 373 and 374; 351 for 376 and 378; and 340 for 373 and 376.
+
+Follow-ups:
+
+- 375 f-0sxj (P3): an empty `dataprism.hazelcast.identity-cache-ttl` still starts, since the binder makes it null; nothing takes effect.
+- 375 f-m4jj (NOTE): the `StaticHeaders.java:10` Javadoc still sends a declared source to `service-credential-reference` or `mtls`, which it refuses.
+- `pom.xml:84-88`: the Tomcat comment still says 11.0.25 or later; GHSA-hjgg-fgrg-v37h needs 11.0.29.
 
 Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 

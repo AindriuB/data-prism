@@ -46,3 +46,16 @@ Line numbers are at 9677afd4.
 - `docs/operations.md`: 349 has the sentence.
 - The soak and smoke Compose files, and any change to the server's own stop.
 - An application that mounts its own `dataPrismMcpServlet` (f-h7vd).
+
+## Outcome
+
+Landed on 2026-12-26 as merge `1dcfbd8b`, verified at `dd871f44`. `server` in `compose.yaml` has `stop_grace_period: 45s` and the Kubernetes pod template has `terminationGracePeriodSeconds: 45`, each with a comment, and `MultiInstanceManifestTest` holds both above 30 seconds.
+
+**Verification.** A full `verify` in four parts: 6,620 tests, 0 failed, 42 skipped. Code review clean.
+
+**AC5.** The merged multi-instance configuration shows, as the implementer reported:
+
+```
+server-a: stop_grace_period: 45s
+server-b: stop_grace_period: 45s
+```

@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 377: a stopping server container gets 45 seconds
+Brief and Outcome: `docs/plan/tasks/retired/377-give-the-container-time-to-stop.md`; landed as merge `1dcfbd8b`, verified at `dd871f44`. The shipped Compose and Kubernetes files give the server 45 seconds to stop, where `docker stop` killed it after 10 and Kubernetes after 30, so a running call and its audit event are no longer cut off within the server's own 30-second wait.
+**Cost:** The value depends on `spring.lifecycle.timeout-per-shutdown-phase`: whoever raises `dataprism.limits.request-timeout` past it must raise that timeout and then these two values. The soak and smoke Compose files are unchanged.
+
+## 2026-12-26 — 375: three settings that nothing read now refuse startup
+Brief and Outcome: `docs/plan/tasks/retired/375-refuse-settings-nothing-reads.md`; landed as merge `fd8f6f2d`, verified at `fa7efd07`. The identity-cache TTL, the audit credential reference and the metrics registry reference now refuse startup if set. The source credential references still start, and the pages say Data Prism does not read them.
+**Cost:** The checks had sat in `protectedDeployment()`, which stdio fixture mode skips, so they had to move out of it. The keys stay bound so the operator gets a coded refusal, not a binding error. An empty TTL still starts, since the binder makes it null before the validator sees it.
+
 ## 2026-12-26 — 366: eight Hazelcast spikes run on an upgrade, weekly and at release
 Brief and Outcome: `docs/plan/tasks/retired/366-run-hazelcast-spikes-on-upgrade.md`; landed as merge `8ed9b83e`, verified at `6c5f71e8`. A plain `./mvnw verify` now skips eight of the twelve Hazelcast spikes; `upgrade-checks.yml` (weekly, by hand, and on a pull request that changes the root `pom.xml` or itself) and the release build run them. Neither the new workflow nor its weekly load-test build had run on GitHub when this was written.
 **Cost:** `Q02` stays in the plain build and asserts the Hazelcast version, so a version bump still fails a pull request and is the reminder to run the rest. A pull request that edits only a spike or `SpikePorts.java` runs none of the eight; pass `-Ddataprism.spikes=true`. `publish-central.yml` builds without the property and skips them.
