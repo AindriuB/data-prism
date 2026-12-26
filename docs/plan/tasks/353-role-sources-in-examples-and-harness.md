@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 350, 361, 365
+**Depends on:** 350, 377, 361, 365
 **Owns:**
 - data-prism-integration-tests/src/main/java/io/github/aindriub/dataprism/example/DataPrismAssembly.java
 - data-prism-integration-tests/src/main/java/io/github/aindriub/dataprism/example/ExampleApplication.java

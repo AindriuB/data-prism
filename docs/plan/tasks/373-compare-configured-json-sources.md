@@ -1,0 +1,76 @@
+# 373 — Compare configured JSON sources, so that a disagreement between them is reported
+
+**Repo:** .
+**Release:** 0.9.0
+**Depends on:** none
+**Owns:**
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/spi/RecordView.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/spi/ScrubbingEngine.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/spi/EntityCorrelationService.java
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/spi/RecordViewTest.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/NamespaceCorrelationService.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java
+- data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonScrubbingEngine.java
+- data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFindingsTest.java
+- data-prism-architecture/src/test/resources/freeze/spi-signatures.txt
+- docs/protect-your-own-api.md
+
+## Goal
+When two configured JSON sources hold different names for one person, both records come back with the same pseudonym and no finding, so the answer looks cleaner than the data. A Java-first source beside a JSON one gets a false finding instead: `MISSING_IN_SOME_SOURCES`, although both hold the value. Give configured JSON sources the comparison and the instruction-content check that Java-first sources already have.
+
+## Context
+Line numbers are at 9677afd4.
+- The cause: `NamespaceCorrelationService.correlate` and `DefaultContextOrchestrator.fieldsByNamespace` (:494) look field rules up by the record's class. Every configured source returns `ConfiguredJsonPayload`, a wrapper with a source name and a body and no classified field.
+- Reproduced on 2026-12-26 through `DefaultContextOrchestrator`, wired as in `ConfiguredJsonSourceEndToEndTest`, which is the fixture to follow. The same wiring is in every tag from v0.1.0.
+- `ScrubbingEngine.chainableView` and `ChainableView` are the shape to follow: the engine knows which source a record came from, the view holds raw values for the length of one call, and its `toString` is redacted. `ConfiguredJsonScrubbingEngine.chainableView` (:244) shows how a wrong or unknown source name is answered.
+- `ConfiguredJsonFieldMetadataResolver.resolve` gives the root fields of one source.
+- Records are compared before they are scrubbed, and only for sources that were not refused (`scrubAndValidate`, where `SourceRecord` is built with the label as its name). The engine needs the real source name, not the label.
+- `ConfiguredJsonSourcesAutoConfiguration` needs no change: the orchestrator already holds the engine.
+
+## Contract
+| Name | Rule |
+|---|---|
+| `RecordView(List<FieldMetadata> fields, JsonNode tree)` | the root fields one source declares, and the raw tree they are declared against; copies the list, refuses null, prints nothing |
+| `ScrubbingEngine.recordView(String sourceName, Object record)` | default method, `Optional<RecordView>`; the default is empty |
+| `EntityCorrelationService.SourceRecord` | gains a third component, `Optional<RecordView> view`, never null; the two-argument constructor stays and gives an empty view |
+| a reader of `SourceRecord` | uses the view when there is one, and the record's class otherwise, as today |
+| a payload of another or an unknown source | a view with no fields, never empty: the class must not answer for a record this engine owns |
+| any other record given to `ConfiguredJsonScrubbingEngine` | `Optional.empty()`, as `chainableView` gives |
+
+## Acceptance
+- [ ] AC1 Two configured JSON sources with different values in one namespace give `INCONSISTENT` with two agreement groups. Equal values give `CONSISTENT` on a comparison request and nothing on a plain one. `FORMATTING_ONLY`, `ABBREVIATION` and `MISSING_IN_SOME_SOURCES` each have a test over JSON sources.
+- [ ] AC2 One Java-first and one JSON source give the same findings, apart from field names, as two Java-first sources holding the same values.
+- [ ] AC3 An instruction-shaped text in a root text field of a JSON body gives `SUSPECTED_INSTRUCTION_CONTENT` with the declared field name, for a classified field and for a `nonSensitive` one.
+- [ ] AC4 `ConfiguredJsonScrubbingEngine.recordView` answers a payload under a wrong or unknown source name with a view that has no fields, and any other record with an empty result. `ContextResponse.fieldsFor` returns the JSON source's own field name for a compared namespace, so `compare_entity_sources` can show the pseudonym in `identity`.
+- [ ] AC5 A JSON source that is refused, by its scrub or by validation, adds no finding and no field name.
+- [ ] AC6 A Java-first record is compared as before: no existing test in `data-prism-orchestration`, `data-prism-mcp` or `data-prism-connectors-rest` is in the diff.
+- [ ] AC7 No raw value appears in a finding, the response, the audit event, `RecordView.toString` or a log line (every logger at TRACE).
+- [ ] AC8 One test takes the `ContextOrchestrator` bean from a context built by `ConfiguredJsonSourcesAutoConfiguration` and gets the finding of AC1.
+- [ ] AC9 `spi-signatures.txt` gains only `RecordView`, `ScrubbingEngine.recordView` and the new members of `SourceRecord`. `codes.txt` and `enums.txt` are not in the diff.
+- [ ] AC10 `docs/protect-your-own-api.md` says which JSON fields are compared: those at the root of the response. A value under a nested path or in an array is not compared and not checked for instruction content, as for a Java-first model.
+- [ ] AC11 In a scratch copy each mutation fails a named test: `recordView` left at its default; the label passed to it instead of the source name; `fieldsByNamespace` left on the class lookup; a wrong source name answered with an empty result.
+- [ ] AC12 `./mvnw -B verify` passes.
+
+## Checks
+- `findings` test — AC1, AC2, AC3, AC4, AC5, AC7, AC8
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-connectors-rest/target/surefire-reports/TEST-*ConfiguredJsonFindingsTest.xml`
+  min-passing: 12  max-skipped: 0
+- `view` test — AC7
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=RecordViewTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-core/target/surefire-reports/TEST-*RecordViewTest.xml`
+  min-passing: 2  max-skipped: 0
+- `diff` read — AC6, AC9, AC10, AC11
+  how: the diff holds no existing test, and the frozen list gains only the names given; the Outcome names the test each mutation failed.
+- `verify` command — AC12
+  run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
+
+## Running tests
+- Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
+- Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
+- Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+
+## Out of scope
+- Nested values and arrays, for either style of source, and a source with two fields in one namespace, where the last one wins today. Both are recorded in `PLAN.md` for the owner.
+- Moving the prohibited-value set to the view. `ConfiguredJsonScrubbingEngine` keeps its own leak check.
+- `contract-register.md`: 375 adds the row for `RecordView`. The changelog and migration lines: put them in the Outcome for 281. An answer can now carry findings, and so more bytes, than in 0.8.

@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 337, 339, 341
+**Depends on:** 337, 339, 341, 376
 **Owns:**
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/GetEntityContextsTool.java
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/ToolCalls.java
@@ -20,7 +20,7 @@ Expose the batch of 341 as an MCP tool with its own capability, a rate charge of
 ## Context
 Line numbers are at 8427d32d.
 - docs/plan/design/batch-and-bulk-follow.md section 1 has both schemas. Decided: OD-B7, OD-B9, OD-B10 (a).
-- `GetEntityContextTool` is the shape to follow: caller, correlation, authorisation, scope, input, admission, orchestrator. Every refusal is audited once.
+- `GetEntityContextTool` is the shape to follow, over `ToolGate` (376), which holds caller, correlation, authorisation, scope, input and admission. Every refusal is audited once.
 - `ToolCalls.binding` length-prefixes each part and sorts the target labels, and `ToolCalls.admit` calls `ToolAdmission.admit`; 337 adds the form with a number of permits.
 - `ListSourcesTool.schema` loads a schema and sets the served link length.
 - Oversized batches: the schema has no `maxItems`, so that `BATCH_TOO_LARGE` is what the agent sees.

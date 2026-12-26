@@ -1,0 +1,55 @@
+# 374 — Refuse a case id that contains `|`, so that two scopes can never share a pseudonym
+
+**Repo:** .
+**Release:** 0.9.0
+**Depends on:** none
+**Owns:**
+- data-prism-security/src/main/java/io/github/aindriub/dataprism/security/ScopeResolver.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/ScopeResolverTest.java
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/PrivacyContext.java
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/model/PrivacyContextTest.java
+- data-prism-architecture/src/test/resources/freeze/codes.txt
+- docs/tools.md
+
+## Goal
+A pseudonym is an HMAC over `scopeId|subjectId|namespace|version`, joined without escaping. Scope `case:A` with subject `B|C` and scope `case:A|B` with subject `C` give the same name and tag, which breaks the promise that nothing correlates between scopes. Refuse `|` in a scope id. With none there, the first `|` always ends the scope, so no two scopes can share an input, and no existing pseudonym changes.
+
+## Context
+Line numbers are at 9677afd4.
+- `HmacSyntheticGenerator.java:72` and `HmacValueTokenSource.java:66` build the input. Reproduced on 2026-12-26 with the real generator.
+- `ScopeResolver.resolve` (:80) builds the only scope id a tool call uses, `"case:" + caseId` (:128). Its refusals carry a code and never a value.
+- `PrivacyContext` (:22) already refuses a blank scope id. An embedder can build one without `ScopeResolver`, so the rule belongs there too.
+- A subject id may contain `|`, and stays allowed. `ScopeResolver` never sees one.
+
+## Acceptance
+- [ ] AC1 `ScopeResolver.resolve` refuses a caller whose case id contains `|` with `SecurityRefusedException`, code `INVALID_CASE`. The message holds neither the case id nor any part of it.
+- [ ] AC2 The refusal comes after the token-expiry, authorisation and purpose refusals, whose codes still win, and before the `CaseAuthorizer` is asked.
+- [ ] AC3 `new PrivacyContext(..)` refuses a scope id that contains `|` with an `IllegalArgumentException` that does not quote it.
+- [ ] AC4 A case id with any other character (space, `:`, `/`, non-ASCII) resolves as before. Nothing that reads a subject id is in the diff.
+- [ ] AC5 The golden-vector files, `HmacSyntheticGenerator` and `HmacValueTokenSource` are not in the diff.
+- [ ] AC6 `codes.txt` gains only `call INVALID_CASE`, and `docs/tools.md` has its row beside `MISSING_CASE`.
+- [ ] AC7 In a scratch copy, removing either check fails a named test.
+- [ ] AC8 `./mvnw -B verify` passes.
+
+## Checks
+- `resolver` test — AC1, AC2, AC4
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-security -am test -Dtest=ScopeResolverTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-security/target/surefire-reports/TEST-*ScopeResolverTest.xml`
+  min-passing: 19  max-skipped: 0
+- `context` test — AC3
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=PrivacyContextTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-core/target/surefire-reports/TEST-*PrivacyContextTest.xml`
+  min-passing: 2  max-skipped: 0
+- `diff` read — AC5, AC6, AC7
+  how: the diff holds none of the files AC5 names; the Outcome names the test each mutation failed.
+- `verify` command — AC8
+  run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
+
+## Running tests
+- Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
+- Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
+- Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+
+## Out of scope
+- Escaping or length-prefixing the HMAC input. It would change every pseudonym and needs a new algorithm version.
+- `contract-register.md`: 375 adds the row for `INVALID_CASE`. The changelog and migration lines: put them in the Outcome for 281. A deployment whose case ids contain `|` is refused from 0.9.

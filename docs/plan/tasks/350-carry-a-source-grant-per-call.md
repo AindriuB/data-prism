@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** none
+**Depends on:** 373, 374, 375
 **Owns:**
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/InvestigationContext.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/SourceGrant.java

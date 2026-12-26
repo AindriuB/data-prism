@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 356
+**Depends on:** 356, 376
 **Owns:**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/CatalogQueries.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/links/EntityModelRelations.java
@@ -27,7 +27,7 @@ An agent that knows an entity type cannot see which field of one source is the k
 ## Context
 Line numbers are at 8427d32d.
 - docs/plan/design/catalog.md section 5 is the contract, schemas included. Section 8 item 14 is the test obligation. Decided: OD-C15 (a) with `comparableValues`, OD-C17 (a) registered with links off and showing `acceptedBy` only.
-- `DescribeSourceTool` and `CatalogTool` (in `ListSourcesTool.java`) are the shape to follow. `Capability.DESCRIBE_ENTITY_MODEL` exists.
+- `DescribeSourceTool` is the shape to follow, over `ToolGate` (376), which holds the steps before the tool's own work. `Capability.DESCRIBE_ENTITY_MODEL` exists.
 - `LinkTargets.forNamespace` is the rule the link builder and `follow` both use, direct before translated. Build the relations on it, in `orchestration.links`, so that they cannot drift. It marks a target `eligible: false` when its entity type cannot be decided.
 - `ContextOrchestrator.describe` gives each source's fields with their key and value namespaces, for Java and configured JSON sources alike, and gives key namespaces only while links are on.
 - `CatalogQueries` has no resolvers today. `CatalogWiring` can take them from `OrchestrationOptions.links()`. Keep the existing constructor: `DataPrismAssembly` uses it.

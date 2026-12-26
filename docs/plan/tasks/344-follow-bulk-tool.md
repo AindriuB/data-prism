@@ -19,7 +19,7 @@ Expose the bulk follow of 343 as an MCP tool that takes a list of links and retu
 ## Context
 Line numbers are at 8427d32d.
 - docs/plan/design/batch-and-bulk-follow.md section 5 has both schemas. Decided: OD-B7, OD-B10 (a), OD-B14 (c). This task builds the `links` form. 348 adds `group`, which waits on an owner decision about its name.
-- `FollowTool` is the shape to follow. An unreadable `link` there reaches the gate as a forged one (task 300), so that it cannot be told from one. Here every readable part of the list is still checked.
+- `FollowTool` is the shape to follow, over `ToolGate` (376). An unreadable `link` there reaches the gate as a forged one (task 300), so that it cannot be told from one. Here every readable part of the list is still checked.
 - `ToolInput` validates in the handler. `EveryToolValidatesInputTest` accepts `DENY:TOOL_INPUT_INVALID` or `DENY:LINK_INVALID` for a broken property.
 - `mcp` may not depend on `core.link` or on `orchestration.links` (`LinkArchitectureTest`, `KeyResolverArchitectureTest`).
 
