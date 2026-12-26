@@ -36,10 +36,15 @@ import io.github.aindriub.dataprism.audit.sink.Slf4jAuditSink;
 import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
+import io.github.aindriub.dataprism.core.spi.DataRequest;
+import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import io.github.aindriub.dataprism.core.spi.SourceDescription;
 import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
 import io.github.aindriub.dataprism.core.correlation.InboundCorrelation;
+import io.github.aindriub.dataprism.example.AccountDto;
 import io.github.aindriub.dataprism.example.CustomerDto;
 import io.github.aindriub.dataprism.example.DataPrismAssembly;
+import io.github.aindriub.dataprism.example.OrderDto;
 import io.github.aindriub.dataprism.example.StubAccountAdapter;
 import io.github.aindriub.dataprism.example.StubCustomerAdapter;
 import io.github.aindriub.dataprism.example.StubOrderAdapter;
@@ -67,6 +72,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -89,6 +95,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -1391,6 +1398,130 @@ class PiiLogScanTest {
 
     // ---- the agent-led surface over the real HTTP example (task 255) ---------------------------------------------
 
+    /** The link run's subject ids: letters only, so no time, port or count in a log line can contain one. */
+    private static final String SCAN_SUBJECT = "scan-subject-zqxvk";
+    private static final String SCAN_OTHER_SUBJECT = "scan-subject-wyjpm";
+
+    @Test
+    @DisplayName("the link scan reports its subject id when it is appended to a Spring start-up line")
+    void subjectIdOnASpringStartUpLineIsReported() throws IOException {
+        LinkHttpRun run = LinkHttpRun.shared();
+        String startUp = run.log.lines().filter(line -> line.contains("Started ") && line.contains(" seconds"))
+                .findFirst().orElseThrow();
+
+        assertThat(findLeakedAcrossLines(withoutTimestamps(startUp + " " + SCAN_SUBJECT), run.banned()))
+                .containsExactly(SCAN_SUBJECT);
+    }
+
+    @Test
+    @DisplayName("a failing link scan names the logger and the line's shape, not the value, and keeps the log")
+    void failingScanDoesNotPrintTheValue() throws IOException {
+        String log = captureLogOutput(() -> LoggerFactory.getLogger("dataprism.audit")
+                .info("simulated leak, for this test only: id={}", SCAN_SUBJECT));
+
+        Throwable failure = org.assertj.core.api.Assertions.catchThrowable(
+                () -> assertNoLeak(log, List.of(SCAN_SUBJECT), "link-log-scan-selftest"));
+
+        assertThat(failure).isInstanceOf(AssertionError.class);
+        assertThat(failure.getMessage()).contains("dataprism.audit").contains("aaaa-aaaaaaa-aaaaa")
+                .doesNotContain(SCAN_SUBJECT).doesNotContain("simulated");
+        Matcher file = Pattern.compile("target/link-log-scan-selftest-\\S+\\.log").matcher(failure.getMessage());
+        assertThat(file.find()).isTrue();
+        assertThat(Path.of(file.group())).content(StandardCharsets.UTF_8).isEqualTo(log);
+        Files.delete(Path.of(file.group()));
+    }
+
+    /**
+     * Fails without printing a value: each reported line is its logger and its shape (letters as {@code a},
+     * digits as {@code 9}). The captured log itself goes under {@code target/}.
+     */
+    private static void assertNoLeak(String log, List<String> banned, String name) throws IOException {
+        String stripped = withoutTimestamps(log);
+        if (findLeakedAcrossLines(stripped, banned).isEmpty()) {
+            return;
+        }
+        List<String> lines = stripped.lines().filter(line -> !findLeakedAcrossLines(line, banned).isEmpty())
+                .map(line -> {
+                    Matcher logger = LOGGER_NAME.matcher(line);
+                    String from = logger.find() && findLeaked(logger.group(1), banned).isEmpty()
+                            ? logger.group(1) : "(no logger)";
+                    return from + " | " + line.replaceAll("\\p{L}", "a").replaceAll("\\p{N}", "9");
+                }).toList();
+        Files.createDirectories(Path.of("target"));
+        Path file = Files.createTempFile(Path.of("target"), name + "-", ".log");
+        Files.writeString(file, log, StandardCharsets.UTF_8);
+        throw new AssertionError("banned values in " + lines.size() + " log line(s); captured log in " + file
+                + "\n" + String.join("\n", lines));
+    }
+
+    /** The logger's name in a {@code simplelogger} line whose timestamp is already stripped. */
+    private static final Pattern LOGGER_NAME =
+            Pattern.compile("^\\[.*?\\] (?:TRACE|DEBUG|INFO|WARN|ERROR) (\\S+) - ");
+
+    private static final Map<String, String> SCAN_IDS = Map.of("123", SCAN_SUBJECT, "456", SCAN_OTHER_SUBJECT);
+
+    private static final Map<String, CustomerDto> LINK_CUSTOMERS = StubCustomerAdapter.fixtureRecords().stream()
+            .map(r -> new CustomerDto(SCAN_IDS.get(r.customerId()), r.customerName(), r.email(), r.status()))
+            .collect(Collectors.toMap(CustomerDto::customerId, r -> r));
+    private static final Map<String, AccountDto> LINK_ACCOUNTS = StubAccountAdapter.fixtureRecords().stream()
+            .map(r -> new AccountDto(SCAN_IDS.get(r.customerId()), r.accountId(), r.holderName(), r.balance()))
+            .collect(Collectors.toMap(AccountDto::customerId, r -> r));
+    private static final Map<String, OrderDto> LINK_ORDERS = StubOrderAdapter.fixtureRecords().stream()
+            .map(r -> new OrderDto(SCAN_IDS.get(r.customerId()), r.orderId(), r.customerName(), r.note(),
+                    r.delivery()))
+            .collect(Collectors.toMap(OrderDto::customerId, r -> r));
+
+    /** {@link #BANNED_VALUES}, derived the same way from the records the link run serves. */
+    private static final List<String> LINK_BANNED_VALUES = deriveLinkBannedValues();
+
+    private static List<String> deriveLinkBannedValues() {
+        Set<String> values = new LinkedHashSet<>();
+        addFixtureValues(values, LINK_CUSTOMERS.values());
+        addFixtureValues(values, LINK_ACCOUNTS.values());
+        addFixtureValues(values, LINK_ORDERS.values());
+        return List.copyOf(values);
+    }
+
+    /** A stub source serving the same data under the scan's subject ids. */
+    private record RenamedSource<T>(DataSourceAdapter<T> stub, Map<String, T> records)
+            implements DataSourceAdapter<T> {
+        @Override
+        public String sourceName() {
+            return stub.sourceName();
+        }
+
+        @Override
+        public Class<T> responseType() {
+            return stub.responseType();
+        }
+
+        @Override
+        public SourceDescription description() {
+            return stub.description();
+        }
+
+        @Override
+        public T fetch(DataRequest request) {
+            return records.get(request.subjectId());
+        }
+    }
+
+    private static final class RenameStubSubjects implements BeanPostProcessor {
+        @Override
+        public Object postProcessAfterInitialization(Object bean, String beanName) {
+            if (bean instanceof StubCustomerAdapter stub) {
+                return new RenamedSource<>(stub, LINK_CUSTOMERS);
+            }
+            if (bean instanceof StubAccountAdapter stub) {
+                return new RenamedSource<>(stub, LINK_ACCOUNTS);
+            }
+            if (bean instanceof StubOrderAdapter stub) {
+                return new RenamedSource<>(stub, LINK_ORDERS);
+            }
+            return bean;
+        }
+    }
+
     /** Description texts the example sources declare: catalog data that must reach a result and nothing else. */
     static final List<String> DESCRIPTION_TEXTS = List.of("Contact details and lifecycle status",
             "Customer API: contact details and lifecycle status", "Order references and delivery notes",
@@ -1469,6 +1600,7 @@ class PiiLogScanTest {
             ConfigurableApplicationContext context = new SpringApplicationBuilder(ResourceServerApplication.class)
                     .web(WebApplicationType.SERVLET)
                     .initializers(c -> {
+                        c.getBeanFactory().addBeanPostProcessor(new RenameStubSubjects());
                         c.getBeanFactory().registerSingleton("recordingAuditSink", recording);
                         c.getBeanFactory().registerSingleton("linkScanKeyResolver", resolver);
                         c.getBeanFactory().registerSingleton("linkScanJwtDecoder",
@@ -1491,8 +1623,8 @@ class PiiLogScanTest {
                 try {
                     scenario(client, other);
                 } finally {
-                    other.close();
-                    client.close();
+                    other.closeGracefully();
+                    client.closeGracefully();
                 }
             } finally {
                 context.close();
@@ -1544,7 +1676,7 @@ class PiiLogScanTest {
             tokens.add(unknownSource);
             call(client, "describe_source", Map.of("source", unknownSource));
             McpSchema.CallToolResult context = call(client, "get_entity_context",
-                    Map.of("entityType", "CUSTOMER", "subjectId", "123"));
+                    Map.of("entityType", "CUSTOMER", "subjectId", SCAN_SUBJECT));
             List<String> links = new ArrayList<>();
             collectLinks(context.structuredContent(), links);
             assertThat(links).as("the order source's chainable customerId must yield a link").isNotEmpty();
@@ -1570,6 +1702,9 @@ class PiiLogScanTest {
             tokens.add(lockoutTwo);
             call(client, "follow", Map.of("link", lockoutOne));
             call(client, "follow", Map.of("link", lockoutTwo));
+            // The subject ids are client arguments too; with the tokens, the audit file scan bans them.
+            tokens.add(SCAN_SUBJECT);
+            tokens.add(SCAN_OTHER_SUBJECT);
         }
 
         private McpSchema.CallToolResult call(McpSyncClient client, String tool, Map<String, Object> arguments) {
@@ -1611,7 +1746,7 @@ class PiiLogScanTest {
 
         /** Every value a log line, audit record or audit file must never carry. */
         List<String> banned() {
-            List<String> all = new ArrayList<>(BANNED_VALUES);
+            List<String> all = new ArrayList<>(LINK_BANNED_VALUES);
             all.addAll(tokens);
             all.addAll(DESCRIPTION_TEXTS);
             return all;
@@ -1629,9 +1764,8 @@ class PiiLogScanTest {
         assertThat(run.log).as("the run must have reached the audit logger").contains("event=");
         assertThat(run.events).extracting(AuditEvent::fieldDispositions).anySatisfy(
                 d -> assertThat(d).containsKey("link"));
-        assertThat(findLeakedAcrossLines(withoutTimestamps(run.log), run.banned()))
-                .as("the log of a run with links enabled must not carry an identifier, a link token or a description")
-                .isEmpty();
+        // No identifier, link token or description text.
+        assertNoLeak(run.log, run.banned(), "link-log-scan");
     }
 
     /**
