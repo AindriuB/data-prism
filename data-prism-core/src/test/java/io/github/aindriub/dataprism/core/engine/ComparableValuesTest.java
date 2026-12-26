@@ -209,7 +209,8 @@ class ComparableValuesTest {
         var values = read(Customer.class, """
                 {'id':'C-1','extra':{'street':'hidden'},'tags':{'ann@mail.example':'hidden'},
                  'lines':[['deep']],'grid':[[{'street':'hidden'}]],'addresses':[[{'street':'hidden'}]],
-                 'ann@mail.example':'hidden','address':{'bea@mail.example':'hidden'}}""");
+                 'ann@mail.example':'hidden','address':{'bea@mail.example':'hidden'},
+                 'contact':[[{'name':'hidden'}]]}""");
 
         assertThat(texts(values)).containsExactly("id=C-1", "lines[][]=deep");
     }
