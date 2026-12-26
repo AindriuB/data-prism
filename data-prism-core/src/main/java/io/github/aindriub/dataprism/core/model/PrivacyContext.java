@@ -27,6 +27,10 @@ public record PrivacyContext(
         if (scopeId.isBlank()) {
             throw new IllegalArgumentException("scopeId must not be blank");
         }
+        // '|' separates the scope id from the rest of the pseudonym HMAC input.
+        if (scopeId.indexOf('|') >= 0) {
+            throw new IllegalArgumentException("scopeId must not contain '|'");
+        }
     }
 
     public boolean expired(Instant now) {

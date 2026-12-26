@@ -262,4 +262,64 @@ class ScopeResolverTest {
         assertThat(resolver.usesCaseAuthorizer(CaseAuthorizer.tokenTrusted())).isFalse();
         assertThat(resolver.usesCaseAuthorizer(null)).isFalse();
     }
+
+    @Test
+    @DisplayName("a case id containing the delimiter is refused with INVALID_CASE before the authorizer, quoting no part")
+    void delimiterInCaseIdIsRefused() {
+        AtomicInteger calls = new AtomicInteger();
+        ScopeResolver resolver = resolverWith(request -> {
+            calls.incrementAndGet();
+            return true;
+        });
+
+        assertThatThrownBy(() -> resolver.resolve(caller("alpha-77|bravo-88", null), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class, e -> {
+                    assertThat(e.code()).isEqualTo("INVALID_CASE");
+                    assertThat(e.getMessage()).doesNotContain("alpha", "77", "bravo", "88", "|");
+                });
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("an expired token is refused as such even when the case id holds the delimiter")
+    void expiryWinsOverDelimiter() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(caller("a|b", CLOCK.instant()), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("TOKEN_EXPIRED"));
+    }
+
+    @Test
+    @DisplayName("a denied decision keeps its own code even when the case id holds the delimiter")
+    void denialWinsOverDelimiter() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(
+                caller("a|b", null), AuthorizationDecision.denied("NO_CAPABILITIES"), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("NO_CAPABILITIES"));
+    }
+
+    @Test
+    @DisplayName("an unknown purpose is refused as such even when the case id holds the delimiter")
+    void purposeWinsOverDelimiter() {
+        ScopeResolver resolver = new ScopeResolver(VERSION, Duration.ofHours(8),
+                new PurposeValidator(Set.of()), CaseAuthorizer.tokenTrusted());
+
+        assertThatThrownBy(() -> resolver.resolve(caller("a|b", null), allowed(), CLOCK))
+                .isInstanceOfSatisfying(SecurityRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo(PurposeValidator.UNKNOWN_PURPOSE));
+    }
+
+    @Test
+    @DisplayName("spaces, colons, slashes and non-ASCII characters in a case id resolve unchanged")
+    void otherCharactersResolveUnchanged() {
+        ScopeResolver resolver = resolverWith(CaseAuthorizer.tokenTrusted());
+        String caseId = "case 1:a/b-\u00e9\u6848\uff5c";
+
+        PrivacySession session = resolver.resolve(caller(caseId, null), allowed(), CLOCK);
+
+        assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
+    }
 }

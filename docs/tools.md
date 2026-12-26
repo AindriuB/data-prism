@@ -763,6 +763,7 @@ refusals"), which takes the call's place when every source that answered was ref
 |---|---|
 | `NO_AUTHENTICATED_CALLER` | The transport supplied no authenticated caller. |
 | `MISSING_PRINCIPAL`, `MISSING_CLIENT`, `MISSING_PURPOSE`, `MISSING_CASE` | The token has no usable value for the claim that carries the principal, the client, the purpose or the case id. The message names the claim, never a value. |
+| `INVALID_CASE` | The token's case id contains `\|`, which is not allowed in a case id. The message never quotes the case id. |
 | `MALFORMED_EXPIRY` | The token's `exp` claim is not a number. |
 | `TOKEN_EXPIRED` | The token's expiry has passed. |
 | `UNKNOWN_PURPOSE` | The token's purpose is not in `dataprism.security-policy.purposes`. |
