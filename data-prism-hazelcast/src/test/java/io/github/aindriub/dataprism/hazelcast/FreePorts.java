@@ -21,8 +21,6 @@ public final class FreePorts {
     private FreePorts() {
     }
 
-    private static final Claims CLAIMS = new Claims(20000, 12000);
-
     /** The first of {@code count} consecutive ports, all claimed; the caller may bind them on 127.0.0.1. */
     public static int consecutive(int count) {
         return CLAIMS.consecutive(count);
@@ -35,6 +33,8 @@ public final class FreePorts {
     // on a file it holds would drop our own lock), and that never costs an attempt. An attempt is spent on
     // a failed probe or a lock held by another JVM only.
     private static final Path PORT_CLAIMS = Path.of(System.getProperty("java.io.tmpdir"), "dataprism-test-ports");
+    // After PORT_CLAIMS: static fields initialise in the order written.
+    private static final Claims CLAIMS = new Claims(20000, 12000);
 
     // High enough that another JVM's claims do not use them up: with a quarter of the range held, a run of two
     // is refused 44 times in 100, so 3 attempts failed often and 100 do not.
