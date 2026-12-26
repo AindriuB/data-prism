@@ -2,6 +2,10 @@ package io.github.aindriub.dataprism.orchestration;
 
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
+import io.github.aindriub.dataprism.orchestration.links.IssuedLink;
+import io.github.aindriub.dataprism.orchestration.truncation.PageInfo;
+import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
+import io.github.aindriub.dataprism.orchestration.truncation.TruncationReason;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -10,6 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -62,6 +67,43 @@ class ResponseSizeTest {
                 List.of(), Map.of(), "ignored");
         assertThat(ResponseSize.bytes(untruncated))
                 .isEqualTo(MAPPER.writeValueAsString(untruncated).getBytes(StandardCharsets.UTF_8).length);
+    }
+
+    @Test void markersAndPagesAreCountedExactly() {
+        var next = new IssuedLink("page", "carrier", "scans", null, null, "t0ken", "2026-10-19T10:00:00Z");
+        var result = new SourceResult("ANSWERED", NODES.objectNode().put("ref", "R-1"), List.of(), null, List.of(),
+                null, List.of(new TruncationMarker("scans", 2, 13, TruncationReason.SIZE_CAP, next),
+                        new TruncationMarker("stops", 0, 1, TruncationReason.RECORD_CAP, next)),
+                new PageInfo("scans", 120, 2, false));
+        var response = new ContextResponse("PARCEL", "SUBJ-1", Map.of("label", result), List.of(), Map.of(), "x");
+
+        assertThat(ResponseSize.bytes(response))
+                .isEqualTo(MAPPER.writeValueAsString(response).getBytes(StandardCharsets.UTF_8).length);
+    }
+
+    @Test void generatedMarkersAndPagesNeverExceedTheBound() {
+        var random = new Random(338);
+        for (int i = 0; i < 500; i++) {
+            List<TruncationMarker> markers = new ArrayList<>();
+            for (int m = random.nextInt(4); m > 0; m--) {
+                var next = new IssuedLink("page", text(random), text(random), random.nextBoolean() ? null
+                        : text(random), null, text(random), text(random));
+                markers.add(new TruncationMarker(text(random), random.nextInt(1000), 1 + random.nextInt(1000),
+                        random.nextBoolean() ? TruncationReason.RECORD_CAP : TruncationReason.SIZE_CAP, next));
+            }
+            var page = random.nextBoolean() ? null
+                    : new PageInfo("p" + text(random), random.nextInt(1000), random.nextInt(1000), markers.isEmpty());
+            var result = new SourceResult("ANSWERED", NODES.objectNode(), List.of(), null, List.of(), null,
+                    markers, page);
+            var response = new ContextResponse("PARCEL", "SUBJ-1", Map.of("label", result), List.of(), Map.of(), "x");
+
+            assertThat(ResponseSize.bytes(response)).as("generated result %s", i).isGreaterThanOrEqualTo(
+                    MAPPER.writeValueAsString(response).getBytes(StandardCharsets.UTF_8).length);
+        }
+    }
+
+    private static String text(Random random) {
+        return STRINGS.get(random.nextInt(STRINGS.size()));
     }
 
     @Test void binaryNodesIncludeTheirBase64Encoding() {

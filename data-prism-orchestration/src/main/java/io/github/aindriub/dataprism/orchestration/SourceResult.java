@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.aindriub.dataprism.orchestration.links.IssuedLink;
+import io.github.aindriub.dataprism.orchestration.truncation.PageInfo;
+import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
@@ -28,12 +30,17 @@ import java.util.Objects;
  *               {@code items}, never both
  * @param itemsTruncated {@code true} when the resolver knew of more keys or the budget stopped the reads before
  *               every key was read; {@code null}, and then not serialised, otherwise
+ * @param truncated one marker per array that was cut; empty, and then not serialised, when nothing was
+ * @param page   only on a result that continues a cut array; {@code null}, and then not serialised, otherwise
  */
 public record SourceResult(String status, @JsonInclude(JsonInclude.Include.NON_NULL) ObjectNode entity,
                            @JsonProperty("_links") @JsonInclude(JsonInclude.Include.NON_EMPTY) List<IssuedLink> links,
                            @JsonProperty("_linksOmitted") @JsonInclude(JsonInclude.Include.NON_NULL) Integer linksOmitted,
                            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Item> items,
-                           @JsonInclude(JsonInclude.Include.NON_NULL) Boolean itemsTruncated) {
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Boolean itemsTruncated,
+                           @JsonProperty("_truncated") @JsonInclude(JsonInclude.Include.NON_EMPTY)
+                           List<TruncationMarker> truncated,
+                           @JsonProperty("_page") @JsonInclude(JsonInclude.Include.NON_NULL) PageInfo page) {
 
     /** One key's read in a one-to-many follow. Its {@code entity} is present only when it {@code ANSWERED}. */
     public record Item(String status, @JsonInclude(JsonInclude.Include.NON_NULL) ObjectNode entity,
@@ -60,6 +67,7 @@ public record SourceResult(String status, @JsonInclude(JsonInclude.Include.NON_N
         Objects.requireNonNull(status, "status");
         links = links == null ? List.of() : List.copyOf(links);
         items = items == null ? List.of() : List.copyOf(items);
+        truncated = truncated == null ? List.of() : List.copyOf(truncated);
         boolean answered = SourceOutcome.Status.ANSWERED.name().equals(status);
         if (!items.isEmpty() && entity != null) {
             throw new IllegalArgumentException("a result carries an entity or items, never both");
@@ -76,6 +84,18 @@ public record SourceResult(String status, @JsonInclude(JsonInclude.Include.NON_N
         if (linksOmitted != null && linksOmitted < 1) {
             throw new IllegalArgumentException("linksOmitted is a count of at least 1, or absent");
         }
+        if ((!truncated.isEmpty() || page != null) && (entity == null || !answered)) {
+            throw new IllegalArgumentException("only an ANSWERED source with an entity is truncated or paged");
+        }
+        if (page != null && page.last() != truncated.isEmpty()) {
+            throw new IllegalArgumentException("a page is the last exactly when nothing is truncated");
+        }
+    }
+
+    /** As before truncation existed. */
+    public SourceResult(String status, ObjectNode entity, List<IssuedLink> links, Integer linksOmitted,
+                        List<Item> items, Boolean itemsTruncated) {
+        this(status, entity, links, linksOmitted, items, itemsTruncated, List.of(), null);
     }
 
     /** A source result with no links and no items. */
