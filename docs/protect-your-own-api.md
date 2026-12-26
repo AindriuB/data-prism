@@ -234,6 +234,8 @@ every source's owner expects the header.
 When more than one source answers, their values are compared by `namespace` and
 the answer carries a finding for a disagreement, as for Java-first sources. A
 text value is also checked for content shaped like an instruction to a model.
+A number or a boolean is compared by its text form: `12` and `"12"` agree, `12`
+and `12.0` do not.
 
 Only fields at the root of the response are compared and checked. A value under
 a nested path or in an array is neither compared nor checked for instruction
