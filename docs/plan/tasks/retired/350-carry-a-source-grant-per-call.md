@@ -98,3 +98,26 @@ The counts for existing classes start from their test methods at 8427d32d.
 ## Out of scope
 - Reading the grant, every startup check and the removal of the old constructors: 354.
 - Fixtures outside Owns: 351, 352, 353. Prose pages: 358.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `d8b9e9da`, verified at `1544e345`. `dataprism.security-policy.role-sources` (`role-sources` in `fromYaml`) is read, a pattern outside the grammar is refused at startup, and `InvestigationContext.sources` carries the `SourceGrant` of the called tool. Nothing reads the grant yet, so no source is denied by `role-sources` until 354.
+
+**Verification.** One code review, clean, with no fix round; acceptance approved. A full `verify` in parts: 6,767 tests, 0 failed, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only). 336 and 350 were not verified together. The `grant` check names `-pl data-prism-core` without `-am`; offline it needs `-am -Dsurefire.failIfNoSpecifiedTests=false`.
+
+**Mutations**, each in a scratch copy:
+
+| Mutation | Failed tests |
+|---|---|
+| join the patterns of every held role | `AuthorizationServiceTest.roleWithoutTheCapabilityAddsNothing` |
+| match a prefix anywhere in the name | `SourceGrantTest.prefixMatchesStartOfName` |
+| trim a pattern | `SourceGrantTest.outsideGrammarRefused` and `SecurityPolicyTest.patternOutsideGrammarRefused` |
+
+**For 281.** Changelog: new key `dataprism.security-policy.role-sources` (role to source patterns, default empty), not enforced yet; new type `SourceGrant`; `SecurityPolicy` gains `roleSources`; `AuthorizationDecision` and `InvestigationContext` gain `sources`, and the old constructors stay, each giving a grant of nothing, until 354. No migration until 354 enforces the grant.
+
+**For 351 to 354.** The old constructors give a grant of nothing.
+
+**Limits.**
+
+- The register lists `PARTIAL_OVERLAP`, the finding kind that 378 adds, before the enum exists.
+- f-7k3n (P3): the `dataprism.security-policy` group row in `docs/configuration.md` did not mention `role-sources`; this record added it.

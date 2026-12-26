@@ -69,3 +69,26 @@ The empty namespace is this brief's addition: the design seals "the root `subjec
 - The group link payload (`0x04`): 348.
 - Issuing or following a page link (340), and the lock check's caller (343).
 - A new `LinkReason`. `ORIGIN_DRIFT` exists and is unused until 340.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `fa34792c`, verified at `1d605d1b`. Core can seal and open a collection page link (relation `0x03`), `ScopeKeys.recordFingerprint` gives a 12-byte fingerprint of a record under its own label, and `LinkAttemptGate.lockRefusal` answers whether a caller is locked without recording a failure or opening a link. Nothing issues or follows a page link yet: 340 and 343 do. A `GROUP` link is still never opened (348).
+
+**Verification.** One code review, clean, with no fix round; acceptance approved. A full `verify` in parts: 6,776 tests, 0 failures, 1 error, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only). The error was the accepted local `FreePorts` flake in `HazelcastReservationTest`, which passed alone. 336 and 350 were not verified together. The `payload` and `gate` checks name `-pl data-prism-core` without `-am`; offline they need `-am -Dsurefire.failIfNoSpecifiedTests=false`.
+
+**Mutations**, each in a scratch copy:
+
+| Mutation | Failed tests |
+|---|---|
+| leave the relation out of the associated data | `CollectionPageLinkTest.eachAssociatedDataItemIsAuthenticated` (relation row) and `theKnownAnswerForACollectionPageLinkIsPinned` |
+| count `WRONG_TOOL` | `CollectionPageLinkTest.anotherAcceptedSetIsWrongToolAndNotCounted` |
+| record fingerprint under the ordering label | `LinkLockCheckTest.theRecordFingerprintIsItsOwnLabelledMac` |
+| the lock-only method records a failure | `LinkLockCheckTest.repeatedLockChecksNeverLockACaller` and `anUnlockedCallerIsNotRefused` |
+
+**For 281.** Changelog: core can seal and open a collection page link; nothing issues or accepts it yet. No migration.
+
+**Limits.**
+
+- The `0x03` known answer is pinned in `CollectionPageLinkTest`, not in `link/vectors.properties`, which is outside `Owns`.
+- The `max-length` floor stays 616 and the worst-case page link is 768 characters, so a configured `max-length` under 768 omits such a link as `TOO_LONG` (noted in the brief of 340).
+- f-fcgg (NOTE): `design/sealed-links.md` had no row for the record fingerprint label; this record added it.
