@@ -229,6 +229,16 @@ Each such source is one more party that can join the id to the caller's own
 systems, so prefer the per-source key and use the global default only when
 every source's owner expects the header.
 
+### Which fields are compared
+
+When more than one source answers, their values are compared by `namespace` and
+the answer carries a finding for a disagreement, as for Java-first sources. A
+text value is also checked for content shaped like an instruction to a model.
+
+Only fields at the root of the response are compared and checked. A value under
+a nested path or in an array is neither compared nor checked for instruction
+content, as for a Java-first model.
+
 ## Load the connector — no Java, no `META-INF`
 
 `-Dloader.path` adds the connector jar's own classes to the running server's
