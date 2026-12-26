@@ -2,6 +2,8 @@ package io.github.aindriub.dataprism.orchestration;
 
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.orchestration.links.IssuedLink;
+import io.github.aindriub.dataprism.orchestration.truncation.PageInfo;
+import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
@@ -12,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Mapper-free bounds for compact context and comparison bodies, excluding transport envelopes. */
-final class ResponseSize {
+public final class ResponseSize {
     private ResponseSize() { }
 
     static long bytes(ContextResponse response) {
@@ -51,6 +53,14 @@ final class ResponseSize {
             if (source.itemsTruncated() != null) {
                 keys.add("itemsTruncated");
                 values.add(source.itemsTruncated() ? 4L : 5L);
+            }
+            if (!source.truncated().isEmpty()) {
+                keys.add("_truncated");
+                values.add(truncated(source.truncated()));
+            }
+            if (source.page() != null) {
+                keys.add("_page");
+                values.add(page(source.page()));
             }
             long value = object(keys, values);
             sources = add(sources, (first ? 0 : 1) + string(entry.getKey()) + 1);
@@ -114,25 +124,55 @@ final class ResponseSize {
         return bytes;
     }
 
+    /** The size of a {@code _truncated} array. */
+    public static long truncated(List<TruncationMarker> markers) {
+        long bytes = 2;
+        boolean first = true;
+        for (TruncationMarker marker : markers) {
+            long value = object(List.of("path", "kept", "omitted", "reason", "next"),
+                    List.of(string(marker.path()), digits(marker.kept()), digits(marker.omitted()),
+                            string(marker.reason().name()), link(marker.next())));
+            bytes = add(bytes, (first ? 0 : 1) + value);
+            first = false;
+        }
+        return bytes;
+    }
+
+    private static long page(PageInfo page) {
+        return object(List.of("path", "offset", "kept", "last"),
+                List.of(string(page.path()), digits(page.offset()), digits(page.kept()), page.last() ? 4L : 5L));
+    }
+
+    private static long digits(int value) {
+        return Integer.toString(value).length();
+    }
+
     private static long links(List<IssuedLink> links) {
         long bytes = 2;
         boolean first = true;
         for (IssuedLink link : links) {
-            List<String> keys = new ArrayList<>(List.of("rel", "target", "field", "namespace"));
-            List<Long> values = new ArrayList<>(List.of(string(link.rel()), string(link.target()),
-                    string(link.field()), string(link.namespace())));
-            if (link.toNamespace() != null) {
-                keys.add("toNamespace");
-                values.add(string(link.toNamespace()));
-            }
-            keys.add("link");
-            values.add(string(link.link()));
-            keys.add("expiresAt");
-            values.add(string(link.expiresAt()));
-            bytes = add(bytes, (first ? 0 : 1) + object(keys, values));
+            bytes = add(bytes, (first ? 0 : 1) + link(link));
             first = false;
         }
         return bytes;
+    }
+
+    private static long link(IssuedLink link) {
+        List<String> keys = new ArrayList<>(List.of("rel", "target", "field"));
+        List<Long> values = new ArrayList<>(List.of(string(link.rel()), string(link.target()), string(link.field())));
+        if (link.namespace() != null) {
+            keys.add("namespace");
+            values.add(string(link.namespace()));
+        }
+        if (link.toNamespace() != null) {
+            keys.add("toNamespace");
+            values.add(string(link.toNamespace()));
+        }
+        keys.add("link");
+        values.add(string(link.link()));
+        keys.add("expiresAt");
+        values.add(string(link.expiresAt()));
+        return object(keys, values);
     }
 
     /** Mirrors CompareEntitySourcesTool's first-answer field projection without copying a tree. */
@@ -174,19 +214,24 @@ final class ResponseSize {
     /** Root records plus object elements of arrays, at any depth; scalar elements do not count. */
     static long records(ContextResponse response) {
         long records = 0;
-        ArrayDeque<JsonNode> pending = new ArrayDeque<>();
         for (SourceResult source : response.sources().values()) {
             if (source.entity() != null) {
-                records = add(records, 1);
-                pending.add(source.entity());
+                records = add(records, records(source.entity()));
             }
             for (SourceResult.Item item : source.items()) {
                 if (item.entity() != null) {
-                    records = add(records, 1);
-                    pending.add(item.entity());
+                    records = add(records, records(item.entity()));
                 }
             }
         }
+        return records;
+    }
+
+    /** One source record: itself plus the object elements of its arrays. */
+    public static long records(JsonNode entity) {
+        long records = 1;
+        ArrayDeque<JsonNode> pending = new ArrayDeque<>();
+        pending.add(entity);
         while (!pending.isEmpty()) {
             JsonNode node = pending.removeLast();
             if (node.isContainer()) {
@@ -206,7 +251,7 @@ final class ResponseSize {
      * but encodes to fewer, so it can push the result past three times that size. The
      * overcount is safe: it can only refuse a body that would have fitted.
      */
-    static long tree(JsonNode root) {
+    public static long tree(JsonNode root) {
         long bytes = 0;
         ArrayDeque<JsonNode> pending = new ArrayDeque<>();
         pending.add(root);
@@ -255,7 +300,8 @@ final class ResponseSize {
         return bytes;
     }
 
-    private static long add(long left, long right) {
+    /** Saturates at {@code Long.MAX_VALUE}, which {@link #tree} answers for what it cannot measure. */
+    public static long add(long left, long right) {
         return Long.MAX_VALUE - left < right ? Long.MAX_VALUE : left + right;
     }
 }

@@ -91,4 +91,51 @@ class RequestLimitsTest {
                 .hasMessageContaining("requestTimeout").hasMessageContaining("perSourceTimeout")
                 .hasMessageNotContaining("37").hasMessageNotContaining("23");
     }
+
+    private static RequestLimits capped(int records, int bytes, int perSourceRecords, int perSourceBytes) {
+        return new RequestLimits(8, records, bytes, Duration.ofSeconds(3), 4, 100, Duration.ofSeconds(10), 50_000,
+                perSourceRecords, perSourceBytes);
+    }
+
+    @Test
+    @DisplayName("the per-source caps default to 60 records and 64 KB")
+    void perSourceDefaults() {
+        assertThat(RequestLimits.DEFAULT.maxRecordsPerSource()).isEqualTo(60);
+        assertThat(RequestLimits.DEFAULT.maxSourceResponseBytes()).isEqualTo(64 * 1024);
+    }
+
+    @Test
+    @DisplayName("without them the per-source caps are the smaller of the default and the whole-call cap")
+    void perSourceFilledFromTheWholeCallCap() {
+        var small = new RequestLimits(8, 3, 100, Duration.ofSeconds(3), 4, 100, Duration.ofSeconds(10), 1);
+        assertThat(small.maxRecordsPerSource()).isEqualTo(3);
+        assertThat(small.maxSourceResponseBytes()).isEqualTo(100);
+        var large = with(Duration.ofSeconds(3), Duration.ofSeconds(10), 1);
+        assertThat(large.maxRecordsPerSource()).isEqualTo(60);
+        assertThat(large.maxSourceResponseBytes()).isEqualTo(64 * 1024);
+    }
+
+    @Test
+    @DisplayName("a per-source cap equal to its whole-call cap is allowed")
+    void perSourceMayEqualWholeCall() {
+        assertThat(capped(7, 900, 7, 900).maxRecordsPerSource()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("a per-source cap that is not positive is refused, naming the component and not the value")
+    void perSourceMustBePositive() {
+        assertThatThrownBy(() -> capped(500, 9000, 0, 10)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxRecordsPerSource");
+        assertThatThrownBy(() -> capped(500, 9000, 10, -4242)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxSourceResponseBytes").hasMessageNotContaining("4242");
+    }
+
+    @Test
+    @DisplayName("a per-source cap above its whole-call cap is refused, naming the component and not the value")
+    void perSourceMayNotExceedWholeCall() {
+        assertThatThrownBy(() -> capped(500, 9000, 501, 10)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxRecordsPerSource").hasMessageNotContaining("501");
+        assertThatThrownBy(() -> capped(500, 9000, 10, 9001)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxSourceResponseBytes").hasMessageNotContaining("9001");
+    }
 }
