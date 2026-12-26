@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 344, 345
+**Depends on:** 344, 345, 370
 **Owns:**
 - data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/http/PiiLogScanTest.java
 - data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/http/AuditFilePiiScanTest.java

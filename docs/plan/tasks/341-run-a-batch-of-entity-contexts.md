@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 337, 339, 340
+**Depends on:** 337, 339, 340, 369
 **Owns:**
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/Capability.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/metrics/Metric.java

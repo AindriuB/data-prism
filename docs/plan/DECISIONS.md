@@ -567,3 +567,9 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 
 - **OD-280-1 (owner, 2026-12-24): (a).** `data-prism-spring-boot-starter` depends on `spring-boot-starter-micrometer-metrics`, because a starter-only application refused to start with `MISSING_METRICS_SINK`. Every application on the starter gets a Micrometer registry and no Actuator. Rejected: a separate task; Actuator in each example application; dropping the metrics requirement.
 - **280, f-jz09 (orchestrator, in review; not an owner decision):** the two Java examples run `data-prism-processor`, since `docs/extending.md` already tells adopters to.
+
+## Owner decisions of 2026-12-25 and 2026-12-26 (test review)
+
+- **TR-1 (a):** eight Hazelcast spikes (Q03, Q04, Q06, Q08 to Q11, Q13) leave the pull request build. They run when the root `pom.xml` changes, weekly and at release (366). Rejected: keep them on every pull request.
+- **TR-2 (a):** the 30-second server stop with a connected MCP client is its own task, and starts with a test that confirms it (362). Rejected: leave it for now.
+- **TR-3 (a):** 360, 361, 362, 363, 365 and 366 run as their own wave before the first feature wave. Rejected: fit them in before wave 2.
