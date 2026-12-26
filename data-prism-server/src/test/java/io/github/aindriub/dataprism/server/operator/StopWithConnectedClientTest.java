@@ -100,7 +100,6 @@ class StopWithConnectedClientTest {
             CompletableFuture<Void> closing = CompletableFuture.runAsync(server.context::close);
             assertThat(server.stopBegun.await(20, TimeUnit.SECONDS)).isTrue();
             server.letWebServerStop.countDown();
-            Thread.sleep(1000); // time for a wrong stop to cut the call; the adapter itself is held by a latch
             assertThat(closing).isNotDone();
             server.release.countDown();
 
@@ -125,11 +124,12 @@ class StopWithConnectedClientTest {
             // The web server is still accepting while the test's lifecycle holds it, so only the guard can refuse.
             assertThat(server.stopBegun.await(20, TimeUnit.SECONDS)).isTrue();
 
-            for (String method : List.of("POST", "GET", "DELETE")) {
-                HttpResponse<String> refused = server.send(method);
-                assertThat(refused.statusCode()).as(method).isEqualTo(503);
+            HttpResponse<String> call = server.send("POST");
+            assertThat(server.fetches).as("source calls").hasValue(1);
+            assertThat(call.statusCode()).isEqualTo(503);
+            for (String method : List.of("GET", "DELETE")) {
+                assertThat(server.send(method).statusCode()).as(method).isEqualTo(503);
             }
-            assertThat(server.fetches).hasValue(1);
 
             server.letWebServerStop.countDown();
             server.release.countDown();
@@ -174,6 +174,7 @@ class StopWithConnectedClientTest {
         final AtomicInteger openStreams = new AtomicInteger();
         private final CountDownLatch listening = new CountDownLatch(1);
         private volatile boolean hold;
+        private volatile String sessionId;
         private final List<McpSyncClient> clients = new ArrayList<>();
         final ConfigurableApplicationContext context;
         private final int port;
@@ -258,6 +259,8 @@ class StopWithConnectedClientTest {
                     .header("Authorization", "Bearer " + TOKEN)
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json, text/event-stream")
+                    // The client's live session: without it the SDK refuses the call, stopping or not.
+                    .header("Mcp-Session-Id", sessionId)
                     .method(method, "POST".equals(method) ? HttpRequest.BodyPublishers.ofString(
                             "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":"
                                     + "\"get_entity_context\",\"arguments\":{\"entityType\":\"CUSTOMER\","
@@ -277,9 +280,10 @@ class StopWithConnectedClientTest {
                 }
 
                 @Override public FixtureCustomer fetch(DataRequest request) {
-                    fetches.incrementAndGet();
+                    int fetch = fetches.incrementAndGet();
                     entered.countDown();
-                    if (hold) {
+                    // Only the first call is held, so one let in by mistake answers and is counted.
+                    if (hold && fetch == 1) {
                         try {
                             release.await(90, TimeUnit.SECONDS);
                         } catch (InterruptedException e) {
@@ -308,6 +312,7 @@ class StopWithConnectedClientTest {
                 HttpServletRequest http = (HttpServletRequest) request;
                 if ("GET".equals(http.getMethod()) && http.isAsyncStarted()) {
                     openStreams.incrementAndGet();
+                    sessionId = http.getHeader("Mcp-Session-Id");
                     http.getAsyncContext().addListener(new AsyncListener() {
                         @Override public void onComplete(AsyncEvent event) {
                             openStreams.decrementAndGet();

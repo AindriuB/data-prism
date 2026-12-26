@@ -103,8 +103,8 @@ final class HttpInboundGuard extends HttpServlet {
         boolean leavesOnCompletion = false;
         try {
             guard(request, response);
-            // A GET is the listening stream: it is open for good, and counted only until it is established.
-            if (!"GET".equals(request.getMethod()) && request.isAsyncStarted()) {
+            // Only a POST is a call to wait for. A GET or HEAD is a listening stream, open for good.
+            if ("POST".equals(request.getMethod()) && request.isAsyncStarted()) {
                 request.getAsyncContext().addListener(new LeaveOnCompletion(gate));
                 leavesOnCompletion = true;
             }

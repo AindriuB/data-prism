@@ -470,6 +470,21 @@ class HttpInboundGuardTest {
         assertThat(idle).hasValue(1);
     }
 
+    @Test
+    @DisplayName("a HEAD that goes async is a listening stream too: a stop does not wait for it")
+    void stopDoesNotWaitForAnAsyncHead() throws Exception {
+        HttpInboundGuard.Gate gate = new HttpInboundGuard.Gate();
+        HttpServletRequest head = post("");
+        when(head.getMethod()).thenReturn("HEAD");
+        when(head.isAsyncStarted()).thenReturn(true);
+        when(head.getAsyncContext()).thenReturn(mock(AsyncContext.class));
+        run(new HttpInboundGuard(new Recording(), JSON, 4096, gate), head, new Exchange().response);
+
+        AtomicInteger idle = new AtomicInteger();
+        gate.stop(idle::incrementAndGet);
+        assertThat(idle).hasValue(1);
+    }
+
     /** A mapper whose every read fails with a non-content exception. */
     private static final class ThrowingMapper implements McpJsonMapper {
         @Override
