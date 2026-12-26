@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.security;
 
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -352,5 +353,20 @@ class ScopeResolverTest {
         PrivacySession session = resolver.resolve(caller(caseId, null), allowed(), CLOCK);
 
         assertThat(session.privacyContext().scopeId()).isEqualTo("case:" + caseId);
+    }
+
+    @Test
+    @DisplayName("the decision's source grant is copied into the context, beside the union of capabilities")
+    void copiesTheSourceGrant() {
+        SourceGrant grant = SourceGrant.of(Set.of("crm-*"));
+        AuthorizationDecision decision = new AuthorizationDecision(true, "DEFAULT", PrivacyScopeType.CASE,
+                Set.of("GET_ENTITY_CONTEXT", "LIST_SOURCES"), null, grant);
+
+        PrivacySession session = resolverWith(CaseAuthorizer.tokenTrusted())
+                .resolve(caller("case-1", null), decision, CLOCK);
+
+        assertThat(session.investigationContext().sources()).isEqualTo(grant);
+        assertThat(session.investigationContext().capabilities())
+                .containsExactlyInAnyOrder("GET_ENTITY_CONTEXT", "LIST_SOURCES");
     }
 }

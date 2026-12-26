@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -191,5 +192,56 @@ class SecurityPolicyTest {
         assertThatThrownBy(() -> SecurityPolicy.fromYaml(yaml("purposes: [&p a]\nroles: {}\n")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageStartingWith("UNSUPPORTED_CONFIG_YAML: security policy uses an anchor at purposes[0];");
+    }
+
+    @Test
+    @DisplayName("role-sources loads each role's patterns as written")
+    void loadsRoleSources() {
+        SecurityPolicy policy = SecurityPolicy.fromYaml(yaml("""
+                purposes: [p]
+                roles:
+                  investigator: [GET_ENTITY_CONTEXT]
+                role-sources:
+                  investigator: ["orders", "crm-*"]
+                  auditor: ["*"]
+                  nobody: []
+                """));
+
+        assertThat(policy.roleSources()).containsOnlyKeys("investigator", "auditor", "nobody");
+        assertThat(policy.roleSources().get("investigator")).containsExactlyInAnyOrder("orders", "crm-*");
+        assertThat(policy.roleSources().get("auditor")).containsExactly("*");
+        assertThat(policy.roleSources().get("nobody")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a policy without role-sources loads with an empty map")
+    void roleSourcesAreOptional() {
+        assertThat(SecurityPolicy.fromYaml(yaml("purposes: [p]\n")).roleSources()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("role-sources that are not a mapping are refused with INVALID_CONFIG_SHAPE")
+    void wrongShapedRoleSources() {
+        String message = "INVALID_CONFIG_SHAPE: security policy role-sources must be a mapping";
+        assertRefused("purposes: [p]\nrole-sources: [r]\n", message);
+        assertRefused("purposes: [p]\nrole-sources:\n", message);
+    }
+
+    @Test
+    @DisplayName("a role-sources entry that is not a list of texts is refused")
+    void roleSourcesEntryMustBeAListOfTexts() {
+        assertRefused("purposes: [p]\nrole-sources:\n  r: crm\n", "role 'r' sources must be a list");
+        assertRefused("purposes: [p]\nrole-sources:\n  r: [1]\n",
+                "NON_STRING_CONFIG_SCALAR: security policy role-sources.r[0] must be a quoted string");
+    }
+
+    @Test
+    @DisplayName("a pattern outside the grammar is refused, untrimmed, from a file and from Java")
+    void patternOutsideGrammarRefused() {
+        assertThatThrownBy(() -> SecurityPolicy.fromYaml(yaml("purposes: [p]\nrole-sources:\n  r: [\" crm\"]\n")))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("[a-z][a-z0-9-]{0,63}");
+        assertThatThrownBy(() -> new SecurityPolicy(Set.of("p"), Map.of(), Map.of("r", Set.of("*crm"))))
+                .isExactlyInstanceOf(IllegalArgumentException.class);
     }
 }

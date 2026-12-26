@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.security;
 
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -133,5 +134,61 @@ class AuthorizationServiceTest {
         assertThat(service.usesClientAllowlist(ClientAllowlist.of(Set.of("client-2")))).isFalse();
         assertThat(service.usesClientAllowlist(ClientAllowlist.unrestricted())).isFalse();
         assertThat(service.usesClientAllowlist(null)).isFalse();
+    }
+
+    private static AuthorizationDecision decide(Set<String> roles) {
+        SecurityPolicy policy = new SecurityPolicy(Set.of("fraud_investigation"),
+                Map.of(
+                        "investigator", Set.of("GET_ENTITY_CONTEXT"),
+                        "senior", Set.of("GET_ENTITY_CONTEXT", "LIST_SOURCES"),
+                        "auditor", Set.of("LIST_SOURCES")),
+                Map.of(
+                        "investigator", Set.of("public-*"),
+                        "senior", Set.of("crm"),
+                        "auditor", Set.of("hr-*"),
+                        "unheld", Set.of("*")));
+        return new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.CASE, ClientAllowlist.unrestricted())
+                .authorize(caller(roles), GET_ENTITY_CONTEXT);
+    }
+
+    @Test
+    @DisplayName("the grant holds the patterns of a held role that grants the required capability")
+    void grantComesFromTheGrantingRole() {
+        assertThat(decide(Set.of("investigator")).sources().patterns()).containsExactly("public-*");
+    }
+
+    @Test
+    @DisplayName("a held role without the required capability adds no pattern")
+    void roleWithoutTheCapabilityAddsNothing() {
+        AuthorizationDecision decision = decide(Set.of("investigator", "auditor"));
+
+        assertThat(decision.sources().patterns()).containsExactly("public-*");
+        assertThat(decision.capabilities()).containsExactlyInAnyOrder("GET_ENTITY_CONTEXT", "LIST_SOURCES");
+    }
+
+    @Test
+    @DisplayName("the patterns of every granting role are joined")
+    void grantingRolesAreJoined() {
+        assertThat(decide(Set.of("investigator", "senior")).sources().patterns())
+                .containsExactlyInAnyOrder("public-*", "crm");
+    }
+
+    @Test
+    @DisplayName("a granting role with no role-sources entry gives the empty grant")
+    void noEntryGivesNothing() {
+        AuthorizationService service = new AuthorizationService(
+                policy(Map.of("investigator", Set.of("GET_ENTITY_CONTEXT"))),
+                "DEFAULT", PrivacyScopeType.CASE, ClientAllowlist.unrestricted());
+
+        AuthorizationDecision decision = service.authorize(caller(Set.of("investigator")), GET_ENTITY_CONTEXT);
+
+        assertThat(decision.allowed()).isTrue();
+        assertThat(decision.sources()).isEqualTo(SourceGrant.none());
+    }
+
+    @Test
+    @DisplayName("a denied decision holds the empty grant")
+    void deniedHoldsNoGrant() {
+        assertThat(decide(Set.of("auditor")).sources()).isEqualTo(SourceGrant.none());
     }
 }
