@@ -795,6 +795,12 @@ class ArchitectureTest {
 
     private static final String SEAL_PACKAGE = "io.github.aindriub.dataprism.hazelcast.seal";
 
+    private static final String SUBJECT_OF = "subjectOf";
+    private static final String[] SUBJECT_OF_CALLERS = {INDEX};
+    private static final String OPEN = "open";
+    private static final String[] OPENERS = {
+            INDEX, IDENTITY_CACHE, IDENTITY_MAPS, MEMBER_CARDS, CLUSTER_SENTINEL, PAUSE_DOCUMENT};
+
     /** The seal package and its sub-packages only: a sibling such as {@code ...hazelcast.sealedstore} is outside. */
     static boolean isSealPackage(String packageName) {
         return packageName.equals(SEAL_PACKAGE) || packageName.startsWith(SEAL_PACKAGE + ".");
@@ -808,6 +814,16 @@ class ArchitectureTest {
         org.assertj.core.api.Assertions.assertThat(isSealPackage("io.github.aindriub.dataprism.hazelcast")).isFalse();
     }
 
+    private static DescribedPredicate<JavaAccess<?>> callsOrReferences(String ownerName, String method) {
+        return new DescribedPredicate<>("is a call to " + ownerName + "." + method) {
+            @Override
+            public boolean test(JavaAccess<?> access) {
+                return access.getTarget().getOwner().getName().equals(ownerName)
+                        && access.getTarget().getName().equals(method);
+            }
+        };
+    }
+
     private static ArchRule onlyTheseOpen(String ownerName, String method, String... allowedOrigins) {
         return noClasses()
                 .that(new DescribedPredicate<JavaClass>("are not " + String.join("/", allowedOrigins)) {
@@ -818,22 +834,43 @@ class ArchitectureTest {
                                 && !isSealPackage(origin.getPackageName());
                     }
                 })
-                .should().accessTargetWhere(new DescribedPredicate<JavaAccess<?>>(
-                        "is a call to " + ownerName + "." + method) {
-                    @Override
-                    public boolean test(JavaAccess<?> access) {
-                        return access.getTarget().getOwner().getName().equals(ownerName)
-                                && access.getTarget().getName().equals(method);
-                    }
-                })
+                .should().accessTargetWhere(callsOrReferences(ownerName, method))
                 .allowEmptyShould(true);
     }
 
     @Test
     void onlyScopeIdentityIndexOpensTheReidentificationMap() {
-        onlyTheseOpen(IDENTITY_MAPS, "subjectOf", INDEX).check(CLASSES);
-        onlyTheseOpen(SEALER, "open", INDEX, IDENTITY_CACHE, IDENTITY_MAPS, MEMBER_CARDS, CLUSTER_SENTINEL,
-                PAUSE_DOCUMENT).check(CLASSES);
+        onlyTheseOpen(IDENTITY_MAPS, SUBJECT_OF, SUBJECT_OF_CALLERS).check(CLASSES);
+        onlyTheseOpen(SEALER, OPEN, OPENERS).check(CLASSES);
+    }
+
+    /** The two rules above pass when nothing matches, so a renamed method must fail here instead. */
+    @Test
+    void theSubjectOfRuleNamesAMethodThatIsDeclaredAndCalled() {
+        assertDeclares(IDENTITY_MAPS, SUBJECT_OF);
+        assertCalledByOneOf(IDENTITY_MAPS, SUBJECT_OF, SUBJECT_OF_CALLERS);
+    }
+
+    @Test
+    void theSealerOpenRuleNamesAMethodThatIsDeclaredAndCalled() {
+        assertDeclares(SEALER, OPEN);
+        assertCalledByOneOf(SEALER, OPEN, OPENERS);
+    }
+
+    private static void assertDeclares(String ownerName, String method) {
+        org.assertj.core.api.Assertions.assertThat(CLASSES.get(ownerName).getMethods())
+                .as("methods of %s", ownerName)
+                .extracting(member -> member.getName())
+                .contains(method);
+    }
+
+    private static void assertCalledByOneOf(String ownerName, String method, String... callers) {
+        org.assertj.core.api.Assertions.assertThat(CLASSES.stream()
+                        .flatMap(type -> type.getAccessesFromSelf().stream())
+                        .filter(callsOrReferences(ownerName, method))
+                        .map(access -> access.getOriginOwner().getName().split("\\$")[0]))
+                .as("callers of %s.%s", ownerName, method)
+                .containsAnyOf(callers);
     }
 
     @Test
@@ -930,6 +967,8 @@ class ArchitectureTest {
      */
     private static final String SEALER_BUILDER = "io.github.aindriub.dataprism.hazelcast.seal.Sealer$Builder";
 
+    private static final String[] SEALER_SEAMS = {"salt", "initialCounter"};
+
     private static ArchRule noCallsToBuilder(String ownerName, String... methods) {
         return noClasses()
                 .should().accessTargetWhere(new DescribedPredicate<JavaAccess<?>>(
@@ -946,7 +985,15 @@ class ArchitectureTest {
 
     @Test
     void productionCodeDoesNotCallTheSealerSeams() {
-        noCallsToBuilder(SEALER_BUILDER, "salt", "initialCounter").check(CLASSES);
+        noCallsToBuilder(SEALER_BUILDER, SEALER_SEAMS).check(CLASSES);
+    }
+
+    /** The rule above passes when nothing matches, so a renamed seam must fail here instead. */
+    @Test
+    void theSealerSeamRuleNamesMethodsThatAreDeclared() {
+        for (String seam : SEALER_SEAMS) {
+            assertDeclares(SEALER_BUILDER, seam);
+        }
     }
 
     /**
