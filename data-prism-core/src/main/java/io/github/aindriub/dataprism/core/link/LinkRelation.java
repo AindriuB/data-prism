@@ -2,8 +2,8 @@ package io.github.aindriub.dataprism.core.link;
 
 /**
  * The relation byte of a link: a cleartext header field that is also in the associated data. The table is that
- * of sealed-links.md section 3 and batch-and-bulk-follow.md 3.2. {@link #COLLECTION_PAGE} and {@link #GROUP}
- * are reserved for 0.9 and have no payload type in 0.8, so a link carrying either is never opened.
+ * of sealed-links.md section 3 and batch-and-bulk-follow.md 3.2. {@link #GROUP} is reserved and has no payload
+ * type yet, so a link carrying it is never opened.
  */
 public enum LinkRelation {
     DIRECT(0x00),

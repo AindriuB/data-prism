@@ -34,6 +34,7 @@ public final class LinkKeys {
     static final String CALLER_LABEL = "dataprism/link/v1/caller";
     /** MAC purpose labels: the first item of every MAC input, so no two purposes can produce the same input. */
     static final String CATALOG_TAG_LABEL = "dataprism/link/v1/catalog-tag";
+    static final String RECORD_FINGERPRINT_LABEL = "dataprism/link/v1/record-fingerprint";
 
     private static final int MIN_KEY_BYTES = 32;
     private static final byte[] ZERO_SALT = new byte[32];
@@ -254,6 +255,19 @@ public final class LinkKeys {
             byte[] mac = LabelledHkdf.hmac(key, LabelledHkdf.lengthPrefixed(
                     FINGERPRINT_LABEL.getBytes(StandardCharsets.US_ASCII), value));
             return Arrays.copyOf(mac, LinkLayout.FINGERPRINT_BYTES);
+        }
+
+        /**
+         * A 12-byte keyed fingerprint of a source record, for a collection page boundary. The record is the last
+         * input and carries no length prefix, so it may be of any size.
+         */
+        public byte[] recordFingerprint(byte[] record) {
+            Objects.requireNonNull(record, "record");
+            byte[] label = LabelledHkdf.lengthPrefixed(
+                    RECORD_FINGERPRINT_LABEL.getBytes(StandardCharsets.US_ASCII));
+            byte[] input = Arrays.copyOf(label, label.length + record.length);
+            System.arraycopy(record, 0, input, label.length, record.length);
+            return Arrays.copyOf(LabelledHkdf.hmac(key, input), LinkLayout.FINGERPRINT_BYTES);
         }
 
         /** The 16-byte tag over the whole visible, filtered label list, in the order given, length-prefixed. */
