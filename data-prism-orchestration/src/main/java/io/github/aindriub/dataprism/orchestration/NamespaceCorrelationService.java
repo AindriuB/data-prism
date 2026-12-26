@@ -1,29 +1,32 @@
 package io.github.aindriub.dataprism.orchestration;
 
-import tools.jackson.databind.JsonNode;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.core.spi.EntityCorrelationService;
-import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.spi.RecordView;
+import io.github.aindriub.dataprism.core.engine.ComparableValues;
 import io.github.aindriub.dataprism.core.engine.SourceTree;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Correlates sources by semantic namespace.
  *
- * <p>Reads raw records, groups their values by namespace, and reports how the
- * sources disagree without reporting what any of them said.
+ * <p>Reads raw records, groups the values that belong to each record's own subject
+ * by namespace, wherever they sit, and reports how the sources' sets of values
+ * disagree without reporting what any of them said.
  */
 public final class NamespaceCorrelationService implements EntityCorrelationService {
 
@@ -47,8 +50,8 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
 
     @Override
     public List<ConsistencyFinding> correlate(List<SourceRecord> records, PrivacyContext context) {
-        // namespace -> (source alias -> raw value)
-        Map<PrivacyNamespace, Map<String, String>> byNamespace = new LinkedHashMap<>();
+        // namespace -> (source alias -> every value it holds, in the form it is compared by)
+        Map<PrivacyNamespace, Map<String, Set<String>>> byNamespace = new LinkedHashMap<>();
         List<String> allSources = new ArrayList<>();
         List<ConsistencyFinding> findings = new ArrayList<>();
 
@@ -60,34 +63,34 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
             allSources.add(alias);
             // An engine's view wins: a record's class does not say which configured source it came from.
             Optional<RecordView> view = source.view();
-            JsonNode tree = view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record()));
-            List<FieldMetadata> fields = view.map(RecordView::rootFields)
-                    .orElseGet(() -> resolver.resolve(source.record().getClass()));
+            List<ComparableValues.Value> values = ComparableValues.of(
+                    view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record())),
+                    view.<Class<?>>map(RecordView::type).orElseGet(() -> source.record().getClass()),
+                    view.map(RecordView::resolver).orElse(resolver),
+                    view.flatMap(RecordView::subject));
 
-            for (FieldMetadata field : fields) {
-                JsonNode value = tree.get(field.fieldName());
-                if (value == null || value.isNull() || !value.isTextual()
-                        || value.asString().isBlank()) {
-                    continue;
-                }
-
-                // Correlation is by namespace, so an unnamespaced field has
-                // nothing to be compared against.
-                if (field.namespace() != PrivacyNamespace.NONE && !field.identifier()) {
-                    byNamespace.computeIfAbsent(field.namespace(), n -> new LinkedHashMap<>())
-                            .put(alias, value.asString());
+            Set<String> flagged = new HashSet<>();
+            for (ComparableValues.Value value : values) {
+                if (value.compared() != null) {
+                    byNamespace.computeIfAbsent(value.namespace(), n -> new LinkedHashMap<>())
+                            .computeIfAbsent(alias, a -> new LinkedHashSet<>())
+                            .add(value.compared());
                 }
 
                 // The injection check is not correlation and does not share its
                 // filter. Instruction text lives in free-text notes and comments,
                 // which are precisely the fields that carry no namespace — a
                 // heuristic that only looked at namespaced fields would miss the
-                // place the problem actually occurs.
-                instructions.suspect(value.asString())
-                        .map(reason -> new ConsistencyFinding(field.fieldName(), field.namespace(),
+                // place the problem actually occurs. Whose text it is does not
+                // matter either.
+                if (value.text() != null && !flagged.contains(value.path())) {
+                    instructions.suspect(value.text()).ifPresent(reason -> {
+                        flagged.add(value.path());
+                        findings.add(new ConsistencyFinding(value.path(), value.namespace(),
                                 ConsistencyFinding.Kind.SUSPECTED_INSTRUCTION_CONTENT,
-                                List.of(List.of(alias)), 1, reason))
-                        .ifPresent(findings::add);
+                                List.of(List.of(alias)), 1, reason));
+                    });
+                }
             }
         }
 
@@ -96,33 +99,30 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
         return List.copyOf(findings);
     }
 
-    private java.util.Optional<ConsistencyFinding> compare(PrivacyNamespace namespace,
-                                                           Map<String, String> values,
-                                                           List<String> allSources) {
+    private Optional<ConsistencyFinding> compare(PrivacyNamespace namespace, Map<String, Set<String>> values,
+                                                 List<String> allSources) {
+        int distinct = (int) values.values().stream().flatMap(Set::stream).distinct().count();
         if (values.size() < 2) {
             // Only one source holds it, and others were asked: that is itself
             // worth saying, because a reader will otherwise assume all of them
             // agreed rather than that only one was able to answer.
             if (allSources.size() > 1) {
-                return java.util.Optional.of(new ConsistencyFinding(namespace.name(), namespace,
-                        ConsistencyFinding.Kind.MISSING_IN_SOME_SOURCES,
-                        List.of(List.copyOf(values.keySet())), values.size(),
-                        "only " + values.size() + " of " + allSources.size()
-                                + " sources held a value"));
+                return finding(namespace, ConsistencyFinding.Kind.MISSING_IN_SOME_SOURCES,
+                        List.of(List.copyOf(values.keySet())), distinct,
+                        "only " + values.size() + " of " + allSources.size() + " sources held a value");
             }
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
-        Map<String, List<String>> exact = new LinkedHashMap<>();
-        values.forEach((source, value) ->
-                exact.computeIfAbsent(value, v -> new ArrayList<>()).add(source));
+        Map<Set<String>, List<String>> exact = new LinkedHashMap<>();
+        values.forEach((source, set) -> exact.computeIfAbsent(set, v -> new ArrayList<>()).add(source));
         if (exact.size() == 1) {
             // Every source that held this field agreed, exactly, before scrubbing —
             // the only point at which that is knowable. Reported explicitly rather
             // than by silence: silence is indistinguishable from "never compared".
-            return java.util.Optional.of(new ConsistencyFinding(namespace.name(), namespace,
-                    ConsistencyFinding.Kind.CONSISTENT, List.of(List.copyOf(values.keySet())), 1,
-                    "all sources holding this field agreed"));
+            return finding(namespace, ConsistencyFinding.Kind.CONSISTENT,
+                    List.of(List.copyOf(values.keySet())), distinct,
+                    "all sources holding this field agreed");
         }
 
         // Groups are emitted, values are not: a reader learns which systems agree
@@ -132,24 +132,37 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
                 .map(List::copyOf)
                 .toList();
 
-        Set<String> loose = new java.util.LinkedHashSet<>();
-        values.values().forEach(value -> loose.add(ComparisonForm.of(value)));
+        List<Set<String>> loose = values.values().stream()
+                .map(set -> set.stream().map(ComparisonForm::of)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)))
+                .collect(Collectors.toList());
 
-        if (loose.size() == 1) {
-            return java.util.Optional.of(new ConsistencyFinding(namespace.name(), namespace,
-                    ConsistencyFinding.Kind.FORMATTING_ONLY, groups, exact.size(),
-                    "same value written differently: case, spacing or accents"));
+        if (new HashSet<>(loose).size() == 1) {
+            return finding(namespace, ConsistencyFinding.Kind.FORMATTING_ONLY, groups, distinct,
+                    "same value written differently: case, spacing or accents");
         }
 
-        if (NAME_LIKE.contains(namespace) && allAbbreviations(loose)) {
-            return java.util.Optional.of(new ConsistencyFinding(namespace.name(), namespace,
-                    ConsistencyFinding.Kind.ABBREVIATION, groups, exact.size(),
-                    "one or more sources hold a shortened form of the same name"));
+        if (NAME_LIKE.contains(namespace) && loose.stream().allMatch(set -> set.size() == 1)
+                && allAbbreviations(loose.stream().flatMap(Set::stream)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)))) {
+            return finding(namespace, ConsistencyFinding.Kind.ABBREVIATION, groups, distinct,
+                    "one or more sources hold a shortened form of the same name");
         }
 
-        return java.util.Optional.of(new ConsistencyFinding(namespace.name(), namespace,
-                ConsistencyFinding.Kind.INCONSISTENT, groups, exact.size(),
-                "sources hold values that differ beyond formatting"));
+        Set<String> shared = new HashSet<>(loose.get(0));
+        loose.forEach(shared::retainAll);
+        if (!shared.isEmpty()) {
+            return finding(namespace, ConsistencyFinding.Kind.PARTIAL_OVERLAP, groups, distinct,
+                    "sources share a value, and not every value one holds is held by all");
+        }
+
+        return finding(namespace, ConsistencyFinding.Kind.INCONSISTENT, groups, distinct,
+                "sources hold values that differ beyond formatting");
+    }
+
+    private static Optional<ConsistencyFinding> finding(PrivacyNamespace namespace, ConsistencyFinding.Kind kind,
+                                                        List<List<String>> groups, int distinct, String detail) {
+        return Optional.of(new ConsistencyFinding(namespace.name(), namespace, kind, groups, distinct, detail));
     }
 
     /**

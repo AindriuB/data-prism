@@ -20,11 +20,12 @@ class ConsistencyFindingTest {
     }
 
     @Test
-    @DisplayName("INCONSISTENT, FORMATTING_ONLY, ABBREVIATION and MISSING_IN_SOME_SOURCES are disagreements")
+    @DisplayName("INCONSISTENT, FORMATTING_ONLY, ABBREVIATION, PARTIAL_OVERLAP and MISSING_IN_SOME_SOURCES are disagreements")
     void ordinaryKindsAreDisagreements() {
         assertThat(finding(ConsistencyFinding.Kind.INCONSISTENT).disagreement()).isTrue();
         assertThat(finding(ConsistencyFinding.Kind.FORMATTING_ONLY).disagreement()).isTrue();
         assertThat(finding(ConsistencyFinding.Kind.ABBREVIATION).disagreement()).isTrue();
+        assertThat(finding(ConsistencyFinding.Kind.PARTIAL_OVERLAP).disagreement()).isTrue();
         assertThat(finding(ConsistencyFinding.Kind.MISSING_IN_SOME_SOURCES).disagreement()).isTrue();
     }
 
