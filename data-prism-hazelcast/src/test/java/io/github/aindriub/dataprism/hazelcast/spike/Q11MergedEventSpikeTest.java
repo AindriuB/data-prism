@@ -9,7 +9,9 @@ import com.hazelcast.spi.merge.MergingValue;
 import com.hazelcast.spi.merge.SplitBrainMergePolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * relative to the merge policies running? Two members form the larger side and a third, listing only itself, the
  * smaller; the larger side's members keep looking for it.
  */
+@Tag("spike")
+@EnabledIfSystemProperty(named = "dataprism.spikes", matches = "true",
+        disabledReason = "Hazelcast spike: run with -Ddataprism.spikes=true")
 class Q11MergedEventSpikeTest {
 
     /** Everything that happened, in order: lifecycle events as "member:STATE", policy runs as "policy:key". */

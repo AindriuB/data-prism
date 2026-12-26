@@ -1,0 +1,60 @@
+name: upgrade-checks
+
+# The checks a normal build skips because only a Hazelcast or JDK change can move them (task 366). Weekly, by
+# hand, and on a pull request that changes the root pom or this file. Read-only, no secret. Not a required check.
+on:
+  schedule:
+    - cron: "43 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "pom.xml"
+      - ".github/workflows/upgrade-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  spikes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["21", "25"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6.1.0
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: temurin
+          cache: maven
+
+      - name: Hazelcast spikes
+        run: >-
+          ./mvnw -B --no-transfer-progress
+          -pl data-prism-hazelcast -am test
+          -Dtest='*SpikeTest' -Dsurefire.failIfNoSpecifiedTests=false
+          -Ddataprism.spikes=true
+
+  # The load-test harness is outside the reactor, so no push or pull request builds it.
+  load-test-build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6.1.0
+        with:
+          java-version: "25"
+          distribution: temurin
+          cache: maven
+
+      - name: Build the server and the load-test harness, run its tests
+        run: load-test/run.sh --build-only

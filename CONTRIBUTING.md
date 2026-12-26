@@ -71,6 +71,11 @@ several minutes per module and writes `target/`, so do not run it beside
 another build in the same worktree. The `mutation` workflow runs the same
 command weekly and on manual dispatch and uploads the reports as an artifact.
 
+## Hazelcast spikes
+
+Eight spike tests run only on a Hazelcast or JDK change (`upgrade-checks`: weekly, by hand, on a root `pom.xml` change) and at release.
+Locally: `./mvnw -B -pl data-prism-hazelcast -am test -Dtest='*SpikeTest' -Dsurefire.failIfNoSpecifiedTests=false -Ddataprism.spikes=true`
+
 ## Docs site
 
 `https://aindriub.github.io/data-prism/` is built with MkDocs Material from
