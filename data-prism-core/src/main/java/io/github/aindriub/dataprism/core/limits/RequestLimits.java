@@ -42,6 +42,8 @@ import java.util.Objects;
  *                            start. Bounds the wait for a bulkhead permit as well as
  *                            the calls; at least {@code perSourceTimeout}
  * @param scopeTotalReadBudget source reads across every subject of one scope
+ * @param maxRecordsPerSource records one source may contribute; at most {@code maxRecords}
+ * @param maxSourceResponseBytes body size one source may contribute; at most {@code maxResponseBytes}
  */
 public record RequestLimits(
         int maxSources,
@@ -51,7 +53,12 @@ public record RequestLimits(
         int maxConcurrency,
         int scopeReadBudget,
         Duration requestTimeout,
-        int scopeTotalReadBudget) {
+        int scopeTotalReadBudget,
+        int maxRecordsPerSource,
+        int maxSourceResponseBytes) {
+
+    private static final int DEFAULT_RECORDS_PER_SOURCE = 60;
+    private static final int DEFAULT_SOURCE_RESPONSE_BYTES = 64 * 1024;
 
     /**
      * Deliberately modest. A limit that never fires teaches nobody anything, and
@@ -62,6 +69,15 @@ public record RequestLimits(
             8, 500, 512 * 1024, Duration.ofSeconds(3), 4, 100,
             Duration.ofSeconds(10), 50_000);
 
+    /** Fills each per-source cap with the smaller of its default and the whole-call cap. */
+    public RequestLimits(int maxSources, int maxRecords, int maxResponseBytes, Duration perSourceTimeout,
+                         int maxConcurrency, int scopeReadBudget, Duration requestTimeout,
+                         int scopeTotalReadBudget) {
+        this(maxSources, maxRecords, maxResponseBytes, perSourceTimeout, maxConcurrency, scopeReadBudget,
+                requestTimeout, scopeTotalReadBudget, Math.min(DEFAULT_RECORDS_PER_SOURCE, maxRecords),
+                Math.min(DEFAULT_SOURCE_RESPONSE_BYTES, maxResponseBytes));
+    }
+
     public RequestLimits {
         Objects.requireNonNull(perSourceTimeout, "perSourceTimeout");
         Objects.requireNonNull(requestTimeout, "requestTimeout");
@@ -71,6 +87,10 @@ public record RequestLimits(
         positive(maxConcurrency, "maxConcurrency");
         positive(scopeReadBudget, "scopeReadBudget");
         positive(scopeTotalReadBudget, "scopeTotalReadBudget");
+        positive(maxRecordsPerSource, "maxRecordsPerSource");
+        positive(maxSourceResponseBytes, "maxSourceResponseBytes");
+        atMost(maxRecordsPerSource, maxRecords, "maxRecordsPerSource", "maxRecords");
+        atMost(maxSourceResponseBytes, maxResponseBytes, "maxSourceResponseBytes", "maxResponseBytes");
         if (perSourceTimeout.isZero() || perSourceTimeout.isNegative()) {
             throw new IllegalArgumentException("perSourceTimeout must be positive");
         }
@@ -79,6 +99,12 @@ public record RequestLimits(
         }
         if (requestTimeout.compareTo(perSourceTimeout) < 0) {
             throw new IllegalArgumentException("requestTimeout must be at least perSourceTimeout");
+        }
+    }
+
+    private static void atMost(int value, int cap, String name, String capName) {
+        if (value > cap) {
+            throw new IllegalArgumentException(name + " must be at most " + capName);
         }
     }
 
