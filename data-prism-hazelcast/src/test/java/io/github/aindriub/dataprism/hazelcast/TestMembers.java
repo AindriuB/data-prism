@@ -85,18 +85,32 @@ public final class TestMembers {
     public static void closeNewestFirst(List<PrivacyCluster> wrappers, Collection<HazelcastInstance> instances,
                                  Consumer<HazelcastInstance> stop) {
         Set<HazelcastInstance> all = new LinkedHashSet<>(instances);
-        wrappers.stream().filter(Objects::nonNull).forEach(w -> all.add(w.instance()));
+        wrappers.stream().filter(Objects::nonNull).forEach(w -> all.add(instanceOf(w)));
         all.remove(null);
         List<HazelcastInstance> order = new ArrayList<>(all);
         Collections.reverse(order);
         order.sort(Comparator.comparingInt(TestMembers::joinPosition).reversed());
         for (HazelcastInstance instance : order) {
             for (int i = wrappers.size() - 1; i >= 0; i--) {
-                if (wrappers.get(i) != null && wrappers.get(i).instance() == instance) {
+                if (wrappers.get(i) != null && instanceOf(wrappers.get(i)) == instance) {
                     wrappers.get(i).close();
                 }
             }
             stop.accept(instance);
+        }
+        for (PrivacyCluster wrapper : wrappers) {
+            if (wrapper != null && instanceOf(wrapper) == null) {
+                wrapper.close();
+            }
+        }
+    }
+
+    /** The wrapper's instance, or null for a wrapper that has refused and no longer hands it out. */
+    private static HazelcastInstance instanceOf(PrivacyCluster wrapper) {
+        try {
+            return wrapper.instance();
+        } catch (PrivacyClusterRefusal refused) {
+            return null;
         }
     }
 
