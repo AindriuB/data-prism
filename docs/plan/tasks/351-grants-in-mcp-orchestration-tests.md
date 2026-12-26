@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 350, 362
+**Depends on:** 350, 362, 376, 378
 **Owns:**
 - data-prism-mcp/src/test/java/**
 - data-prism-connectors-rest/src/test/java/**
