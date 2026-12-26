@@ -249,7 +249,9 @@ class SecurityWiring {
         Set<String> purposes = Set.copyOf(properties.getSecurityPolicy().getPurposes());
         Map<String, Set<String>> roles = properties.getSecurityPolicy().getRoles().entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
-        return new SecurityPolicy(purposes, roles);
+        Map<String, Set<String>> roleSources = properties.getSecurityPolicy().getRoleSources().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
+        return new SecurityPolicy(purposes, roles, roleSources);
     }
 
     @Bean

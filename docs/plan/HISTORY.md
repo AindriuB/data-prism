@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-26 — 350: a role's source patterns are read and carried with each call
+Brief and Outcome: `docs/plan/tasks/retired/350-carry-a-source-grant-per-call.md`; landed as merge `d8b9e9da`, verified at `1544e345`. `dataprism.security-policy.role-sources` is read, and the grant of the called tool reaches `InvestigationContext.sources`, joined only from the held roles that grant the required capability. No source is denied by it until 354.
+**Cost:** The visibility predicate sees only the union of the caller's capabilities, so the grant has to be computed at `authorize` and carried; it cannot be derived later. The old constructors give a grant of nothing and stay until 351 to 353 have moved about 90 fixtures, so 354 must not enforce before then. `SourceGrant` holds its own copy of the source-name grammar because core may not depend on orchestration.
+
+## 2026-12-26 — 336: core can seal and open a collection page link
+Brief and Outcome: `docs/plan/tasks/retired/336-collection-page-link-payload.md`; landed as merge `fa34792c`, verified at `1d605d1b`. Core seals and opens relation `0x03`, fingerprints a record under its own label, and can say whether a caller is locked without opening a link. Nothing issues or follows a page link until 340 and 343.
+**Cost:** The sealed `subjectId` of a root read is told apart from a chained key by an empty key namespace, which the design did not say and the brief added. The `max-length` floor stays 616 while the worst-case page link is 768, so a configured value in between omits that link as `TOO_LONG`.
+
 ## 2026-12-26 — 338: a scrubbed source can be cut and paged at record boundaries
 Brief and Outcome: `docs/plan/tasks/retired/338-truncation-and-page-results.md`; landed as merge `0b8db342`, verified at `ac3f3719`. The cutter, the `_truncated` and `_page` result fields, their size and the per-source caps (60 records, 64 KB) exist. Nothing calls them yet, so no response changes until 340.
 **Cost:** A page that only took whole records could never pass a first record too big for it, and its marker's `next` would always refuse; such a record now goes alone with its nested arrays cut (owner, 1a). A source whose markers alone do not fit is refused even if some arrays would fit whole; looking ahead for those was rejected (2a). Sizes are summed with saturation, so an unmeasurable value never passes a cap.

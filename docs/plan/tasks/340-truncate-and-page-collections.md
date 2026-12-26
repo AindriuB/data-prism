@@ -28,6 +28,7 @@ Line numbers are at 8427d32d.
 - The raw tree for a fingerprint comes from where `LinkBuilder.collect` takes it: `scrubber.chainableView`, else `SourceTree.of`. A configured JSON source nests its body, so the class path alone reads the wrong tree.
 - `LinkFollower.authorise` accepts `DIRECT` and `TRANSLATED` and checks the live target and declaration. A page link gets the same live checks.
 - `LinkReason.ORIGIN_DRIFT` exists and nothing uses it.
+- From 336: the `max-length` floor stays 616 and the worst-case page link is 768 characters, so a configured `max-length` under 768 omits such a link as `TOO_LONG`.
 - `DefaultContextOrchestrator.linkNode` writes `namespace` always, and a page link has none.
 - A page link, a real key or a record value never goes into a log, an audit value, a metric or an exception.
 - What 338 built (landed 2026-12-26). `SourceTruncation.page(tree, path, offset, pageSize, bounds)` answers `Page(entity, kept, last, cuts)`, `NoSuchArray` or `CannotCut(code)`. `cuts` is in path order and has no `next` yet. Build `PageInfo(path, offset, kept, last)` from the requested path and offset and from `kept` and `last`. The cut whose path is the paged array continues at the requested offset plus its `cut.kept`, and its `omitted` counts only the records after the page. Every other cut is a nested array that continues at offset `cut.kept`, with its path in the source's indexes. An offset at or past the end of the array can answer an empty last page, so the boundary check cannot rely on `page` to refuse it. `ResponseSize.add` is public.

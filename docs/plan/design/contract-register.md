@@ -116,7 +116,7 @@ There is no schema test for tool results today (section 15). The shipped result 
 | per-source entry | `status`, `entity` | shipped* | 0.7.0* | orchestration:SourceResult.java:20; t190:7 | `entity` only when `status` is `ANSWERED`; `status` is a String so a later code does not break deserialisation |
 | compare_entity_sources result | `entityType`, `subject`, `identity`, `findings` (each with `consistent`) | shipped | 0.2.0 | docs/tools.md:292 |  |
 | finding | `field`, `namespace`, `kind`, `agreementGroups`, `distinctValues`, `detail` | shipped | <=0.6.0 | docs/tools.md:370 | never a value |
-| finding `kind` | `INCONSISTENT`, `FORMATTING_ONLY`, `ABBREVIATION`, `MISSING_IN_SOME_SOURCES`, `SUSPECTED_INSTRUCTION_CONTENT`, `CONSISTENT` | shipped | <=0.6.0 | core:ConsistencyFinding.java:51 | six kinds; `disagreement()` treats only the last two as agreement |
+| finding `kind` | `INCONSISTENT`, `FORMATTING_ONLY`, `ABBREVIATION`, `MISSING_IN_SOME_SOURCES`, `PARTIAL_OVERLAP` (0.9.0, task 378, OD-378-1), `SUSPECTED_INSTRUCTION_CONTENT`, `CONSISTENT` | shipped | <=0.6.0 | core:ConsistencyFinding.java:51 | seven kinds; `disagreement()` treats only the last two as agreement |
 | refusal result | `isError: true`, one text item holding the bare code (`APPROVAL_REQUIRED approvalId=<id>` for the two approval codes) | shipped | <=0.6.0 | mcp:ToolCalls.java:100 | codes in section 3 |
 | audit-visible `PrivacyAction` names | `PASS_THROUGH`, `REDACT`, `REMOVE`, `HASH`, `SYNTHESIZE`, `TOKENIZE`, `GENERALIZE` | shipped | <=0.6.0 | annotations:PrivacyAction.java:13 | appear as disposition values in the audit record (section 4.3), not in tool results |
 
@@ -980,16 +980,17 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.security.jwt.issuer-discovery-uri` | removed | <=0.6.0 | FZ:106 | String | null | full |
 | `dataprism.security.jwt.jwk-set-uri` | removed | 0.1.0 | FZ:107 | String | null | full |
 | `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:168 | List<String> | [] | full |
-| `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:169 | Map<String,List<String>> | {} | full |
-| `dataprism.sources` | shipped | 0.1.0 | FZ:170 | Map<String,bean> | {} | full |
-| `dataprism.sources.*.base-url` | shipped | <=0.6.0 | FZ:171 | String | null | full |
-| `dataprism.sources.*.mtls.key-reference` | shipped | <=0.6.0 | FZ:173 | String | null | full |
-| `dataprism.sources.*.mtls.trust-reference` | shipped | <=0.6.0 | FZ:174 | String | null | full |
-| `dataprism.sources.*.service-credential-reference` | shipped | <=0.6.0 | FZ:175 | String | null | full |
-| `dataprism.sources.*.timeout` | shipped | <=0.6.0 | FZ:176 | Duration | null | full |
-| `dataprism.transport.fixture-development` | shipped | 0.3.0 | FZ:178 | boolean | false | full |
-| `dataprism.transport.http.path` | shipped | <=0.6.0 | FZ:180 | String | /mcp | full |
-| `dataprism.transport.mode` | shipped | <=0.6.0 | FZ:181 | enum[HTTP, STDIO] | HTTP | full |
+| `dataprism.security-policy.role-sources` | shipped | 0.9.0 | FZ:169 | Map<String,List<String>> | {} | task 350; role to source patterns (name, prefix with one trailing `*`, or `*`); also the `role-sources` key of `SecurityPolicy.fromYaml`; not enforced until task 354 |
+| `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:170 | Map<String,List<String>> | {} | full |
+| `dataprism.sources` | shipped | 0.1.0 | FZ:171 | Map<String,bean> | {} | full |
+| `dataprism.sources.*.base-url` | shipped | <=0.6.0 | FZ:172 | String | null | full |
+| `dataprism.sources.*.mtls.key-reference` | shipped | <=0.6.0 | FZ:174 | String | null | full |
+| `dataprism.sources.*.mtls.trust-reference` | shipped | <=0.6.0 | FZ:175 | String | null | full |
+| `dataprism.sources.*.service-credential-reference` | shipped | <=0.6.0 | FZ:176 | String | null | full |
+| `dataprism.sources.*.timeout` | shipped | <=0.6.0 | FZ:177 | Duration | null | full |
+| `dataprism.transport.fixture-development` | shipped | 0.3.0 | FZ:179 | boolean | false | full |
+| `dataprism.transport.http.path` | shipped | <=0.6.0 | FZ:181 | String | /mcp | full |
+| `dataprism.transport.mode` | shipped | <=0.6.0 | FZ:182 | enum[HTTP, STDIO] | HTTP | full |
 | `dataprism.json-sources.config-location` | shipped | 0.1.0 | FZ:93 | List<String> | [] | full |
 
 The release column is a lower bound: `<=0.6.0` means the pinned list or the configuration page first names it in 0.6.0. The keys added in 0.7.0* are `dataprism.limits.*` (six, D-070-4 (a), t189) and `dataprism.hazelcast.lock-timeout` and `dataprism.hazelcast.approval-minimum-members` (t202; D-070-15, D-070-17), and `dataprism.hazelcast.approval-sweep-interval` (t233; OD-200-14). `dataprism.sources.*.…` is written with `*` in the pinned list and `<name>` in `docs/configuration.md`; the register treats them as one pattern. Spelled out, the documents' forms are `dataprism.sources.<name>` with `dataprism.sources.<name>.base-url`, `dataprism.sources.<name>.mtls.key-reference`, `dataprism.sources.<name>.mtls.trust-reference`, `dataprism.sources.<name>.service-credential-reference` and `dataprism.sources.<name>.timeout`; `dataprism.audit.output.field-names.<field>` is one entry of the map `dataprism.audit.output.field-names`; `dataprism.audit.output.*` and `dataprism.security-policy.*` are the groups' wildcard spellings.
@@ -1165,6 +1166,7 @@ These are shipped types whose public signature the proposals change in place, wi
 | `SensitivePatternValidator(SensitiveDataScanner)` is replaced by `(SensitiveDataScanner, List<FreeTextRecogniser>)`; the no-argument constructor stays | 208 (0.8) | t208:42 | breaking; the 209 bean is extended, not duplicated |
 | `DataClassification` gains `FREE_TEXT` as its last constant; `privacy-profiles-default.yaml` maps it (`REDACT` in DEFAULT, `REMOVE` in STRICT) | 208 (0.8) | t208:39 | adds an enum constant: a deployer's exhaustive `switch` breaks |
 | `HazelcastApprovalStore(cluster, timeout, PrivacyMetrics)`, `ScopeIdentityIndex(cluster, metrics, Duration)`, `PrivacyCluster.embedded(…, OptionalInt)`, `ClusterMembership.defaultApprovalMinimumMembers()` | 202, 232 (0.7.0*) | t232:253 | shipped* in 0.7; old constructors default the new arguments |
+| `SecurityPolicy` gains `roleSources`; `AuthorizationDecision` and `InvestigationContext` gain `sources` (a `SourceGrant`, never null) | 350 (0.9) | task 350 | D-RM-11 (a), OD-SA-1 (a); old constructors give a grant of nothing until task 354 removes them |
 
 ### 7.3 Proposed types
 
@@ -1174,6 +1176,7 @@ These are shipped types whose public signature the proposals change in place, wi
 | `KeyResolutionException` | proposed | 0.8 | design/key-resolvers.md:229 | key-resolvers OD-R1..R10 (delegated) | SPI exception |
 | `SourceCallRefusedException` | shipped | 0.9.0 | core:spi/SourceCallRefusedException.java | task 326 | SPI exception (core), final, extends `IllegalStateException`: an adapter throws it from `fetch` to refuse a call before sending, with a code (`[A-Z][A-Z0-9_]{0,63}`). The fan-out records the source `REFUSED` with the code and gives the breaker no verdict; no other exception does. |
 | `RecordView` | shipped | 0.9.0 | core:spi/RecordView.java | task 373 | SPI type (core): the raw tree of one record, the type and resolver its fields are read with, and the record's subject value; prints nothing |
+| `SourceGrant` | shipped | 0.9.0 | core:model/SourceGrant.java | task 350; D-RM-11 (a) | final class (core): an immutable set of source patterns, `of`, `none()`, `patterns()`, `permits(String)` |
 | `ResolutionContext` | proposed | 0.8 | design/key-resolvers.md:230 | key-resolvers OD-R1..R10 (delegated) | SPI record |
 | `Resolution` | proposed | 0.8 | design/key-resolvers.md:231 | key-resolvers OD-R1..R10 (delegated) | SPI record (`keys`, `more`) |
 | `@Chainable` | proposed | 0.8 | design/key-resolvers.md:232 | key-resolvers OD-R1..R10 (delegated) | annotation |
@@ -1214,7 +1217,7 @@ Enums of any visibility whose constant names reach output: a tool result, the au
 | `PrivacyProfile.UnclassifiedBehaviour` | `FAIL_REQUEST`, `REDACT_AND_WARN`, `DROP_AND_WARN`, `PASS_THROUGH_UNSAFE` | the `unclassified` key of a profile YAML: refuse, redact or drop unclassified fields, or release them (`PASS_THROUGH_UNSAFE`, spelled UNSAFE so it cannot be enabled unread) | core:PrivacyProfile.java:46 | 0.1.0 | none |
 | `GeneralizationRule.Kind` | `NUMERIC_BAND`, `DATE_TRUNCATION` | `type:` of a profile generalisation rule (`privacy-profiles-default.yaml:49`) | core:GeneralizationRule.java:28 | 0.1.0 | none |
 | `GeneralizationRule.Precision` | `YEAR`, `MONTH` | `precision:` of a date-truncation rule | core:GeneralizationRule.java:35 | 0.1.0 | none |
-| `ConsistencyFinding.Kind` | `INCONSISTENT`, `FORMATTING_ONLY`, `ABBREVIATION`, `MISSING_IN_SOME_SOURCES`, `SUSPECTED_INSTRUCTION_CONTENT`, `CONSISTENT` | `kind` of every finding (section 1.4) | core:ConsistencyFinding.java:46 | 0.1.0 | `ConsistencyFinding.Kind` is documented in docs/tools.md |
+| `ConsistencyFinding.Kind` | `INCONSISTENT`, `FORMATTING_ONLY`, `ABBREVIATION`, `MISSING_IN_SOME_SOURCES`, `PARTIAL_OVERLAP` (0.9.0, task 378, OD-378-1), `SUSPECTED_INSTRUCTION_CONTENT`, `CONSISTENT` | `kind` of every finding (section 1.4) | core:ConsistencyFinding.java:46 | 0.1.0 | `ConsistencyFinding.Kind` is documented in docs/tools.md |
 | `SourceOutcome.Status` | `ANSWERED`, `NO_DATA`, `TIMED_OUT`, `FAILED`, `CIRCUIT_OPEN`, `SKIPPED_OVER_LIMIT`, `REFUSED` | `status` of every per-source result (section 2) | orchestration:SourceOutcome.java:19 | 0.1.0 | `SourceStatusCodesTest` |
 | `Metric` | `MCP_REQUESTS`, `MCP_DENIED`, `PRIVACY_TRANSFORMATIONS`, `PRIVACY_VALIDATION_FAILURES`, `IDENTITY_CACHE_HIT`, `IDENTITY_CACHE_MISS`, `SOURCE_LATENCY`, `SOURCE_ERRORS`, `IDENTITY_COLLISION`, `PRIVACY_FAILCLOSED`, `PRIVACY_SOURCE_WITHHELD`, `REIDENTIFICATION`, `APPROVAL_RELEASE_SKIPPED`, `APPROVAL_DECISION_AUDIT_UNAVAILABLE`, `APPROVAL_DECISION_UNCONFIRMED`, `AUDIT_RETENTION_CHAIN_UNVERIFIED`, `AUDIT_RETENTION_ANCHOR_FAILED`, `AUDIT_RETENTION_DELETE_FAILED`, `AUDIT_RETENTION_FAILED` | metric names (section 5) | core:Metric.java:10 | 0.4.0 | `PrivacyMetricsTest` |
 | `AuditCheckpoint.Kind` | `BOOT`, `PERIODIC`, `SHUTDOWN`, `RETENTION_ANCHOR`, `CRASH_LINE_ACCEPTED` | `kind` of a checkpoint line (section 4.4) | core:AuditCheckpoint.java:42 | 0.4.0 (`CRASH_LINE_ACCEPTED`: 0.8) | not pinned |

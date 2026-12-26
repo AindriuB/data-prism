@@ -20,6 +20,11 @@ public class SecurityPolicyProperties {
     /** Map of role name to the capabilities it holds. At least one role is required. */
     private Map<String, List<String>> roles = new LinkedHashMap<>();
     /**
+     * Map of role name to the source patterns it may use: a source name, a prefix ending in one {@code *}, or
+     * {@code *}. Not enforced yet.
+     */
+    private Map<String, List<String>> roleSources = new LinkedHashMap<>();
+    /**
      * Set to {@code token-trusted} to trust the case claim in the token without assignment checks (development
      * only; startup logs a warning). Unset, the application must supply a CaseAuthorizer bean or startup is refused.
      * Setting it together with a CaseAuthorizer bean is refused.
@@ -51,6 +56,14 @@ public class SecurityPolicyProperties {
 
     public void setRoles(Map<String, List<String>> v) {
         roles = v;
+    }
+
+    public Map<String, List<String>> getRoleSources() {
+        return roleSources;
+    }
+
+    public void setRoleSources(Map<String, List<String>> v) {
+        roleSources = v;
     }
 
     public String getCaseAuthorisation() {

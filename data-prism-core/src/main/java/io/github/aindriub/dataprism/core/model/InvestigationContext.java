@@ -19,9 +19,10 @@ import java.util.Set;
  * audited, not read.
  *
  * @param capabilities what this caller may do, from {@link Capability}
+ * @param sources      the sources the called tool may use for this caller
  */
 public record InvestigationContext(
-        String principalId, String clientId, String caseId, Set<String> capabilities) {
+        String principalId, String clientId, String caseId, Set<String> capabilities, SourceGrant sources) {
 
     public InvestigationContext {
         requireNonBlank(principalId, "principalId");
@@ -29,6 +30,12 @@ public record InvestigationContext(
         requireNonBlank(caseId, "caseId");
         Objects.requireNonNull(capabilities, "capabilities");
         capabilities = Set.copyOf(capabilities);
+        Objects.requireNonNull(sources, "sources");
+    }
+
+    /** A context that permits no source. */
+    public InvestigationContext(String principalId, String clientId, String caseId, Set<String> capabilities) {
+        this(principalId, clientId, caseId, capabilities, SourceGrant.none());
     }
 
     private static void requireNonBlank(String value, String name) {

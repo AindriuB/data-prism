@@ -1,11 +1,13 @@
 package io.github.aindriub.dataprism.security;
 
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AuthorizationDecisionTest {
@@ -24,5 +26,15 @@ class AuthorizationDecisionTest {
         assertThatThrownBy(() -> new AuthorizationDecision(
                 true, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), "TOOL_NOT_PERMITTED"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("a denied decision holds the empty grant and cannot be built with another")
+    void deniedDecisionRejectsGrant() {
+        assertThat(AuthorizationDecision.denied("TOOL_NOT_PERMITTED").sources()).isEqualTo(SourceGrant.none());
+        assertThatThrownBy(() -> new AuthorizationDecision(
+                false, null, null, Set.of(), "TOOL_NOT_PERMITTED", SourceGrant.of(Set.of("crm"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("source grant");
     }
 }

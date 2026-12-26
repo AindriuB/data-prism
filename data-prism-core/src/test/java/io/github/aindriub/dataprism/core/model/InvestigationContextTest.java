@@ -60,4 +60,13 @@ class InvestigationContextTest {
         assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "case-1", null))
                 .isInstanceOf(NullPointerException.class);
     }
+
+    @Test
+    @DisplayName("a context built without a grant permits no source, and a null grant is rejected")
+    void grantDefaultsToNothingAndIsNeverNull() {
+        assertThat(new InvestigationContext("principal-1", "client-1", "case-1", Set.of()).sources())
+                .isEqualTo(SourceGrant.none());
+        assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "case-1", Set.of(), null))
+                .isInstanceOf(NullPointerException.class);
+    }
 }

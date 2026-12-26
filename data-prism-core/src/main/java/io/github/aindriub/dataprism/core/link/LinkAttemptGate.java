@@ -115,17 +115,9 @@ public final class LinkAttemptGate {
         }
         AttemptSubject subject = found.get();
 
-        LinkAttemptLimiter.LockState lock;
-        try {
-            lock = limiter.lockState(subject);
-        } catch (RuntimeException failure) {
-            return new Exhausted(ExhaustedCause.LIMITER_UNAVAILABLE);
-        }
-        if (lock == LinkAttemptLimiter.LockState.LOCKED) {
-            return new Exhausted(ExhaustedCause.LOCKED);
-        }
-        if (lock != LinkAttemptLimiter.LockState.UNLOCKED) {
-            return new Exhausted(ExhaustedCause.LIMITER_UNAVAILABLE);
+        Exhausted refusal = lockedOrUnavailable(subject);
+        if (refusal != null) {
+            return refusal;
         }
 
         LinkOpenResult result;
@@ -159,6 +151,35 @@ public final class LinkAttemptGate {
             case CEILING -> new Exhausted(ExhaustedCause.CEILING);
             case UNAVAILABLE -> new Exhausted(ExhaustedCause.LIMITER_UNAVAILABLE);
         };
+    }
+
+    /**
+     * The lock check alone, for a caller that must know before it looks at any link: empty when not locked,
+     * otherwise the refusal {@link #open} would give. Records no failure and opens nothing.
+     */
+    public Optional<Refusal> lockRefusal(LinkBinding binding) {
+        Optional<AttemptSubject> found = AttemptSubject.of(binding);
+        if (found.isEmpty()) {
+            return Optional.of(new Invalid(LinkReason.MALFORMED));
+        }
+        return Optional.ofNullable(lockedOrUnavailable(found.get()));
+    }
+
+    /** The refusal for a principal that may not proceed, or {@code null} when the limiter says unlocked. */
+    private Exhausted lockedOrUnavailable(AttemptSubject subject) {
+        LinkAttemptLimiter.LockState lock;
+        try {
+            lock = limiter.lockState(subject);
+        } catch (RuntimeException failure) {
+            return new Exhausted(ExhaustedCause.LIMITER_UNAVAILABLE);
+        }
+        if (lock == LinkAttemptLimiter.LockState.LOCKED) {
+            return new Exhausted(ExhaustedCause.LOCKED);
+        }
+        if (lock != LinkAttemptLimiter.LockState.UNLOCKED) {
+            return new Exhausted(ExhaustedCause.LIMITER_UNAVAILABLE);
+        }
+        return null;
     }
 
     @Override
