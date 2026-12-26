@@ -64,15 +64,15 @@ public final class ComparableValues {
     }
 
     /**
-     * The root fields that belong to the record's own subject, without those whose value the walk descends into.
-     * The tree is read only where a field names a sibling or has a type the walk descends into.
+     * The root fields that belong to the record's own subject. One whose type the walk descends into, as an
+     * object or a list element, is among them only where this record holds a compared leaf in it and no object.
+     * The tree is read only where a field names a sibling or has such a type.
      */
     public static List<FieldMetadata> ownRootFields(Supplier<JsonNode> tree, Class<?> type,
                                                     FieldMetadataResolver resolver, Optional<String> subject) {
         List<FieldMetadata> fields = resolver.resolve(type);
         Walk types = new Walk(resolver, null, new ArrayList<>());
-        if (fields.stream().allMatch(md -> md.subjectField().isEmpty()
-                && types.nested(md, 0) == null && types.nested(md, 1) == null)) {
+        if (fields.stream().allMatch(md -> md.subjectField().isEmpty() && !types.descends(md))) {
             return fields;
         }
         JsonNode root = tree.get();
@@ -80,7 +80,8 @@ public final class ComparableValues {
         Map<String, FieldMetadata> byName = byName(fields);
         return fields.stream()
                 .filter(md -> md.subjectField().isEmpty() || walk.namesSubject(root, byName, md.subjectField()))
-                .filter(md -> !walk.descendsInto(root.get(md.fieldName()), md))
+                .filter(md -> !walk.descends(md)
+                        || holdsLeaf(root.get(md.fieldName())) && !holdsObject(root.get(md.fieldName())))
                 .toList();
     }
 
@@ -155,22 +156,9 @@ public final class ComparableValues {
             return nested != null && resolver.descendable(nested) ? nested : null;
         }
 
-        /** Whether a root field's value is an object, or a list with one, that the walk descends into. */
-        private boolean descendsInto(JsonNode value, FieldMetadata md) {
-            if (value == null) {
-                return false;
-            }
-            if (value.isObject()) {
-                return nested(md, 0) != null;
-            }
-            if (value.isArray()) {
-                for (JsonNode element : value) {
-                    if (element.isObject() && nested(md, 1) != null) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+        /** Whether the walk descends into this field's type, as an object or as a list element. */
+        private boolean descends(FieldMetadata md) {
+            return nested(md, 0) != null || nested(md, 1) != null;
         }
 
         private boolean belongs(JsonNode node, Class<?> type, boolean inherited) {
@@ -203,6 +191,23 @@ public final class ComparableValues {
                 out.add(new Value(path, md.namespace(), text, compared ? form : null));
             }
         }
+    }
+
+    /** A text that is not blank, a number or a boolean, itself or in a list. */
+    private static boolean holdsLeaf(JsonNode value) {
+        if (value == null) {
+            return false;
+        }
+        if (value.isArray()) {
+            return value.valueStream().anyMatch(ComparableValues::holdsLeaf);
+        }
+        return value.isString() ? !value.asString().isBlank() : value.isNumber() || value.isBoolean();
+    }
+
+    /** An object, itself or anywhere in a list. */
+    private static boolean holdsObject(JsonNode value) {
+        return value != null
+                && (value.isObject() || value.isArray() && value.valueStream().anyMatch(ComparableValues::holdsObject));
     }
 
     private static String number(JsonNode value) {

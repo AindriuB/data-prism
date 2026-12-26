@@ -330,6 +330,30 @@ class ComparableValuesTest {
         assertThat(fields).extracting(FieldMetadata::fieldName).containsExactly("id", "names");
     }
 
+    private static List<String> householdFields(String body) {
+        return ComparableValues.ownRootFields(() -> json(body), Household.class, RESOLVER, Optional.empty())
+                .stream().map(FieldMetadata::fieldName).toList();
+    }
+
+    // Another source may hold an object under the name, and identity is looked up by name alone.
+    @Test
+    void aDescendableRootFieldThatHoldsNoLeafHereIsNotOneOfThem() {
+        assertThat(householdFields("{'id':'C-1','guarantor':null,'home':null,'previous':null}"))
+                .containsExactly("id", "names");
+        assertThat(householdFields("{'id':'C-1'}")).containsExactly("id", "names");
+        assertThat(householdFields("{'id':'C-1','previous':[]}")).containsExactly("id", "names");
+        assertThat(householdFields("{'id':'C-1','home':' ','previous':[null,[],[[{'street':'Two Way'}]]]}"))
+                .containsExactly("id", "names");
+        assertThat(householdFields("{'id':'C-1','previous':['Two Way',{'street':'Far Road'}]}"))
+                .containsExactly("id", "names");
+    }
+
+    @Test
+    void aDescendableRootFieldHeldAsALeafIsOneOfThem() {
+        assertThat(householdFields("{'id':'C-1','guarantor':'Bea','home':7,'previous':[null,['Two Way']]}"))
+                .containsExactly("id", "guarantor", "home", "previous", "names");
+    }
+
     @Test
     void aValueIsNeverPrinted() {
         assertThat(read(Customer.class, "{'names':['Ann Quill']}").toString()).doesNotContain("Quill");
