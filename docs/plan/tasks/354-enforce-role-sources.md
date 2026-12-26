@@ -1,0 +1,114 @@
+# 354 — Deny a source that no role pattern grants, and refuse a policy without patterns at startup
+
+**Repo:** .
+**Release:** 0.9.0
+**Depends on:** 351, 352, 353, 355
+**Owns:**
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/InvestigationContext.java
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/model/InvestigationContextTest.java
+- data-prism-security/src/main/java/io/github/aindriub/dataprism/security/SecurityPolicy.java
+- data-prism-security/src/main/java/io/github/aindriub/dataprism/security/AuthorizationDecision.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/SecurityPolicyTest.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/AuthorizationDecisionTest.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceLabels.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceSelection.java
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceVisibility.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/LabelsAndTargetingTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/SourceCatalogTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/SourceGrantEnforcementTest.java
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/CatalogWiring.java
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/SecurityPolicyProperties.java
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/validation/DataPrismPropertiesValidator.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/RoleSourcesConfigurationTest.java
+- data-prism-spring-boot-autoconfigure/src/test/resources/bean-inventory/**
+- data-prism-architecture/src/test/resources/freeze/codes.txt
+- data-prism-architecture/src/test/resources/freeze/spi-signatures.txt
+- docs/configuration.md
+- docs/plan/design/catalog.md
+- docs/plan/design/contract-register.md
+
+## Goal
+350 to 353 carry a grant with every call and give every fixture one. Now apply it: a caller may use a source through a tool only if one role it holds grants both. A 0.8 policy taken over unchanged must refuse to start instead of answering empty. The surface freezes at 0.9.0, so this lands before it.
+
+## Context
+Line numbers are at 8427d32d.
+- docs/plan/specs/2026-12-25-per-source-authorisation.md sections 3 to 7. Decided: OD-SA-1 (a), D-RM-11 (a), catalog OD-C4 (a), OD-C5.
+- `SourceLabels.forRequest` (:95) is the only place that evaluates the predicate (:110). The context orchestrator, `follow` and the catalog queries all call it, so no tool class changes.
+- `SourceSelection.unselected` (:80) returns an empty set when nothing serves the type; the call then ends as `NO_SOURCE_DATA`. A refusal with an audit reason already reaches the `catalog` key (`DefaultContextOrchestrator` :253).
+- The validator's role checks are in `validatePolicy` (:841). Plain Java and an application `SecurityPolicy` bean pass only through the record's constructor.
+- The rows that need the catalog belong in `CatalogWiring.dataPrismCatalogSignals`, which builds the catalog on a lazy start too and lets a refusal stop it. No bean is added.
+- `CatalogWiring.refuseCompeting` refuses an application bean of a type. For `SourceVisibility` there is no bean of our own to except. Each such check adds a `dataPrismCompetitionCheck.<type>` line to the files in `bean-inventory/`.
+- `RefusalGuideCoverageTest` wants a hint and an index row for each startup code.
+
+## Contract: startup
+| Condition | Result |
+|---|---|
+| a role with a capability other than `EXPOSE_SOURCE_NAMES` has no pattern, or an empty list | `MISSING_ROLE_SOURCES`; the text names the role and says that `"*"` keeps the 0.8 behaviour |
+| `role-sources` names a role that `roles` lacks, or one with only `EXPOSE_SOURCE_NAMES` | `INVALID_SOURCE_ROLE` |
+| a pattern outside the grammar | `INVALID_SOURCE_PATTERN` |
+| a full name that is not registered (Spring only) | `UNKNOWN_SOURCE_PATTERN` |
+| a prefix that matches no registered source (Spring only) | starts, one WARN |
+| a registered source that no pattern matches (Spring only) | starts, one WARN that lists the names |
+
+The first three are thrown by `SecurityPolicy` as `StartupRefusalException`, and before that by the validator, after its role checks, as `DataPrismConfigurationException`. The Spring-only rows read the effective `SecurityPolicy` bean.
+
+## Contract: calls
+| Case | Client | Audit |
+|---|---|---|
+| a targeted or described source not permitted | `SOURCE_NOT_AVAILABLE` | `catalog=REFUSED:CATALOG_SOURCE_NOT_PERMITTED` |
+| `follow` to a source not permitted | `LINK_INVALID` | `link=REFUSED:LINK_TARGET_NOT_PERMITTED`, not counted by the limiter |
+| `list_sources`, no permitted source | an empty list | `ALLOW` |
+| untargeted, no permitted source serves the type | `SOURCE_NOT_AVAILABLE` | `catalog=REFUSED:CATALOG_NO_PERMITTED_SOURCE` |
+| a permitted source serves the type and has no record | `NO_SOURCE_DATA` | unchanged |
+
+## Acceptance
+- [ ] AC1 The two-role case of section 3: role A holds `GET_ENTITY_CONTEXT` on `public-*`, role B `LIST_SOURCES` on `hr-*`. The caller cannot read an `hr-*` source, targeted or not, and `list_sources` shows no `public-*` source.
+- [ ] AC2 `SourceLabels` needs the grant and `SourceVisibility.permitted`. A predicate that permits all widens no grant, and one that denies still narrows it. The empty grant permits no source.
+- [ ] AC3 The constructors without a grant are gone from the three types.
+- [ ] AC4 Each row of the startup table has a Spring test that asserts the exact code or the one WARN; the first three rows also have a plain Java one. The 0.8 policy unchanged is one of them. No text shows a pattern that is outside the grammar.
+- [ ] AC5 Each row of the call table has a test for each tool it names: `get_entity_context` and `compare_entity_sources`, `describe_source`, `follow`, `list_sources`. The untargeted refusal is the same whether a hidden source serves the type or none does.
+- [ ] AC6 For a caller whose roles grant different sources to `list_sources` and `get_entity_context`, each tool uses its own. A link to a source that `follow` may not use is refused.
+- [ ] AC7 A `follow` link and a `list_sources` page link issued before a policy narrows are refused as `LINK_INVALID` after it.
+- [ ] AC8 `EXPOSE_SOURCE_NAMES` from one role shows real names for the sources that another grants, and for no other source.
+- [ ] AC9 An application `SourceVisibility` bean refuses startup with `FORBIDDEN_PRIVACY_OVERRIDE`.
+- [ ] AC10 With the refusal in place `docker/smoke/java-runtime-smoke.sh` passes, and the quickstart built from source and the three-member soak overlay start and answer one call.
+- [ ] AC11 `codes.txt` gains the four startup codes and `CATALOG_NO_PERMITTED_SOURCE`, and nothing else. `spi-signatures.txt` loses the two old constructors. The bean inventory gains only the check of AC9.
+- [ ] AC12 `docs/configuration.md` has the hint rows, a section on the pattern forms (quotes for `"*"`; a later source is granted if a pattern matches it) and patterns in its worked example. `design/catalog.md` (:215, :534) says that the grant is the called tool's. The register has the new names, and row 1 of its section 6.5 is closed.
+- [ ] AC13 In a scratch copy each mutation fails a named test: the grant ignored in `SourceLabels`; sources joined across roles; `NO_SOURCE_DATA` for the untargeted row; the check left out of `SecurityPolicy`.
+- [ ] AC14 `./mvnw -B verify` passes.
+
+## Checks
+The counts for existing classes start from their test methods at 8427d32d, or from the task that adds the class.
+- `enforcement` test — AC1, AC5, AC6, AC7, AC8
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-mcp -am test -Dtest=SourceGrantEnforcementTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-mcp/target/surefire-reports/TEST-*SourceGrantEnforcementTest.xml`
+  min-passing: 14  max-skipped: 0
+- `labels` test — AC2
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=LabelsAndTargetingTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-orchestration/target/surefire-reports/TEST-*LabelsAndTargetingTest.xml`
+  min-passing: 17  max-skipped: 0
+- `policy` test — AC3, AC4
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-security -am test -Dtest=SecurityPolicyTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-security/target/surefire-reports/TEST-*SecurityPolicyTest.xml`
+  min-passing: 26  max-skipped: 0
+- `startup` test — AC4, AC9
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-spring-boot-autoconfigure -am test -Dtest=RoleSourcesConfigurationTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-spring-boot-autoconfigure/target/surefire-reports/TEST-*RoleSourcesConfigurationTest.xml`
+  min-passing: 14  max-skipped: 0
+- `smoke` command — AC10
+  run: `docker/smoke/java-runtime-smoke.sh`
+- `pages` read — AC10, AC11, AC12, AC13
+  how: the Outcome gives the command and the first answer of the quickstart and the soak overlay, and the failing test of each mutation; the lists and pages hold what the criteria name.
+- `verify` command — AC14
+  run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
+
+## Running tests
+- Put a hard memory limit on every Maven run, as the commands above do: `systemd-run --user --scope -q -p MemoryMax=<n>G -p MemorySwapMax=0`. One Maven process at a time.
+- Do not run `mvn install`. Never read `~/.m2/settings.xml`, `~/.m2/settings-security.xml`, `~/.gnupg` or any other credential file. Never use a keychain.
+- Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
+- Containers: a project name and an image tag of your own (`docker compose -p`, `QUICKSTART_IMAGE_TAG`), and stop only what you started. The images build with `load-test/soak/build-images.sh` and `compose.build.yaml`.
+
+## Out of scope
+- `docs/tools.md`, the migration notes, the changelog and `server.json`: 358. The tools of 339 to 344.
+- A fixture that 351 to 353 missed may get its pattern here, and nothing else; the Outcome names it.
