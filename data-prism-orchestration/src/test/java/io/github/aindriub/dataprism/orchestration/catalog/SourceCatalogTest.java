@@ -10,6 +10,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.model.StrictYaml;
 import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
@@ -424,7 +425,7 @@ class SourceCatalogTest {
     @Test
     @DisplayName("SourceVisibility.allowAll permits every source to every caller")
     void allowAll() {
-        InvestigationContext caller = new InvestigationContext("p", "c", "case", Set.of());
+        InvestigationContext caller = new InvestigationContext("p", "c", "case", Set.of(), SourceGrant.of(Set.of("*")));
         SourceVisibility visibility = SourceVisibility.allowAll();
         assertThat(visibility.permitted(caller, "alpha")).isTrue();
         assertThat(visibility.permitted(caller, "anything-else")).isTrue();

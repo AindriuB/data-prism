@@ -141,7 +141,8 @@ class DenialAuditUnavailableToolTest {
     private McpSchema.CallToolResult call(String tool, String path) {
         boolean noCapability = path.equals("authorisation");
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator",
-                noCapability ? Set.<String>of() : Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                noCapability ? Set.<String>of() : Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                noCapability ? Map.of() : Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         Set<String> purposes = path.equals("scope") ? Set.of("other") : Set.of("demonstration");
         ScopeResolver scopes = new ScopeResolver(

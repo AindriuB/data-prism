@@ -24,6 +24,7 @@ import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver;
@@ -127,7 +128,7 @@ class ConfiguredJsonSourceEndToEndTest {
     }
 
     private static InvestigationContext caller() {
-        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of());
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
     }
 
     private ConfiguredJsonSource configuredSource(String path) {

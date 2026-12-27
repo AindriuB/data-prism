@@ -19,6 +19,7 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.EntityCorrelationService.SourceRecord;
@@ -172,7 +173,8 @@ class RequestedIdCorrelationTest {
                 OrchestrationOptions.defaults());
         return orchestrator.buildContext(
                 ContextRequest.comparison("CUSTOMER", "CAN-1", Set.of(), "compare_entity_sources"), CONTEXT,
-                new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of()));
+                new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                        SourceGrant.of(Set.of("*"))));
     }
 
     @SuppressWarnings("unchecked")

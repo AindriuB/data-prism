@@ -128,7 +128,7 @@ class CompareEntitySourcesToolTest {
     }
 
     private static SecurityPolicy policyGranting(String role, Set<String> capabilities) {
-        return new SecurityPolicy(Set.of("demonstration"), Map.of(role, capabilities));
+        return new SecurityPolicy(Set.of("demonstration"), Map.of(role, capabilities), Map.of(role, Set.of("*")));
     }
 
     private static AuthorizationService authorizationService(SecurityPolicy policy) {
