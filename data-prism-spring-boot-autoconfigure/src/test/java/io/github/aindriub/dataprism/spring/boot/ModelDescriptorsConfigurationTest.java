@@ -206,6 +206,7 @@ class ModelDescriptorsConfigurationTest {
                 "dataprism.security-policy.client-allowlist=unrestricted",
                 "dataprism.security-policy.purposes[0]=investigation",
                 "dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                "dataprism.security-policy.role-sources.investigator[0]=*",
                 "dataprism.privacy.profile=DEFAULT", "dataprism.privacy.scope-lifetime=8h",
                 "dataprism.privacy.hmac-key.key-id=v1",
                 "dataprism.privacy.hmac-key.environment-variable=DATAPRISM_HMAC_KEY_REF",
