@@ -67,7 +67,8 @@ public final class NamespaceCorrelationService implements EntityCorrelationServi
                     view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record())),
                     view.<Class<?>>map(RecordView::type).orElseGet(() -> source.record().getClass()),
                     view.map(RecordView::resolver).orElse(resolver),
-                    view.flatMap(RecordView::subject));
+                    view.flatMap(RecordView::subject),
+                    source.requestedId());
 
             Set<String> flagged = new HashSet<>();
             for (ComparableValues.Value value : values) {

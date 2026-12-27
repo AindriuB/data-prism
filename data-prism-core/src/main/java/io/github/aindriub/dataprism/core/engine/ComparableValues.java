@@ -48,16 +48,17 @@ public final class ComparableValues {
     }
 
     /**
-     * @param tree    the raw record
-     * @param type    the type its root fields are read with
-     * @param subject the record's subject where an engine states it; otherwise the root's own
-     *                {@code internalIdentifier()} value is used
+     * @param tree        the raw record
+     * @param type        the type its root fields are read with
+     * @param subject     the record's subject where an engine states it; otherwise the root's own
+     *                    {@code internalIdentifier()} value is used
+     * @param requestedId the id the source was asked for, which is the record's own too; ids are matched as text
      */
     public static List<Value> of(JsonNode tree, Class<?> type, FieldMetadataResolver resolver,
-                                 Optional<String> subject) {
+                                 Optional<String> subject, Optional<String> requestedId) {
         List<Value> out = new ArrayList<>();
         if (tree.isObject()) {
-            Walk walk = new Walk(resolver, subjectOf(tree, type, resolver, subject), out);
+            Walk walk = new Walk(resolver, subjectOf(tree, type, resolver, subject), asked(requestedId), out);
             walk.object(tree, type, "", 0, true);
         }
         return out;
@@ -69,14 +70,16 @@ public final class ComparableValues {
      * The tree is read only where a field names a sibling or has such a type.
      */
     public static List<FieldMetadata> ownRootFields(Supplier<JsonNode> tree, Class<?> type,
-                                                    FieldMetadataResolver resolver, Optional<String> subject) {
+                                                    FieldMetadataResolver resolver, Optional<String> subject,
+                                                    Optional<String> requestedId) {
         List<FieldMetadata> fields = resolver.resolve(type);
-        Walk types = new Walk(resolver, null, new ArrayList<>());
+        Walk types = new Walk(resolver, null, null, new ArrayList<>());
         if (fields.stream().allMatch(md -> md.subjectField().isEmpty() && !types.descends(md))) {
             return fields;
         }
         JsonNode root = tree.get();
-        Walk walk = new Walk(resolver, subjectOf(root, type, resolver, subject), new ArrayList<>());
+        Walk walk = new Walk(resolver, subjectOf(root, type, resolver, subject), asked(requestedId),
+                new ArrayList<>());
         Map<String, FieldMetadata> byName = byName(fields);
         return fields.stream()
                 .filter(md -> md.subjectField().isEmpty() || walk.namesSubject(root, byName, md.subjectField()))
@@ -94,6 +97,10 @@ public final class ComparableValues {
         return subject == null || subject.isBlank() ? null : subject;
     }
 
+    private static String asked(Optional<String> requestedId) {
+        return requestedId.filter(id -> !id.isBlank()).orElse(null);
+    }
+
     /** The text the scrubber reads a subject as; null for anything that is not a scalar. */
     private static String scalar(JsonNode node) {
         return node != null && (node.isString() || node.isNumber() || node.isBoolean()) ? node.asString() : null;
@@ -105,10 +112,10 @@ public final class ComparableValues {
     }
 
     /**
-     * {@code own} means the position belongs to the record's subject. It is inherited, and set again by an
-     * object's own identifier and by a field's {@code subjectField}.
+     * {@code own} means the position belongs to the record's subject or to the id asked for. It is inherited, and
+     * set again by an object's own identifier and by a field's {@code subjectField}.
      */
-    private record Walk(FieldMetadataResolver resolver, String subject, List<Value> out) {
+    private record Walk(FieldMetadataResolver resolver, String subject, String requested, List<Value> out) {
 
         private void object(JsonNode node, Class<?> type, String prefix, int depth, boolean own) {
             if (depth > SourceValues.MAX_DEPTH) {
@@ -127,7 +134,11 @@ public final class ComparableValues {
         }
 
         private boolean namesSubject(JsonNode node, Map<String, FieldMetadata> siblings, String field) {
-            return subject != null && siblings.containsKey(field) && subject.equals(scalar(node.get(field)));
+            return siblings.containsKey(field) && isOwn(scalar(node.get(field)));
+        }
+
+        private boolean isOwn(String id) {
+            return id != null && (id.equals(subject) || id.equals(requested));
         }
 
         /** @param arrays how many arrays deep the value sits under its field */
@@ -167,7 +178,7 @@ public final class ComparableValues {
             if (id == null || id.isNull()) {
                 return inherited;
             }
-            return subject != null && subject.equals(scalar(id));
+            return isOwn(scalar(id));
         }
 
         private void leaf(JsonNode value, FieldMetadata md, String path, boolean own) {

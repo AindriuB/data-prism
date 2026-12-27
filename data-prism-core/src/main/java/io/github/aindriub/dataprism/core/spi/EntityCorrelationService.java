@@ -29,16 +29,29 @@ public interface EntityCorrelationService {
 
     /**
      * One source's raw record, before scrubbing. A reader uses {@code view} when there is one, and the record's
-     * class otherwise.
+     * class otherwise. {@code requestedId} is the raw id the source was asked for, empty where the caller does not
+     * say: it never belongs in a finding, a log line or an exception.
      */
-    record SourceRecord(String sourceName, Object record, Optional<RecordView> view) {
+    record SourceRecord(String sourceName, Object record, Optional<RecordView> view,
+                        Optional<String> requestedId) {
 
         public SourceRecord {
             Objects.requireNonNull(view, "view");
+            requestedId = Objects.requireNonNull(requestedId, "requestedId").filter(id -> !id.isBlank());
+        }
+
+        public SourceRecord(String sourceName, Object record, Optional<RecordView> view) {
+            this(sourceName, record, view, Optional.empty());
         }
 
         public SourceRecord(String sourceName, Object record) {
             this(sourceName, record, Optional.empty());
+        }
+
+        /** Holds neither the requested id nor the record, which are raw. */
+        @Override
+        public final String toString() {
+            return "SourceRecord[sourceName=" + sourceName + "]";
         }
     }
 }

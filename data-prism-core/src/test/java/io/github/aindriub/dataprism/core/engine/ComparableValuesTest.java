@@ -127,7 +127,7 @@ class ComparableValuesTest {
     }
 
     private static List<ComparableValues.Value> read(Class<?> type, String body) {
-        return ComparableValues.of(json(body), type, RESOLVER, Optional.empty());
+        return ComparableValues.of(json(body), type, RESOLVER, Optional.empty(), Optional.empty());
     }
 
     /** The compared values as {@code path=value}. */
@@ -212,7 +212,7 @@ class ComparableValuesTest {
     @Test
     void theViewsSubjectIsTheRecordsSubject() {
         var values = ComparableValues.of(json("{'guarantor':{'id':'ACC-7','name':'Ann'},'name':'Ann'}"),
-                Anonymous.class, RESOLVER, Optional.of("ACC-7"));
+                Anonymous.class, RESOLVER, Optional.of("ACC-7"), Optional.empty());
 
         assertThat(compared(values)).containsExactly("name=Ann", "guarantor.name=Ann");
     }
@@ -241,7 +241,7 @@ class ComparableValuesTest {
             arrays.insert(0, '[').append(']');
         }
 
-        var values = ComparableValues.of(root, Chain.class, RESOLVER, Optional.empty());
+        var values = ComparableValues.of(root, Chain.class, RESOLVER, Optional.empty(), Optional.empty());
 
         // The engine scrubs depth 0 to 16 and refuses the next.
         assertThat(values).hasSize(17);
@@ -250,7 +250,7 @@ class ComparableValuesTest {
 
     @Test
     void aTreeOrValueOfTheWrongShapeIsSkippedWithoutAnError() {
-        assertThat(ComparableValues.of(StringNode.valueOf("x"), Customer.class, RESOLVER, Optional.empty()))
+        assertThat(ComparableValues.of(StringNode.valueOf("x"), Customer.class, RESOLVER, Optional.empty(), Optional.empty()))
                 .isEmpty();
         assertThat(compared(read(Customer.class, "{'id':{'a':1},'address':'flat','names':{'a':'b'},"
                 + "'guarantor':{'id':['G'],'name':'Bea'}}"))).isEmpty();
@@ -259,7 +259,7 @@ class ComparableValuesTest {
     private static String number(JsonNode value) {
         ObjectNode body = JsonMapper.shared().createObjectNode();
         body.set("amount", value);
-        var values = ComparableValues.of(body, Figure.class, RESOLVER, Optional.empty());
+        var values = ComparableValues.of(body, Figure.class, RESOLVER, Optional.empty(), Optional.empty());
         return values.isEmpty() ? null : values.get(0).compared();
     }
 
@@ -309,11 +309,33 @@ class ComparableValuesTest {
                 .isEqualTo("1E2147483650");
     }
 
+    // OD-378-4: the id the source was asked for is the record's own too.
+    @Test
+    void theRequestedIdIsTheRecordsOwnSubjectForASiblingANestedObjectAndARecordWithNone() {
+        var loan = "{'customerId':'APP-7','guarantorId':'C-1','guarantorName':'Ann'}";
+        var other = "{'customerId':'APP-7','guarantorId':'G-9','guarantorName':'Bea'}";
+        var nested = "{'id':'APP-7','guarantor':{'id':'C-1','name':'Ann'}}";
+        var anonymous = "{'guarantor':{'id':'C-1','name':'Ann'}}";
+
+        assertThat(compared(read(Loan.class, loan, "C-1"))).containsExactly("guarantorName=Ann");
+        assertThat(compared(read(Loan.class, other, "C-1"))).isEmpty();
+        assertThat(compared(read(Customer.class, nested, "C-1"))).containsExactly("guarantor.name=Ann");
+        assertThat(compared(read(Anonymous.class, anonymous, "C-1"))).containsExactly("guarantor.name=Ann");
+        assertThat(ComparableValues.ownRootFields(() -> json(loan), Loan.class, RESOLVER, Optional.empty(),
+                Optional.of("C-1"))).extracting(FieldMetadata::fieldName).contains("guarantorName");
+        // A blank id is none, so it matches no blank sibling.
+        assertThat(compared(read(Loan.class, "{'guarantorId':' ','guarantorName':'Bea'}", " "))).isEmpty();
+    }
+
+    private static List<ComparableValues.Value> read(Class<?> type, String body, String requestedId) {
+        return ComparableValues.of(json(body), type, RESOLVER, Optional.empty(), Optional.of(requestedId));
+    }
+
     @Test
     void theRootFieldsOfTheRecordsOwnSubject() {
         var fields = ComparableValues.ownRootFields(
                 () -> json("{'customerId':'C-1','guarantorId':'G-9','holder':'Ann','guarantorName':'Bea'}"),
-                Loan.class, RESOLVER, Optional.empty());
+                Loan.class, RESOLVER, Optional.empty(), Optional.empty());
 
         assertThat(fields).extracting(FieldMetadata::fieldName)
                 .containsExactly("customerId", "guarantorId", "holder");
@@ -325,13 +347,13 @@ class ComparableValuesTest {
                 () -> json("""
                         {'id':'C-1','guarantor':{'id':'G-9','name':'Bea'},'home':{'street':'One Way'},
                          'previous':[{'street':'Two Way'}],'names':['Ann','Annie']}"""),
-                Household.class, RESOLVER, Optional.empty());
+                Household.class, RESOLVER, Optional.empty(), Optional.empty());
 
         assertThat(fields).extracting(FieldMetadata::fieldName).containsExactly("id", "names");
     }
 
     private static List<String> householdFields(String body) {
-        return ComparableValues.ownRootFields(() -> json(body), Household.class, RESOLVER, Optional.empty())
+        return ComparableValues.ownRootFields(() -> json(body), Household.class, RESOLVER, Optional.empty(), Optional.empty())
                 .stream().map(FieldMetadata::fieldName).toList();
     }
 

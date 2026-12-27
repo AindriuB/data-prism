@@ -470,6 +470,14 @@ values, such as a guarantor's name, are left out where the model says so, by
 check reads every text, whoever it belongs to, and reports one finding per
 source and field path.
 
+The id a source was asked for counts as the record's own subject too. A value is
+compared where its `subject=` field, or the `@InternalIdentifier` of its nested
+object, holds that id, even if the record has an identifier of its own, as a
+loan does for its applicant. It is the id the source was asked for, which is not
+the call's `subjectId` where the identity resolver gives that source another
+key. An id is matched as text, so a record that names the person by another of
+their ids is still left out.
+
 Text, numbers and booleans are compared. A number is compared by its value, as
 plain digits with no exponent and no trailing zeros after the decimal point:
 1200, 1200.00 and 1.2E+3 are one value. A text is compared as it is written, so

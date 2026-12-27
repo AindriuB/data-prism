@@ -257,11 +257,13 @@ core.spi.EntityCorrelationService | method | public abstract java.util.List<core
 core.spi.EntityCorrelationService | type | public abstract interface core.spi.EntityCorrelationService
 core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object)
 core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object,java.util.Optional<core.spi.RecordView>)
+core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object,java.util.Optional<core.spi.RecordView>,java.util.Optional<java.lang.String>)
 core.spi.EntityCorrelationService$SourceRecord | method | public final boolean core.spi.EntityCorrelationService$SourceRecord.equals(java.lang.Object)
 core.spi.EntityCorrelationService$SourceRecord | method | public final int core.spi.EntityCorrelationService$SourceRecord.hashCode()
 core.spi.EntityCorrelationService$SourceRecord | method | public final java.lang.String core.spi.EntityCorrelationService$SourceRecord.toString()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.Object core.spi.EntityCorrelationService$SourceRecord.record()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.String core.spi.EntityCorrelationService$SourceRecord.sourceName()
+core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<java.lang.String> core.spi.EntityCorrelationService$SourceRecord.requestedId()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<core.spi.RecordView> core.spi.EntityCorrelationService$SourceRecord.view()
 core.spi.EntityCorrelationService$SourceRecord | type | public static final record core.spi.EntityCorrelationService$SourceRecord
 core.spi.FieldMetadataResolver | method | public abstract java.util.List<core.model.FieldMetadata> core.spi.FieldMetadataResolver.resolve(java.lang.Class<?>)
