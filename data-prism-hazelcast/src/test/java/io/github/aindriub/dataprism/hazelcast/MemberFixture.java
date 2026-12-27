@@ -7,7 +7,12 @@ import com.hazelcast.map.IMap;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.hazelcast.ClusterSecuritySettings.UnverifiedMemberAction;
+import io.github.aindriub.dataprism.hazelcast.MemberCards.Card;
 import io.github.aindriub.dataprism.hazelcast.seal.ClusterKeys;
+import io.github.aindriub.dataprism.hazelcast.seal.KeyedNames;
+import io.github.aindriub.dataprism.hazelcast.seal.Opened;
+import io.github.aindriub.dataprism.hazelcast.seal.Sealer;
+import org.junit.jupiter.api.AfterEach;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -22,6 +27,8 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
@@ -228,5 +235,144 @@ final class MemberFixture {
         };
         assertThat(cards.submitPass()).isTrue();
         assertThat(looked.await(30, TimeUnit.SECONDS)).isTrue();
+    }
+
+    /**
+     * The fixture, clean-up and helpers that more than one member-card test class uses
+     * (docs/plan/design/cluster-security.md 2.4 d2 and 4.7). Time is a clock the test moves.
+     */
+    abstract static class Cases {
+
+        final MemberFixture fixture = new MemberFixture();
+
+        @AfterEach
+        void shutDown() {
+            fixture.closeAll();
+        }
+
+        /** For a test that waits the card write limit out on purpose. */
+        static final Duration SHORT_WAIT = Duration.ofMillis(500);
+
+        /** Two keyed members on one clock, each with its own recorded signals. */
+        record Pair(PrivacyCluster a, PrivacyCluster b, MemberFixture.Metrics metricsA, MemberFixture.Metrics metricsB,
+                    RecordingLogger logA) {
+        }
+
+        Pair pair(ClusterKeys keysA, ClusterKeys keysB) {
+            return pair(keysA, keysB, fixture.writeTimeout);
+        }
+
+        /** Only A gets {@code writeTimeoutOfA}: B writes while it joins, which is meant to succeed. */
+        Pair pair(ClusterKeys keysA, ClusterKeys keysB, Duration writeTimeoutOfA) {
+            String name = TestMembers.uniqueName("cards");
+            int first = FreePorts.consecutive(2);
+            List<String> both = List.of("127.0.0.1:" + first, "127.0.0.1:" + (first + 1));
+            var metricsA = new MemberFixture.Metrics();
+            var metricsB = new MemberFixture.Metrics();
+            var logA = new RecordingLogger();
+            ClusterSecuritySettings settings = MemberFixture.settings(UnverifiedMemberAction.REFUSE);
+            Duration otherwise = fixture.writeTimeout;
+            fixture.writeTimeout = writeTimeoutOfA;
+            PrivacyCluster a = fixture.keyed(name, first, both, keysA, settings, metricsA, logA, false);
+            fixture.writeTimeout = otherwise;
+            PrivacyCluster b = fixture.keyed(name, first + 1, both, keysB, settings, metricsB, new RecordingLogger(),
+                    false);
+            assertThat(MemberFixture.awaitMembers(a, 2)).as("A sees B").isTrue();
+            assertThat(MemberFixture.awaitMembers(b, 2)).as("B sees A").isTrue();
+            assertThat(TestMembers.settled(30, a, b)).as("the members did not settle").isTrue();
+            return new Pair(a, b, metricsA, metricsB, logA);
+        }
+
+        Pair pair() {
+            return pair(TestMembers.KEYS, TestMembers.KEYS);
+        }
+
+        Pair pairWithShortWaitsOnA() {
+            return pair(TestMembers.KEYS, TestMembers.KEYS, SHORT_WAIT);
+        }
+
+        // ---- two wrappers of one instance ----------------------------------------------------------------------
+
+        /** Two wrappers share one member and one registered sealer; the sealer's gate is the instance's, not the first's. */
+        PrivacyCluster[] twoWrappers() {
+            String name = TestMembers.uniqueName("wrappers");
+            int port = FreePorts.consecutive(1);
+            Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(name, List.of("127.0.0.1:" + port))
+                    .withPort(port).withInterface("127.0.0.1").toConfig());
+            HazelcastInstance instance = Hazelcast.newHazelcastInstance(config);
+            var environment = fixture.environment(new MemberFixture.Metrics(), new RecordingLogger());
+            var settings = MemberFixture.settings(UnverifiedMemberAction.REFUSE);
+            PrivacyCluster first = PrivacyCluster.using(instance, false, Duration.ofMinutes(1), TestMembers.KEYS,
+                    settings, environment);
+            PrivacyCluster second = PrivacyCluster.using(instance, false, Duration.ofMinutes(1), TestMembers.KEYS,
+                    settings, environment);
+            return new PrivacyCluster[] {first, second};
+        }
+
+        static Sealer registeredSealer(PrivacyCluster wrapper) {
+            return (Sealer) wrapper.instance().getUserContext().get("dataprism.cluster.sealer");
+        }
+
+        // ---- review round 4: one gate and one card for an instance ------------------------------------------------
+
+        Card cardOf(PrivacyCluster wrapper) {
+            UUID member = wrapper.instance().getCluster().getLocalMember().getUuid();
+            String key = new KeyedNames(TestMembers.KEYS).mapKey(PrivacyCluster.MEMBER_CARD_MAP, member.toString());
+            String stored = (String) wrapper.instance().getMap(PrivacyCluster.MEMBER_CARD_MAP).get(key);
+            Opened opened = Sealer.builder(TestMembers.KEYS, PrivacyMetrics.none()).build()
+                    .open(PrivacyCluster.MEMBER_CARD_MAP, key, stored);
+            return Card.decode(opened.plaintext());
+        }
+
+        // ---- 228: card v2, the per-instance card-write protocol, the instance tracker ------------------------------
+
+        static PauseDocument.Doc cardDoc(long sequence, String... tools) {
+            java.util.Map<PauseDocument.Id, PauseDocument.Target> elements = new java.util.HashMap<>();
+            for (int i = 0; i < tools.length; i++) {
+                elements.put(new PauseDocument.Id(0, i + 1), PauseDocument.Target.tool(tools[i]));
+            }
+            return new PauseDocument.Doc(sequence, 0, 0, "i", elements, java.util.Set.of());
+        }
+
+        final ScheduledExecutorService keyHolder = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "key-holder");
+            thread.setDaemon(true);
+            return thread;
+        });
+
+        /** Locks a key from another thread of the same instance, so a card write by the test thread is held. */
+        void holdKey(HazelcastInstance instance, String key) {
+            try {
+                keyHolder.submit(() -> instance.getMap(PrivacyCluster.MEMBER_CARD_MAP).lock(key)).get(30, TimeUnit.SECONDS);
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        }
+
+        void releaseKey(HazelcastInstance instance, String key) {
+            try {
+                keyHolder.submit(() -> instance.getMap(PrivacyCluster.MEMBER_CARD_MAP).unlock(key))
+                        .get(30, TimeUnit.SECONDS);
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        }
+
+        /** A host-managed instance whose nano clock a test moves, with the wrappers over it built by the caller. */
+        HazelcastInstance instanceWithNano(long[] nanos) {
+            String name = TestMembers.uniqueName("nano");
+            int port = FreePorts.consecutive(1);
+            Config config = PrivacyCluster.configure(ClusterMembership.tcpIp(name, List.of("127.0.0.1:" + port))
+                    .withPort(port).withInterface("127.0.0.1").toConfig());
+            config.getUserContext().put(MemberCards.NANO_CLOCK_CONTEXT_KEY, (java.util.function.LongSupplier) () -> nanos[0]);
+            return Hazelcast.newHazelcastInstance(config);
+        }
+
+        PrivacyCluster wrapperOn(HazelcastInstance instance, Clock clock) {
+            var environment = new PrivacyCluster.Environment(clock, new MemberFixture.Metrics(),
+                    new RecordingLogger().logger(), Duration.ofHours(1), fixture.writeTimeout);
+            return PrivacyCluster.using(instance, false, Duration.ofMinutes(1), TestMembers.KEYS,
+                    MemberFixture.settings(UnverifiedMemberAction.REFUSE), environment);
+        }
     }
 }

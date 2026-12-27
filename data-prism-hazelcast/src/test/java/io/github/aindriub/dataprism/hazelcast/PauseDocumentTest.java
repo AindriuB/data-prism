@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * 228, contract version 2.40). Every member here is a bare {@link PauseDocument} with its own monotonic clock, its own
  * wall clock and a {@link StubPeers}, which a test moves to say what the cards show; none ticks on its own and none
  * sleeps. Two members on one cluster stand for two instances, with separate memory. The real tracker is tested in
- * {@link MemberCardTest}; the merge cases are in {@link PauseSplitBrainTest}.
+ * {@link MemberCardTrackerTest}; the merge cases are in {@link PauseSplitBrainTest}.
  */
 class PauseDocumentTest {
 
