@@ -583,3 +583,12 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 - **338, 2a (owner, 2026-12-26).** A source whose arrays need more room for markers than the size cap leaves is refused, not cut. Rejected: looking ahead for arrays that fit whole.
 - **OD-378-2 (owner, 2026-12-26): (a).** JSON numbers with a decimal point or an exponent are read as doubles before the comparison; 378 accepts and documents the limit, and 379 reads them exactly before 0.9.0. Rejected: widening 378; accepting the limit for good.
 - **OD-378-3 (owner, 2026-12-26): (a).** AC7 of 378 accepts one gap (f-611k), and 380 looks `identity` up per source before 0.9.0. Rejected: fixing it inside 378; accepting it for good.
+
+## Decisions of 2026-12-27 (378 round 4, and the briefs of 379 and 380)
+
+- **OD-378-4 (owner, 2026-12-27): (a).** A value also belongs to the record's own subject when its subject is the id the source was asked for, and `SourceRecord` carries that id before the 0.9.0 freeze (378). Rejected: keeping the rule, documenting the limit and fixing it later.
+- **OD-379-1 (coordinator, 2026-12-27): (a).** Every number is tokenised, hashed and shown in the plain form it is compared by (379); chosen by the coordinator at the owner's request; the owner may still change it. Rejected: the engine's text with no further change; today's text wherever the double holds the same value.
+- **OD-379-2 (coordinator, 2026-12-27): (a).** A configured JSON source is always read exactly, also with an adopter's own `RestClient`; chosen by the coordinator at the owner's request; the owner may still change it. Rejected: only clients Data Prism builds; also `JsonNode`, `Object` and `Number` components of Java-first records.
+- **OD-379-3 (coordinator, 2026-12-27): (a).** A source that sends an exponent too large for a `BigDecimal` fails, and the message is dropped; chosen by the coordinator at the owner's request; the owner may still change it. Rejected: reading that one number as a double.
+- **OD-379-4 (coordinator, 2026-12-27): (a).** New refusals by the pattern check on exact digits are accepted and documented; chosen by the coordinator at the owner's request; the owner may still change it. Rejected: not checking a number with a fraction or an exponent.
+- **OD-380-1 (coordinator, 2026-12-27): (a).** An instruction finding adds nothing to `identity` (380); chosen by the coordinator at the owner's request; the owner may still change it. Rejected: the flagged root field where it is the record's own.

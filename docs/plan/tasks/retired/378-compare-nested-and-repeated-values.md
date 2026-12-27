@@ -151,9 +151,11 @@ A field with `subject=` counts as the record's own only when its sibling equals 
 
 ## Outcome
 
-Landed on 2026-12-26 as merge `d2fb3875`, verified at `457367f6`. The comparison reads every value of the record's own subject, nested or listed, numbers and booleans included, and compares what each source holds as a set; `PARTIAL_OVERLAP` is a new finding kind. This fixes f-fhzh of 373.
+Landed on 2026-12-26 as merge `d2fb3875`, verified first at `457367f6` and, after a fourth fix round on the record branch (pull request 326, OD-378-4), at `f3450328`. The comparison reads every value of the record's own subject, nested or listed, numbers and booleans included, and compares what each source holds as a set; `PARTIAL_OVERLAP` is a new finding kind. This fixes f-fhzh of 373.
 
-**Verification.** Three fix rounds, then a clean review; acceptance approved. A full `verify`: 6,771 tests, 0 failed, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only). Not run together with 364, 336 or 350.
+**Verification.** Four fix rounds. After the third, the review was clean and acceptance was approved; a full `verify` at `457367f6` ran 6,771 tests, 0 failed, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only), without 364, 336 or 350. The outside review of pull request 326 then found f-g3zp (P2), and the fourth round fixed it: the code review was clean, and a full `verify` at `f3450328`, with 336, 350, 364 and 378 together, ran 6,858 tests, 0 failed, 42 skipped.
+
+**`identity` probe of round 4.** An applicant named by `subject=` gives `identity` = `{name, applicantName}`, an applicant as a nested object gives `{name}` (root fields only), and no guarantor field or object appeared in any of the four cases.
 
 **Mutations**, each in a scratch copy:
 
@@ -164,16 +166,20 @@ Landed on 2026-12-26 as merge `d2fb3875`, verified at `457367f6`. The comparison
 | skip lists | `ComparableValuesTest.nestedValuesAndValuesInListsAreComparedUnderTheirDeclaredPath`, `NamespaceCorrelationServiceTest.nestedAndListedValuesAreCompared` and more |
 | build the path from a payload key | `ComparableValuesTest.nothingIsReadWhereTheScrubberWouldNotDescend` |
 | drop the one-loose-form condition of `ABBREVIATION` | `NamespaceCorrelationServiceTest.oneNameEachShortenedIsAnAbbreviation` |
+| round 4: do not consult the requested id for a field | `ComparableValuesTest.theRequestedIdIsTheRecordsOwnSubjectForASiblingANestedObjectAndARecordWithNone`, `RequestedIdCorrelationTest.anApplicantNamedBySubjectIsComparedAndTheGuarantorIsNot` and `theOrchestratorPassesTheKeyOfEachSourcesOwnRequest` |
+| round 4: do not consult it for a nested object | the same `ComparableValuesTest` method and `RequestedIdCorrelationTest.anApplicantWithAnIdentifierOfItsOwnIsComparedAndTheGuarantorIsNot` |
+| round 4: pass the caller's `subjectId` instead of the source's key | `RequestedIdCorrelationTest.theOrchestratorPassesTheKeyOfEachSourcesOwnRequest` |
 
-**For 281, changelog.** The source comparison now reads nested objects and lists, numbers and booleans, and compares what each source holds as a set; new finding kind `PARTIAL_OVERLAP`; values of another subject are left out.
+**For 281, changelog.** The source comparison now reads nested objects and lists, numbers and booleans, and compares what each source holds as a set; new finding kind `PARTIAL_OVERLAP`; values of another subject are left out. It also reads values about the id a source was asked for, such as an applicant on a loan record (OD-378-4). `EntityCorrelationService.SourceRecord` gains `requestedId`, and its `toString` prints neither it nor the record.
 
-**For 281, migration.** Handle `PARTIAL_OVERLAP` where `ConsistencyFinding.Kind` is switched on. Expect new findings (the example gains `MISSING_IN_SOME_SOURCES` on `FINANCIAL_VALUE` and `balance` in `identity`). The field of an instruction finding can be a path such as `orders[].note`. `fieldsFor` returns only root fields of the own subject. f-y04j (NOTE): a Java-first model with no `@InternalIdentifier` whose field says `subject=` a `@SubjectIdentifier` is no longer compared, where it was before.
+**For 281, migration.** Handle `PARTIAL_OVERLAP` where `ConsistencyFinding.Kind` is switched on. Expect new findings (the example gains `MISSING_IN_SOME_SOURCES` on `FINANCIAL_VALUE` and `balance` in `identity`). The field of an instruction finding can be a path such as `orders[].note`. `fieldsFor` returns only root fields of the own subject. f-y04j (NOTE, corrected by OD-378-4): a Java-first model with no `@InternalIdentifier` whose field says `subject=` a `@SubjectIdentifier` is compared when that sibling holds the id the source was asked for, and not otherwise. A custom `EntityCorrelationService` receives `requestedId`, a raw id that must never be logged. Code that deconstructs `SourceRecord` with a record pattern needs the fourth component. The two shorter constructors give the old rule.
 
 **Limits.**
 
 - A JSON number with a decimal point or an exponent is compared by the double it is read as (OD-378-2; 379).
 - A token is made from another text form of a number than the comparison uses (OD-379-1).
 - Values about another subject are not compared between sources, and undeclared properties are not read.
+- An id is matched as text, so a record that names the person by another of their ids is left out, and another person's value counts as the record's own when that person's id is the same text as the id the source was asked for.
 - `identity` shows root fields only, and can show a field no comparison is about or another person's node (f-611k, f-7p94, f-e58j; 380).
 
 **Follow-ups.** f-djdc and f-v5hp (P3): three guards of the walk have no test that fails without them (the array depth limit off by one, `siblings.containsKey` in `namesSubject`, a blank subject read as none). f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze. f-yhxn was fixed by this record.

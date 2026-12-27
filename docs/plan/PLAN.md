@@ -44,7 +44,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343, and no source is denied by `role-sources` until 354); each later wave starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343, and no source is denied by `role-sources` until 354); waves 2, 3, 3a and 3b are approved to run one after another once pull request 326 is merged (owner, 2026-12-27), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -60,8 +60,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
 | 2 | 351, 352, 353, 355, 372 |
 | 3 | 354, alone |
-| 3a, proposed | 379, alone |
-| 3b, proposed | 380, alone |
+| 3a | 379, alone |
+| 3b | 380, alone |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341 |
@@ -97,9 +97,9 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 379: read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; blocked on the owner (OD-379-1 to OD-379-4).
-- 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; blocked on the owner (OD-380-1).
-- 351, 379 and 380 overlap in files pairwise, so they run one after another (rows 3a and 3b are a proposal until the owner names a wave). 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
+- 379: read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; OD-379-1 to OD-379-4 decided (a) by the coordinator.
+- 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; OD-380-1 decided (a) by the coordinator.
+- 351, 379 and 380 overlap in files pairwise, so they run one after another: waves 2, 3, 3a (379) and 3b (380), approved by the owner on 2026-12-27 once pull request 326 is merged. 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
 - 378 landed 2026-12-26 and fixes the P2 f-fhzh of 373.
 - 339, 342 and 344 have their gate (376).
 

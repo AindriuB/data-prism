@@ -18,13 +18,13 @@
 - data-prism-integration-tests/src/test/resources/characterisation/compare-entity-sources.structured.json
 - docs/tools.md
 
-**Do not start before OD-380-1 is decided.** The criteria are written for the recommended option.
-
 ## Goal
 `identity` in `compare_entity_sources` can show another person's pseudonym under the record's own field name, and fields that no comparison is about. Show only the record's own values that a comparison finding is about, each taken from a source where that field belongs to the record's own subject.
 
 ## Context
 Line numbers are at 457367f6, the head of 378. This task fixes f-e58j, f-611k and f-7p94 of 378 (OD-378-3). Every value shown today is scrubbed: the fault is whose value it is, not a raw value.
+
+- OD-378-4 (2026-12-27) changed whose value a field is: `ComparableValues.of` and `ownRootFields` take the requested id, and their line numbers below are from before that.
 
 How a name gets into `identity`:
 - `DefaultContextOrchestrator.fieldsByNamespace` (:496) asks `ComparableValues.ownRootFields` (:71) for each source's own root fields. That answer is right for each source. The method then joins them into one list for each namespace, and which source a name came from is lost.
@@ -55,10 +55,11 @@ Other facts:
 
 **Public types.** `ContextResponse` changes, on purpose and before the 0.9.0 freeze: the component `fieldsByNamespace` holds its names per source key, in the same place among the six components, and `fieldsFor` takes the source key too. A caller that passes `Map.of()` compiles unchanged. The component stays `@JsonIgnore`, and the new method must not be read by Jackson as a property. `ContextResponse` has no entry of its own in the frozen lists, so none of them changes. `ComparisonResponse`, `ConsistencyFinding` and the SPI do not change.
 
-## OD-380-1 (open): what `identity` shows for an instruction finding
+## OD-380-1 (decided (a), coordinator, 2026-12-27): what `identity` shows for an instruction finding
+Decided (a), chosen by the coordinator at the owner's request, 2026-12-27; the owner may still change it.
 Today it holds the flagged field itself. In the shipped example that is `note`, the full text of the suspected instruction.
-- **(a), recommended:** nothing. The finding still names the source and the field, and `get_entity_context` still returns the text to a caller who may use it. `identity` then holds compared values only, and a suspected instruction is not repeated to the model. Cost: `note` leaves the shipped example, its two characterisation files and `docs/tools.md`.
-- (b): the root field the finding names, where it belongs to the record's own subject, read from the source the finding names. The example does not change. Cost: fields with no namespace must be carried per source as well, `identity` holds text that nothing compared, and when two sources are flagged on one name only one text is shown.
+- **(a), chosen:** nothing. The finding still names the source and the field, and `get_entity_context` still returns the text to a caller who may use it. `identity` then holds compared values only, and a suspected instruction is not repeated to the model. Cost: `note` leaves the shipped example, its two characterisation files and `docs/tools.md`.
+- (b), rejected: the root field the finding names, where it belongs to the record's own subject, read from the source the finding names. The example does not change. Cost: fields with no namespace must be carried per source as well, `identity` holds text that nothing compared, and when two sources are flagged on one name only one text is shown.
 
 Both options fix f-611k and f-7p94.
 

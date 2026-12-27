@@ -253,7 +253,9 @@ compared where its `subject=` field, or the `@InternalIdentifier` of its nested
 object, holds that id, even if the record has an identifier of its own. It is
 the id the source was asked for, which is not the call's `subjectId` where the
 identity resolver gives that source another key. An id is matched as text, so a
-record that names the person by another of their ids is still left out.
+record that names the person by another of their ids is still left out. For the
+same reason, another person's value counts as the record's own when that
+person's id is the same text as the id the source was asked for.
 
 Text, numbers and booleans are compared. A number is compared by its value, as
 plain digits with no exponent and no trailing zeros after the decimal point:

@@ -19,13 +19,13 @@
 - docs/tools.md
 - docs/protect-your-own-api.md
 
-**Do not start before OD-379-1 to OD-379-4 are decided.** The criteria are written for the recommended options.
-
 ## Goal
 A JSON number with a decimal point or an exponent is read as a double before anything looks at it, so 378 can report different numbers as agreeing and equal ones as differing. Compare two JSON numbers by the value the source sent, however many digits it has. A number with a huge exponent costs no memory.
 
 ## Context
 Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task removes. Class names without a path are in the files under Owns, or are found by name.
+
+- OD-378-4 (2026-12-27) changed whose value a field is: `ComparableValues.of` and `ownRootFields` take the requested id, and their line numbers below are from before that.
 
 **Who reads the body**
 
@@ -65,7 +65,9 @@ Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task r
 - No step writes out the digits of an exponent. A number whose plain form is longer than 64 characters keeps its short form.
 - No message, log line or audit entry carries a number that could not be read.
 
-## OD-379-1 (open): the text a number is tokenised and shown as
+## OD-379-1 (decided (a), coordinator, 2026-12-27): the text a number is tokenised and shown as
+Decided (a), chosen by the coordinator at the owner's request, 2026-12-27; the owner may still change it.
+
 Some tokens change whatever is chosen: two numbers that share a double share a token today. Tokens last for one scope, so a scope that is open during the upgrade sees both.
 
 | Sent | Today | (a) | (b) | (c) |
@@ -75,26 +77,32 @@ Some tokens change whatever is chosen: two numbers that share a double share a t
 | JSON 1234567890123456.80 | `1.2345678901234568E15` | `1234567890123456.8` | `1234567890123456.8` | `1234567890123456.8` |
 | Java-first `BigDecimal` 1200.00 | `1.2E+3` | `1200` | `1.2E+3` | `1.2E+3` |
 
-- **(a), recommended:** the plain form that 378 compares by, for the token, hash and subject text of every number, Java-first too, and for a passed-through JSON number. Sources that agree then show one token, and 0.9.0 is the last release that can change it. Cost: the tokens of Java-first numbers with trailing zeros change as well.
-- (b): what the engine gives with no further change. Java-first keeps its tokens, but a model is shown `1.2E+3` for 1200.0, and JSON 1200.0 and 1200 still differ in token.
-- (c): today's text wherever the double holds the same value. The fewest tokens change, but two rules for one number are frozen.
+- **(a), chosen:** the plain form that 378 compares by, for the token, hash and subject text of every number, Java-first too, and for a passed-through JSON number. Sources that agree then show one token, and 0.9.0 is the last release that can change it. Cost: the tokens of Java-first numbers with trailing zeros change as well.
+- (b), rejected: what the engine gives with no further change. Java-first keeps its tokens, but a model is shown `1.2E+3` for 1200.0, and JSON 1200.0 and 1200 still differ in token.
+- (c), rejected: today's text wherever the double holds the same value. The fewest tokens change, but two rules for one number are frozen.
 
 With (a) or (b), a sensitive 5.0 also prohibits the text `5` in the response, as a sensitive 5 does today.
 
-## OD-379-2 (open): whose client is read exactly
-- **(a), recommended:** a configured JSON source always, also with an adopter's own `RestClient`, whose other converters and settings are kept. Java-first records are left alone: `BigDecimal` is exact already, and the docs say to declare it.
-- (b): only clients that Data Prism builds. The adopter's settings are never touched, but the same source file then compares differently in two applications.
-- (c): (a), and `JsonNode`, `Object` and `Number` components of `@DataPrismSource` records. More is exact, but an adopter's code that casts such a value to `Double` breaks.
+## OD-379-2 (decided (a), coordinator, 2026-12-27): whose client is read exactly
+Decided (a), chosen by the coordinator at the owner's request, 2026-12-27; the owner may still change it.
 
-## OD-379-3 (open): an exponent too large for a `BigDecimal`, such as 1E2147483648
+- **(a), chosen:** a configured JSON source always, also with an adopter's own `RestClient`, whose other converters and settings are kept. Java-first records are left alone: `BigDecimal` is exact already, and the docs say to declare it.
+- (b), rejected: only clients that Data Prism builds. The adopter's settings are never touched, but the same source file then compares differently in two applications.
+- (c), rejected: (a), and `JsonNode`, `Object` and `Number` components of `@DataPrismSource` records. More is exact, but an adopter's code that casts such a value to `Double` breaks.
+
+## OD-379-3 (decided (a), coordinator, 2026-12-27): an exponent too large for a `BigDecimal`, such as 1E2147483648
+Decided (a), chosen by the coordinator at the owner's request, 2026-12-27; the owner may still change it.
+
 Read exactly, it throws a `NumberFormatException` whose message quotes the number. It is not a Jackson exception. Today it is read as infinity.
-- **(a), recommended:** that source fails, as for any body that cannot be read, and the message is dropped. One absurd number loses the source, and nothing is compared wrongly.
-- (b): read that one number as a double. The source answers, and two such numbers still agree falsely.
+- **(a), chosen:** that source fails, as for any body that cannot be read, and the message is dropped. One absurd number loses the source, and nothing is compared wrongly.
+- (b), rejected: read that one number as a double. The source answers, and two such numbers still agree falsely.
 
-## OD-379-4 (open): the pattern check sees the digits
+## OD-379-4 (decided (a), coordinator, 2026-12-27): the pattern check sees the digits
+Decided (a), chosen by the coordinator at the owner's request, 2026-12-27; the owner may still change it.
+
 Today a decimal of ten million or more has an `E` form that no detector matches. Exact, a passed-through 1234567890123456.80 matches the payment-card shape, and 1E1000000000 matches the phone shape through `+1000000000`. Either refuses the whole response, as an integer of 13 to 19 digits does today.
-- **(a), recommended:** accept it, and say so in the docs. A card number sent as 4111111111111111.0 is caught, which it is not today. Declaring such an amount with a policy that hides or generalises it avoids the refusal.
-- (b): do not check a number that has a fraction or an exponent. No new refusals, but the check gets a hole.
+- **(a), chosen:** accept it, and say so in the docs. A card number sent as 4111111111111111.0 is caught, which it is not today. Declaring such an amount with a policy that hides or generalises it avoids the refusal.
+- (b), rejected: do not check a number that has a fraction or an exponent. No new refusals, but the check gets a hole.
 
 ## Acceptance
 - [ ] AC1 Over HTTP, for configured JSON sources: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `INCONSISTENT`. A Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `CONSISTENT`.
