@@ -21,6 +21,10 @@
 - docs/tools.md
 - docs/protect-your-own-api.md
 - docs/agents/stdio.md
+- data-prism-core/src/main/java/io/github/aindriub/dataprism/core/spi/EntityCorrelationService.java *(added 2026-12-27 for OD-378-4)*
+- data-prism-architecture/src/test/resources/freeze/spi-signatures.txt *(added 2026-12-27 for OD-378-4)*
+- docs/plan/design/contract-register.md *(added 2026-12-27 for OD-378-4; the new component only)*
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/RequestedIdCorrelationTest.java *(added 2026-12-27 for OD-378-4; new)*
 
 ## Goal
 The comparison reads only text at the root of a record, and keeps one value per namespace and source. So two sources that disagree on a nested name give no finding, and two sources that agree can be reported as `INCONSISTENT` because one of them also holds a second name. Compare every value that belongs to the record's own subject, wherever it sits, and compare what each source holds as a set.
@@ -47,6 +51,11 @@ Whose value it is:
 - A field with a `subjectField` belongs to the value of that sibling. A missing or unknown sibling leaves the field out.
 - A record with no subject compares only what sits in objects without an identifier of their own.
 - So another person is left out only where the model says so, by `subject=` or by an own `@InternalIdentifier`. A `@SubjectIdentifier` alone does not change the subject, as in the scrubber.
+- (Added 2026-12-27, OD-378-4) A position belongs to the record's own subject when its subject is the root's subject **or the id this source was asked for**. That holds for a field's `subjectField` sibling, for a nested object's `internalIdentifier()`, and for a record with no subject of its own. Any other subject stays out, a guarantor's included.
+- (Added 2026-12-27, OD-378-4) The id asked for is the key of that source's own request: the key after identity expansion, and the key the target is read by when a link is followed. It is not the caller's `subjectId` where the two differ.
+- (Added 2026-12-27, OD-378-4) A root field without `subject=` is decided as before. A caller that does not say what was asked for gets the rule as it was.
+
+(Added 2026-12-27, OD-378-4) `EntityCorrelationService.SourceRecord` carries the requested id as a new optional component. Its two present constructors stay and leave it empty. It is a raw id: it never reaches a finding, a log line or an exception.
 
 For each namespace, each source holds a set of such values. The loose form is the one `ComparisonForm` gives. With two or more sources that hold a value, the first row that fits applies:
 
@@ -80,6 +89,11 @@ A JSON number with a decimal point or an exponent has already been read as a dou
 - (b), rejected: fix it inside this task.
 - (c), rejected: accept both for good.
 
+## OD-378-4 (decided (a), owner, 2026-12-27)
+A field with `subject=` counts as the record's own only when its sibling equals the root's `@InternalIdentifier`; the id the source was asked for is never consulted (f-g3zp). Reproduced with two Java-first sources asked for `C-1`: `crm` holds `customerId` `C-1` and `name`; `loans` holds `applicationId` `APP-7` (`@InternalIdentifier`), `applicantId` `C-1` (`@SubjectIdentifier`) and `applicantName` (`subject=applicantId`). Before this task another name gave `INCONSISTENT` and the same one `CONSISTENT`; now both give `MISSING_IN_SOME_SOURCES`, which hides a disagreement.
+- **(a), chosen:** a value also belongs to the record's own subject when its subject is the id the source was asked for. A value about anyone else stays out. `SourceRecord` carries that id, added before the 0.9.0 freeze.
+- (b), rejected: keep the rule, document the limit, and fix it later.
+
 ## Acceptance
 - [ ] AC1 Two sources with different values in one nested field give `INCONSISTENT`, for Java-first and for configured JSON sources. The same holds for a value in a list of texts and in a list of objects.
 - [ ] AC2 Each row of the table has a test. Order and repeats in a list change nothing. `{A}`, `{A, B}` and `{C}` give `INCONSISTENT`, and three names of which one does not fit are not `ABBREVIATION`.
@@ -94,13 +108,19 @@ A JSON number with a decimal point or an exponent has already been read as a dou
 - [ ] AC11 In a scratch copy each mutation fails a named test: the last value kept instead of the set; a guarantor's name compared; lists skipped; the path built from a payload key.
 - [ ] AC12 `./mvnw -B verify` passes.
 - [ ] AC13 (added 2026-12-26) For Java-first and for configured JSON sources: a number and its plain digits as text give `CONSISTENT`; so do `BigDecimal` 1200.00, long 1200 and JSON 1200, and JSON 10000000.5 and the text `10000000.5`; two different numbers, and `true` beside `false`, give `INCONSISTENT`. A text and a number in one namespace are both kept: `{X, 1}` against `{Y, 1}` gives `PARTIAL_OVERLAP`, never `CONSISTENT`. A number with an exponent of a billion is compared without an error and within the memory limit of the test. (Amended 2026-12-26, OD-378-2) A JSON number with a decimal point or an exponent is compared by the double it is read as, so none of this is asked of it beyond a double's precision or range.
+- [ ] AC14 (added 2026-12-27, OD-378-4) The id a source was asked for counts as the record's own subject:
+  - The reproduced case gives `INCONSISTENT` for another name and `CONSISTENT` for the same one, with the applicant named by `subject=` and with the applicant as a nested object with its own identifier.
+  - The guarantor on the same loan stays out of the comparison, of `fieldsFor` and of `identity`.
+  - The orchestrator passes the key of each source's own request. A test shows it with a source whose key differs from the caller's `subjectId`. For a followed link the diff shows it, because `follow` runs no comparison that a test could observe.
+  - The old constructors give the old rule. `spi-signatures.txt` gains only the lines of the new component. `docs/tools.md` and `docs/protect-your-own-api.md` both state the rule.
+  - In a scratch copy each mutation fails a named test: the requested id not consulted for a field; not consulted for a nested object; the caller's `subjectId` passed instead of the source's key.
 
 ## Checks
-- `values` test — AC4, AC5, AC6, AC13
+- `values` test — AC4, AC5, AC6, AC13, AC14
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=ComparableValuesTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-core/target/surefire-reports/TEST-*ComparableValuesTest.xml`
   min-passing: 12  max-skipped: 0
-- `kinds` test — AC1, AC2, AC3, AC8, AC13
+- `kinds` test — AC1, AC2, AC3, AC8, AC13, AC14
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=NamespaceCorrelationServiceTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-orchestration/target/surefire-reports/TEST-*NamespaceCorrelationServiceTest.xml`
   min-passing: 22  max-skipped: 0
@@ -108,7 +128,11 @@ A JSON number with a decimal point or an exponent has already been read as a dou
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*ConfiguredJsonFindingsTest.xml`
   min-passing: 16  max-skipped: 0
-- `diff` read — AC9, AC10, AC11
+- `requested-id` test — AC14 (added 2026-12-27)
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-orchestration -am test -Dtest=RequestedIdCorrelationTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-orchestration/target/surefire-reports/TEST-*RequestedIdCorrelationTest.xml`
+  min-passing: 2  max-skipped: 0
+- `diff` read — AC9, AC10, AC11, AC14
   how: the diff changes the characterisation files only as AC9 says; the pages say what AC10 asks; the Outcome names the test each mutation failed.
 - `verify` command — AC12
   run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
