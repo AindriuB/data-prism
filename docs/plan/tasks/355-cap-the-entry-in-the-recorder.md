@@ -12,6 +12,7 @@
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/audit/AuditEntrySizeTest.java
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/metrics/PrivacyMetricsTest.java
 - data-prism-architecture/src/test/resources/freeze/spi-signatures.txt
+- data-prism-architecture/src/test/resources/freeze/enums.txt *(added 2026-12-27: it lists the metric names; the new metric only)*
 - docs/plan/design/contract-register.md
 
 ## Goal

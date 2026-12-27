@@ -14,6 +14,7 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/PerSourceBudgetChargeTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/PerSourceValidationTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/PreSendRefusalOrchestratorTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/RequestedIdCorrelationTest.java *(added 2026-12-27: 378 wrote it with an old constructor)*
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/ResponseLimitsTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/SourceAliasingTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/SourceRecordRefusalTest.java
