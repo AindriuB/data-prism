@@ -263,8 +263,8 @@ core.spi.EntityCorrelationService$SourceRecord | method | public final int core.
 core.spi.EntityCorrelationService$SourceRecord | method | public final java.lang.String core.spi.EntityCorrelationService$SourceRecord.toString()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.Object core.spi.EntityCorrelationService$SourceRecord.record()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.lang.String core.spi.EntityCorrelationService$SourceRecord.sourceName()
-core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<java.lang.String> core.spi.EntityCorrelationService$SourceRecord.requestedId()
 core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<core.spi.RecordView> core.spi.EntityCorrelationService$SourceRecord.view()
+core.spi.EntityCorrelationService$SourceRecord | method | public java.util.Optional<java.lang.String> core.spi.EntityCorrelationService$SourceRecord.requestedId()
 core.spi.EntityCorrelationService$SourceRecord | type | public static final record core.spi.EntityCorrelationService$SourceRecord
 core.spi.FieldMetadataResolver | method | public abstract java.util.List<core.model.FieldMetadata> core.spi.FieldMetadataResolver.resolve(java.lang.Class<?>)
 core.spi.FieldMetadataResolver | method | public default boolean core.spi.FieldMetadataResolver.descendable(java.lang.Class<?>)
