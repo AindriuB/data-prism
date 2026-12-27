@@ -51,6 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.DoubleSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -724,6 +725,15 @@ class MemberCardTest {
         assertThat(looked.await(30, TimeUnit.SECONDS)).isTrue();
     }
 
+    /**
+     * One whole pass on the executor: it runs after every look queued before it, so a join look cannot overlap it and
+     * judge what it read earlier after this pass has judged.
+     */
+    private static void tickOnExecutor(MemberCards cards) throws Exception {
+        assertThat(cards.submitPass()).isTrue();
+        cards.drainExecutorForTest();
+    }
+
     /** The serving precondition of a resume is the instance's verdict, not the calling wrapper's alone. */
     @Test
     @Timeout(120)
@@ -1041,7 +1051,7 @@ class MemberCardTest {
     /** Outsiders that come with fresh UUIDs and leave garbage must not be remembered for ever. */
     @Test
     @Timeout(240)
-    void whatIsRememberedAboutDepartedMembersIsPruned() {
+    void whatIsRememberedAboutDepartedMembersIsPruned() throws Exception {
         int port = FreePorts.consecutive(4);
         List<String> everyone = List.of("127.0.0.1:" + port, "127.0.0.1:" + (port + 1), "127.0.0.1:" + (port + 2),
                 "127.0.0.1:" + (port + 3));
@@ -1054,11 +1064,11 @@ class MemberCardTest {
             assertThat(Fixture.awaitMembers(a, 2)).isTrue();
             String key = cards.keyForTest(outsider.getCluster().getLocalMember().getUuid());
             outsider.getMap(PrivacyCluster.MEMBER_CARD_MAP).put(key, "x".repeat(10_000));
-            cards.tick();
+            tickOnExecutor(cards);
             assertThat(cards.rejectedMembers()).as("while it is there").hasSize(1);
             outsider.shutdown();
             assertThat(Fixture.awaitMembers(a, 1)).isTrue();
-            cards.tick();
+            tickOnExecutor(cards);
             Fixture.cardMap(a).delete(key);
         }
         assertThat(cards.rejectedMembers()).as("only live members are remembered").isEmpty();
@@ -1846,7 +1856,7 @@ class MemberCardTest {
         cards.afterCardBuilt = () -> {
             built.countDown();
             try {
-                release.await(10, TimeUnit.SECONDS);
+                release.await(60, TimeUnit.SECONDS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             }
@@ -1857,6 +1867,8 @@ class MemberCardTest {
             assertThat(built.await(30, TimeUnit.SECONDS)).isTrue();
             state.pauseTool("p");
             assertThat(state.document().heldDigest()).as("the pause moved the held digest").isNotEqualTo(atStart);
+            assertThat(cardOf(wrappers[0]).pauseDigest()).as("the card is stale while the write is held")
+                    .isNotEqualTo(state.document().heldDigest());
             release.countDown();
             assertThat(Fixture.await(30, () -> {
                 if (state.document().heldDigest().equals(cardOf(wrappers[0]).pauseDigest())) {
@@ -1914,12 +1926,12 @@ class MemberCardTest {
         try {
             first.pauseTool("p");
             assertThat(first.toolPaused("p")).isTrue();
-            assertThat(Fixture.await(30, () -> cardOf(wrappers[0]).pauseDigest() != null
-                    && !wrappers[0].memberCards().orElseThrow().writeOutstanding())).isTrue();
+            assertThat(awaitCard(wrappers[0],
+                    card -> first.document().heldDigest().equals(card.pauseDigest()))).isTrue();
             for (int i = 0; i < 3; i++) {
                 first.pauseTool("w" + i);
-                assertThat(Fixture.await(30, () -> first.document().heldDigest().equals(cardOf(wrappers[0]).pauseDigest())
-                        && !wrappers[0].memberCards().orElseThrow().writeOutstanding())).isTrue();
+                assertThat(awaitCard(wrappers[0],
+                        card -> first.document().heldDigest().equals(card.pauseDigest()))).isTrue();
             }
             long sequence = cardOf(wrappers[0]).cardSequence();
             PauseDocument.Digest withP = first.document().heldDigest();
@@ -1935,11 +1947,10 @@ class MemberCardTest {
 
                 first.close();
                 second.pauseTool("q");
-                assertThat(Fixture.await(30, () -> {
-                    Card card = cardOf(wrappers[0]);
-                    return card.pauseDigest() != null && !card.pauseDigest().equals(withP)
-                            && !wrappers[0].memberCards().orElseThrow().writeOutstanding();
-                })).as("after either wrapper merges {p, q} the card carries Digest({p, q})").isTrue();
+                assertThat(awaitCard(wrappers[0], card -> card.pauseDigest() != null
+                        && !card.pauseDigest().equals(withP)
+                        && card.pauseDigest().equals(second.document().heldDigest())))
+                        .as("after either wrapper merges {p, q} the card carries Digest({p, q})").isTrue();
                 assertThat(cardOf(wrappers[0]).pauseDigest()).isEqualTo(second.document().heldDigest());
                 assertThat(cardOf(wrappers[0]).cardSequence()).isGreaterThan(afterSecond.cardSequence());
             } finally {
@@ -1950,6 +1961,21 @@ class MemberCardTest {
             wrappers[1].close();
             wrappers[0].close();
         }
+    }
+
+    /**
+     * Waits until the stored card satisfies {@code wanted} with no write outstanding. A pass that met a write in flight
+     * leaves the mark for the next one, which this fixture's one-hour tick never runs, so each poll submits a pass.
+     */
+    private boolean awaitCard(PrivacyCluster wrapper, Predicate<Card> wanted) {
+        MemberCards cards = wrapper.memberCards().orElseThrow();
+        return Fixture.await(30, () -> {
+            if (wanted.test(cardOf(wrapper)) && !cards.writeOutstanding()) {
+                return true;
+            }
+            cards.submitPass();
+            return false;
+        });
     }
 
     /** The tick that started the held write; it returns when the write completes or its wait times out. */

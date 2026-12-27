@@ -31,7 +31,7 @@ is handled by comparing the raw values before pseudonymisation and attaching
 the result as a `ConsistencyFinding` rather than by making the difference
 disappear. [Consistency
 findings](../tools.md#consistency-findings) report which sources agreed with
-which — never what any of them actually held — across six kinds, from an
+which — never what any of them actually held — across seven kinds, from an
 outright disagreement to a same-value formatting difference to one source
 appearing to hold an abbreviated form of another's value. A [worked
 example](../tools.md#worked-example-the-pseudonym-collapse-demonstrated)

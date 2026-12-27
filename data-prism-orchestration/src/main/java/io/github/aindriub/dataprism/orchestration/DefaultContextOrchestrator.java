@@ -32,6 +32,8 @@ import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.spi.SourceCallContext;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+import io.github.aindriub.dataprism.core.engine.ComparableValues;
+import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.engine.SourceValues;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
@@ -484,20 +486,24 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * The serialised field name(s) each namespace appeared under, across every
-     * source that answered — the same filter {@code NamespaceCorrelationService}
-     * applies (namespaced, non-identifier fields), read from the same raw
-     * records it correlates. {@code entity} is keyed by these field names, never
-     * by a namespace's own name, so this is how {@code compare_entity_sources}
-     * finds the node a namespace-compared finding is about without ever reading
-     * a raw value itself.
+     * The serialised field name(s) each namespace appeared under at the root, across every
+     * source that answered — namespaced, non-identifier root fields that belong to the
+     * record's own subject, read from the same raw records {@code correlate} reads. {@code entity} is
+     * keyed by these field names, never by a namespace's own name, so this is how
+     * {@code compare_entity_sources} finds the node a namespace-compared finding is about without ever
+     * reading a raw value itself.
      */
     private Map<PrivacyNamespace, List<String>> fieldsByNamespace(
             List<EntityCorrelationService.SourceRecord> raw) {
         Map<PrivacyNamespace, List<String>> out = new LinkedHashMap<>();
         for (EntityCorrelationService.SourceRecord source : raw) {
-            List<FieldMetadata> fields = source.view().map(RecordView::rootFields)
-                    .orElseGet(() -> resolver.resolve(source.record().getClass()));
+            Optional<RecordView> view = source.view();
+            List<FieldMetadata> fields = ComparableValues.ownRootFields(
+                    () -> view.map(RecordView::tree).orElseGet(() -> SourceTree.of(source.record())),
+                    view.<Class<?>>map(RecordView::type).orElseGet(() -> source.record().getClass()),
+                    view.map(RecordView::resolver).orElse(resolver),
+                    view.flatMap(RecordView::subject),
+                    source.requestedId());
             for (FieldMetadata field : fields) {
                 if (field.namespace() == PrivacyNamespace.NONE || field.identifier()) {
                     continue;
@@ -560,16 +566,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                        SourceLabels labels, List<DataSourceAdapter<?>> selected,
                                        List<SourceOutcome> sources, Set<String> prohibited,
                                        Map<String, String> dispositions) {
-        return scrubAndValidate(fetchAll(request, context, selected), context, labels, sources, prohibited,
-                dispositions);
+        Map<String, DataRequest> requests = requestsPerSource(request, selected);
+        return scrubAndValidate(fetchAll(request, context, selected, requests), requests, context, labels, sources,
+                prohibited, dispositions);
     }
 
     /**
      * The scrub and validate steps over what was fetched, shared by every read: a record is scrubbed, then
      * validated on its own against every value the other answers hold; a refusal drops that answer whole.
+     * {@code requests} is what each source was asked, by real name: its key is compared as the record's own.
      */
-    private FetchOutcome scrubAndValidate(List<SourceFanOut.Fetched> fetchedAll, PrivacyContext context,
-                                          SourceLabels labels, List<SourceOutcome> sources,
+    private FetchOutcome scrubAndValidate(List<SourceFanOut.Fetched> fetchedAll, Map<String, DataRequest> requests,
+                                          PrivacyContext context, SourceLabels labels, List<SourceOutcome> sources,
                                           Set<String> prohibited, Map<String, String> dispositions) {
         List<PrivacyRefusedException> scrubRefusals = new ArrayList<>();
         List<PrivacyRefusedException> preSendRefusals = new ArrayList<>();
@@ -627,7 +635,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             // The view is asked for by the real source name; the record is compared under its label.
             raw.add(new EntityCorrelationService.SourceRecord(
-                    labels.labelOf(sourceName), s.record(), scrubber.recordView(sourceName, s.record())));
+                    labels.labelOf(sourceName), s.record(), scrubber.recordView(sourceName, s.record()),
+                    Optional.ofNullable(requests.get(sourceName)).map(DataRequest::subjectId)));
             emitted.addAll(s.result().emitted());
             // Real source name, never the alias: the audit trail is operator-facing.
             s.result().dispositions().forEach((pointer, action) ->
@@ -652,8 +661,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * notice.
      */
     private List<SourceFanOut.Fetched> fetchAll(ContextRequest request, PrivacyContext context,
-                                                List<DataSourceAdapter<?>> selected) {
-        SourceFanOut.Plan plan = fanOut.plan(selected, requestsPerSource(request, selected), limits);
+                                                List<DataSourceAdapter<?>> selected,
+                                                Map<String, DataRequest> requests) {
+        SourceFanOut.Plan plan = fanOut.plan(selected, requests, limits);
         return fetchPlanned(plan, context, request.subjectId(), request.entityType(), null);
     }
 
@@ -921,8 +931,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             List<SourceOutcome> itemSources = new ArrayList<>();
             Map<String, String> itemDispositions = new LinkedHashMap<>();
-            FetchOutcome done = scrubAndValidate(fetched, context, labels, itemSources, prohibited,
-                    itemDispositions);
+            FetchOutcome done = scrubAndValidate(fetched, Map.of(name, read), context, labels, itemSources,
+                    prohibited, itemDispositions);
             String auditName = direct ? name : name + "[" + i + "]";
             itemDispositions.forEach((path, action) -> state.dispositions.put(
                     path.equals(name + ":<refused>") ? auditName + ":<refused>" : path, action));

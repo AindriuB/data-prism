@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-26 | 378 | `## 2026-12-26 — 378: nested values, lists and numbers are compared between sources` |
+| 2026-12-26 | 364 | `## 2026-12-26 — 364: the Hazelcast tests wait on state, and the port allocator tries 100 times` |
 | 2026-12-26 | 350 | `## 2026-12-26 — 350: a role's source patterns are read and carried with each call` |
 | 2026-12-26 | 336 | `## 2026-12-26 — 336: core can seal and open a collection page link` |
 | 2026-12-26 | 338 | `## 2026-12-26 — 338: a scrubbed source can be cut and paged at record boundaries` |

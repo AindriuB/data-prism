@@ -71,3 +71,36 @@ Corrections to `known-flakes.md`, found in CI history:
 - The two other copies of the port loop: `OperatorHarness` is in 370 and `ClusterConfigurationTest` in 371.
 - Letting an operator's resume succeed while a peer's card is stale: it fails closed by design.
 - The rows of `known-flakes.md`: the record of this task updates them.
+
+## Outcome
+
+Landed on 2026-12-26 as merge `deae92ad`, verified at `9f04a508`. The card tests wait on state, the real-time limits are wider, and `FreePorts` tries 100 times instead of 3; `SpikePorts` uses the same `FreePorts.Claims`. Only test sources changed.
+
+**Verification.** One code review, clean, with no fix round; acceptance approved. A full `verify`: 6,734 tests, 0 failed, 42 skipped (39 of them the Hazelcast spikes that run on an upgrade only; those also passed with the change to `SpikePorts`). Not run together with 378, 336 or 350.
+
+**Forced failures**, in scratch copies, old being `939575eb`:
+
+| Criterion | What was forced | Result |
+|---|---|---|
+| AC1 | A's card key locked 3 s after the states are built | old pause test fails, new passes |
+| AC2 | a 2 s delay between the join look's read and its judgement | old pruning test does not fail |
+| AC2 | a forced overlap of the held join look and the test thread's tick (needs a hook in main code) | old test fails, new passes |
+| AC5 | 1,000 claims of two ports with 25 percent of the range locked by a second JVM | 3 attempts fail, 100 pass |
+
+So the overlap can cause the pruning failure, but that it caused CI run 43706250356 is inferred. The AC3 items were not mutation-checked.
+
+**Limits (AC4).**
+
+| Test | Limit now | What a faulty build takes |
+|---|---|---|
+| `HazelcastReservationTest`, reserve | 15 s (was 3 s) | about 20 s |
+| `ClusterLockTimeoutTest`, refusal | 1800 ms, outer get 10 s | 2000 ms or more |
+| `KeyedLockHoldTest`, refusal | 1800 ms | 2000 ms or more |
+| `ApprovalBoundedCleanupTest`, forget | lock wait 20 s (was 300 ms) | not a timing fault |
+| `ApprovalRetentionTest`, claim sweep | timeout 1 s, lease 5 s | removes the claim at once (not mutation-checked) |
+
+Making `ClusterLocks` wait its default instead of the configured timeout fails 9 of 13 `ClusterLockTimeoutTest` tests and 3 of 4 `KeyedLockHoldTest` tests. The margin under the 2 s default is 200 ms, so a stall over 1.5 s can still fail a correct build.
+
+**Repeats (AC8).** 20 times in a row: 520 runs, 0 failed. 5 times on one CPU: 130 runs, 0 failed.
+
+**Follow-ups.** f-mygs (P3): the comment at `HazelcastReservationTest.java:506` reads as 40 s, and a waiting reserve takes about 20 s. f-bbsz (NOTE): three more real-time limits of the same kind remain (`ClusterLockTimeoutTest` `deleteAll` under 1500 ms, `ApprovalBoundedCleanupTest` `WITHIN` 900 ms, `KeyedScopeEndTest` under 1700 ms).
