@@ -238,6 +238,16 @@ class ServerSecurityBoundaryTest {
     }
 
     @Test
+    void healthAndActuatorPathsWithATrailingSlashAreNotPublic() throws Exception {
+        for (String path : List.of("/health/", "/actuator/health/", "/actuator/health/liveness/",
+                "/actuator/health/readiness/")) {
+            HttpResponse<String> response = send(HttpRequest.newBuilder(applicationUri(path)).GET().build());
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+        }
+    }
+
+    @Test
     void customMcpPathRequiresAuthenticationAndDefaultPathIsDenied() throws Exception {
         assertThat(post(CUSTOM_MCP_PATH, null).statusCode()).isEqualTo(401);
         assertThat(post("/mcp", validToken()).statusCode()).isEqualTo(403);
