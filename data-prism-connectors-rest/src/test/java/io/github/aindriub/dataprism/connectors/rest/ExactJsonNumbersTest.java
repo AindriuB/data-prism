@@ -67,6 +67,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.ResolvableType;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.SmartHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import tools.jackson.core.json.JsonReadFeature;
@@ -138,6 +142,14 @@ class ExactJsonNumbersTest {
     }
 
     private record Reading(String id, double amount) {
+    }
+
+    @LlmExposedModel
+    private record DoubleDto(
+            @InternalIdentifier String id,
+            @SensitiveData(classifications = DataClassification.CONFIDENTIAL,
+                    namespace = PrivacyNamespace.FINANCIAL_VALUE, suggestedAction = PrivacyAction.REDACT)
+            double amount) {
     }
 
     private final Map<String, String> bodies = new HashMap<>();
@@ -300,6 +312,40 @@ class ExactJsonNumbersTest {
                 + shown + "}"))
                 .isInstanceOfSatisfying(PrivacyRefusedException.class,
                         e -> assertThat(e.code()).isEqualTo("RAW_SOURCE_VALUE"));
+    }
+
+    @Test
+    void aNumberThatAnotherSourceHoldsAsADoubleIsRefused() {
+        // No run of 13 digits, so the pattern check does not refuse it first.
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"shown\":123456.123456789012}");
+
+        ContextResponse response = build(List.of(source("source-a", "shown: {" + SHOWN + "}")), RestClient.create(),
+                javaFirst("source-b", new DoubleDto("CUST-1", 123456.12345678901)));
+
+        assertThat(response.sources().values()).extracting(s -> s.entity() == null)
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(JsonMapper.shared().writeValueAsString(response)).doesNotContain("123456.123456789012");
+    }
+
+    @Test
+    void theExactReaderWritesNothing() {
+        List<HttpMessageConverter<?>> converters = new ArrayList<>();
+        ExactJsonBodies.exact(RestClient.create()).mutate()
+                .configureMessageConverters(builder -> builder.configureMessageConvertersList(converters::addAll))
+                .build();
+        List<HttpMessageConverter<?>> readers = converters.stream()
+                .filter(c -> c.getClass().getEnclosingClass() == ExactJsonBodies.class)
+                .toList();
+
+        assertThat(readers).isNotEmpty().allSatisfy(reader -> {
+            for (Class<?> written : List.of(ObjectNode.class, JsonNode.class, Map.class, String.class, Object.class)) {
+                for (MediaType type : new MediaType[] {null, MediaType.ALL, MediaType.APPLICATION_JSON}) {
+                    assertThat(reader.canWrite(written, type)).isFalse();
+                    assertThat(((SmartHttpMessageConverter<?>) reader)
+                            .canWrite(ResolvableType.forClass(written), written, type)).isFalse();
+                }
+            }
+        });
     }
 
     @Test

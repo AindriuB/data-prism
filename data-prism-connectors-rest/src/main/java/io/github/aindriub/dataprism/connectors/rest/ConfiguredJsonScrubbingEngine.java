@@ -16,7 +16,6 @@ import io.github.aindriub.dataprism.core.policy.EffectivePrivacyPolicy;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.DecimalNode;
-import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.refusal.RefusalPaths;
@@ -418,25 +417,6 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
         return new ScrubResult(scrubbed.tree(), scrubbed.emitted(), dispositions);
     }
 
-    /** Replaces, in place, each exact number by the text or texts a double would have given it. */
-    private static tools.jackson.databind.JsonNode asDoubles(tools.jackson.databind.JsonNode node) {
-        if (node instanceof ObjectNode object) {
-            object.propertyNames().forEach(name -> object.replace(name, asDoubles(object.get(name))));
-        } else if (node instanceof ArrayNode array) {
-            for (int i = 0; i < array.size(); i++) {
-                array.set(i, asDoubles(array.get(i)));
-            }
-        } else if (node.isBigDecimal()) {
-            String read = NumberText.asDouble(node.decimalValue());
-            if (node.decimalValue().signum() == 0) {
-                return JsonNodeFactory.instance.arrayNode().add(read).add("-0.0");
-            }
-            // A match on "Infinity" is no longer a match on anything the source sent.
-            return read.endsWith("Infinity") ? node : JsonNodeFactory.instance.stringNode(read);
-        }
-        return node;
-    }
-
     /** Rewrites, in place, each exact number that is passed through to its plain form. */
     private static void showPlain(tools.jackson.databind.JsonNode node) {
         if (node instanceof ObjectNode object) {
@@ -489,14 +469,8 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
 
             ScrubResult scrubbed = scrubWithSubject(engine, payload.body(), plan, context);
             Set<String> prohibited = SourceValues.prohibited(payload.body(), resolver);
-            // The response is checked as it is written, and again with each number in the text a double gives it,
-            // so that exact reading lets nothing through that was refused before.
-            tools.jackson.databind.JsonNode asDoubles = asDoubles(scrubbed.tree().deepCopy());
             showPlain(scrubbed.tree());
             ValidationResult check = leakCheck.validate(scrubbed.tree(), prohibited, scrubbed.emitted(), context);
-            if (check.valid()) {
-                check = leakCheck.validate(asDoubles, prohibited, scrubbed.emitted(), context);
-            }
             if (!check.valid()) {
                 Violation first = check.violations().get(0);
                 // The validator walked the scrubbed tree, which can hold payload keys the
