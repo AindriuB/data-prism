@@ -684,7 +684,7 @@ class AuditFilePiiScanTest {
             AuditRecorder toolAudit = new AuditRecorder(fileSink, FIXED_CLOCK, "pii-scan-mcp-file");
             SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
                     Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES)),
-                Map.of(role, Set.of("*")));
+                    Map.of(role, Set.of("*")));
             AuthorizationService authorizationService =
                     new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(), Duration.ofHours(8),
