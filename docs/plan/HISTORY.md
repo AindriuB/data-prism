@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup
+Brief and Outcome: `docs/plan/tasks/retired/384-refuse-a-second-oversight-bean.md`; verified at `db7dd59f`. An application bean can no longer replace the checks that apply the pause, the approvals and the rate limit, and every guarded type is now refused in a parent context too. No release carries this yet.
+**Cost:** Two fix rounds, for refusals that no test held and for a page that said more was refused than is. A guard that asks one bean factory does not see a parent; check ancestors. Do not try to refuse code that reaches into the bean factory: a resolvable dependency or an instance supplier gets past the check, and both are accepted as operator code. A test that mocks `ToolAdmission` with `@MockitoBean` is now refused.
+
 ## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs
 Brief and Outcome: `docs/plan/tasks/retired/372-split-the-member-card-tests-and-fork.md`; verified at `63ba5b09`. `MemberCardTest` is now five classes over `MemberFixture`, with the same 99 tests, and the Hazelcast module runs in two JVMs, which took its CI time from 06:02 to 06:46 down to 03:36 to 04:18. Tests and test configuration only.
 **Cost:** The first set of five CI runs (run 52201017827, at `74cfb783`) failed on attempt 4; it was reported and not rerun, 400 fixed the cause on `main`, and all five runs started again at the new head (run 52371038805). A change to a test class under split has to be carried into the new files by hand. The script that splits the verify by hand is outside the repository and still needs the new class names.

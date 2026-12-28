@@ -60,9 +60,10 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
 | 2 | 351, 352, 353, 355, 372, 400, 401 (landed 2026-12-28) |
 | 3 | 354, alone (landed 2026-12-28) |
-| 3a | 379, alone (next) |
+| 3a | 379, alone (in review) |
+| 3a, then | 402, after 379 and 381 and before 380 |
 | 3b | 380, alone |
-| 3c | 381, 382, 383, 384, 385 |
+| 3c | 381 (in review), 382, 383, 384 (landed 2026-12-28), 385 (in review) |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
@@ -88,12 +89,18 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
 - 332-1 (P3, for 322): `MemberCardWriteProtocolTest.severalChangesWhileAWriteIsHeld…` reads the flag before the count in its last wait; read the count first.
 - 354 (P3, for 385 or later): the smoke script passes without a call and without waiting for "Started", so it does not prove a policy.
+- 354: a second security review at high effort on 2026-12-28 found that the source grant holds (a differential test, 19,656 calls over 120 random estates), with no P1; its two P2 are 402. From that date security-related reviews run at high effort (owner).
+- 354 (P3, for 358 or later): an application's own `ContextOrchestrator` bean is not told (Javadoc and a WARN at startup) that it must apply the source grant.
+- 354 (P3, 358): the published image's configuration grants `investigator` the pattern `"*"`, so a 0.8 environment starts there with no message; list it in `docs/configuration.md` with the image's other permissive settings.
+- 354 (P3): an application's `AuthorizationService` bean that holds its own policy skips the check for patterns that match no source; it fails closed, only the diagnosis is lost.
+- 354 (P3, 358): no page says that re-identification ignores source grants.
+- 385 (P3, found while running it, for 397): the packaged server answers `/actuator/health/readiness` with 403 to a valid token, so the hostile-member script cannot watch readiness on the overlay.
+- 385 (P3, found while running it, look before 392, which would count them): the three-member overlay refused 105 calls with `OVERSIGHT_UNAVAILABLE` in the first 40 seconds although `/health` was 200 and all members had joined.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
 - 401, landed 2026-12-28: Spring Boot 4.1.4. The scheduled supply-chain run of 2026-12-28 (52230771380) failed on GHSA-qrf8-rpgm-gx6r; `main` has the fix, and the next scheduled run shows it.
 - 401 f-czbq (NOTE): `docs/extending.md:896` compiles a 0.8.0 adapter against a newer `spring-web` than the 0.8.0 server runs, and does not say so; the next release removes the gap.
-- 372, landed 2026-12-28: `MemberCardTest` is five classes and the Hazelcast tests run in two JVMs.
 - `data-prism-mcp` logged the Surefire fork kill at the end of its run twice in whole verifies on 2026-12-28 (branches of 354 and 372); all tests passed, cause not looked for.
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
@@ -118,7 +125,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 379: read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; OD-379-1 to OD-379-4 decided (a) by the coordinator.
+- 379 (in review): read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; OD-379-1 to OD-379-4 decided (a) by the coordinator.
 - 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; OD-380-1 decided (a) by the coordinator.
 - 351, 379 and 380 overlap in files pairwise, so they run one after another: waves 2, 3, 3a (379) and 3b (380), approved by the owner on 2026-12-27 once pull request 326 is merged. 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
 - 378 landed 2026-12-26 and fixes the P2 f-fhzh of 373.
@@ -147,7 +154,9 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain
 
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
-- New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks).
+- New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
+- In review: 379, 381, 385.
+- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 379 and 381, before 380; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
 - A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
@@ -834,17 +843,7 @@ Found by task 10, not fixed there because neither is that task's work:
   not by repository auto-merge, which was and is off (`allow_auto_merge` is
   `false`). PR #9 was merged while its own Actions run was failing (run
   34385475478). This has two halves, and only one is closed:
-  - ~~`main` had no branch protection requiring the `build` check to pass
-    before a branch could reach it, by any route including a direct
-    push.~~ **Resolved 2026-09-09.** Branch protection on `main` now
-    requires the `build` status check (GitHub Actions), up to date with the
-    branch being merged, enforced for admins, with force-push and deletion
-    blocked. A commit whose `build` check has not passed can no longer reach
-    `main`. Consequence for the loop: `/record` can no longer merge a task
-    branch locally and push straight to `main` — that push is itself
-    rejected, since the merged commit has no check run against it yet.
-    Every task branch now reaches `main` through a PR whose head commit goes
-    green. See `docs/workflow.md`'s Phase 4 for the updated flow.
+  - Resolved 2026-09-09: `main` is protected and requires the `build` check (`docs/workflow.md`, Phase 4).
   - **Still open.** Branch protection does not stop an agent with owner
     credentials from merging green-but-unreviewed work, including its own
     pull request — agents can do anything the repository owner can, and

@@ -97,7 +97,7 @@ class AutoConfiguredBeanInventoryTest {
             }
         }
         lines.sort(null);
-        assertThat(lines).as("number of @Bean methods").hasSize(87);
+        assertThat(lines).as("number of @Bean methods").hasSize(88);
         compareOrWrite("bean-methods.txt", lines);
     }
 
