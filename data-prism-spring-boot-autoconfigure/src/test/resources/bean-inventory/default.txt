@@ -24,11 +24,13 @@ dataPrismCompetitionCheck.LinkAttemptGate | io.github.aindriub.dataprism.spring.
 dataPrismCompetitionCheck.LinkCodec | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.LinkKeys | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.OrchestrationOptions | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
+dataPrismCompetitionCheck.OversightPolicy | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.Parts | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.PrivacyPolicyResolver | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.RequestLimits | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.SourceCatalog | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismCompetitionCheck.SourceVisibility | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
+dataPrismCompetitionCheck.ToolAdmission | io.github.aindriub.dataprism.spring.boot.PrivacyExtensionPoints$PostCheck
 dataPrismContextOrchestrator | io.github.aindriub.dataprism.orchestration.ContextOrchestrator
 dataPrismContractValidator | io.github.aindriub.dataprism.spring.boot.validation.DataPrismContractValidator
 dataPrismCorrelationMdc | io.github.aindriub.dataprism.core.correlation.CorrelationMdc
@@ -50,6 +52,7 @@ dataPrismMcpSyncServer | io.modelcontextprotocol.server.McpSyncServer
 dataPrismMcpTransportPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismOrchestrationOptions | io.github.aindriub.dataprism.orchestration.OrchestrationOptions
 dataPrismOversightPolicy | io.github.aindriub.dataprism.security.OversightPolicy
+dataPrismOversightPreflight | org.springframework.beans.factory.config.BeanFactoryPostProcessor
 dataPrismOversightState | io.github.aindriub.dataprism.oversight.OversightState
 dataPrismParameterFingerprinter | io.github.aindriub.dataprism.orchestration.ParameterFingerprinter
 dataPrismPrivacyPolicyResolver | io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver

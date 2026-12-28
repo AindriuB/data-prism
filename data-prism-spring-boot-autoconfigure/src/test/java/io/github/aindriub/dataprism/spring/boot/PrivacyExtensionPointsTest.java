@@ -17,6 +17,7 @@ import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.policy.EffectivePrivacyPolicy;
 import io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
+import io.github.aindriub.dataprism.orchestration.catalog.SourceVisibility;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import io.github.aindriub.dataprism.validation.RawValueLeakValidator;
 import io.github.aindriub.dataprism.validation.SensitivePatternValidator;
@@ -28,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -79,6 +81,34 @@ class PrivacyExtensionPointsTest {
         context.withUserConfiguration(IntegrationsWithPassThroughEverythingResolver.class).run(result -> {
             assertThat(result).hasFailed();
             assertThat(rootMessage(result.getStartupFailure())).contains("FORBIDDEN_PRIVACY_OVERRIDE");
+        });
+    }
+
+    /** A parent's bean would reach the child by injection, or be ignored without a word: both are refused. */
+    @Test
+    void a_guarded_bean_in_a_parent_context_is_refused() {
+        PrivacyPolicyResolver resolver = new IntegrationsWithPassThroughEverythingResolver().passThroughEverything();
+        for (Object bean : List.of(SourceVisibility.allowAll(), resolver)) {
+            try (var parent = new AnnotationConfigApplicationContext()) {
+                parent.getBeanFactory().registerSingleton("parentBean", bean);
+                parent.refresh();
+                context.withUserConfiguration(ReviewedIntegrations.class).withParent(parent).run(result -> {
+                    assertThat(result).hasFailed();
+                    assertThat(rootMessage(result.getStartupFailure())).startsWith("FORBIDDEN_PRIVACY_OVERRIDE:");
+                });
+            }
+        }
+    }
+
+    @Test
+    void a_parent_that_holds_only_the_frameworks_own_beans_does_not_refuse_the_child() {
+        WebApplicationContextRunner withLinks = context.withUserConfiguration(ReviewedIntegrations.class)
+                .withPropertyValues("dataprism.links.key-id=lk1",
+                        "dataprism.links.keys.lk1.environment-variable=LINK_REF", "dataprism.links.enabled=true");
+        withLinks.run(parent -> {
+            assertThat(parent).hasNotFailed();
+            withLinks.withParent(parent.getSourceApplicationContext())
+                    .run(child -> assertThat(child).hasNotFailed());
         });
     }
 
