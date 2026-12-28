@@ -9,6 +9,7 @@
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/PrivacyExtensionPointsTest.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/OversightConfigurationTest.java
 - data-prism-spring-boot-autoconfigure/src/test/resources/bean-inventory/**
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/AutoConfiguredBeanInventoryTest.java *(the number of bean methods only: AC3 adds one)*
 - docs/extending.md
 
 ## Goal
