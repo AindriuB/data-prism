@@ -485,4 +485,92 @@ class LabelsAndTargetingTest {
 
         assertThat(h.last().fieldDispositions()).containsEntry("names", "REAL");
     }
+
+    // -- the role grant (354) -------------------------------------------------------------------
+
+    private static InvestigationContext granted(Set<String> capabilities, String... patterns) {
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", capabilities,
+                SourceGrant.of(Set.of(patterns)));
+    }
+
+    private static SourceLabels labelsFor(SourceVisibility visibility, RealNamesPolicy realNames,
+                                          InvestigationContext caller, Harness h) {
+        List<DataSourceAdapter<?>> adapters = h.calls.keySet().stream()
+                .<DataSourceAdapter<?>>map(name -> new CountingSource(name, Set.of(), new AtomicInteger()))
+                .toList();
+        return SourceLabels.forRequest(SourceCatalog.build(adapters, Map.of()), visibility, h.aliasing, realNames,
+                caller, context(SCOPE));
+    }
+
+    private static Harness estate() {
+        return new Harness(OrchestrationOptions.defaults(), RequestLimits.DEFAULT, hmac(),
+                sources("hr-pay", "public-news"));
+    }
+
+    private static final RealNamesPolicy NO_REAL_NAMES = new RealNamesPolicy(List.of());
+
+    @Test
+    @DisplayName("a predicate that permits everything does not widen the grant")
+    void predicateDoesNotWidenTheGrant() {
+        SourceLabels labels = labelsFor(SourceVisibility.allowAll(), NO_REAL_NAMES,
+                granted(Set.of(), "public-*"), estate());
+
+        assertThat(labels.permittedEntries()).containsOnlyKeys("public-news");
+    }
+
+    @Test
+    @DisplayName("a predicate that denies still narrows a grant of every source")
+    void predicateNarrowsTheGrant() {
+        SourceLabels labels = labelsFor((caller, name) -> !name.equals("hr-pay"), NO_REAL_NAMES,
+                granted(Set.of(), "*"), estate());
+
+        assertThat(labels.permittedEntries()).containsOnlyKeys("public-news");
+    }
+
+    @Test
+    @DisplayName("the empty grant permits no source")
+    void emptyGrantPermitsNothing() {
+        SourceLabels labels = labelsFor(SourceVisibility.allowAll(), NO_REAL_NAMES, granted(Set.of()), estate());
+
+        assertThat(labels.permittedEntries()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("real names are shown for granted sources and for no other source")
+    void realNamesOnlyForGrantedSources() {
+        Harness h = estate();
+
+        SourceLabels labels = labelsFor(SourceVisibility.allowAll(), new RealNamesPolicy(List.of("*")),
+                granted(Set.of(Capability.EXPOSE_SOURCE_NAMES), "public-*"), h);
+
+        assertThat(labels.labelOf("public-news")).isEqualTo("public-news");
+        assertThat(labels.labelOf("hr-pay")).isEqualTo(h.aliasing.aliasFor("hr-pay", context(SCOPE)));
+        assertThat(labels.resolve("hr-pay")).isEqualTo(
+                new SourceLabels.Unresolved(SourceLabels.Reason.CATALOG_SOURCE_NOT_PERMITTED));
+    }
+
+    @Test
+    @DisplayName("an untargeted call with no permitted source for the type is refused the same way, whether a "
+            + "hidden source serves it or none does")
+    void noPermittedSourceForTheType() {
+        Harness hidden = new Harness(OrchestrationOptions.defaults(), RequestLimits.DEFAULT, hmac(),
+                sources("hr-pay"));
+        Harness none = new Harness(OrchestrationOptions.defaults(), RequestLimits.DEFAULT, hmac(),
+                Map.of("public-news", Set.of("OTHER_KIND")));
+
+        List<String> seen = new ArrayList<>();
+        for (Harness h : List.of(hidden, none)) {
+            Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> h.orchestrator.buildContext(
+                    ContextRequest.of("THING", "1"), context(SCOPE), granted(Set.of(), "public-*")));
+
+            assertThat(thrown).isInstanceOf(AuditedRefusalException.class);
+            assertThat(((AuditedRefusalException) thrown).code()).isEqualTo("SOURCE_NOT_AVAILABLE");
+            assertThat(h.last().fieldDispositions())
+                    .containsEntry("catalog", "REFUSED:CATALOG_NO_PERMITTED_SOURCE");
+            assertThat(h.calledTotal()).isZero();
+            assertThat(h.budget.reservations).hasValue(0);
+            seen.add(message(thrown));
+        }
+        assertThat(seen.get(1)).isEqualTo(seen.get(0));
+    }
 }

@@ -18,6 +18,8 @@ import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
 import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
+import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
+import io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog;
 import io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider;
 import io.github.aindriub.dataprism.security.AuthenticatedCaller;
 import io.github.aindriub.dataprism.security.AuthorizationService;
@@ -30,6 +32,7 @@ import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.github.aindriub.dataprism.security.ToolAdmission;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
+import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +43,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -47,6 +51,9 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Admission runs before the orchestrator in both tools, and every result carries its call's correlation id. */
 class ToolAdmissionEnforcementTest {
@@ -361,6 +368,78 @@ class ToolAdmissionEnforcementTest {
                 assertThat(audited.get(audited.size() - 1).approvalId()).isEqualTo(approvalId);
             }
         }
+    }
+
+    @Test
+    @DisplayName("every tool binds an approval to the source grant: another grant with equal capabilities is refused and consumes nothing")
+    void approvalIsBoundToTheSourceGrant() {
+        AuthenticatedCaller narrow = withRoles("public");
+        AuthenticatedCaller wide = withRoles("public", "hr");
+        // another role with the same patterns as public and hr together
+        AuthenticatedCaller sameGrant = withRoles("public-and-hr");
+        List<String> names = wiredTools(ToolAdmission.none()).stream().map(spec -> spec.tool().name()).toList();
+        assertThat(names).containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources",
+                "list_sources", "describe_source", "follow");
+        OversightPolicy p = policy(Set.copyOf(names), OptionalInt.empty());
+        for (String name : names) {
+            // asked for, retried under, and the caller that then uses it
+            for (List<AuthenticatedCaller> c : List.of(List.of(narrow, wide, narrow), List.of(wide, narrow, wide),
+                    List.of(wide, narrow, sameGrant))) {
+                ApprovalStore store = new InMemoryApprovalStore();
+                McpServerFeatures.SyncToolSpecification spec = wiredTools(
+                        new ToolAdmission(state, store, new InMemoryCallerRateLimiter(), p, FIXED)).stream()
+                        .filter(s -> s.tool().name().equals(name)).findFirst().orElseThrow();
+                Tool tool = new Tool(name, spec.callHandler());
+                Map<String, Object> arguments = requiredArguments(spec);
+                String where = name + " " + c.get(0).roles() + " then " + c.get(1).roles();
+                tool.call(c.get(0), arguments);
+                String approvalId = audited.get(audited.size() - 1).approvalId();
+                store.approve(approvalId, "approver-9", FIXED.instant());
+
+                assertThat(text(tool.call(c.get(1), arguments))).as(where)
+                        .startsWith("APPROVAL_REQUIRED approvalId=").doesNotContain(approvalId);
+                // still there: the grant it was asked for uses it, once
+                assertThat(text(tool.call(c.get(2), arguments))).as(where).doesNotContain("APPROVAL_");
+                assertThat(text(tool.call(c.get(2), arguments))).as(where)
+                        .startsWith("APPROVAL_REQUIRED approvalId=").doesNotContain(approvalId);
+            }
+        }
+    }
+
+    private static AuthenticatedCaller withRoles(String... roles) {
+        return new AuthenticatedCaller("principal-1", "client-1", Set.of(roles), "demonstration", "case-1", null);
+    }
+
+    /** All five tools, under roles that hold the same capabilities and differ only in their sources. */
+    private List<McpServerFeatures.SyncToolSpecification> wiredTools(ToolAdmission admission) {
+        Set<String> all = EveryToolValidatesInputTest.ALL;
+        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
+                Map.of("public", all, "hr", all, "public-and-hr", all),
+                Map.of("public", Set.of("public-*"), "hr", Set.of("hr-*"),
+                        "public-and-hr", Set.of("public-*", "hr-*")));
+        AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION,
+                ClientAllowlist.unrestricted());
+        ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
+                new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());
+        // an admitted catalog call gets an ordinary refusal from the queries
+        CatalogQueries queries = mock(CatalogQueries.class);
+        CatalogQueries.Outcome none = new CatalogQueries.Outcome(null, "SOURCE_NOT_AVAILABLE", Set.of(), Map.of(),
+                SourceCatalog.LabelKind.REAL);
+        when(queries.names(any(), any())).thenReturn(SourceCatalog.LabelKind.REAL);
+        when(queries.listSources(any(), any(), any(), any(), any())).thenReturn(none);
+        when(queries.describeSource(any(), any(), any(), any())).thenReturn(none);
+        return List.of(DataPrismMcpServer.Wiring.of(orchestrator, authz, scopes, metrics, audit, FIXED, null,
+                ToolOptions.defaults().admission(admission, fingerprinter).build(), queries, 1024, true)
+                .specifications());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> requiredArguments(McpServerFeatures.SyncToolSpecification spec) {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        for (String name : (List<String>) spec.tool().inputSchema().getOrDefault("required", List.of())) {
+            arguments.put(name, "VALUE");
+        }
+        return arguments;
     }
 
     @Test

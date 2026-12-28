@@ -3,6 +3,7 @@ package io.github.aindriub.dataprism.security;
 import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.model.StrictYaml;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 
 import java.io.InputStream;
 import java.util.LinkedHashMap;
@@ -20,6 +21,11 @@ import java.util.Set;
  * house style: an unknown top-level key, an empty purpose list or a capability
  * outside {@link Capability#KNOWN} is a startup failure naming the offending
  * entry, never a policy that is silently narrower than the file claims.
+ *
+ * <p>Every role with a capability other than {@link Capability#EXPOSE_SOURCE_NAMES} names at least one source
+ * pattern: a policy without them would start and answer nothing. A policy that breaks this is refused with a
+ * {@link StartupRefusalException} ({@code MISSING_ROLE_SOURCES}, {@code INVALID_SOURCE_ROLE} or
+ * {@code INVALID_SOURCE_PATTERN}).
  */
 public record SecurityPolicy(Set<String> allowedPurposes, Map<String, Set<String>> roleCapabilities,
         Map<String, Set<String>> roleSources) {
@@ -36,14 +42,45 @@ public record SecurityPolicy(Set<String> allowedPurposes, Map<String, Set<String
         roleCapabilities = Map.copyOf(copy);
         Objects.requireNonNull(roleSources, "roleSources");
         Map<String, Set<String>> sources = new LinkedHashMap<>();
-        // SourceGrant.of refuses a pattern outside the grammar.
-        roleSources.forEach((role, patterns) -> sources.put(role, SourceGrant.of(patterns).patterns()));
+        roleSources.forEach((role, patterns) -> sources.put(role, patternsOf(role, patterns)));
         roleSources = Map.copyOf(sources);
+        requireSourcesForToolRoles(roleCapabilities, roleSources);
     }
 
-    /** A policy that grants no role any source. */
-    public SecurityPolicy(Set<String> allowedPurposes, Map<String, Set<String>> roleCapabilities) {
-        this(allowedPurposes, roleCapabilities, Map.of());
+    private static Set<String> patternsOf(String role, Set<String> patterns) {
+        try {
+            return SourceGrant.of(patterns == null ? Set.of() : patterns).patterns();
+        } catch (IllegalArgumentException outsideGrammar) {
+            // The grant's message states the grammar and never the pattern.
+            throw refusal("INVALID_SOURCE_PATTERN", role,
+                    "role-sources." + StrictYaml.shown(role) + ": " + outsideGrammar.getMessage());
+        }
+    }
+
+    private static void requireSourcesForToolRoles(Map<String, Set<String>> roles,
+                                                   Map<String, Set<String>> sources) {
+        sources.keySet().stream().sorted()
+                .filter(role -> !callsATool(roles.get(role)))
+                .findFirst().ifPresent(role -> {
+                    throw refusal("INVALID_SOURCE_ROLE", role, "role-sources names role '" + StrictYaml.shown(role)
+                            + "', which roles does not give any capability that uses a source");
+                });
+        roles.keySet().stream().sorted()
+                .filter(role -> callsATool(roles.get(role)) && sources.getOrDefault(role, Set.of()).isEmpty())
+                .findFirst().ifPresent(role -> {
+                    throw refusal("MISSING_ROLE_SOURCES", role, "role '" + StrictYaml.shown(role)
+                            + "' has no source pattern in role-sources; a source that no pattern matches is denied, "
+                            + "and \"*\" keeps the 0.8 behaviour of every source");
+                });
+    }
+
+    private static boolean callsATool(Set<String> capabilities) {
+        return capabilities != null && capabilities.stream()
+                .anyMatch(capability -> !Capability.EXPOSE_SOURCE_NAMES.equals(capability));
+    }
+
+    private static StartupRefusalException refusal(String code, String role, String detail) {
+        return new StartupRefusalException(code, "role-sources, role " + StrictYaml.shown(role), detail);
     }
 
     /**

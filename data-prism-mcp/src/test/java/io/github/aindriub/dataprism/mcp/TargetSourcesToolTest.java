@@ -390,7 +390,7 @@ class TargetSourcesToolTest {
     }
 
     @Test
-    @DisplayName("an approval made before targetSources existed is bound to the absent selection")
+    @DisplayName("no targetSources binds as the absent selection, which differs from any explicit one")
     void legacyBindingIsTheAbsentSelection() {
         String legacy = ToolCalls.binding("THING", "1", scope(), caller());
         assertThat(ToolCalls.binding("THING", "1", scope(), caller(), null)).isEqualTo(legacy);

@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 354: a source that no role pattern grants is denied
+Brief and Outcome: `docs/plan/tasks/retired/354-enforce-role-sources.md`; verified at `21aa692d`. A caller now uses a source through a tool only if one role it holds grants both, a 0.8 policy taken over unchanged refuses to start, and an approval is bound to the source grant. No release carries this yet.
+**Cost:** Two fix rounds. The brief did not see that the grant now decides what an approved call reads, so a review had to find that an approval did not cover it; when a change makes a new value decide what a call reads, add it to `ToolCalls.binding`. The next review found that no test held the sort of the patterns there. The shipped policy grants `"*"`, so container runs cannot show a denial; only the unit and Spring tests do.
+
 ## 2026-12-28 — 400: four card-write tests no longer race the wrapper's executor
 Brief and Outcome: `docs/plan/tasks/retired/400-fix-the-card-write-test-races.md`; verified at `381a4e8c`. Four tests of `MemberCardTest` and `HazelcastOversightTest`, one of which failed in CI, now wait for or drain the wrapper's executor before they read or change what a late pass could change. Test sources only: the product was not at fault and lost no change.
 **Cost:** One fix round. The first fix of the third test drained the executor later, before the write count was read, and still raced: under a 5 ms stall between the due check and `beginWrite` it failed 10 of 10, worse than the old body. Drain right after the hand-run tick that wakes the pass, and force a fix in more than one place before trusting it.

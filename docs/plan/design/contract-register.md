@@ -582,6 +582,10 @@ Proposed startup refusals (closing tables, then task briefs):
 | `SOURCE_DESCRIPTION_LEAKS_NAME` | proposed | 0.8 | design/catalog.md:835 | catalog OD-C1..C19 (delegated) | startup refusal code. none |
 | `INVALID_CATALOG_SETTING` | proposed | 0.8 | design/catalog.md:836 | catalog OD-C1..C19 (delegated) | startup refusal code. `INVALID_REQUEST_LIMITS`, `INVALID_LINK_LIMIT` (siblings) |
 | `INVALID_SOURCE_NAME` | shipped | 0.9.0 | design/catalog.md:837 | catalog OD-C18 (c) | startup refusal code. Every route raises it for the whole grammar `[a-z][a-z0-9-]{0,63}` (at most 64 characters): `@DataPrismSource`, `DataSourceAdapter.sourceName()` and the `json-sources:` key (tasks 329 and 331) |
+| `MISSING_ROLE_SOURCES` | built, unreleased | 0.9 | security:SecurityPolicy.java | task 354; D-RM-11 (a) | startup refusal code: a role with a capability other than `EXPOSE_SOURCE_NAMES` has no source pattern |
+| `INVALID_SOURCE_ROLE` | built, unreleased | 0.9 | security:SecurityPolicy.java | task 354; D-RM-11 (a) | startup refusal code: `role-sources` names a role that cannot use a source |
+| `INVALID_SOURCE_PATTERN` | built, unreleased | 0.9 | security:SecurityPolicy.java | task 354; D-RM-11 (a) | startup refusal code: a pattern outside the grammar; the pattern is never shown |
+| `UNKNOWN_SOURCE_PATTERN` | built, unreleased | 0.9 | spring-boot-autoconfigure:CatalogWiring.java | task 354; D-RM-11 (a) | startup refusal code: a full source name that is not registered (Spring only) |
 | `INVALID_PAGING_SETTING` | proposed | 0.8 | design/batch-and-bulk-follow.md:1120 | batch OD-B1..B24 (delegated) | startup refusal code. `INVALID_CATALOG_SETTING`, `INVALID_LINK_LIMIT` (siblings) |
 | `MISSING_PAGING_KEY` | built, unreleased | 0.8 | spring-boot-autoconfigure:CatalogWiring.java:95 | batch OD-B2 (a); batch OD-B1..B24 (delegated) | startup refusal code (OD-B2 (a)); spelled `MISSING_PAGING_KEY` as built (task 254), not the drafted `PAGING_KEY_REQUIRED`. Fires when `dataprism.paging.list-sources.page-size` is exceeded by the estate (page-size + 1 sources) and `dataprism.links.key-id` has no text. `MISSING_CLUSTER_KEY`, `LINK_KEY_UNRESOLVED` (siblings) |
 | `INVALID_BATCH_SETTING` | proposed | 0.9 | design/batch-and-bulk-follow.md:1135 | batch OD-B1..B24 (delegated) | startup refusal code. `INVALID_REQUEST_LIMITS` (sibling) |
@@ -687,7 +691,7 @@ Shape C of `sealed-links OD-13`: a reason is written as a `REFUSED:<code>` dispo
 | `CATALOG_SOURCE_NOT_PERMITTED` | proposed | 0.8; the last two 0.9 | design/catalog.md:840 | catalog OD-C1..C19 (delegated) | audit-only reason codes (shape C). same closing-table row as `CATALOG_UNKNOWN_SOURCE` |
 | `CATALOG_ENTITY_TYPE_MISMATCH` | proposed | 0.8; the last two 0.9 | design/catalog.md:840 | catalog OD-C1..C19 (delegated) | audit-only reason codes (shape C). same closing-table row as `CATALOG_UNKNOWN_SOURCE` |
 | `CATALOG_UNKNOWN_ENTITY_TYPE` | proposed | 0.8; the last two 0.9 | design/catalog.md:840 | catalog OD-C1..C19 (delegated) | audit-only reason codes (shape C). same closing-table row as `CATALOG_UNKNOWN_SOURCE` |
-| `CATALOG_NO_PERMITTED_SOURCE` | proposed | 0.8; the last two 0.9 | design/catalog.md:840 | catalog OD-C1..C19 (delegated) | audit-only reason codes (shape C). same closing-table row as `CATALOG_UNKNOWN_SOURCE` |
+| `CATALOG_NO_PERMITTED_SOURCE` | built, unreleased | 0.9 | orchestration:SourceSelection.java | task 354; D-RM-11 (a) | audit-only reason (shape C): a call without `targetSources` and no permitted source serves the entity type; the client sees `SOURCE_NOT_AVAILABLE` |
 | `CATALOG_LABELS_FAILED` | proposed | 0.8 | orchestration:CatalogQueries.java:421 | task 250 | audit-only reason (shape C): the source labels could not be built; the client sees `SOURCE_NOT_AVAILABLE` |
 | `CATALOG_DESCRIPTION_FAILED` | proposed | 0.8 | orchestration:CatalogQueries.java:433 | task 250 | audit-only reason (shape C): `describe_source` could not describe the source, or threw; the client sees `SOURCE_NOT_AVAILABLE` |
 | `CATALOG_DESCRIPTION_REFUSED` | proposed | 0.8 | orchestration:CatalogQueries.java:438 | task 250 | audit-only reason (shape C): the description failed the validators or the served schema's caps; the client sees `SOURCE_NOT_AVAILABLE` |
@@ -982,7 +986,7 @@ Source of the list: the pinned names file `frozen-property-names.txt` (`Property
 | `dataprism.security.jwt.issuer-discovery-uri` | removed | <=0.6.0 | FZ:106 | String | null | full |
 | `dataprism.security.jwt.jwk-set-uri` | removed | 0.1.0 | FZ:107 | String | null | full |
 | `dataprism.security-policy.purposes` | shipped | <=0.6.0 | FZ:168 | List<String> | [] | full |
-| `dataprism.security-policy.role-sources` | shipped | 0.9.0 | FZ:169 | Map<String,List<String>> | {} | task 350; role to source patterns (name, prefix with one trailing `*`, or `*`); also the `role-sources` key of `SecurityPolicy.fromYaml`; not enforced until task 354 |
+| `dataprism.security-policy.role-sources` | shipped | 0.9.0 | FZ:169 | Map<String,List<String>> | {} | task 350; role to source patterns (name, prefix with one trailing `*`, or `*`); also the `role-sources` key of `SecurityPolicy.fromYaml`; enforced from task 354: a tool role without a pattern refuses startup, and an unmatched source is denied |
 | `dataprism.security-policy.roles` | shipped | <=0.6.0 | FZ:170 | Map<String,List<String>> | {} | full |
 | `dataprism.sources` | shipped | 0.1.0 | FZ:171 | Map<String,bean> | {} | full |
 | `dataprism.sources.*.base-url` | shipped | <=0.6.0 | FZ:172 | String | null | full |
@@ -1109,7 +1113,7 @@ These are 0.9 items whose contract does not exist in any closing table. The free
 
 | Item | Required by | Where it is stated | What is missing |
 |---|---|---|---|
-| Per-source role authorisation: role-to-source patterns, unmatched sources denied | D-RM-11 (a); built in 0.9; replaces the allow-all `SourceVisibility` of catalog OD-C5 | PLAN.md:32; design/catalog.md:25; docs/plan/roadmap.md:100; specs/2026-12-25-per-source-authorisation.md; tasks 350 to 354 and 358 | the configuration shape (`dataprism.security-policy` today holds only `purposes` and `roles`, PLAN.md:46), the startup codes, whether `SecurityPolicy` changes, the audit reason for a denial (`CATALOG_SOURCE_NOT_PERMITTED` and `LINK_TARGET_NOT_PERMITTED` exist) |
+| Per-source role authorisation: role-to-source patterns, unmatched sources denied. **Closed by tasks 350 and 354** | D-RM-11 (a); built in 0.9; replaces the allow-all `SourceVisibility` of catalog OD-C5 | specs/2026-12-25-per-source-authorisation.md; tasks 350 to 354 and 358 | nothing: `dataprism.security-policy.role-sources` (6.1), `SourceGrant` (7.3), the startup codes `MISSING_ROLE_SOURCES`, `INVALID_SOURCE_ROLE`, `INVALID_SOURCE_PATTERN` and `UNKNOWN_SOURCE_PATTERN` (3.5), and the audit reasons `CATALOG_SOURCE_NOT_PERMITTED`, `CATALOG_NO_PERMITTED_SOURCE` and `LINK_TARGET_NOT_PERMITTED` |
 | Audit-entry size handling | roadmap 0.9 ("Per-source truncation with markers, size caps, and audit-entry size handling") | docs/plan/roadmap.md:101; design/batch-and-bulk-follow.md:1027; specs/2026-12-25-audit-entry-size.md; tasks 355 to 357 and 359 | whether it changes the audit record or the disposition map; if it does it changes the format this register says tasks 206, 207 and 211 leave alone |
 | Review of `compare_entity_sources` usage | D-RM-13 (a) | PLAN.md:34 | an outcome (keep as is, change the schema, or retire) before the tool schema is frozen |
 
@@ -1168,7 +1172,7 @@ These are shipped types whose public signature the proposals change in place, wi
 | `SensitivePatternValidator(SensitiveDataScanner)` is replaced by `(SensitiveDataScanner, List<FreeTextRecogniser>)`; the no-argument constructor stays | 208 (0.8) | t208:42 | breaking; the 209 bean is extended, not duplicated |
 | `DataClassification` gains `FREE_TEXT` as its last constant; `privacy-profiles-default.yaml` maps it (`REDACT` in DEFAULT, `REMOVE` in STRICT) | 208 (0.8) | t208:39 | adds an enum constant: a deployer's exhaustive `switch` breaks |
 | `HazelcastApprovalStore(cluster, timeout, PrivacyMetrics)`, `ScopeIdentityIndex(cluster, metrics, Duration)`, `PrivacyCluster.embedded(…, OptionalInt)`, `ClusterMembership.defaultApprovalMinimumMembers()` | 202, 232 (0.7.0*) | t232:253 | shipped* in 0.7; old constructors default the new arguments |
-| `SecurityPolicy` gains `roleSources`; `AuthorizationDecision` and `InvestigationContext` gain `sources` (a `SourceGrant`, never null) | 350 (0.9) | task 350 | D-RM-11 (a), OD-SA-1 (a); old constructors give a grant of nothing until task 354 removes them |
+| `SecurityPolicy` gains `roleSources`; `AuthorizationDecision` and `InvestigationContext` gain `sources` (a `SourceGrant`, never null) | 350 (0.9) | task 350 | D-RM-11 (a), OD-SA-1 (a); the constructors without the new component are removed in task 354 (breaking), and `SecurityPolicy` refuses a tool role with no pattern |
 
 ### 7.3 Proposed types
 

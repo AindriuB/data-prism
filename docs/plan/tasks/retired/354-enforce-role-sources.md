@@ -124,3 +124,30 @@ The counts for existing classes start from their test methods at 8427d32d, or fr
 ## Out of scope
 - `docs/tools.md`, the migration notes, the changelog and `server.json`: 358. The tools of 339 to 344.
 - A fixture that 351 to 353 missed may get its pattern here, and nothing else; the Outcome names it.
+
+## Outcome
+
+Landed 2026-12-28, verified at `21aa692d911828a7ea412af983accd87526f706c`. A tool role now needs `dataprism.security-policy.role-sources`, and a caller uses a source through a tool only if one role it holds grants both. An approval is bound to the sorted patterns of the grant (OD-354-1). Two fix rounds: the first review found that an approval did not cover the source grant (AC15, AC16), the second that no test held the order of the patterns in the binding. The third review was clean and acceptance approved.
+
+A whole `./mvnw -B verify` passed at `a95f7333` (6,924 tests, 0 failed, 42 skipped). Three test classes of `data-prism-mcp` changed after it, and all tests of that module passed at the verified commit.
+
+What an adopter sees: a policy taken over from 0.8 unchanged refuses to start (`MISSING_ROLE_SOURCES`, and the text says that `"*"` keeps the 0.8 behaviour); the constructors without a grant are gone; an application `SourceVisibility` bean refuses startup; an approval given before the upgrade, or whose caller's grant changed since, is asked for again.
+
+Mutations in a scratch copy, each failing a named test:
+
+| Mutation | Failing tests |
+|---|---|
+| the grant ignored in `SourceLabels` | 13 of `SourceGrantEnforcementTest` (for example `targetedIsRefused`), 4 of `LabelsAndTargetingTest` (for example `predicateDoesNotWidenTheGrant`) |
+| sources joined across roles | `AuthorizationServiceTest.roleWithoutTheCapabilityAddsNothing`, 6 of `SourceGrantEnforcementTest` (for example `untargetedDoesNotCombineRoles`) |
+| the untargeted row left as `NO_SOURCE_DATA` | `LabelsAndTargetingTest.noPermittedSourceForTheType`, `SourceGrantEnforcementTest.untargetedWithNothingPermitted` |
+| the check left out of `SecurityPolicy` | 6 of `SecurityPolicyTest` (for example `aPolicyOfVersion08IsRefused`) |
+| the binding without the patterns | `ToolAdmissionEnforcementTest.approvalIsBoundToTheSourceGrant`, `EveryToolRefusalTest.bindingsAreUnchanged` |
+| the binding without the sort | `EveryToolRefusalTest.grantPatternsAreBoundSorted`, in 5 of 5 separate JVM runs |
+
+AC10. The smoke script (`bash docker/smoke/java-runtime-smoke.sh`, from a scratch copy in which only the cluster subnet of the multi-instance compose file was changed) passed, with both members in one cluster. The quickstart was built from source (`docker compose -f compose.yaml -f compose.build.yaml` with an own project name, image tag and ports, `up --build -d`, then `examples/quickstart-demo/run.sh`); its first answer was `get_entity_context` with `isError` false, subject `SUBJ-KNSYWNZ9`, one source `ANSWERED`, `customerName` pseudonymised and `email` `[REDACTED]`. `run.sh` itself exits 1 although the call is answered; no change of this task caused that. The soak overlay (four images built with `docker build`, then `docker compose -f docker/multi-instance/compose.yaml -f load-test/soak/compose.soak.yaml` with an own subnet and ports, `up -d --no-build`) formed three members, and `get_entity_context` through the load balancer gave the same first answer. No fixture or shipped configuration needed a change.
+
+Limits: the container runs were made before the last two commits, with an own subnet and images built by hand. The shipped policy grants `"*"`, so no container run shows a denial or a startup refusal; only the unit and Spring tests do. The smoke script makes no call. The `role-sources` checks against registered sources are Spring only. The validator applies the three record rules to `dataprism.security-policy` properties, also when the application supplies its own `SecurityPolicy` bean.
+
+Changelog line, for 281: Breaking: per-source authorisation is enforced. Every role with a capability other than `EXPOSE_SOURCE_NAMES` needs `dataprism.security-policy.role-sources`, or startup is refused (`MISSING_ROLE_SOURCES`; also `INVALID_SOURCE_ROLE`, `INVALID_SOURCE_PATTERN`, `UNKNOWN_SOURCE_PATTERN`). A source the called tool is not granted is denied; a call that names no source and has no permitted source is `SOURCE_NOT_AVAILABLE`, no longer `NO_SOURCE_DATA`. An application `SourceVisibility` bean is refused. The constructors of `SecurityPolicy`, `AuthorizationDecision` and `InvestigationContext` without sources are removed.
+
+Migration line, for 358: add `role-sources` for every tool role; `"*"` keeps the 0.8 behaviour. Do not add it for a role that only holds `EXPOSE_SOURCE_NAMES`. Java callers pass the role sources map and a `SourceGrant` to the three constructors. An approval that was given before the upgrade, or whose caller's source grant changed since, is asked for again.

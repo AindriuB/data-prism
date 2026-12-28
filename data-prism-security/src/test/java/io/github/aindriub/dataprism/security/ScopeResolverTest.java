@@ -39,7 +39,7 @@ class ScopeResolverTest {
 
     private static AuthorizationDecision allowed() {
         return new AuthorizationDecision(
-                true, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), null);
+                true, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), null, SourceGrant.of(Set.of("*")));
     }
 
     @Test

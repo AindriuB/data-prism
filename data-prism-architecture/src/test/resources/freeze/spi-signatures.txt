@@ -483,7 +483,6 @@ security.AuthenticatedCaller | method | public java.time.Instant security.Authen
 security.AuthenticatedCaller | method | public java.util.Set<java.lang.String> security.AuthenticatedCaller.roles()
 security.AuthenticatedCaller | method | public static security.AuthenticatedCaller security.AuthenticatedCaller.fromClaims(java.util.Map<java.lang.String, java.lang.Object>,security.ClaimNames)
 security.AuthenticatedCaller | type | public final record security.AuthenticatedCaller
-security.AuthorizationDecision | constructor | public security.AuthorizationDecision(boolean,java.lang.String,core.model.PrivacyScopeType,java.util.Set<java.lang.String>,java.lang.String)
 security.AuthorizationDecision | constructor | public security.AuthorizationDecision(boolean,java.lang.String,core.model.PrivacyScopeType,java.util.Set<java.lang.String>,java.lang.String,core.model.SourceGrant)
 security.AuthorizationDecision | method | public boolean security.AuthorizationDecision.allowed()
 security.AuthorizationDecision | method | public core.model.PrivacyScopeType security.AuthorizationDecision.scopeType()
@@ -563,7 +562,6 @@ security.ScopeResolver | field | public static final java.lang.String security.S
 security.ScopeResolver | method | public boolean security.ScopeResolver.usesCaseAuthorizer(security.CaseAuthorizer)
 security.ScopeResolver | method | public security.PrivacySession security.ScopeResolver.resolve(security.AuthenticatedCaller,security.AuthorizationDecision,java.time.Clock)
 security.ScopeResolver | type | public final class security.ScopeResolver
-security.SecurityPolicy | constructor | public security.SecurityPolicy(java.util.Set<java.lang.String>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>)
 security.SecurityPolicy | constructor | public security.SecurityPolicy(java.util.Set<java.lang.String>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>,java.util.Map<java.lang.String, java.util.Set<java.lang.String>>)
 security.SecurityPolicy | method | public final boolean security.SecurityPolicy.equals(java.lang.Object)
 security.SecurityPolicy | method | public final int security.SecurityPolicy.hashCode()
