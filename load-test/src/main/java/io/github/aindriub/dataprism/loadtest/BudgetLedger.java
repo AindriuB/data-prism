@@ -229,8 +229,7 @@ final class BudgetLedger {
         if (budget == null || unknownSubject) {
             refusalsNotJudged++;
         } else if (roomFor(call)) {
-            Charge first = call.charges.get(0);
-            early.add(name(first.key()));
+            early.add(name(call.charges.get(0).key()));
         } else if (!noRoomFor(call)) {
             refusalsNotJudged++;
         }
