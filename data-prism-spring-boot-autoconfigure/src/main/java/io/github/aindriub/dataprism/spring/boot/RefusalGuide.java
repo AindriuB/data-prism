@@ -170,6 +170,20 @@ final class RefusalGuide {
                     + "FOLLOW, LIST_SOURCES, DESCRIBE_SOURCE, DESCRIBE_ENTITY_MODEL or EXPOSE_SOURCE_NAMES. Grant "
                     + "only what the role needs; the last can show it real source names",
                 "dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT");
+        property(hints, "MISSING_ROLE_SOURCES",
+                "dataprism.security-policy.role-sources.<role>: every role in dataprism.security-policy.roles "
+                    + "with a capability other than EXPOSE_SOURCE_NAMES names the sources it may use. A source "
+                    + "that no pattern matches is denied; \"*\" grants every source, which keeps the 0.8 behaviour",
+                "dataprism.security-policy.role-sources.investigator: customer # a registered source name, "
+                    + "or \"*\" for every source");
+        property(hints, "INVALID_SOURCE_ROLE",
+                "dataprism.security-policy.role-sources.<role>: <role> is one of dataprism.security-policy.roles "
+                    + "with a capability other than EXPOSE_SOURCE_NAMES. Correct the name or remove the entry",
+                "dataprism.security-policy.role-sources.investigator: customer # under a role that calls a tool");
+        property(hints, "INVALID_SOURCE_PATTERN",
+                "dataprism.security-policy.role-sources.<role>: each entry is a source name, a name prefix ending "
+                    + "in one *, or * alone. Case matters and nothing is trimmed",
+                "dataprism.security-policy.role-sources.investigator: customer,crm-*");
         property(hints, "EMPTY_PURPOSE_LIST",
                 "dataprism.security-policy.purposes",
                 "dataprism.security-policy.purposes: investigation");
@@ -223,8 +237,8 @@ final class RefusalGuide {
                     + "your AuthorizationService");
         bean(hints, "FORBIDDEN_PRIVACY_OVERRIDE",
                 "an application bean of a framework-owned type: PrivacyPolicyResolver, RequestLimits, "
-                    + "SourceCatalog, OrchestrationOptions, CatalogQueries, LinkKeys, LinkCodec, LinkAttemptGate or "
-                    + "the link wiring",
+                    + "SourceCatalog, SourceVisibility, OrchestrationOptions, CatalogQueries, LinkKeys, LinkCodec, "
+                    + "LinkAttemptGate or the link wiring",
                 "remove that bean from the application context");
     }
 
@@ -410,6 +424,10 @@ final class RefusalGuide {
                     + "dataprism.limits.max-sources) or dataprism.catalog.real-names-scopes (each a scope id, or a "
                     + "prefix ending in one *; a scope that matches can be shown real source names)",
                 "dataprism.catalog.unselected-source-limit: 1 # no more than dataprism.limits.max-sources");
+        property(hints, "UNKNOWN_SOURCE_PATTERN",
+                "dataprism.security-policy.role-sources.<role>: a full name must be a registered source. Correct "
+                    + "it, remove it, or use a prefix ending in one * for a source that comes later",
+                "dataprism.security-policy.role-sources.investigator: customer # a registered source name");
         property(hints, "MISSING_PAGING_KEY",
                 "dataprism.links.key-id with dataprism.links.keys.<key-id>.environment-variable",
                 "dataprism.links.key-id: link1");

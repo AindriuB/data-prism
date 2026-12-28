@@ -128,7 +128,7 @@ for the relevant group.
 | `dataprism.transport` | `mode` is `http` for protected deployments; `http.path` defaults to `/mcp`; `mode: stdio` is refused unconditionally by the Spring auto-configuration, so it is not a reachable value for either the standalone server or the Spring Boot starter — the fixture-development stdio path is `data-prism-integration-tests`'s hand-built entry point, which never goes through this property | No | Refuse startup for an unknown mode, a non-rooted/invalid path, `mode: stdio` (`STDIO_TRANSPORT_UNSUPPORTED`), or `mode: http`/default on a non-servlet application, which has no MCP transport bean at all (`MCP_TRANSPORT_UNAVAILABLE`) |
 | `dataprism.security.jwt` | **Retired.** The JWT settings are Spring's own `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` and, optionally, `jwk-set-uri`; see [Defaults and derived settings](#defaults-and-derived-settings). Any key under `dataprism.security.jwt` is refused | Location is not a secret; any client secret is out of scope and forbidden here | Refuse startup with `JWT_SETTINGS_MOVED` for any `dataprism.security.jwt` key; for a missing issuer or audience, an invalid HTTPS URI (`INVALID_JWT_LOCATION`; plain HTTP is refused, local addresses included), or an unreachable/mismatched issuer at validation time |
 | `dataprism.security.caller-claims` | Required mappings for principal, roles, and the trusted investigation/case attribute; purpose remains server policy, not a caller-selected mapping | No | Refuse startup for blank, duplicate, or reserved mappings, or mappings that would derive scope/purpose/case from tool arguments |
-| `dataprism.security-policy` | At least one permitted purpose and one role-to-known-capability mapping are required. `role-sources`, the source patterns each role may use, is optional and empty by default, and nothing enforces it yet. Case authorisation and the client allowlist are each an explicit decision with no default: see [`dataprism.security-policy`: case authorisation and client allowlist](#dataprismsecurity-policy-case-authorisation-and-client-allowlist) | No | Refuse startup for an empty purpose list, an unknown capability, blank role/purpose, or a role with no capabilities; for a `role-sources` pattern outside the grammar (no refusal code yet); and for an undecided case authorisation or client allowlist, or an inconsistent decision (ten codes, listed in that section) |
+| `dataprism.security-policy` | At least one permitted purpose and one role-to-known-capability mapping are required. Every role with a capability other than `EXPOSE_SOURCE_NAMES` also needs `role-sources`, the source patterns it may use: see [`dataprism.security-policy`: role sources](#dataprismsecurity-policy-role-sources). Case authorisation and the client allowlist are each an explicit decision with no default: see [`dataprism.security-policy`: case authorisation and client allowlist](#dataprismsecurity-policy-case-authorisation-and-client-allowlist) | No | Refuse startup for an empty purpose list, an unknown capability, blank role/purpose, or a role with no capabilities; for a tool role with no source pattern (`MISSING_ROLE_SOURCES`), `role-sources` for a role that cannot use a source (`INVALID_SOURCE_ROLE`), a pattern outside the grammar (`INVALID_SOURCE_PATTERN`) or a full name that is not registered (`UNKNOWN_SOURCE_PATTERN`); for an application `SourceVisibility` bean (`FORBIDDEN_PRIVACY_OVERRIDE`); and for an undecided case authorisation or client allowlist, or an inconsistent decision (ten codes, listed in that section) |
 | `dataprism.privacy` | `profile` defaults to `DEFAULT`; `locale` defaults to the locale-neutral vocabulary; no `dataprism.*` property loads a custom profile file; the server and starter load the bundled `privacy-profiles-default.yaml`, whose profiles `DEFAULT` and `STRICT` both set `unclassified: FAIL_REQUEST`, refusing the source whose record holds a field nobody classified (that source is withheld and marked `REFUSED`; the call is refused only when every source that answered is refused); `scope-lifetime` defaults to `PT8H`; `descriptor-file` is optional and, when unset, no descriptor file is ever read and classification comes from annotations alone | No | Refuse startup for an unknown profile, an application `PrivacyPolicyResolver` bean that would replace the framework's profile-backed resolver, unsupported locale, or non-positive scope lifetime. A configured `descriptor-file` also refuses startup — never falling back to the annotation-only resolver — if the path does not exist, does not name a readable file, has no `models` section, or declares `undeclaredFields: NON_SENSITIVE` for a type; each failure names the property, never a line of the file's contents |
 | `dataprism.privacy.hmac-key` | `key-id` and one provider reference/environment-variable name are required; the selected key is pinned for each scope | **Yes, by reference** | Refuse startup if a literal key is configured, the reference is blank/unresolvable, the key is too weak, or `key-id` cannot be resolved; never fall back to a generated key |
 | `dataprism.audit` | `sink` is required in production, one of `approved-sink`, `slf4j`, `hash-chained`; `writer-id` applies to every sink, not only a hash-chained one, and is derived from `spring.application.name` when unset; `file-path` is required only when `sink: hash-chained` | Key material is **yes, by reference** | Refuse startup for `credential-reference` set at all (`INVALID_AUDIT_REFERENCE`: Data Prism does not read it), for an unknown sink, missing required sink reference, a hash-chained sink's file path missing or unusable, or an invalid writer identity, or none when both `writer-id` and `spring.application.name` are unset (`MISSING_AUDIT_WRITER`); do not downgrade to no or `slf4j` auditing; `entity-types` is optional, empty by default (see [`dataprism.audit`](#dataprismaudit)); an entry that does not match `[A-Za-z][A-Za-z0-9_-]{0,63}` refuses with `INVALID_AUDIT_ENTITY_TYPE` |
@@ -175,7 +175,7 @@ Each key below is also described in the group table above. Defaults here are the
 | `dataprism.security.caller-claims.investigation` | unset | The trusted claim carrying the investigation or case attribute |
 | `dataprism.security-policy.purposes` | unset | The permitted purposes; at least one |
 | `dataprism.security-policy.roles` | unset | Map of role name to the capabilities it holds; at least one role |
-| `dataprism.security-policy.role-sources` | empty | Map of role name to the source patterns it may use: a source name, a prefix ending in one `*` (`crm-*`), or `*` for every source. Matched case-sensitively and untrimmed; `"*"` needs quotes in YAML; a source added later is granted if an existing pattern matches it. Not enforced yet |
+| `dataprism.security-policy.role-sources` | empty | Map of role name to the source patterns it may use. Required for every role with a capability other than `EXPOSE_SOURCE_NAMES`; a source that no pattern matches is denied. See [role sources](#dataprismsecurity-policy-role-sources) |
 | `dataprism.security-policy.case-authorisation` | unset (no default) | Only `token-trusted`: trust the case claim in the token without assignment checks. Unset, supply a `CaseAuthorizer` bean |
 | `dataprism.security-policy.allowed-clients` | unset (no default) | The clients allowed to call, each matched exactly. Unset, supply a `ClientAllowlist` bean or set `client-allowlist` |
 | `dataprism.security-policy.client-allowlist` | unset (no default) | Only `unrestricted`: allow every client. Cannot be combined with `allowed-clients` |
@@ -268,6 +268,9 @@ dataprism:
     purposes: [investigation]
     roles:
       investigator: [GET_ENTITY_CONTEXT]
+    role-sources:
+      # The sources the role may use. "*" (with the quotes) is every source.
+      investigator: ["customer"]
   privacy:
     profile: DEFAULT
     locale: neutral
@@ -355,6 +358,52 @@ run does not consult that bean, by the parent's own explicit setting.
 | `BLANK_ALLOWED_CLIENT` | An `allowed-clients` entry is blank |
 | `CASE_AUTHORIZER_BYPASSED` | A `ScopeResolver` bean does not hold the injected `CaseAuthorizer`, or that bean is not a singleton (or scoped proxy) |
 | `CLIENT_ALLOWLIST_BYPASSED` | An `AuthorizationService` bean does not hold the injected `ClientAllowlist`, or that bean is not a singleton |
+
+### `dataprism.security-policy`: role sources
+
+A role names the sources it may use. A source that no pattern grants is denied.
+
+```yaml
+dataprism:
+  security-policy:
+    roles:
+      investigator: [GET_ENTITY_CONTEXT, LIST_SOURCES]
+      auditor: [LIST_SOURCES]
+    role-sources:
+      investigator: ["orders", "crm-*"]
+      auditor: ["*"]
+```
+
+| Pattern | Matches |
+|---|---|
+| a source name, `[a-z][a-z0-9-]{0,63}` | that source |
+| a prefix in the same grammar followed by one `*` | every name that starts with the prefix: `crm*` matches `crm` and `crm-eu`, `crm-*` does not match `crm` |
+| `*` | every source |
+
+Matching is case-sensitive, with no trimming, regular expression or negation. Write `"*"` with quotes in
+YAML: an unquoted `*` is YAML syntax for an alias. A source that is added later is granted if an existing
+pattern matches it.
+
+- **One role must grant both.** A caller may use a source through a tool only if one role it holds has the
+  tool's capability and a pattern that matches the source. A tool from one role and a source from another do
+  not combine. So two tools can show one caller different sources: what `list_sources` shows is what the
+  `LIST_SOURCES` roles grant, and `get_entity_context` asks what the `GET_ENTITY_CONTEXT` roles grant.
+- **Links** are sealed with the grant of the tool that issues them, and `follow` checks the target again under
+  its own grant. A link whose target `follow` may not use, or that was issued before the policy narrowed, is
+  refused as `LINK_INVALID`.
+- **Real names.** `EXPOSE_SOURCE_NAMES` is not a tool: it can come from any role, and names only sources the
+  caller may already use. A caller with it from one role sees real names for sources another role grants.
+- **A refused call.** A source the caller may not use is `SOURCE_NOT_AVAILABLE`, and so is a call that names
+  no source when no permitted source serves the entity type.
+
+At startup, a tool role with no pattern is refused with `MISSING_ROLE_SOURCES`, an entry for a role that
+`roles` lacks or that holds only `EXPOSE_SOURCE_NAMES` with `INVALID_SOURCE_ROLE`, and a pattern outside the
+grammar with `INVALID_SOURCE_PATTERN`; plain Java refuses the same three when the `SecurityPolicy` is built.
+The Spring auto-configuration also checks the patterns against the registered sources. A full name that is
+not registered is refused with `UNKNOWN_SOURCE_PATTERN`. A prefix that matches no source starts with one
+`WARN`, and so does a registered source that no pattern matches, listing the names.
+
+A policy written for 0.8 has no `role-sources` and is refused. `"*"` on every role keeps the 0.8 behaviour.
 
 ### `dataprism.identity.resolver`
 
@@ -1362,6 +1411,9 @@ value at a position declared as anything but that record.
 | <a id="blank_role"></a>`BLANK_ROLE` | A role name is blank | property `dataprism.security-policy.roles`: the entry with no name. Name it or remove it | `dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT # in place of the entry with no name` |
 | <a id="empty_role_capabilities"></a>`EMPTY_ROLE_CAPABILITIES` | A role grants no capability | property `dataprism.security-policy.roles.<role>`: list what the role may do. A role that may do nothing is removed instead | `dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT` |
 | <a id="unknown_capability"></a>`UNKNOWN_CAPABILITY` | A role grants a capability Data Prism does not know | property `dataprism.security-policy.roles.<role>`, with only GET_ENTITY_CONTEXT, COMPARE_ENTITY_SOURCES, FOLLOW, LIST_SOURCES, DESCRIBE_SOURCE, DESCRIBE_ENTITY_MODEL or EXPOSE_SOURCE_NAMES. Grant only what the role needs; the last can show it real source names | `dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT` |
+| <a id="missing_role_sources"></a>`MISSING_ROLE_SOURCES` | A role that can call a tool names no source. A 0.8 policy taken over unchanged is refused here | property `dataprism.security-policy.role-sources.<role>`: every role in dataprism.security-policy.roles with a capability other than EXPOSE_SOURCE_NAMES names the sources it may use. A source that no pattern matches is denied; `"*"` grants every source, which keeps the 0.8 behaviour | `dataprism.security-policy.role-sources.investigator: customer # a registered source name, or "*" for every source` |
+| <a id="invalid_source_role"></a>`INVALID_SOURCE_ROLE` | `role-sources` names a role that `roles` lacks, or one with only `EXPOSE_SOURCE_NAMES` | property `dataprism.security-policy.role-sources.<role>`: `<role>` is one of dataprism.security-policy.roles with a capability other than EXPOSE_SOURCE_NAMES. Correct the name or remove the entry | `dataprism.security-policy.role-sources.investigator: customer # under a role that calls a tool` |
+| <a id="invalid_source_pattern"></a>`INVALID_SOURCE_PATTERN` | An entry of `role-sources` is not one of the three pattern forms | property `dataprism.security-policy.role-sources.<role>`: each entry is a source name, a name prefix ending in one `*`, or `*` alone. Case matters and nothing is trimmed | `dataprism.security-policy.role-sources.investigator: customer,crm-*` |
 | <a id="empty_purpose_list"></a>`EMPTY_PURPOSE_LIST` | No purpose is configured | property `dataprism.security-policy.purposes` | `dataprism.security-policy.purposes: investigation` |
 | <a id="blank_purpose"></a>`BLANK_PURPOSE` | A purpose is blank | property `dataprism.security-policy.purposes` | `dataprism.security-policy.purposes: investigation` |
 | <a id="unsupported_case_authorisation"></a>`UNSUPPORTED_CASE_AUTHORISATION` | The setting accepts only `token-trusted` | property `dataprism.security-policy.case-authorisation`: remove it and declare a CaseAuthorizer bean. Its only value, token-trusted, is for development: it drops the check that the caller is assigned to the case | `remove dataprism.security-policy.case-authorisation and declare a CaseAuthorizer @Bean` |
@@ -1374,7 +1426,7 @@ value at a position declared as anything but that record.
 | <a id="blank_allowed_client"></a>`BLANK_ALLOWED_CLIENT` | The list has a blank entry | property `dataprism.security-policy.allowed-clients` | `dataprism.security-policy.allowed-clients: support-agent` |
 | <a id="missing_client_allowlist"></a>`MISSING_CLIENT_ALLOWLIST` | No allowlist exists | bean ClientAllowlist, or `dataprism.security-policy.allowed-clients`. `dataprism.security-policy.client-allowlist`: unrestricted also starts, but opens the server to every client | `dataprism.security-policy.allowed-clients: support-agent` |
 | <a id="client_allowlist_bypassed"></a>`CLIENT_ALLOWLIST_BYPASSED` | The allowlist is not a singleton, or a replacement `AuthorizationService` does not hold it | bean ClientAllowlist and AuthorizationService | `make the ClientAllowlist a singleton and pass that bean to your AuthorizationService, or remove your AuthorizationService` |
-| <a id="forbidden_privacy_override"></a>`FORBIDDEN_PRIVACY_OVERRIDE` | An application bean would replace a part of the privacy pipeline | bean an application bean of a framework-owned type: PrivacyPolicyResolver, RequestLimits, SourceCatalog, OrchestrationOptions, CatalogQueries, LinkKeys, LinkCodec, LinkAttemptGate or the link wiring | `remove that bean from the application context` |
+| <a id="forbidden_privacy_override"></a>`FORBIDDEN_PRIVACY_OVERRIDE` | An application bean would replace a part of the privacy pipeline | bean an application bean of a framework-owned type: PrivacyPolicyResolver, RequestLimits, SourceCatalog, SourceVisibility, OrchestrationOptions, CatalogQueries, LinkKeys, LinkCodec, LinkAttemptGate or the link wiring | `remove that bean from the application context` |
 
 ### Privacy, keys and models
 
@@ -1425,6 +1477,7 @@ value at a position declared as anything but that record.
 | <a id="invalid_source_description"></a>`INVALID_SOURCE_DESCRIPTION` | The block has a wrong shape, a duplicate, a bad entity type, key namespace, mapping or hint, more than eight input keys; the text is over 240 characters or more than one line, holds characters or a location or a sensitive shape it may not, or the alias equals the real text; or `description()` failed. See [`dataprism.catalog`](#dataprismcatalog) and [`dataprism.json-sources.config-location`](#dataprismjson-sourcesconfig-location) | json-sources key description of a json-sources entry, or description() of your DataSourceAdapter. alias-description and real-description differ; each is one line, not blank, of at most 240 letters, digits and plain punctuation, with no URL, host name or personal data. entity-types: `[A-Za-z][A-Za-z0-9_-]{0,63}`. input-keys: at most 8, `[a-z][a-z0-9-]{0,31}`. namespace-types: input key to entity type. cost: low, medium or high. freshness: live, near_live, hourly, daily or periodic. No duplicates | `alias-description: Reference entries` |
 | <a id="source_description_leaks_name"></a>`SOURCE_DESCRIPTION_LEAKS_NAME` | The alias text names the source, another source, the adapter class or the host | json-sources key description.alias-description of a json-sources entry, or of your adapter's description(): it must not name this or another source, the adapter class or the host | `alias-description: Reference entries` |
 | <a id="invalid_catalog_setting"></a>`INVALID_CATALOG_SETTING` | The limit is not a positive integer or is above `dataprism.limits.max-sources`, or a scope pattern is blank or has a `*` anywhere but once at its end | property `dataprism.catalog.unselected-source-limit` (positive, no more than `dataprism.limits.max-sources`) or `dataprism.catalog.real-names-scopes` (each a scope id, or a prefix ending in one *; a scope that matches can be shown real source names) | `dataprism.catalog.unselected-source-limit: 1 # no more than dataprism.limits.max-sources` |
+| <a id="unknown_source_pattern"></a>`UNKNOWN_SOURCE_PATTERN` | A full source name in `role-sources` is not a registered source | property `dataprism.security-policy.role-sources.<role>`: a full name must be a registered source. Correct it, remove it, or use a prefix ending in one `*` for a source that comes later | `dataprism.security-policy.role-sources.investigator: customer # a registered source name` |
 | <a id="missing_paging_key"></a>`MISSING_PAGING_KEY` | More sources than one page of `dataprism.paging.list-sources.page-size` and no link key | property `dataprism.links.key-id` with `dataprism.links.keys.<key-id>.environment-variable` | `dataprism.links.key-id: link1` |
 | <a id="invalid_paging_setting"></a>`INVALID_PAGING_SETTING` | A value is not a positive number or duration, the page size is above the maximum, the maximum is above 65535, or with links enabled the lifetime exceeds `dataprism.links.lifetime` | property `dataprism.paging.lifetime` (positive and, while links are enabled, no longer than `dataprism.links.lifetime`), `dataprism.paging.list-sources.page-size` (positive, no more than max-page-size) or `dataprism.paging.list-sources.max-page-size` (1 to 65535) | `dataprism.paging.lifetime: PT1M # no longer than dataprism.links.lifetime` |
 | <a id="invalid_request_limits"></a>`INVALID_REQUEST_LIMITS` | A limit is not positive, the response size is too large, the request timeout is shorter than the per-source timeout, or limits are set without the auto-configuration that binds them | property `dataprism.limits.max-sources`, `dataprism.limits.max-records`, `dataprism.limits.max-response-size`, `dataprism.limits.max-concurrency`, `dataprism.limits.scope-read-budget`, `dataprism.limits.scope-total-read-budget`, `dataprism.limits.per-source-timeout` or `dataprism.limits.request-timeout`: each positive, max-response-size below 2GB, and request-timeout not shorter than per-source-timeout. Where the data-prism auto-configuration is excluded, remove every `dataprism.limits` setting | `dataprism.limits: {per-source-timeout: 3s, request-timeout: 10s}` |

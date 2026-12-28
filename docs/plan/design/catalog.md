@@ -212,7 +212,7 @@ The audit always records real names plus the effective setting (D-RM-10). Where 
 
 ### Authorisation (D-RM-11)
 
-Which sources a caller may see is decided by a single predicate, `SourceVisibility`: `permitted(caller, source)`. In 0.8 there is no per-source policy yet, so its behaviour before 0.9 is OD-C5. From 0.9 it implements D-RM-11: role-to-source patterns in `dataprism.security-policy`, and an unmatched source is denied. `list_sources`, `describe_source`, `describe_entity_model`, `get_entity_context` targeting and `follow` all call the same predicate, so a source that is not listed can be neither described, targeted nor linked to. Whether a not-permitted source is hidden from the list or listed as not permitted is OD-C4 (recommendation: hidden).
+Which sources a caller may see is decided in one place, `SourceLabels`: the grant of the tool being called, then `SourceVisibility.permitted(caller, source)`, which can only narrow it. The grant is the source patterns of the held roles that grant that tool's capability (`dataprism.security-policy.role-sources`, D-RM-11, task 354, specs/2026-12-25-per-source-authorisation.md); an unmatched source is denied. `list_sources`, `describe_source`, `describe_entity_model`, `get_entity_context` targeting and `follow` all use it, each with its own grant. So two tools can show one caller different sources when different roles grant them: a source that `list_sources` does not list may still be read by `get_entity_context`, and the reverse. A link is issued under the issuing tool's grant and checked again under `follow`'s. Whether a not-permitted source is hidden from the list or listed as not permitted is OD-C4, decided: hidden.
 
 ### Input schema
 
@@ -531,7 +531,7 @@ With `dataprism.links.enabled` set to `false` the tool omits `producedBy` and `r
 
 ### How it avoids leaking estate shape beyond `list_sources`
 
-1. **Only permitted sources.** Every source named is one `list_sources` would list for the same caller. The same predicate (`SourceVisibility`) is used; there is no separate list to drift.
+1. **Only permitted sources.** Every source named is one that the grant of the tool being called permits (`describe_entity_model` under `DESCRIBE_ENTITY_MODEL`), through the same `SourceLabels` that every tool uses; there is no separate list to drift. It is not necessarily one that `list_sources` would list: that tool uses its own grant.
 2. **The same labels.** A source is named by its label in the current effective setting, never by a real name under alias, and never by a resolver name. A resolver is internal: the client sees that a namespace is reachable as another one, never which bean does it.
 3. **Nothing beyond declarations.** No counts, no data, no "also reachable by sources you may not use", no number of omitted sources or relations. A relation to a source the caller cannot use is absent, not marked.
 4. **Field names only as `describe_source` already shows them.** `producedBy.field` is the path of a chainable field, which `describe_source` lists for the same source and caller.

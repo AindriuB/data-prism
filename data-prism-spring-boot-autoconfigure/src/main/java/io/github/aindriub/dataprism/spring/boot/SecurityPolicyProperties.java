@@ -21,7 +21,8 @@ public class SecurityPolicyProperties {
     private Map<String, List<String>> roles = new LinkedHashMap<>();
     /**
      * Map of role name to the source patterns it may use: a source name, a prefix ending in one {@code *}, or
-     * {@code *}. Not enforced yet.
+     * {@code *}. Every role with a capability other than {@code EXPOSE_SOURCE_NAMES} needs at least one; a source
+     * that no pattern matches is denied.
      */
     private Map<String, List<String>> roleSources = new LinkedHashMap<>();
     /**
