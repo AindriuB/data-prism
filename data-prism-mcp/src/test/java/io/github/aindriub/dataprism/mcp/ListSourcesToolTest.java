@@ -194,7 +194,8 @@ class ListSourcesToolTest {
                     links ? new CatalogQueries.PageLinks(codec, keys, new LinkAttemptGate(codec,
                             new InMemoryLinkAttemptLimiter(5, Duration.ofMinutes(10), FIXED))) : null,
                     true, metrics, FIXED);
-            SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", capabilities));
+            SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", capabilities),
+                    Map.of("investigator", Set.of("*")));
             AuthorizationService authz = new AuthorizationService(security, "DEFAULT",
                     PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             ScopeResolver scopes = new ScopeResolver(
@@ -610,7 +611,9 @@ class ListSourcesToolTest {
             throw new IllegalStateException("sink down at /var/secret/path");
         }, FIXED, "test-mcp");
         ListSourcesTool tool = new ListSourcesTool(env.queries, 1024,
-                new AuthorizationService(new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES)),
+                new AuthorizationService(new SecurityPolicy(Set.of("demonstration"),
+                        Map.of("investigator", LIST_AND_NAMES),
+                        Map.of("investigator", Set.of("*"))),
                         "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted()),
                 new ScopeResolver(PseudonymisationVersion.HMAC_SHA256_V1.withKey("key-1").withVocabulary("vocab-1"),
                         Duration.ofHours(8), new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted()),
@@ -647,7 +650,8 @@ class ListSourcesToolTest {
     @DisplayName("the same two mappers: the tools built by the server wiring use the transport's mapper")
     void toolsShareTheServersMapper() throws Exception {
         Env env = new Env(LIST_AND_NAMES, 3);
-        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES));
+        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT",
                 PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(
@@ -670,7 +674,8 @@ class ListSourcesToolTest {
     @Test
     @DisplayName("without a catalog the server registers only the two entity tools")
     void noCatalogNoCatalogTools() {
-        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES));
+        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES),
+                Map.of("investigator", Set.of("*")));
         DataPrismMcpServer.Wiring wiring = DataPrismMcpServer.Wiring.of(
                 (request, context, investigation) -> {
                     throw new AssertionError("never called");

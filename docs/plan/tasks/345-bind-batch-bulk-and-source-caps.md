@@ -2,8 +2,10 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 281, 339, 340, 341, 343
+**Depends on:** 281, 339, 340, 341, 343, 381
 **Owns:**
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/EmptySettings.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/EmptySettingRefusalTest.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/BatchProperties.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/BulkProperties.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/LimitsProperties.java
@@ -26,6 +28,7 @@
 
 ## Context
 Line numbers are at 8427d32d.
+- 381 refuses a setting that is present but empty, and `EmptySettingRefusalTest` fails for a bound key that is neither in its table (`EmptySettings`) nor in its list of exceptions with a reason. Place each new key there.
 - docs/plan/design/batch-and-bulk-follow.md: the tables "Batch size, ceiling and the refusal code", "Per-source caps" and "Bulk size and cost". Decided: OD-B8, OD-B11, OD-B13 to OD-B15.
 - `LimitsProperties.toRequestLimits` and `PagingProperties` are the shapes to follow: a bad value names the property, never the value.
 - `CatalogWiring.dataPrismOrchestrationOptions` (:158 onward) builds the options that carry both settings values.

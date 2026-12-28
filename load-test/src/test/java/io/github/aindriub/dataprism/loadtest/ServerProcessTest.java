@@ -120,6 +120,13 @@ class ServerProcessTest {
     }
 
     @Test
+    void theLoadTestRoleIsGrantedEveryGeneratedSource() {
+        assertThat(ServerProcess.policyArguments()).contains(
+                "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                "--dataprism.security-policy.role-sources.investigator[0]=*");
+    }
+
+    @Test
     void aScenarioWithNoMixAddsNoSettings() {
         Scenario scenario = new Scenario("t", 2, new Scenario.Latency(1, 2), new Scenario.Load(1, 1, 0, 0, 0, 30, 0),
                 Scenario.Limits.defaults(2), 1L, 0, null);

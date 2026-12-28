@@ -103,7 +103,7 @@ class ToolAdmissionEnforcementTest {
     private List<Tool> tools(ToolAdmission admission, String privacyProfile) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration", "marketing"),
                 Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES"),
-                        "source-viewer", Set.of("EXPOSE_SOURCE_NAMES")));
+                        "source-viewer", Set.of("EXPOSE_SOURCE_NAMES")), Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, privacyProfile, PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration", "marketing")), CaseAuthorizer.tokenTrusted());
@@ -394,7 +394,8 @@ class ToolAdmissionEnforcementTest {
     @Test
     @DisplayName("an authorisation denial carries the correlationId written to its audit event, on both tools")
     void authorisationDenialCarriesCorrelation() {
-        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", Set.of()));
+        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", Set.of()),
+                Map.of());
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());

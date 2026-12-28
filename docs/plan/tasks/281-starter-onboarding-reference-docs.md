@@ -2,17 +2,18 @@
 
 **Repo:** `.`
 **Release:** 0.9.0
-**Base branch:** `origin/main` once 273, 275, 276, 277, 278, 279, 280, 331, 332, 333, 334, 335 and 354 have merged
-**Depends on:** 279 (both edit `docs/configuration.md`; 279's startup-refusal anchors are linked from here), 331 (edits `docs/configuration.md`, `docs/tools.md`, `docs/extending.md` and `docs/operations.md`), 332 (its Outcome carries a CHANGELOG line), 333 (its Outcome carries a CHANGELOG line and two sentences for `docs/configuration.md`), 334 (edits `docs/configuration.md`, and its Outcome carries a CHANGELOG line), 335 (its Outcome carries a CHANGELOG line), 273, 275, 276, 277, 278 and 280 (their Outcomes carry the text this task publishes; 280's says what the examples are and that they are not published), 354 (edits `docs/configuration.md`, and makes `role-sources` mandatory), 213 and 261 (0.8: the last editors of `CHANGELOG.md`, `mkdocs.yml` and `docs/migration-0.8.md`)
+**Base branch:** `origin/main` once 273, 275, 276, 277, 278, 279, 280, 331, 332, 333, 334, 335, 354 and 381 to 384 have merged
+**Depends on:** 279 (both edit `docs/configuration.md`; 279's startup-refusal anchors are linked from here), 331 (edits `docs/configuration.md`, `docs/tools.md`, `docs/extending.md` and `docs/operations.md`), 332 (its Outcome carries a CHANGELOG line), 333 (its Outcome carries a CHANGELOG line and two sentences for `docs/configuration.md`), 334 (edits `docs/configuration.md`, and its Outcome carries a CHANGELOG line), 335 (its Outcome carries a CHANGELOG line), 273, 275, 276, 277, 278 and 280 (their Outcomes carry the text this task publishes; 280's says what the examples are and that they are not published), 354 (edits `docs/configuration.md`, and makes `role-sources` mandatory), 381, 382, 383 and 384 (their Outcomes carry changelog and migration lines, and each edits a page that this task owns), 213 and 261 (0.8: the last editors of `CHANGELOG.md`, `mkdocs.yml` and `docs/migration-0.8.md`)
 **Wave:** 21 (moved from 19 on 2026-10-24: after the external review of PR #162 because it cites 280's Outcome, then with 276 and 278; 0.9 starter onboarding; filed 2026-10-23 from `docs/plan/specs/2026-10-23-starter-onboarding.md`)
 **Owns:**
-- docs/configuration.md *(the group table at about :119-148, the property reference at about :150-225, and the JSON section, now at about :1165-1290: lines 1191-1213, 1236-1249 and 1255-1262 still teach the retired `nested-catalogues:`, `nested:` and bare-name `subject-json-path`, which startup refuses with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED` (f-060e, from 279))*
+- docs/configuration.md *(the group table at about :119-148, the property reference at about :150-225, and the JSON section, now at about :1165-1290: lines 1191-1213, 1236-1249 and 1255-1262 still teach the retired `nested-catalogues:`, `nested:` and bare-name `subject-json-path`, which startup refuses with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED` (f-060e, from 279); the `dataprism.catalog.real-names-scopes` row; and the `FORBIDDEN_PRIVACY_OVERRIDE` index row (384))*
 - docs/migration-0.9.md *(new)*
 - docs/architecture.md *(the configured-JSON grammar paragraph at about :105-125, and the breaker mention in the Concurrency paragraph at about :136-137)*
 - mkdocs.yml *(`nav` and `llmstxt` insertions for `migration-0.9.md` only)*
 - CHANGELOG.md *(`[Unreleased]` only)*
 - docs/protect-your-own-api.md *(the refusal text quoted at about :290-294 and :443 only, which 279 replaced: f-ee22)*
-- docs/tools.md *(finding f-n706 only: the `NO_SOURCE_DATA` row, the introduction of "Scrub and validation refusals", and rows for the missing source-refusal codes; and, for the breaker item below, the `CIRCUIT_OPEN` row)*
+- docs/tools.md *(finding f-n706 only: the `NO_SOURCE_DATA` row, the introduction of "Scrub and validation refusals", and rows for the missing source-refusal codes; for the breaker item below, the `CIRCUIT_OPEN` row; and the `SOURCE_TREE_TOO_LARGE` row (383))*
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java *(the `FORBIDDEN_PRIVACY_OVERRIDE` hint only, from 384)*
 - docs/extending.md *(breaker item below only: one note where the breaker is first mentioned, at about :41)*
 - docs/operations.md *(finding f-n706 only: the `dataprism.privacy.source.withheld` row at about :150)*
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ConfigurationMetadataDocumentedTest.java *(only if the split table needs a parser change; the test's rules must not weaken)*
@@ -54,11 +55,19 @@ Bring the reference documentation into line with what 273 to 279 and 325 to 329 
 - [ ] `CHANGELOG.md` `[Unreleased]` has 334's line (its Outcome, as its AC7 requires): "A configured JSON source whose `path` is not a path under its `base-url` now refuses startup with `JSON_SOURCE_PATH_INVALID`: one that names a scheme or a host, even the host of `base-url`; one with `{subject}` after a `#`, inside other braces or beside a second `{variable}`; and one with no leading `/` that would be glued to the last segment of `base-url`. Before, a full URL replaced `base-url`, so the subject id went to that host, in plain HTTP too. `RestSource` refuses the same paths with an `IllegalArgumentException`, also through `RestSources.fromYaml`. Start `path` with `/`, and put the host in `base-url`."
 - [ ] `CHANGELOG.md` `[Unreleased]` has 335's line (its Outcome, as its AC6 requires): "With `dataprism.hazelcast.join.mode: kubernetes`, a member now looks for the others on its own `dataprism.hazelcast.member.port`. Before, `service-dns` always looked on 5701, and `service-name` on a port that the Service names or on 5701, so with another port each pod ran alone, with its own pauses, read budgets and rate limits, and nothing refused. All pods must use the same member port; if you change it, restart them all together. Startup now refuses with `INVALID_CLUSTER_PORT` if a Hazelcast setting gives discovery another port: the system property `hazelcast.kubernetes.service-port`, an environment variable of that name, or the environment variable `HAZELCAST_KUBERNETES_SERVICE_PORT`, which Kubernetes sets itself when the namespace has a Service named `hazelcast-kubernetes`. If you set one to work around this, remove it."
 - [ ] The refusal text that `docs/protect-your-own-api.md` quotes (f-ee22, from 279) is what the server prints: the `UNSUPPORTED_IDENTITY_RESOLVER` block at about :290-294 and the missing `timeout` at about :443, each copied from a run.
+- [ ] `CHANGELOG.md` `[Unreleased]` and `docs/migration-0.9.md` have the lines that 381, 382, 383 and 384 leave for this task in their Outcomes. The new refusals of 381, 383 and 384 are under Breaking.
+- [ ] Every changelog and migration line that an Outcome or a rig note leaves "for 281" is in `CHANGELOG.md` `[Unreleased]` or `docs/migration-0.9.md`, or this task's Outcome says why not (decided, orchestrator, 2026-12-28; the owner may still change it). The Outcome lists each task with its line. Where to find them:
+  - 350, 373, 374, 375 and 378: the "For 281" paragraphs of the Outcome in `docs/plan/tasks/retired/<id>-*.md`. 378 has two, corrected for OD-378-4; its rig notes n-0071 and n-6wby hold the older wording. For 374 the later note n-zvjn holds, with the lone surrogate.
+  - 379, 380 and 381 to 384: the implementer's Outcome in `rig note list <slug>`, and the retired task file once the task is recorded.
+  - 323, 336 and 338, which no other criterion here names: the "For 281" text in their retired task files.
+- [ ] The `SOURCE_TREE_TOO_LARGE` row of `docs/tools.md` names both caps, as 383's Outcome gives it.
+- [ ] The `FORBIDDEN_PRIVACY_OVERRIDE` hint in `RefusalGuide.java` and its index row in `docs/configuration.md` both name `ToolAdmission` and `OversightPolicy` (384), and `RefusalGuideCoverageTest` passes.
+- [ ] The `dataprism.catalog.real-names-scopes` row says that a bare `*` opts in every scope (239-13).
 - [ ] No owned page states a default or a required setting that the code contradicts. The Outcome lists the claims checked and the source line for each.
 
 ## Out of scope
 - The getting-started guide and the `application.yaml` template (282).
 - The migration notes and changelog lines for `role-sources` and per-source authorisation (358).
 - `docs/extending.md` apart from the breaker note in Owns (278 owns the rest), and `docs/protect-your-own-api.md` apart from the two quoted refusals in Owns.
-- The startup-refusal index section of `docs/configuration.md` (279).
-- Any code change, apart from the parser change allowed above.
+- The startup-refusal index section of `docs/configuration.md` (279), apart from the `FORBIDDEN_PRIVACY_OVERRIDE` row.
+- Any code change, apart from the parser change and the hint text allowed above.

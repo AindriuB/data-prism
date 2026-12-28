@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.audit.AuditSink;
 import io.github.aindriub.dataprism.audit.sink.Slf4jAuditSink;
 import io.github.aindriub.dataprism.core.model.Capability;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
@@ -170,7 +171,8 @@ public final class DataPrismAssembly {
         this.investigationContext = new InvestigationContext(
                 "stdio-development", "stdio-development", "CASE-DEMO-1",
                 Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES,
-                        Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE));
+                        Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE),
+                SourceGrant.of(Set.of("*")));
 
         this.clock = clock;
     }

@@ -35,6 +35,12 @@ dataprism:
     roles:
       investigator:
         - GET_ENTITY_CONTEXT
+    # "*" grants every source. A full source name that is not registered refuses startup, so naming one here
+    # would stop this image for anyone who mounts other adapters into it.
+    # A real deployment names the sources each role may call.
+    role-sources:
+      investigator:
+        - "*"
   privacy:
     profile: DEFAULT
     scope-lifetime: 8h

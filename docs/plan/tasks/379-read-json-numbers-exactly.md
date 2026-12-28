@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 378
+**Depends on:** 354, 378 (354: decided, orchestrator, 2026-12-28; the owner may still change it. They share files, and only the wave order kept them apart)
 **Owns:**
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonDataSourceAdapter.java
 - data-prism-connectors-rest/src/main/java/io/github/aindriub/dataprism/connectors/rest/ExactJsonBodies.java *(new)*
@@ -13,6 +13,7 @@
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/SourceRecordWalker.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/engine/SourceValues.java
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/NumberTextTest.java *(new)*
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/ComparableValuesTest.java *(AC14)*
 - data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ExactJsonNumbersTest.java *(new)*
 - data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFindingsTest.java
 - data-prism-architecture/src/test/java/io/github/aindriub/dataprism/architecture/ArchitectureTest.java *(insertions only: the allowlist entry and the read-only rule for the new reader)*
@@ -26,6 +27,7 @@ A JSON number with a decimal point or an exponent is read as a double before any
 Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task removes. Class names without a path are in the files under Owns, or are found by name.
 
 - OD-378-4 (2026-12-27) changed whose value a field is: `ComparableValues.of` and `ownRootFields` take the requested id, and their line numbers below are from before that.
+- The requested id is always a text, and `ComparableValues.scalar` gives a record's own ids as text to match it. So the text of OD-379-1 also decides when a number id matches: OD-379-5.
 
 **Who reads the body**
 
@@ -104,6 +106,17 @@ Today a decimal of ten million or more has an `E` form that no detector matches.
 - **(a), chosen:** accept it, and say so in the docs. A card number sent as 4111111111111111.0 is caught, which it is not today. Declaring such an amount with a policy that hides or generalises it avoids the refusal.
 - (b), rejected: do not check a number that has a fraction or an exponent. No new refusals, but the check gets a hole.
 
+## OD-379-5 (decided, orchestrator, 2026-12-28): how a number id matches the requested id
+Decided, orchestrator, 2026-12-28; the owner may still change it.
+
+A record's number id is matched against the requested id by its plain form only, the form of OD-379-1. The reason is one rule for equal numbers everywhere. The requested id stays the text it is, and an id that the source sends as a text is matched as written.
+
+| Java-first id | Requested | Today | From this task |
+|---|---|---|---|
+| `BigDecimal` 1200.00 | `1200` | no match (`1.2E+3`) | match |
+| `double` 1200.0 | `1200.0` | match | no match |
+| `double` 1200.0 | `1200` | no match | match |
+
 ## Acceptance
 - [ ] AC1 Over HTTP, for configured JSON sources: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `INCONSISTENT`. A Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `CONSISTENT`.
 - [ ] AC2 JSON 1200, 1200.0, 1200.00 and 1.2E3 give `CONSISTENT` with each other, and every other number case of 378 still holds.
@@ -115,15 +128,16 @@ Today a decimal of ten million or more has an `E` form that no detector matches.
 - [ ] AC8 A source that sends 1E2147483648 ends as OD-379-3 decides, and the other sources answer. The number is in no log line (every logger at TRACE), audit entry or response.
 - [ ] AC9 A passed-through 4111111111111111.0 is treated as OD-379-4 decides.
 - [ ] AC10 The mapper allowlist gains one class, and the read-only rule covers it. No other architecture rule or fixture changes.
-- [ ] AC11 `docs/tools.md` and `docs/protect-your-own-api.md` drop the limit that 378 wrote, and state what is left as plainly: a `double`, `JsonNode`, `Object` or `Number` in a Java-first record; a number longer than 1,000 characters; the outcomes of OD-379-1, OD-379-3 and OD-379-4.
+- [ ] AC11 `docs/tools.md` and `docs/protect-your-own-api.md` drop the limit that 378 wrote, and state what is left as plainly: a `double`, `JsonNode`, `Object` or `Number` in a Java-first record; a number longer than 1,000 characters; the outcomes of OD-379-1, OD-379-3, OD-379-4 and OD-379-5.
 - [ ] AC12 In a scratch copy each mutation fails a named test: the body read with doubles; the prohibited values without today's text; the subject compared as text.
 - [ ] AC13 `./mvnw -B verify` passes, and no characterisation file is in the diff.
+- [ ] AC14 Each row of OD-379-5 holds in `ComparableValuesTest`: in a record whose own id is another one, a nested object and a field with `subject=` are compared as the record's own where their number id matches the requested id, and left out where it does not.
 
 ## Checks
-- `text` test — AC3, AC4
+- `text` test — AC3, AC4, AC14
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-core -am test -Dtest=NumberTextTest,ComparableValuesTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-core/target/surefire-reports/TEST-*.xml`
-  min-passing: 20  max-skipped: 0
+  min-passing: 22  max-skipped: 0
 - `json` test — AC1 to AC9
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-connectors-rest -am test -Dtest=ExactJsonNumbersTest,ConfiguredJsonFindingsTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-connectors-rest/target/surefire-reports/TEST-*.xml`
@@ -142,5 +156,5 @@ Today a decimal of ten million or more has an `E` form that no detector matches.
 - `LinkBuilder`: a Java-first `BigDecimal` key of 1200 is sealed as `1.2E+3` today. A follow-up; 340 owns the file.
 - How a passed-through Java-first number is written: `SourceRecordWalkerParityTest` pins it.
 - An adopter's own adapter class that reads its own body.
-- The changelog and migration lines (which tokens change, and what is newly refused): put them in the Outcome for 281.
+- The changelog and migration lines (which tokens change, what is newly refused, and that a number id now matches the requested id by its plain form only, with both directions of OD-379-5): put them in the Outcome for 281.
 - Not beside this task, as they share files: 351 (connector tests), 371 (`ArchitectureTest`), and 281, 306, 349, 358 and 359 (the two pages).

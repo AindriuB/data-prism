@@ -184,7 +184,8 @@ class UndeclaredKeyToolRefusalTest {
 
     private void assertBothToolsRefuse(DefaultContextOrchestrator orchestrator, String code, String forbidden) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(
                 PseudonymisationVersion.HMAC_SHA256_V1.withKey("key-1").withVocabulary("vocab-1"),

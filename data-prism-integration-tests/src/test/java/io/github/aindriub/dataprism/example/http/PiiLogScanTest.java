@@ -1115,7 +1115,8 @@ class PiiLogScanTest {
                 new StubAccountAdapter(), new StubOrderAdapter()), Clock.systemUTC(), sink, mdc);
         AuditRecorder toolAudit = new AuditRecorder(new Slf4jAuditSink(), clock, "pii-scan-mcp");
         SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
-                Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES)));
+                Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES)),
+                Map.of(role, Set.of("*")));
         AuthorizationService authorizationService =
                 new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(), Duration.ofHours(8),
@@ -1613,6 +1614,7 @@ class PiiLogScanTest {
                             "--dataprism.security-policy.roles.investigator[2]=LIST_SOURCES",
                             "--dataprism.security-policy.roles.investigator[3]=DESCRIBE_SOURCE",
                             "--dataprism.security-policy.roles.investigator[4]=FOLLOW",
+                            "--dataprism.security-policy.role-sources.investigator[0]=*",
                             "--dataprism.links.enabled=true", "--dataprism.links.invalid-attempt-limit=4", "--dataprism.links.key-id=example-link-1",
                             "--dataprism.links.keys.example-link-1.environment-variable=LINK_SCAN_KEY_REF",
                             "--dataprism.paging.list-sources.page-size=2");

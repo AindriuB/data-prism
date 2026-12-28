@@ -17,6 +17,26 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 401: Spring Boot is 4.1.4
+Brief and Outcome: `docs/plan/tasks/retired/401-take-spring-boot-4-1-4.md`; verified at `11ab9006`. `main` builds on Spring Boot 4.1.4, which fixes the critical advisory GHSA-qrf8-rpgm-gx6r that failed the supply-chain run and GHSA-jvvm-h938-83p5, and tests hold that health and actuator paths with a trailing slash need a token. An application on an older Boot BOM must raise it, and no release carries this yet.
+**Cost:** One fix round, for a comment that said an override won by standing before the BOM import; an explicit managed entry wins wherever it stands. A Boot patch can overtake our own overrides: Jackson and Tomcat would have been lowered had they stayed, so compare each override with the new BOM at every Boot step. The 4.1.4 consumer pom in `docs/extending.md` was not built.
+
+## 2026-12-28 — 352: the auto-configuration and server tests grant their sources
+Brief and Outcome: `docs/plan/tasks/retired/352-grants-in-spring-and-server-tests.md`; verified at `b3931a93`. Every tool role in the tests of the two modules has a source pattern, so 354 can enforce without moving fixtures. Test sources only, and nothing refuses a role without a pattern yet.
+**Cost:** No fix round. Two test classes written after the brief fell outside Owns. A scratch copy that refuses in `SecurityPolicy` found one; the other never builds a policy and was found by reading, so that kind of copy does not prove every fixture is ready for 354's validator check. Three tests of `RoleSourcesConfigurationTest` still assert that a role without patterns starts; 354 changes them.
+
+## 2026-12-28 — 353: the example application, starter examples, server image and load test name their role sources
+Brief and Outcome: `docs/plan/tasks/retired/353-role-sources-in-examples-and-harness.md`; verified at `c7e0627f`. Every configuration here with a tool role now grants a source: the three starter examples name their one source, and the server image grants `"*"` with a comment that a real deployment names its sources. Nothing refuses a role without a pattern yet; 354 turns that on.
+**Cost:** One fix round, for a comment and three indents. The image cannot name its sources, because a full source name that is not registered refuses startup for anyone who mounts other adapters. `compose.soak.yaml` needs no grant of its own, since it overrides `roles` entries only.
+
+## 2026-12-28 — 351: the mcp, orchestration and connector tests carry a source grant
+Brief and Outcome: `docs/plan/tasks/retired/351-grants-in-mcp-orchestration-tests.md`; verified at `d59ac171`. The fixtures of the three modules use the constructors with a source grant, so 354 can remove the old ones without touching them. Test sources only, and nothing refuses a role without a pattern yet.
+**Cost:** No fix round. The implementer could not edit its scratch copy (the owns guard refuses in a copy with an empty `.git`), so make such a copy without `.git`. Four tests of the old constructors in core and security stay for 354.
+
+## 2026-12-28 — 355: the recorder refuses an audit entry over 4 MB
+Brief and Outcome: `docs/plan/tasks/retired/355-cap-the-entry-in-the-recorder.md`; landed as merge `dabc9860`, verified at `5de1fb98`. `AuditRecorder` counts the line before the sink sees it and refuses one over its cap with `AuditEntryTooLargeException`, writing nothing and using no sequence number. Nothing records a smaller entry until 356, the cap is not a setting until 357, and 359 documents it.
+**Cost:** No fix round. The check cannot live in a sink, because a sink that throws poisons `SegmentedFileAuditSink` and stops all auditing. `audit` may not use `audit.format`, so `AuditEntrySize` counts the bytes itself and a test compares it with the serialiser; do not replace it with a call to the format.
+
 ## 2026-12-26 — 378: nested values, lists and numbers are compared between sources
 Brief and Outcome: `docs/plan/tasks/retired/378-compare-nested-and-repeated-values.md`; landed as merge `d2fb3875`, verified at `457367f6`. Sources that disagree on a nested or listed name, or on a number or boolean, now give a finding, and two that share a value while one holds more give `PARTIAL_OVERLAP` where they could give a false `INCONSISTENT`. A value about the id a source was asked for, such as an applicant's name on a loan record, is compared as the record's own too (OD-378-4, verified at `f3450328` on pull request 326).
 **Cost:** Four fix rounds. Whose value a field is must be asked of the id the source was asked for, not only of the record's own identifier; an internal review that read the brief as right did not see it, and the outside review did. The first three were mostly on `identity`: it looks a name up at the root, so a field the walk descends into could copy a whole other person's object, and deciding by what one record holds failed because `fieldsFor` is the union over sources. Do not patch that lookup again; 380 does it per source. Comparing `asString` of a number is the wrong rule, and a JSON decimal is already a double before anything sees it (379).

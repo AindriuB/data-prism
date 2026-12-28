@@ -25,6 +25,9 @@ dataprism:
     roles: # required
       librarian:
         - GET_ENTITY_CONTEXT
+    role-sources: # required: the sources each role may call
+      librarian:
+        - loans # required
   privacy:
     hmac-key:
       key-id: library-v1 # required

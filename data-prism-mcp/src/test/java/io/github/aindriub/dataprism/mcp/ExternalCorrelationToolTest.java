@@ -153,7 +153,8 @@ class ExternalCorrelationToolTest {
     private List<BiFunction<McpSyncServerExchange, McpSchema.CallToolRequest, McpSchema.CallToolResult>> handlers(
             ContextOrchestrator orchestrator, CorrelationRequirement requirement, ToolAdmission admission) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());
@@ -390,7 +391,7 @@ class ExternalCorrelationToolTest {
     @DisplayName("tools/list is identical whatever the requirement, and declares no correlation argument")
     void toolsListUnchanged() {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT")), Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());
@@ -429,7 +430,7 @@ class ExternalCorrelationToolTest {
     @Test
     @DisplayName("a real admission with a null fingerprinter is refused, naming the fingerprinter, on both tools and both factories")
     void nullFingerprinterWithAdmissionIsRefused() {
-        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of());
+        SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of(), Map.of());
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());

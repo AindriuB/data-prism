@@ -6,7 +6,7 @@ Shared list of tests that have failed without a code defect, with what is known.
 - `open`: not fixed, or never reproduced and no cause found.
 - `watch`: conditional; no failure seen.
 
-A test that passed with no change is never `fixed`. Last updated by the record of 364 and 378 (2026-12-26). Symptoms come from CI
+A test that passed with no change is never `fixed`. Last updated by the record of 352 and 401 (2026-12-28). Symptoms come from CI
 logs of failed runs (`gh run view <id> --log-failed`) unless a row says otherwise.
 
 | Test | Symptom | Status |
@@ -47,3 +47,4 @@ logs of failed runs (`gh run view <id> --log-failed`) unless a row says otherwis
 | `MemberCardTest.whatIsRememberedAboutDepartedMembersIsPruned` (data-prism-hazelcast) | Failed at :1042 (CI run 43706250356 on `main`, 2026-11-15, `build (21)`). | `open`: cause inferred, not confirmed. A look queued by the join can overlap the test's own tick; a plain delay did not make the old test fail, only a forced overlap did. Task 364 changed the test so its look runs behind any queued look (`passOnExecutor`). |
 | `ClusterLockTimeoutTest` refusal limit (data-prism-hazelcast) | A refusal took 876 ms against a limit of timeout plus 500 ms, once. | `open`: not reproduced. Task 364 widened the limit to 1800 ms; a stall over 1.5 s can still fail it. |
 | `ApprovalBoundedCleanupTest.forgetPausedAfterItsDeleteLeavesAReCreationInTheSameScopeItsClaimAndItsSlot` (data-prism-hazelcast) | A create did not finish inside the 300 ms lock wait, 2026-10-29. | `open`: not reproduced. Task 364 widened the wait to 20 s. |
+| `MemberCardTest.aWriteWhoseCallersWaitTimedOutLaterCompletesAndMarksTheMovedDigestSoTheNextPassWritesIt` (data-prism-hazelcast) | `[X1's atomic step saw the digest move] Expecting value to be true but was false` (CI run 52201017827, attempt 4, `build (21)`). | `open` until task 400 lands. Cause, a test defect: `declarations.report(moved)` sets the mark itself and submits a pass; if that pass runs after the held write cleared its flag, it takes the mark and writes the moved digest before the test reads `marked()`. Forced: 10 of 10 fail. |

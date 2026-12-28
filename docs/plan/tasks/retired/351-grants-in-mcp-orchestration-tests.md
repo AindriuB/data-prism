@@ -55,3 +55,14 @@
 ## Out of scope
 - New tests of the grant: 354. The fixtures of the Spring, server, integration-test, load-test and example code: 352 and 353.
 - Tidying a test on the way.
+
+## Outcome
+Landed 2026-12-28, verified at `d59ac171`. The whole verify ran 6,858 tests with 0 failed and 42 skipped. One clean code review, no fix round, and acceptance approved.
+
+Every `SecurityPolicy` and `InvestigationContext` fixture in the test sources of `data-prism-mcp`, `data-prism-orchestration` and `data-prism-connectors-rest` (49 files) now uses the constructors with a source grant. Nothing refuses a role without a pattern yet; 354 turns that on.
+
+AC1 was run in a scratch copy with the three old constructors deleted: `test-compile` with `-pl data-prism-mcp,data-prism-orchestration,data-prism-connectors-rest,data-prism-processor -am` succeeded for the three modules. Four test files of the old constructors themselves, in modules this task does not own, were set aside for that compile and are left for 354: `InvestigationContextTest` (core), `AuthorizationDecisionTest`, `AuthorizationServiceTest` and `ScopeResolverTest` (security).
+
+Trap: `-Dtest=<package>/**/*Test` skips the classes directly in the package.
+
+Follow-up: f-bpp1 (P3), a redundant import of `SourceGrant` in `ResponseLimitsTest`.

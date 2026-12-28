@@ -23,6 +23,11 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-28 | 401 | `## 2026-12-28 — 401: Spring Boot is 4.1.4` |
+| 2026-12-28 | 352 | `## 2026-12-28 — 352: the auto-configuration and server tests grant their sources` |
+| 2026-12-28 | 353 | `## 2026-12-28 — 353: the example application, starter examples, server image and load test name their role sources` |
+| 2026-12-28 | 351 | `## 2026-12-28 — 351: the mcp, orchestration and connector tests carry a source grant` |
+| 2026-12-28 | 355 | `## 2026-12-28 — 355: the recorder refuses an audit entry over 4 MB` |
 | 2026-12-26 | 378 | `## 2026-12-26 — 378: nested values, lists and numbers are compared between sources` |
 | 2026-12-26 | 364 | `## 2026-12-26 — 364: the Hazelcast tests wait on state, and the port allocator tries 100 times` |
 | 2026-12-26 | 350 | `## 2026-12-26 — 350: a role's source patterns are read and carried with each call` |

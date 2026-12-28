@@ -75,3 +75,22 @@ The counts for existing classes start from their test methods at 8427d32d.
 ## Out of scope
 - The reduced entry, the refusal of the call and the count of the metric: 356. The configuration key: 357. The pages: 359.
 - Any change to the record format, the hash or a sink.
+
+## Outcome
+Landed 2026-12-28 as merge `dabc9860`, verified at `5de1fb98`. The whole verify ran 6,875 tests with 0 failed and 42 skipped. One clean code review, no fix round, and acceptance approved.
+
+`AuditRecorder` refuses an entry whose line is over its cap (4 MB unless given) before the sink, and keeps no sequence number. A cap that is not positive is refused before the BOOT checkpoint. `AuditEntryTooLargeException` has `size()` and `cap()` as `long` and a package-private constructor, so only the recorder builds it. Its message has no code literal; 356 adds `AUDIT_ENTRY_TOO_LARGE` to `codes.txt`.
+
+Mutations in a scratch copy, each failing named tests:
+
+| Mutation | Failing tests |
+|---|---|
+| `>=` for `>` | `AuditEntrySizeTest.atAndUnderTheCapIsWritten` |
+| characters counted instead of bytes | `AuditEntrySizeTest.multiByteAndUnpairedSurrogates`, `randomValues` |
+| newline left out | `AuditEntrySizeTest.randomValues`, `nullAndEmptyValues` |
+| sequence number kept after a refusal | `AuditRecorderTest.refusedEntryLeavesNoTrace` |
+| draft (no hash) measured, an extra one | `AuditEntrySizeTest.oneByteOverTheCapIsRefused` |
+
+Changelog line (281): An audit entry whose line would exceed 4 MB is refused by AuditRecorder with AuditEntryTooLargeException, and nothing is written for it.
+
+Follow-up: f-y6rd (P3), a stray blank line among the imports of `AuditRecorderTest`.

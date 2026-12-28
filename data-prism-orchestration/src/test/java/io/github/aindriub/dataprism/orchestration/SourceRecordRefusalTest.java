@@ -25,6 +25,7 @@ import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfile;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfiles;
 import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
@@ -153,7 +154,7 @@ class SourceRecordRefusalTest {
 
     private static InvestigationContext caller() {
         return new InvestigationContext("investigator-1", "client-1", "CASE-1",
-                Set.of(Capability.EXPOSE_SOURCE_NAMES));
+                Set.of(Capability.EXPOSE_SOURCE_NAMES), SourceGrant.of(Set.of("*")));
     }
 
     private static Map<String, PrivacyProfile> defaultProfiles() {

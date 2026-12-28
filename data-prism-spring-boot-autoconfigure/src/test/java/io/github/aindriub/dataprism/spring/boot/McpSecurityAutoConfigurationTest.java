@@ -180,6 +180,7 @@ class McpSecurityAutoConfigurationTest {
                         "dataprism.security-policy.client-allowlist=unrestricted",
                         "dataprism.security-policy.purposes[0]=investigation",
                         "dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                        "dataprism.security-policy.role-sources.investigator[0]=*",
                         "dataprism.privacy.profile=DEFAULT", "dataprism.privacy.scope-lifetime=8h",
                         "dataprism.privacy.hmac-key.key-id=v1",
                         "dataprism.privacy.hmac-key.environment-variable=DATAPRISM_HMAC_KEY_REF",
@@ -209,7 +210,9 @@ class McpSecurityAutoConfigurationTest {
             "GET,/health,200", "GET,/actuator/health,200", "GET,/actuator/health/liveness,200",
             "GET,/actuator/health/readiness,200",
             "POST,/health,401", "GET,/actuator/health/db,401", "GET,/actuator/health/other,401",
-            "GET,/actuator/info,401", "GET,/actuator/env,401", "GET,/mcp/x,401", "GET,/mcp/,401"})
+            "GET,/actuator/info,401", "GET,/actuator/env,401", "GET,/mcp/x,401", "GET,/mcp/,401",
+            "GET,/health/,401", "GET,/actuator/health/,401", "GET,/actuator/health/liveness/,401",
+            "GET,/actuator/health/readiness/,401"})
     void with_no_application_security_a_request_with_no_token_is_decided_by_the_default_chains(
             String method, String path, int expected) {
         runner().run(context -> {

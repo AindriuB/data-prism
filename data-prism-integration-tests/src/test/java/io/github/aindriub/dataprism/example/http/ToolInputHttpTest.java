@@ -182,7 +182,8 @@ class ToolInputHttpTest {
                         new InMemoryLinkAttemptLimiter(5, Duration.ofMinutes(10), FIXED))),
                 true, metrics, FIXED);
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", ALL, "limited", Set.of("GET_ENTITY_CONTEXT")));
+                Map.of("investigator", ALL, "limited", Set.of("GET_ENTITY_CONTEXT")),
+                Map.of("investigator", Set.of("*"), "limited", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION,
                 ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(

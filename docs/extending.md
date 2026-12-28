@@ -852,20 +852,11 @@ depending on Data Prism:
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <data-prism.version>0.8.0</data-prism.version>
-    <spring-boot.version>4.1.1</spring-boot.version>
+    <spring-boot.version>4.1.4</spring-boot.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
-      <!-- Spring Boot 4.1.1 manages Jackson 3 at 3.1.5, which is affected by the five GHSAs
-           listed in the changelog; remove this once Boot manages 3.1.7 or later. -->
-      <dependency>
-        <groupId>tools.jackson</groupId>
-        <artifactId>jackson-bom</artifactId>
-        <version>3.1.8</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
       <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-dependencies</artifactId>
@@ -902,13 +893,13 @@ depending on Data Prism:
   </dependencies>
 ```
 
-`spring-boot.version` (`4.1.1`, which brings `spring-web` `7.0.9` and
-`spring-boot-autoconfigure` `4.1.1`) is the exact Spring Boot version the
-server distribution is built against — importing its
-`spring-boot-dependencies` BOM is what lets `spring-web` and
-`spring-boot-autoconfigure` above go unversioned safely, resolving to the
-same versions already on the running server's classpath, which is the whole
-point of marking them `provided` in the first place. The reason for
+`spring-boot.version` (`4.1.4`, which brings `spring-web` `7.0.12` and
+`spring-boot-autoconfigure` `4.1.4`) is the Spring Boot version this repository
+builds against. The published `0.8.0` was built with Spring Boot `4.1.1`.
+Importing the `spring-boot-dependencies` BOM is what lets `spring-web` and
+`spring-boot-autoconfigure` above go unversioned safely: both are `provided`,
+so the running server's classpath supplies them.
+The reason for
 `provided` itself is otherwise unchanged from the trap section above:
 `data-prism-server` already carries all four dependencies on its own
 classpath, `-Dloader.path` never supplies them, and a real
@@ -921,48 +912,21 @@ module's own smoke test starts as subprocesses and drives, and
 `spring-boot-test` for its `ApplicationContextRunner` test. A consumer's
 extension pom has no reason to carry the first five.)
 
-Every application that embeds `data-prism-spring-boot-starter` must manage its
-own embedded Tomcat version, unless its pom inherits `io.github.aindriub:data-prism`.
-The `dependencyManagement` of this repository's parent pom is not published to
-consumers of the starter (Maven 3 does not apply a dependency's own management
-to the consumer), so a bare consumer resolves whatever its own Spring Boot BOM
-manages, as it does for Jackson, whose `jackson-bom` import the snippet above
-also carries for that reason. Spring Boot 4.1.1 manages Tomcat `11.0.24`, which
-is affected by GHSA-9xv2-5v5q-p794 (CVE-2026-65905), GHSA-gcx9-497g-6cp6
-(CVE-2026-65182) and GHSA-h3x4-894j-xpx5 (CVE-2026-68525), fixed in `11.0.25`,
-and by GHSA-hjgg-fgrg-v37h (CVE-2026-118028), fixed in `11.0.29`.
-Until Spring Boot manages a fixed version, manage the `org.apache.tomcat.embed`
-artifacts at `11.0.29` or later, ahead of the Spring Boot BOM import:
+Every application that embeds `data-prism-spring-boot-starter` resolves Spring
+Boot, Jackson and Tomcat through its own Spring Boot BOM, unless its pom inherits
+`io.github.aindriub:data-prism`. The `dependencyManagement` of this repository's
+parent pom is not published to consumers of the starter (Maven 3 does not apply a
+dependency's own management to the consumer). Use Spring Boot `4.1.4` or later,
+which manages Jackson 3 at `3.1.9` and Tomcat at `11.0.30`. An application on an
+older Spring Boot BOM must raise it, including one that embeds `0.8.0`:
+`spring-boot-security` before `4.1.3` is affected on the 4.1 line by
+GHSA-qrf8-rpgm-gx6r (CVE-2026-59414), and Boot `4.1.1` also manages Jackson and
+Tomcat versions with known advisories. An application that inherits
+`spring-boot-starter-parent` raises that parent's version. The adapter jar built
+from the snippet above bundles none of these.
 
-```xml
-  <dependencyManagement>
-    <dependencies>
-      <dependency>
-        <groupId>org.apache.tomcat.embed</groupId>
-        <artifactId>tomcat-embed-core</artifactId>
-        <version>11.0.29</version>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.tomcat.embed</groupId>
-        <artifactId>tomcat-embed-el</artifactId>
-        <version>11.0.29</version>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.tomcat.embed</groupId>
-        <artifactId>tomcat-embed-websocket</artifactId>
-        <version>11.0.29</version>
-      </dependency>
-      <!-- then the spring-boot-dependencies import, as above -->
-    </dependencies>
-  </dependencyManagement>
-```
-
-An application that inherits `spring-boot-starter-parent` can instead set the
-`tomcat.version` property. The adapter jar built from the snippet above is not
-affected, because it resolves no Tomcat.
-
-The Tomcat fragment above is not one of the two blocks described as checked
-below; it was not extracted or built.
+The snippet above, in its Spring Boot `4.1.4` form without a Jackson import, has
+not been built as a consumer's pom. The record below describes earlier forms.
 
 What has been checked, and what has not (recorded 2026-10-07, updated 2026-10-20). The two XML
 blocks in this section were extracted programmatically and pasted unmodified

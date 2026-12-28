@@ -25,6 +25,7 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
@@ -309,7 +310,7 @@ public class LinkBuilderTest {
     }
 
     public static InvestigationContext caller() {
-        return new InvestigationContext(PRINCIPAL, "client-1", "CASE-1", Set.of());
+        return new InvestigationContext(PRINCIPAL, "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
     }
 
     private static Rig rig() {

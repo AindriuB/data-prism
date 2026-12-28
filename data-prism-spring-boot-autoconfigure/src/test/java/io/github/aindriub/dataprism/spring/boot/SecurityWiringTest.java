@@ -572,7 +572,7 @@ class SecurityWiringTest {
                     if (bean instanceof AuthorizationService && name.equals("dataPrismAuthorizationService")) {
                         return new AuthorizationService(
                                 new io.github.aindriub.dataprism.security.SecurityPolicy(Set.of("investigation"),
-                                        java.util.Map.of()), "DEFAULT",
+                                        java.util.Map.of(), java.util.Map.of()), "DEFAULT",
                                 io.github.aindriub.dataprism.core.model.PrivacyScopeType.INVESTIGATION,
                                 ClientAllowlist.unrestricted());
                     }
@@ -628,7 +628,7 @@ class SecurityWiringTest {
     static class OwnAuthorizationServiceParent {
         @Bean AuthorizationService parentAuthorizationService() {
             return new AuthorizationService(
-                    new io.github.aindriub.dataprism.security.SecurityPolicy(Set.of("investigation"), java.util.Map.of()),
+                    new io.github.aindriub.dataprism.security.SecurityPolicy(Set.of("investigation"), java.util.Map.of(), java.util.Map.of()),
                     "DEFAULT", io.github.aindriub.dataprism.core.model.PrivacyScopeType.INVESTIGATION,
                     ClientAllowlist.unrestricted());
         }
@@ -759,6 +759,7 @@ class SecurityWiringTest {
                 "dataprism.security.caller-claims.investigation=case_id",
                 "dataprism.security-policy.purposes[0]=investigation",
                 "dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                "dataprism.security-policy.role-sources.investigator[0]=*",
                 "dataprism.privacy.profile=DEFAULT", "dataprism.privacy.scope-lifetime=8h",
                 "dataprism.privacy.hmac-key.key-id=v1",
                 "dataprism.privacy.hmac-key.environment-variable=DATAPRISM_HMAC_KEY_REF",

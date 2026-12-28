@@ -127,6 +127,10 @@ audit.AuditEntry | method | public java.util.Map<java.lang.String, java.lang.Str
 audit.AuditEntry | method | public java.util.Set<java.lang.String> audit.AuditEntry.rejectedArguments()
 audit.AuditEntry | method | public java.util.Set<java.lang.String> audit.AuditEntry.sourceSystems()
 audit.AuditEntry | type | public final record audit.AuditEntry
+audit.AuditEntryTooLargeException | extends | java.lang.RuntimeException
+audit.AuditEntryTooLargeException | method | public long audit.AuditEntryTooLargeException.cap()
+audit.AuditEntryTooLargeException | method | public long audit.AuditEntryTooLargeException.size()
+audit.AuditEntryTooLargeException | type | public final class audit.AuditEntryTooLargeException
 audit.AuditEvent | constructor | public audit.AuditEvent(java.lang.String,java.time.Instant,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.Set<java.lang.String>,java.util.Set<java.lang.String>,java.lang.String,java.lang.String,long,java.lang.String,java.lang.String)
 audit.AuditEvent | constructor | public audit.AuditEvent(java.lang.String,java.time.Instant,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.Set<java.lang.String>,java.util.Set<java.lang.String>,java.lang.String,java.lang.String,long,java.lang.String,java.lang.String,int,java.util.Map<java.lang.String, java.lang.String>,java.lang.String,java.lang.String)
 audit.AuditEvent | constructor | public audit.AuditEvent(java.lang.String,java.time.Instant,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.Set<java.lang.String>,java.util.Set<java.lang.String>,java.lang.String,java.lang.String,long,java.lang.String,java.lang.String,int,java.util.Map<java.lang.String, java.lang.String>,java.lang.String,java.lang.String,java.lang.String)
@@ -180,6 +184,7 @@ audit.AuditEventListeners | type | public final class audit.AuditEventListeners
 audit.AuditRecorder | constructor | public audit.AuditRecorder(audit.AuditSink,java.time.Clock,java.lang.String)
 audit.AuditRecorder | constructor | public audit.AuditRecorder(audit.AuditSink,java.time.Clock,java.lang.String,audit.AuditCheckpointSink)
 audit.AuditRecorder | constructor | public audit.AuditRecorder(audit.AuditSink,java.time.Clock,java.lang.String,audit.AuditCheckpointSink,audit.AuditEventListeners,audit.AuditChainMode)
+audit.AuditRecorder | constructor | public audit.AuditRecorder(audit.AuditSink,java.time.Clock,java.lang.String,audit.AuditCheckpointSink,audit.AuditEventListeners,audit.AuditChainMode,long)
 audit.AuditRecorder | implements | java.lang.AutoCloseable
 audit.AuditRecorder | method | public java.lang.String audit.AuditRecorder.instanceId()
 audit.AuditRecorder | method | public synchronized audit.AuditEvent audit.AuditRecorder.record(audit.AuditEntry)

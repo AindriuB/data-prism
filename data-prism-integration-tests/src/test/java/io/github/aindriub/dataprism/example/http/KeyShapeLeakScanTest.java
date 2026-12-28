@@ -135,7 +135,8 @@ class KeyShapeLeakScanTest {
         UndeclaredKeyFixture.Assembly assembly = new UndeclaredKeyFixture.Assembly(adapters,
                 UndeclaredKeyFixture.UPSTREAM.sources(), CLOCK, sink, profiles);
         SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
-                Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)));
+                Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)),
+                Map.of(role, Set.of("*")));
         AuthorizationService authorization =
                 new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(assembly.pseudonymisationVersion(), Duration.ofHours(8),

@@ -136,7 +136,9 @@ class EveryToolRefusalTest {
             this.refusal = refusal;
             Set<String> capabilities = refusal == Refusal.CAPABILITY_MISSING ? Set.of("EXPOSE_SOURCE_NAMES") : ALL;
             authorization = new AuthorizationService(
-                    new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", capabilities)), "DEFAULT",
+                    new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", capabilities),
+                            refusal == Refusal.CAPABILITY_MISSING
+                                    ? Map.of() : Map.of("investigator", Set.of("*"))), "DEFAULT",
                     PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             scopes = new ScopeResolver(
                     PseudonymisationVersion.HMAC_SHA256_V1.withKey("key-1").withVocabulary("vocab-1"),

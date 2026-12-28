@@ -203,7 +203,8 @@ class MemberCardWriteProtocolTest extends MemberFixture.Cases {
         long sequenceBefore = cardOf(pair.a()).cardSequence();
 
         declarations.report(cardDoc(1, "a").digest());
-        assertThat(MemberFixture.await(30, cards::writeOutstanding)).isTrue();
+        // The write is counted after the flag is taken, on the wrapper's executor: wait for both.
+        assertThat(MemberFixture.await(30, () -> cards.writeOutstanding() && cards.writesStarted() - before == 1)).isTrue();
         PauseDocument.Digest latest = cardDoc(3, "a", "b", "c").digest();
         declarations.report(cardDoc(2, "a", "b").digest());
         declarations.report(latest);
@@ -439,7 +440,7 @@ class MemberCardWriteProtocolTest extends MemberFixture.Cases {
 
     @Test
     @Timeout(240)
-    void aChangeLandingBeforeOrAfterTheDigestReadIsPublishedBeforeTheHalfLeaseRefresh() {
+    void aChangeLandingBeforeOrAfterTheDigestReadIsPublishedBeforeTheHalfLeaseRefresh() throws Exception {
         for (String when : List.of("before", "after")) {
             Pair pair = pair();
             MemberCards cards = pair.a().memberCards().orElseThrow();
@@ -458,6 +459,8 @@ class MemberCardWriteProtocolTest extends MemberFixture.Cases {
             };
             cards.tick();
             assertThat(MemberFixture.await(30, () -> !cards.writeOutstanding())).isTrue();
+            // Finish the pass report(d2) woke: beside the next tick it can write a third card, or count one late.
+            cards.drainExecutorForTest();
             cards.tick();
             assertThat(MemberFixture.await(30, () -> !cards.writeOutstanding())).isTrue();
             assertThat(cardOf(pair.a()).pauseDigest()).as(when).isEqualTo(d2);
@@ -498,7 +501,10 @@ class MemberCardWriteProtocolTest extends MemberFixture.Cases {
         String keyA = holdAWriteOfA(pair);
         heldTick.join(); // the caller's wait has timed out
         PauseDocument.Digest moved = cardDoc(4, "x", "y", "z").digest();
-        declarations.report(moved);
+        // Not report(): it also sets the mark and wakes a pass, which can write the digest before the mark is read
+        // below. Only X1 may set the mark here.
+        assertThat(declarations.marked()).as("W1 cleared the mark").isFalse();
+        declarations.reportedDigest = moved;
         MemberFixture.cardMap(pair.b()).unlock(keyA);
         assertThat(MemberFixture.await(30, () -> !cards.writeOutstanding())).isTrue();
         assertThat(declarations.marked()).as("X1's atomic step saw the digest move").isTrue();

@@ -1,8 +1,16 @@
 package io.github.aindriub.dataprism.audit;
 
+import io.github.aindriub.dataprism.audit.format.AuditRecordFormat;
+import io.github.aindriub.dataprism.audit.sink.FileAuditSink;
 import io.github.aindriub.dataprism.audit.verify.AuditChainVerifier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -10,6 +18,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -368,5 +377,130 @@ class AuditRecorderTest {
         List<AuditEvent> sink = new ArrayList<>();
         assertThatThrownBy(() -> new AuditRecorder(sink::add, FIXED, "host/1"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---- the maximum entry size ----
+
+    private static final long FOUR_MB = 4L * 1024 * 1024;
+
+    private static AuditEntry entryFor(String principalId) {
+        return new AuditEntry(principalId, "client-1", "get_entity_context", "CUSTOMER", "SUBJ-1", "fp-1",
+                "DEFAULT", "scope-1", "investigation", "CASE-1", "ALLOW", Set.of("customer-api:ANSWERED"), Set.of(),
+                "corr-1", Map.of(), "", "");
+    }
+
+    private static long lineBytes(AuditEvent event) {
+        return AuditRecordFormat.serialize(event).getBytes(StandardCharsets.UTF_8).length + 1L;
+    }
+
+    @Test
+    @DisplayName("a refused entry reaches no sink or listener and the next one takes its number and previous hash")
+    void refusedEntryLeavesNoTrace() {
+        List<AuditEvent> written = new ArrayList<>();
+        List<AuditEvent> heard = new ArrayList<>();
+        List<AuditCheckpoint> checkpoints = new ArrayList<>();
+        AuditEventListeners listeners = new AuditEventListeners(List.of(heard::add), 16);
+        AuditRecorder recorder = new AuditRecorder(written::add, FIXED, "w", checkpoints::add, listeners,
+                AuditChainMode.unkeyed(), 2_000);
+        AuditEvent first = recorder.record(entryFor("investigator-1"));
+
+        assertThatThrownBy(() -> recorder.record(entryFor("x".repeat(2_000))))
+                .isInstanceOf(AuditEntryTooLargeException.class);
+        recorder.checkpoint();
+        AuditEvent next = recorder.record(entryFor("investigator-2"));
+        listeners.close();
+
+        AuditCheckpoint afterRefusal = checkpoints.get(checkpoints.size() - 1);
+        assertThat(afterRefusal.sequence()).isEqualTo(1L);
+        assertThat(afterRefusal.headHash()).isEqualTo(first.eventHash());
+        assertThat(next.sequence()).isEqualTo(2L);
+        assertThat(next.previousHash()).isEqualTo(first.eventHash());
+        assertThat(written).containsExactly(first, next);
+        assertThat(heard).containsExactly(first, next);
+    }
+
+    @Test
+    @DisplayName("an unkeyed file with a refused entry in the middle verifies")
+    void fileVerifiesAfterARefusalUnkeyed(@TempDir Path dir) throws IOException {
+        assertVerifiesAcrossARefusal(dir, AuditChainMode.unkeyed(), List.of());
+    }
+
+    @Test
+    @DisplayName("a keyed file with a refused entry in the middle verifies")
+    void fileVerifiesAfterARefusalKeyed(@TempDir Path dir) throws IOException {
+        AuditChainKey key = new AuditChainKey("k1", new byte[32]);
+        assertVerifiesAcrossARefusal(dir, AuditChainMode.keyed(key), List.of(key));
+    }
+
+    private static void assertVerifiesAcrossARefusal(Path dir, AuditChainMode mode, List<AuditChainKey> keys)
+            throws IOException {
+        Path file = dir.resolve("audit.log");
+        try (FileAuditSink sink = new FileAuditSink(file)) {
+            AuditRecorder recorder = new AuditRecorder(sink, FIXED, "w", null, null, mode, 2_000);
+            recorder.record(entryFor("investigator-1"));
+            assertThatThrownBy(() -> recorder.record(entryFor("x".repeat(2_000))))
+                    .isInstanceOf(AuditEntryTooLargeException.class);
+            recorder.record(entryFor("investigator-2"));
+        }
+
+        assertThat(Files.readAllLines(file)).hasSize(2);
+        AuditChainVerifier.VerificationReport report = AuditChainVerifier.verify(file, null,
+                AuditChainVerifier.DEFAULT_MINIMUM_RETENTION, keys, false);
+        assertThat(report.hasBreak()).isFalse();
+        assertThat(report.hasStructuralAnomaly()).isFalse();
+        assertThat(report.writers()).singleElement()
+                .satisfies(writer -> assertThat(writer.sequenceCount()).isEqualTo(2L));
+    }
+
+    @Test
+    @DisplayName("the three-argument constructor caps an entry at 4 MB")
+    void shortConstructorCapsAtFourMegabytes() {
+        assertCapsAtFourMegabytes(new AuditRecorder(event -> { }, FIXED, "w"));
+    }
+
+    @Test
+    @DisplayName("the checkpointing constructor caps an entry at 4 MB")
+    void checkpointingConstructorCapsAtFourMegabytes() {
+        assertCapsAtFourMegabytes(new AuditRecorder(event -> { }, FIXED, "w", checkpoint -> { }));
+    }
+
+    @Test
+    @DisplayName("the listener and chain-mode constructor caps an entry at 4 MB")
+    void longConstructorCapsAtFourMegabytes() {
+        assertCapsAtFourMegabytes(new AuditRecorder(event -> { }, FIXED, "w", null, null, AuditChainMode.unkeyed()));
+    }
+
+    /** Pads the principal id so that a line is exactly 4 MB, then one byte more. */
+    private static void assertCapsAtFourMegabytes(AuditRecorder recorder) {
+        int padding = Math.toIntExact(FOUR_MB - lineBytes(recorder.record(entryFor(""))));
+
+        assertThat(lineBytes(recorder.record(entryFor("x".repeat(padding))))).isEqualTo(FOUR_MB);
+        assertThatThrownBy(() -> recorder.record(entryFor("x".repeat(padding + 1))))
+                .isInstanceOf(AuditEntryTooLargeException.class);
+    }
+
+    @Test
+    @DisplayName("a failed checkpoint is answered before the size of the entry")
+    void checkpointFailureIsAnsweredFirst() {
+        AuditRecorder recorder = new AuditRecorder(event -> { }, FIXED, "w", checkpoint -> {
+            if (checkpoint.kind() != AuditCheckpoint.Kind.BOOT) {
+                throw new IllegalStateException("checkpoint sink unavailable");
+            }
+        }, null, AuditChainMode.unkeyed(), 1);
+        assertThatThrownBy(recorder::checkpoint).isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> recorder.record(entryFor("investigator-1")))
+                .isInstanceOf(AuditCheckpointUnavailableException.class);
+    }
+
+    @Test
+    @DisplayName("a cap that is not positive is refused before any checkpoint is written")
+    void nonPositiveCapIsRefused() {
+        List<AuditCheckpoint> checkpoints = new ArrayList<>();
+        for (long cap : new long[] {0, -1}) {
+            assertThatThrownBy(() -> new AuditRecorder(event -> { }, FIXED, "w", checkpoints::add, null,
+                    AuditChainMode.unkeyed(), cap)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(checkpoints).isEmpty();
     }
 }

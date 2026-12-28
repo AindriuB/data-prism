@@ -56,7 +56,8 @@ class CaseAuthorisationDenialAuditTest {
         AuthenticatedCaller caller = new AuthenticatedCaller(
                 "principal-1", "client-1", Set.of("investigator"), "demonstration", "case-1", null);
         AuthorizationService authorization = new AuthorizationService(
-                new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", Set.of("GET_ENTITY_CONTEXT"))),
+                new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", Set.of("GET_ENTITY_CONTEXT")),
+                        Map.of("investigator", Set.of("*"))),
                 "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), request -> false);
