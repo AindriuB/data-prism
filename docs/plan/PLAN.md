@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 352, 353, 355, 400, 401 (landed 2026-12-28); 372 is next |
+| 2 | 351, 352, 353, 355, 372, 400, 401 (landed 2026-12-28) |
 | 3 | 354, alone (landed 2026-12-28) |
 | 3a | 379, alone (next) |
 | 3b | 380, alone |
@@ -86,14 +86,15 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 - 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
-- 332-1 (P3, for 322): `MemberCardTest.severalChangesWhileAWriteIsHeld…` reads the flag before the count in its last wait; read the count first.
+- 332-1 (P3, for 322): `MemberCardWriteProtocolTest.severalChangesWhileAWriteIsHeld…` reads the flag before the count in its last wait; read the count first.
 - 354 (P3, for 385 or later): the smoke script passes without a call and without waiting for "Started", so it does not prove a policy.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
 - 401, landed 2026-12-28: Spring Boot 4.1.4. The scheduled supply-chain run of 2026-12-28 (52230771380) failed on GHSA-qrf8-rpgm-gx6r; `main` has the fix, and the next scheduled run shows it.
 - 401 f-czbq (NOTE): `docs/extending.md:896` compiles a 0.8.0 adapter against a newer `spring-web` than the 0.8.0 server runs, and does not say so; the next release removes the gap.
-- 372 is next: 400 has landed, and 372 starts its five CI runs again. Blocker: none.
+- 372, landed 2026-12-28: `MemberCardTest` is five classes and the Hazelcast tests run in two JVMs.
+- `data-prism-mcp` logged the Surefire fork kill at the end of its run twice in whole verifies on 2026-12-28 (branches of 354 and 372); all tests passed, cause not looked for.
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
@@ -101,7 +102,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 - Privacy and audit: 367, 368.
 - Flakes: 364, landed 2026-12-26. 322 is split; only its guard rows remain.
-- Speed: 369 to 372.
+- Speed: 369 to 372 (372 landed 2026-12-28).
 - 369 merges before 341 starts: both edit `SourceFanOut.java`.
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
 - 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).

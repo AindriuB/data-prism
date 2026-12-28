@@ -70,3 +70,30 @@ Line numbers are at 8427d32d; 363 and 364 move them.
 - Forks in any other module, and more than two JVMs.
 - Changing, merging or renaming a test.
 - The homelab script that splits the verify by hand lives outside the repository. Say in the Outcome that its class lists need an update.
+
+## Outcome
+
+Landed 2026-12-28, verified at `63ba5b093bd4e1b7816eb94c43587a075438c3e0`. Code review was clean and acceptance was approved. `MemberCardTest` is gone, its fixture is `MemberFixture`, and the Hazelcast tests run with `forkCount` 2 and `-Xmx640m` in each JVM. Only test sources and `data-prism-hazelcast/pom.xml` changed, 22 files.
+
+| New class | Tests |
+|---|---|
+| `MemberCardWriteProtocolTest` | 30 |
+| `MemberCardVerificationTest` | 22 |
+| `MemberCardStartTest` | 18 |
+| `MemberCardTrackerTest` | 10 |
+| `MemberCardWrappersTest` | 19 |
+
+The five run 99 tests, as `MemberCardTest` did. The split in Context (27/23/20/10/19) was an estimate. The largest new class has 737 lines. The module ran 996 tests with 39 skipped before and after, in 68 classes before and 72 after, each class once. No test name or body differs from `main` apart from the fixture qualifier. Five full module runs in a row passed locally at the verified commit. A whole verify there passed with 6,880 tests, 0 failed and 42 skipped. It ran before 354 was on `main`, so the two were not verified together by that run.
+
+CI. The first set of five runs (run 52201017827, at `74cfb783`) had a failure on attempt 4, in `build (21)`: `MemberCardWriteProtocolTest.aWriteWhoseCallersWaitTimedOutLaterCompletesAndMarksTheMovedDigestSoTheNextPassWritesIt`. It was reported and not rerun. Task 400 fixed its cause on `main`, this branch took `main` in, and the five runs started again at the new head. Run 52371038805, attempts 1 to 5, was green on both JDKs at the verified commit.
+
+Hazelcast module time in CI, java 21 / java 25:
+
+| | Runs |
+|---|---|
+| Before | 06:46 / 06:02 and 06:12 / 06:03 |
+| After | 03:36 / 04:03, 03:49 / 03:43, 04:17 / 03:36, 04:18 / 03:59, 04:02 / 03:43 |
+
+The smallest saving, the slowest run after against the fastest before, is 1 min 44 s, so the forks stay (AC6).
+
+The script that splits the whole verify by hand is outside the repository, and its class list needs the five new names in place of `MemberCardTest`. Until then the five run in another part of the split, so nothing is skipped and only the parts are unbalanced. No changelog line: tests and test configuration only.

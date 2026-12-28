@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs
+Brief and Outcome: `docs/plan/tasks/retired/372-split-the-member-card-tests-and-fork.md`; verified at `63ba5b09`. `MemberCardTest` is now five classes over `MemberFixture`, with the same 99 tests, and the Hazelcast module runs in two JVMs, which took its CI time from 06:02 to 06:46 down to 03:36 to 04:18. Tests and test configuration only.
+**Cost:** The first set of five CI runs (run 52201017827, at `74cfb783`) failed on attempt 4; it was reported and not rerun, 400 fixed the cause on `main`, and all five runs started again at the new head (run 52371038805). A change to a test class under split has to be carried into the new files by hand. The script that splits the verify by hand is outside the repository and still needs the new class names.
+
 ## 2026-12-28 — 354: a source that no role pattern grants is denied
 Brief and Outcome: `docs/plan/tasks/retired/354-enforce-role-sources.md`; verified at `21aa692d`. A caller now uses a source through a tool only if one role it holds grants both, a 0.8 policy taken over unchanged refuses to start, and an approval is bound to the source grant. No release carries this yet.
 **Cost:** Two fix rounds. The brief did not see that the grant now decides what an approved call reads, so a review had to find that an approval did not cover it; when a change makes a new value decide what a call reads, add it to `ToolCalls.binding`. The next review found that no test held the sort of the patterns there. The shipped policy grants `"*"`, so container runs cannot show a denial; only the unit and Spring tests do.
