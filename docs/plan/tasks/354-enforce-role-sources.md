@@ -18,6 +18,10 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/LabelsAndTargetingTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/catalog/SourceCatalogTest.java
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/SourceGrantEnforcementTest.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/ToolCalls.java *(the approval binding only)*
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolAdmissionEnforcementTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolRefusalTest.java *(the pinned bindings only)*
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/TargetSourcesToolTest.java *(a pinned binding only)*
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/CatalogWiring.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/SecurityPolicyProperties.java
@@ -65,6 +69,9 @@ The first three are thrown by `SecurityPolicy` as `StartupRefusalException`, and
 | untargeted, no permitted source serves the type | `SOURCE_NOT_AVAILABLE` | `catalog=REFUSED:CATALOG_NO_PERMITTED_SOURCE` |
 | a permitted source serves the type and has no record | `NO_SOURCE_DATA` | unchanged |
 
+## Amendment, 2026-12-28: an approval covers the sources it was asked for
+OD-354-1, decided by the orchestrator after the code review (f-yenm); the owner may still change it. An approval is bound to the caller, scope, purpose, client, capabilities and arguments, and `ToolCalls.binding` says that every field of `InvestigationContext` is accounted for. The source grant is not. With this task the grant decides what an approved call reads, so an approval asked for under `public-*` could be used after the caller gained `hr-*`, by another role or by a wider policy. **The binding gains the sorted patterns of the grant**, in the one method that every tool uses. An approval that waits while the grant changes, in either direction, is no longer valid, and neither is one given before an upgrade to 0.9: it is asked for again. Rejected: a follow-up, because it would ship the gap with the feature that opens it.
+
 ## Acceptance
 - [ ] AC1 The two-role case of section 3: role A holds `GET_ENTITY_CONTEXT` on `public-*`, role B `LIST_SOURCES` on `hr-*`. The caller cannot read an `hr-*` source, targeted or not, and `list_sources` shows no `public-*` source.
 - [ ] AC2 `SourceLabels` needs the grant and `SourceVisibility.permitted`. A predicate that permits all widens no grant, and one that denies still narrows it. The empty grant permits no source.
@@ -80,6 +87,8 @@ The first three are thrown by `SecurityPolicy` as `StartupRefusalException`, and
 - [ ] AC12 `docs/configuration.md` has the hint rows, a section on the pattern forms (quotes for `"*"`; a later source is granted if a pattern matches it) and patterns in its worked example. `design/catalog.md` (:215, :534) says that the grant is the called tool's. The register has the new names, and row 1 of its section 6.5 is closed.
 - [ ] AC13 In a scratch copy each mutation fails a named test: the grant ignored in `SourceLabels`; sources joined across roles; `NO_SOURCE_DATA` for the untargeted row; the check left out of `SecurityPolicy`.
 - [ ] AC14 `./mvnw -B verify` passes.
+- [ ] AC15 (2026-12-28) For every tool, an approval given under one grant is refused, and not consumed, when the same call comes with another grant and equal capabilities, wider or narrower; with the same patterns in another order it is accepted. In a scratch copy, a binding without the patterns fails a named test. The Javadoc of `binding` names the field. The Outcome has the migration line.
+- [ ] AC16 (2026-12-28) `design/catalog.md` gives `SOURCE_NOT_AVAILABLE` its reason `CATALOG_NO_PERMITTED_SOURCE` in the table of audit reasons (:731), and rule 1 of the same section (:721) says that a count of zero is refused.
 
 ## Checks
 The counts for existing classes start from their test methods at 8427d32d, or from the task that adds the class.
