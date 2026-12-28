@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
@@ -70,9 +71,10 @@ public final class ConfiguredJsonDataSourceAdapter implements DataSourceAdapter<
             return null;
         }
         if (inexact(body)) {
-            // Fixed text: nothing from the body.
-            LOG.warn("source {}: a number was read as a double, so the response is not used; switch on "
-                    + "USE_BIG_DECIMAL_FOR_FLOATS in the mapper of the client's JSON converter", sourceName);
+            // Fixed text, the source and the setting: nothing from the body.
+            LOG.warn("source {}: a number was read as a double, so the response is not used; switch on {} in the "
+                    + "mapper of the client's JSON converter", sourceName,
+                    DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
             throw new RestClientException("source " + sourceName + ": the response body could not be read");
         }
         return new ConfiguredJsonPayload(sourceName, body);
