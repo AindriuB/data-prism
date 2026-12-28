@@ -618,16 +618,16 @@ class KeyedScopeEndTest {
         int first = FreePorts.consecutive(3);
         java.util.List<String> all = java.util.List.of("127.0.0.1:" + first, "127.0.0.1:" + (first + 1),
                 "127.0.0.1:" + (first + 2));
-        var fixture = new MemberCardTest.Fixture();
+        var fixture = new MemberFixture();
         try {
-            var settings = MemberCardTest.Fixture.settings(ClusterSecuritySettings.UnverifiedMemberAction.REFUSE);
+            var settings = MemberFixture.settings(ClusterSecuritySettings.UnverifiedMemberAction.REFUSE);
             PrivacyCluster a = fixture.keyed(name, first, all, TestMembers.KEYS, settings,
-                    new MemberCardTest.Fixture.Metrics(), new RecordingLogger(), false);
+                    new MemberFixture.Metrics(), new RecordingLogger(), false);
             PrivacyCluster b = fixture.keyed(name, first + 1, all, TestMembers.KEYS, settings,
-                    new MemberCardTest.Fixture.Metrics(), new RecordingLogger(), false);
-            MemberCardTest.Fixture.plain(name, first + 2, all);
-            assertThat(MemberCardTest.Fixture.awaitMembers(a, 3)).isTrue();
-            assertThat(MemberCardTest.Fixture.awaitMembers(b, 3)).isTrue();
+                    new MemberFixture.Metrics(), new RecordingLogger(), false);
+            MemberFixture.plain(name, first + 2, all);
+            assertThat(MemberFixture.awaitMembers(a, 3)).isTrue();
+            assertThat(MemberFixture.awaitMembers(b, 3)).isTrue();
             HazelcastOversightTest.tickCardsAndWait(a, "a");
             HazelcastOversightTest.tickCardsAndWait(b, "b");
             assertThat(a.securityStatus().serving()).isTrue();

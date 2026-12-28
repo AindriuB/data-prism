@@ -10,7 +10,6 @@ import io.github.aindriub.dataprism.core.refusal.ClusterOperationRefusedExceptio
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.hazelcast.ClusterSecuritySettings.UnverifiedMemberAction;
-import io.github.aindriub.dataprism.hazelcast.MemberCardTest.Fixture;
 import io.github.aindriub.dataprism.oversight.ApprovalRequest;
 import io.github.aindriub.dataprism.oversight.ApprovalRequest.Kind;
 import io.github.aindriub.dataprism.oversight.ApprovalRequest.Status;
@@ -26,7 +25,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
-import static io.github.aindriub.dataprism.hazelcast.MemberCardTest.GRACE;
+import static io.github.aindriub.dataprism.hazelcast.MemberFixture.GRACE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -39,7 +38,7 @@ class UnverifiedMemberTest {
 
     private static final String CODE = ClusterOperationRefusedException.CODE;
 
-    private final Fixture fixture = new Fixture();
+    private final MemberFixture fixture = new MemberFixture();
     private final String name = TestMembers.uniqueName("unverified");
     private final int first = FreePorts.consecutive(3);
     private final List<String> all = List.of("127.0.0.1:" + first, "127.0.0.1:" + (first + 1),
@@ -48,8 +47,8 @@ class UnverifiedMemberTest {
     private PrivacyCluster a;
     private PrivacyCluster b;
     private HazelcastInstance outsider;
-    private final Fixture.Metrics metricsA = new Fixture.Metrics();
-    private final Fixture.Metrics metricsB = new Fixture.Metrics();
+    private final MemberFixture.Metrics metricsA = new MemberFixture.Metrics();
+    private final MemberFixture.Metrics metricsB = new MemberFixture.Metrics();
     private final RecordingLogger logA = new RecordingLogger();
 
     @AfterEach
@@ -59,14 +58,14 @@ class UnverifiedMemberTest {
 
     /** Two keyed members, then a third that holds no key and writes no card. */
     private void clusterWithAnOutsider(UnverifiedMemberAction action) {
-        ClusterSecuritySettings settings = Fixture.settings(action);
+        ClusterSecuritySettings settings = MemberFixture.settings(action);
         a = fixture.keyed(name, first, all, TestMembers.KEYS, settings, metricsA, logA, true);
         b = fixture.keyed(name, first + 1, all, TestMembers.KEYS, settings, metricsB, new RecordingLogger(), true);
-        outsider = Fixture.plain(name, first + 2, all);
-        assertThat(Fixture.awaitMembers(a, 3)).isTrue();
-        assertThat(Fixture.awaitMembers(b, 3)).isTrue();
-        assertThat(Fixture.awaitSafe(a)).as("partitions settled after the third member joined").isTrue();
-        assertThat(Fixture.awaitSafe(b)).isTrue();
+        outsider = MemberFixture.plain(name, first + 2, all);
+        assertThat(MemberFixture.awaitMembers(a, 3)).isTrue();
+        assertThat(MemberFixture.awaitMembers(b, 3)).isTrue();
+        assertThat(MemberFixture.awaitSafe(a)).as("partitions settled after the third member joined").isTrue();
+        assertThat(MemberFixture.awaitSafe(b)).isTrue();
     }
 
     private void look() {
@@ -76,8 +75,8 @@ class UnverifiedMemberTest {
 
     private void outsiderLeaves() {
         outsider.shutdown();
-        assertThat(Fixture.awaitMembers(a, 2)).isTrue();
-        assertThat(Fixture.awaitMembers(b, 2)).isTrue();
+        assertThat(MemberFixture.awaitMembers(a, 2)).isTrue();
+        assertThat(MemberFixture.awaitMembers(b, 2)).isTrue();
     }
 
     // ---- T10 -------------------------------------------------------------------------------------------------
@@ -123,7 +122,7 @@ class UnverifiedMemberTest {
         assertThat(a.memberCards().orElseThrow().verifiedMembers()).doesNotContain(outsiderId).hasSize(2);
         assertThat(a.securityStatus().unverifiedCount()).isEqualTo(1);
         // Its map entries, if any, are not cards: the member list decides, and it has no card key.
-        assertThat(Fixture.cardMap(a).keySet()).hasSize(3).contains(ClusterSentinel.KEY);
+        assertThat(MemberFixture.cardMap(a).keySet()).hasSize(3).contains(ClusterSentinel.KEY);
         fixture.clock.advance(GRACE);
         look();
         assertThat(a.securityStatus().serving()).isFalse();
@@ -145,26 +144,26 @@ class UnverifiedMemberTest {
     /** A member that is already unverified when an instance starts gets no grace from it. */
     @Test
     void anInstanceThatStartsWhileAnUnverifiedMemberHasBeenPresentLongerThanTheGraceDoesNotServe() {
-        ClusterSecuritySettings settings = Fixture.settings(UnverifiedMemberAction.REFUSE);
+        ClusterSecuritySettings settings = MemberFixture.settings(UnverifiedMemberAction.REFUSE);
         a = fixture.keyed(name, first, all, TestMembers.KEYS, settings, metricsA, logA, true);
-        outsider = Fixture.plain(name, first + 2, all);
-        assertThat(Fixture.awaitMembers(a, 2)).isTrue();
+        outsider = MemberFixture.plain(name, first + 2, all);
+        assertThat(MemberFixture.awaitMembers(a, 2)).isTrue();
         for (int step = 0; step < 2; step++) {
             fixture.clock.advance(GRACE);
             a.memberCards().orElseThrow().tick();
         }
         assertThat(a.securityStatus().serving()).isFalse();
 
-        PrivacyCluster late = fixture.keyed(name, first + 1, all, TestMembers.KEYS, settings, new Fixture.Metrics(),
+        PrivacyCluster late = fixture.keyed(name, first + 1, all, TestMembers.KEYS, settings, new MemberFixture.Metrics(),
                 new RecordingLogger(), true);
-        assertThat(Fixture.awaitMembers(late, 3)).isTrue();
-        assertThat(Fixture.awaitSafe(late)).as("partitions settled after the late member joined").isTrue();
+        assertThat(MemberFixture.awaitMembers(late, 3)).isTrue();
+        assertThat(MemberFixture.awaitSafe(late)).as("partitions settled after the late member joined").isTrue();
         late.memberCards().orElseThrow().tick();
         assertThat(late.securityStatus().serving()).as("no grace for a member that was there first").isFalse();
         assertThat(late.securityStatus().reason()).isEqualTo(ClusterSecurityStatus.Reason.UNVERIFIED_MEMBER);
 
         outsider.shutdown();
-        assertThat(Fixture.awaitMembers(late, 2)).isTrue();
+        assertThat(MemberFixture.awaitMembers(late, 2)).isTrue();
         late.memberCards().orElseThrow().tick();
         assertThat(late.securityStatus().serving()).as("it serves once nobody is unverified").isTrue();
     }
@@ -178,30 +177,30 @@ class UnverifiedMemberTest {
         String clusterName = TestMembers.uniqueName("neverserved");
         int port = FreePorts.consecutive(3);
         List<String> everyone = peers(port, 2);
-        var settings = Fixture.settings(UnverifiedMemberAction.REFUSE);
+        var settings = MemberFixture.settings(UnverifiedMemberAction.REFUSE);
         // A keyed peer whose key check value for k0 differs: the instance's first judgement is not serving.
         PrivacyCluster peer = fixture.keyed(clusterName, port + 1, everyone,
-                Fixture.keys("test-cluster-1", 'c', "k0", 'y'), settings, new Fixture.Metrics(),
+                MemberFixture.keys("test-cluster-1", 'c', "k0", 'y'), settings, new MemberFixture.Metrics(),
                 new RecordingLogger(), true);
-        PrivacyCluster c = fixture.keyed(clusterName, port, everyone, Fixture.keys("test-cluster-1", 'c', "k0", 'x'),
+        PrivacyCluster c = fixture.keyed(clusterName, port, everyone, MemberFixture.keys("test-cluster-1", 'c', "k0", 'x'),
                 settings, metricsA, logA, true);
-        assertThat(Fixture.awaitMembers(c, 2)).isTrue();
+        assertThat(MemberFixture.awaitMembers(c, 2)).isTrue();
         MemberCards cards = c.memberCards().orElseThrow();
         cards.tick();
         assertThat(c.securityStatus().reason()).isEqualTo(ClusterSecurityStatus.Reason.KEY_CHECK_MISMATCH);
         assertThat(c.securityStatus().unverifiedCount()).isZero();
 
-        HazelcastInstance stranger = Fixture.plain(clusterName, port + 2, everyone);
-        assertThat(Fixture.awaitMembers(c, 3)).isTrue();
+        HazelcastInstance stranger = MemberFixture.plain(clusterName, port + 2, everyone);
+        assertThat(MemberFixture.awaitMembers(c, 3)).isTrue();
         cards.tick();
         peer.close();
-        assertThat(Fixture.awaitMembers(c, 2)).isTrue();
+        assertThat(MemberFixture.awaitMembers(c, 2)).isTrue();
         cards.tick();
 
         assertThat(c.securityStatus().reason()).as("the stranger was there before this instance ever served")
                 .isEqualTo(ClusterSecurityStatus.Reason.UNVERIFIED_MEMBER);
         stranger.shutdown();
-        assertThat(Fixture.awaitMembers(c, 1)).isTrue();
+        assertThat(MemberFixture.awaitMembers(c, 1)).isTrue();
         cards.tick();
         assertThat(c.securityStatus().serving()).isTrue();
     }
@@ -223,9 +222,9 @@ class UnverifiedMemberTest {
         int port = FreePorts.consecutive(5);
         List<String> everyone = peers(port, 4);
         PrivacyCluster serving = fixture.keyed(name, port, everyone, TestMembers.KEYS,
-                Fixture.settings(UnverifiedMemberAction.REFUSE), metricsA, logA, true);
-        HazelcastInstance current = Fixture.plain(name, port + 1, everyone);
-        assertThat(Fixture.awaitMembers(serving, 2)).isTrue();
+                MemberFixture.settings(UnverifiedMemberAction.REFUSE), metricsA, logA, true);
+        HazelcastInstance current = MemberFixture.plain(name, port + 1, everyone);
+        assertThat(MemberFixture.awaitMembers(serving, 2)).isTrue();
         serving.memberCards().orElseThrow().tick();
 
         for (int round = 2; round <= 4; round++) {
@@ -233,10 +232,10 @@ class UnverifiedMemberTest {
             serving.memberCards().orElseThrow().tick();
             boolean overThirty = round == 4;
             assertThat(serving.securityStatus().serving()).as("round %d", round).isEqualTo(!overThirty);
-            HazelcastInstance next = Fixture.plain(name, port + round, everyone);
-            assertThat(Fixture.awaitMembers(serving, 3)).isTrue();
+            HazelcastInstance next = MemberFixture.plain(name, port + round, everyone);
+            assertThat(MemberFixture.awaitMembers(serving, 3)).isTrue();
             current.shutdown();
-            assertThat(Fixture.awaitMembers(serving, 2)).isTrue();
+            assertThat(MemberFixture.awaitMembers(serving, 2)).isTrue();
             serving.memberCards().orElseThrow().tick();
             current = next;
         }
@@ -245,20 +244,20 @@ class UnverifiedMemberTest {
 
     /** A serving instance on its own: outsiders are started by the tests, one at a time. */
     private PrivacyCluster solo(int port, List<String> everyone) {
-        return fixture.keyed(name, port, everyone, TestMembers.KEYS, Fixture.settings(UnverifiedMemberAction.REFUSE),
+        return fixture.keyed(name, port, everyone, TestMembers.KEYS, MemberFixture.settings(UnverifiedMemberAction.REFUSE),
                 metricsA, logA, true);
     }
 
     private HazelcastInstance arrives(PrivacyCluster serving, int port, List<String> everyone, int members) {
-        HazelcastInstance outsider = Fixture.plain(name, port, everyone);
-        assertThat(Fixture.awaitMembers(serving, members)).isTrue();
+        HazelcastInstance outsider = MemberFixture.plain(name, port, everyone);
+        assertThat(MemberFixture.awaitMembers(serving, members)).isTrue();
         serving.memberCards().orElseThrow().tick();
         return outsider;
     }
 
     private void leaves(PrivacyCluster serving, HazelcastInstance outsider, int membersLeft) {
         outsider.shutdown();
-        assertThat(Fixture.awaitMembers(serving, membersLeft)).isTrue();
+        assertThat(MemberFixture.awaitMembers(serving, membersLeft)).isTrue();
         serving.memberCards().orElseThrow().tick();
     }
 
@@ -364,14 +363,14 @@ class UnverifiedMemberTest {
         fixture.clock.advance(Duration.ofSeconds(29));
         // On the executor: the outsider's arrival queues a membership look there, and a hand-called tick could be
         // overtaken by it.
-        MemberCardTest.passOnExecutor(cards, () -> {
+        MemberFixture.passOnExecutor(cards, () -> {
             throw new IllegalStateException("the cluster could not be read");
         });
-        assertThat(Fixture.await(30, () -> !serving.securityStatus().serving())).isTrue();
+        assertThat(MemberFixture.await(30, () -> !serving.securityStatus().serving())).isTrue();
         assertThat(serving.securityStatus().serving()).isFalse();
         fixture.clock.advance(Duration.ofSeconds(2));
-        MemberCardTest.passOnExecutor(cards, () -> { });
-        assertThat(Fixture.await(30,
+        MemberFixture.passOnExecutor(cards, () -> { });
+        assertThat(MemberFixture.await(30,
                 () -> serving.securityStatus().reason() == ClusterSecurityStatus.Reason.UNVERIFIED_MEMBER))
                 .as("31 s since the outsider arrived").isTrue();
         outsider.shutdown();
@@ -452,12 +451,12 @@ class UnverifiedMemberTest {
         clusterWithAnOutsider(UnverifiedMemberAction.REFUSE);
         look();
         fixture.clock.advance(GRACE);
-        String key = a.memberCards().orElseThrow().keyForTest(Fixture.uuidOf(a));
-        String before = Fixture.cardMap(a).get(key);
+        String key = a.memberCards().orElseThrow().keyForTest(MemberFixture.uuidOf(a));
+        String before = MemberFixture.cardMap(a).get(key);
         look();
         assertThat(a.securityStatus().serving()).isFalse();
-        assertThat(Fixture.cardMap(a).get(key)).as("the card was refreshed while closed").isNotEqualTo(before);
-        assertThat(a.memberCards().orElseThrow().verifiedMembers()).contains(Fixture.uuidOf(a));
+        assertThat(MemberFixture.cardMap(a).get(key)).as("the card was refreshed while closed").isNotEqualTo(before);
+        assertThat(a.memberCards().orElseThrow().verifiedMembers()).contains(MemberFixture.uuidOf(a));
 
         // The pause-document map is read through the closed gate: with no document yet the read refuses as
         // OVERSIGHT_UNAVAILABLE (not as the gate's code), and a pause (the safe direction) is written.
@@ -520,11 +519,11 @@ class UnverifiedMemberTest {
         look();
 
         List<String> forbidden = new ArrayList<>(List.of("127.0.0.1", "test-cluster-1", "test-name-1"));
-        forbidden.add(Fixture.uuidOf(a).toString());
-        forbidden.add(Fixture.uuidOf(b).toString());
+        forbidden.add(MemberFixture.uuidOf(a).toString());
+        forbidden.add(MemberFixture.uuidOf(b).toString());
         forbidden.add(outsiderId.toString());
-        byte[] clusterMaterial = Fixture.filled('c');
-        byte[] nameMaterial = Fixture.filled('n');
+        byte[] clusterMaterial = MemberFixture.filled('c');
+        byte[] nameMaterial = MemberFixture.filled('n');
         for (Base64.Encoder encoder : List.of(Base64.getEncoder(), Base64.getUrlEncoder())) {
             forbidden.add(encoder.encodeToString(clusterMaterial));
             forbidden.add(encoder.encodeToString(nameMaterial));

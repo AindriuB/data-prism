@@ -562,7 +562,7 @@ class HazelcastOversightTest {
 
     // ---- 228: real clusters of host-managed members, driven by injected clocks --------------------------------
 
-    private static final Duration MESH_LEASE = MemberCardTest.LEASE;
+    private static final Duration MESH_LEASE = MemberFixture.LEASE;
 
     private static final java.util.concurrent.atomic.AtomicInteger NO_WRITE_NOTES =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -582,7 +582,7 @@ class HazelcastOversightTest {
         // One state is judged, so a write that a pause notice starts on the executor between two reads cannot fail the
         // check: no write is outstanding, and the stored card carries the latest sequence any write of this instance
         // took, or a failed write has set the mark (the tick swallows it and the next pass retries).
-        assertThat(MemberCardTest.Fixture.await(30, () -> !cards.writeOutstanding()
+        assertThat(MemberFixture.await(30, () -> !cards.writeOutstanding()
                 && (storedCardSequence(wrapper, cards) >= declarations.cardSequenceForTest()
                         || declarations.marked())))
                 .as("the card write of " + who + " completed and landed: the stored cardSequence is the latest taken")
@@ -627,10 +627,10 @@ class HazelcastOversightTest {
         final int capacity;
         final int base;
         final ClusterSecuritySettings settings;
-        final MemberCardTest.Fixture.Metrics metrics = new MemberCardTest.Fixture.Metrics();
+        final MemberFixture.Metrics metrics = new MemberFixture.Metrics();
         final java.util.List<com.hazelcast.core.HazelcastInstance> instances = new java.util.ArrayList<>();
         final java.util.List<long[]> nanos = new java.util.ArrayList<>();
-        final java.util.List<MemberCardTest.Fixture.TestClock> clocks = new java.util.ArrayList<>();
+        final java.util.List<MemberFixture.TestClock> clocks = new java.util.ArrayList<>();
         final java.util.List<PrivacyCluster> wrappers = new java.util.ArrayList<>();
         final java.util.List<HazelcastOversightState> states = new java.util.ArrayList<>();
         final java.util.List<com.hazelcast.core.HazelcastInstance> intruders = new java.util.ArrayList<>();
@@ -647,7 +647,7 @@ class HazelcastOversightTest {
         }
 
         Mesh(int capacity) {
-            this(capacity, MemberCardTest.Fixture.settings(
+            this(capacity, MemberFixture.settings(
                     ClusterSecuritySettings.UnverifiedMemberAction.REFUSE));
         }
 
@@ -660,7 +660,7 @@ class HazelcastOversightTest {
             return all;
         }
 
-        PrivacyCluster wrapperOn(com.hazelcast.core.HazelcastInstance instance, MemberCardTest.Fixture.TestClock clock) {
+        PrivacyCluster wrapperOn(com.hazelcast.core.HazelcastInstance instance, MemberFixture.TestClock clock) {
             var environment = new PrivacyCluster.Environment(clock, metrics, new RecordingLogger().logger(),
                     Duration.ofHours(1));
             return PrivacyCluster.using(instance, false, Duration.ofMinutes(1), TestMembers.KEYS, settings,
@@ -676,7 +676,7 @@ class HazelcastOversightTest {
             config.getUserContext().put(MemberCards.NANO_CLOCK_CONTEXT_KEY,
                     (java.util.function.LongSupplier) () -> clock[0]);
             var instance = Hazelcast.newHazelcastInstance(config);
-            MemberCardTest.Fixture.TestClock wall = new MemberCardTest.Fixture.TestClock();
+            MemberFixture.TestClock wall = new MemberFixture.TestClock();
             wall.advance(wallOffset);
             instances.add(instance);
             nanos.add(clock);
@@ -691,7 +691,7 @@ class HazelcastOversightTest {
         /** Adds a member without keys, an outsider that has no card. */
         void addIntruder() {
             int port = nextPort++;
-            intruders.add(MemberCardTest.Fixture.plain(name, port, addresses()));
+            intruders.add(MemberFixture.plain(name, port, addresses()));
         }
 
         HazelcastOversightState state(int i) {
@@ -1229,7 +1229,7 @@ class HazelcastOversightTest {
             assertThat(m.storedSequence(0)).as("card-less member present").isEqualTo(-1);
             assertThat(m.peers(0).unverifiedCount()).isPositive();
             m.intruders.get(0).getLifecycleService().terminate();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 3))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 3))
                     .as("the member list no longer names the intruder").isTrue();
             m.run(4);
             assertThat(m.storedSequence(0)).as("once it is gone").isEqualTo(1);
@@ -1359,7 +1359,7 @@ class HazelcastOversightTest {
             m.round();
             m.round();
             m.addIntruder();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 3))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 3))
                     .isTrue();
             m.state(b);
             assertThat(m.fresh(b)).as("no look has read the member list with the intruder").isFalse();
@@ -1368,11 +1368,11 @@ class HazelcastOversightTest {
             assertThat(m.peers(b).unverifiedCount()).isEqualTo(1);
             assertThat(m.fresh(b)).as("a look that sees the intruder").isFalse();
             m.intruders.get(0).shutdown();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 2))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 2))
                     .isTrue();
             // The membership event starts a look of its own; once one has completed after the leave, B is fresh.
             m.tick(b);
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.reads(b))).isTrue();
+            assertThat(MemberFixture.await(30, () -> m.reads(b))).isTrue();
             assertThat(m.states.get(b).document().established()).isTrue();
         }
     }
@@ -1393,7 +1393,7 @@ class HazelcastOversightTest {
             m.run(2);
             assertThat(m.fresh(b)).as("a cold member counts the intruder as unverified").isFalse();
             m.intruders.get(0).shutdown();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 2))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(b).getCluster().getMembers().size() == 2))
                     .isTrue();
             m.run(1);
             assertThat(m.fresh(b)).isTrue();
@@ -1416,7 +1416,7 @@ class HazelcastOversightTest {
                 }
                 m.run(4);
                 m.addIntruder();
-                assertThat(MemberCardTest.Fixture.await(30,
+                assertThat(MemberFixture.await(30,
                         () -> m.instances.get(0).getCluster().getMembers().size() == 4))
                         .as("the intruder is listed").isTrue();
                 m.run(2);
@@ -1439,7 +1439,7 @@ class HazelcastOversightTest {
                 m.run(1);
                 assertThat(m.fresh(cold)).as("a cold member while the intruder is present").isFalse();
                 m.intruders.get(0).shutdown();
-                assertThat(MemberCardTest.Fixture.await(30,
+                assertThat(MemberFixture.await(30,
                         () -> m.instances.get(cold).getCluster().getMembers().size() == 4)).isTrue();
                 m.run(1);
                 assertThat(m.fresh(cold)).as("fresh once it leaves").isTrue();
@@ -1634,7 +1634,7 @@ class HazelcastOversightTest {
             m.wrappers.get(0).close();
             var second = m.wrapperOn(m.instances.get(0), m.clocks.get(0));
             m.wrappers.set(0, second);
-            var secondMetrics = new MemberCardTest.Fixture.Metrics();
+            var secondMetrics = new MemberFixture.Metrics();
             var state2 = new HazelcastOversightState(second, Duration.ofMillis(300), secondMetrics,
                     new PauseDocument.Environment(() -> m.nanos.get(0)[0], m.clocks.get(0), null));
             m.states.set(0, state2);
@@ -1647,14 +1647,14 @@ class HazelcastOversightTest {
 
             // Wrapper 2's gate closes: an unverified intruder past the grace.
             m.addIntruder();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 3))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 3))
                     .isTrue();
             // The grace clock starts at the first look that sees the intruder; make that look happen before the advance
             // rather than rely on the asynchronous membership-event look having run.
             tickCardsAndWait(second, "second");
             assertThat(m.peers(0).unverifiedCount()).as("wrapper 2 has seen the intruder before the clock advances")
                     .isEqualTo(1);
-            m.advance(MemberCardTest.GRACE.plusSeconds(1));
+            m.advance(MemberFixture.GRACE.plusSeconds(1));
             tickCardsAndWait(second, "second");
             tickCardsAndWait(second, "second");
             assertThat(second.securityStatus().serving()).isFalse();
@@ -1663,7 +1663,7 @@ class HazelcastOversightTest {
 
             // Gate open again, wrapper 2 fresh and covered: it succeeds, within wrapper 2's lock timeout.
             m.intruders.get(0).shutdown();
-            assertThat(MemberCardTest.Fixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 2))
+            assertThat(MemberFixture.await(30, () -> m.instances.get(0).getCluster().getMembers().size() == 2))
                     .isTrue();
             m.run(1);
             state2.resumeTool("p");

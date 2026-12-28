@@ -54,7 +54,7 @@ class LegacyOversightStateTest {
         // something else creates the document, and the scope under test is still not paused.
         state.pauseTool("seed");
         // Setup: a completed cards look that verifies the second member, before the first read (task 228, F3).
-        MemberCardTest.Fixture.await(30, () -> {
+        MemberFixture.await(30, () -> {
             var view = MemberCards.peers(members[0]).snapshot();
             return view.lookCompleted() && view.unverifiedCount() == 0;
         });

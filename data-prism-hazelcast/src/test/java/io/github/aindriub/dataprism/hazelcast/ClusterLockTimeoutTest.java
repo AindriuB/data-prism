@@ -46,7 +46,7 @@ class ClusterLockTimeoutTest {
         cluster = members[0];
         // The first member writes its sentinel and card before the second joins, so partitions are still moving to
         // the second member when the pair returns. A lock wait measured meanwhile includes the migration.
-        assertThat(MemberCardTest.Fixture.await(30, () -> cluster.instance().getPartitionService().isClusterSafe()))
+        assertThat(MemberFixture.await(30, () -> cluster.instance().getPartitionService().isClusterSafe()))
                 .as("the partitions settled").isTrue();
         approvals = new HazelcastApprovalStore(cluster, TIMEOUT);
         budget = new HazelcastScopeBudget(cluster, TIMEOUT);

@@ -31,7 +31,7 @@ final class PeerCards {
      */
     static void awaitCoverTheStoredDocument(PrivacyCluster reader, PrivacyCluster... members) {
         PauseDocument.Digest stored = document(reader).digest();
-        assertThat(MemberCardTest.Fixture.await(30, () -> {
+        assertThat(MemberFixture.await(30, () -> {
             for (int i = 0; i < members.length; i++) {
                 // The member's main document merges what is stored (its tick), then its card reports the digest.
                 Object main = members[i].instance().getUserContext()
