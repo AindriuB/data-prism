@@ -646,7 +646,7 @@ class HazelcastHardeningTest {
         String[] found = new String[2];
         // The first member writes its sentinel and card before the second joins, so the partitions move to the
         // second member after it joined: wait, bounded, until it owns a key.
-        assertThat(MemberCardTest.Fixture.await(30, () -> {
+        assertThat(MemberFixture.await(30, () -> {
             for (int i = 0; i < 10_000; i++) {
                 String candidate = pair[0].scopeKeys().budget("scope-a", "subject-" + i);
                 if (pair[0].instance().getPartitionService().getPartition(candidate).getOwner().equals(

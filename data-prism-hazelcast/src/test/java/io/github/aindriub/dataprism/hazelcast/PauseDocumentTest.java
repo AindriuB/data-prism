@@ -7,7 +7,6 @@ import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.refusal.ClusterLockTimeoutException;
 import io.github.aindriub.dataprism.core.refusal.ClusterOperationRefusedException;
 import io.github.aindriub.dataprism.hazelcast.ClusterSecuritySettings.UnverifiedMemberAction;
-import io.github.aindriub.dataprism.hazelcast.MemberCardTest.Fixture;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Digest;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Doc;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Id;
@@ -50,7 +49,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  * 228, contract version 2.40). Every member here is a bare {@link PauseDocument} with its own monotonic clock, its own
  * wall clock and a {@link StubPeers}, which a test moves to say what the cards show; none ticks on its own and none
  * sleeps. Two members on one cluster stand for two instances, with separate memory. The real tracker is tested in
- * {@link MemberCardTest}; the merge cases are in {@link PauseSplitBrainTest}.
+ * {@link MemberCardTrackerTest}; the merge cases are in {@link PauseSplitBrainTest}.
  */
 class PauseDocumentTest {
 
@@ -130,10 +129,10 @@ class PauseDocumentTest {
     /** The limit of the members made from here on. */
     private Duration lockTimeout = TIMEOUT;
 
-    private final Fixture fixture = new Fixture();
+    private final MemberFixture fixture = new MemberFixture();
     private final List<PauseDocument> documents = new ArrayList<>();
     private PrivacyCluster cluster;
-    private final Fixture.Metrics metrics = new Fixture.Metrics();
+    private final MemberFixture.Metrics metrics = new MemberFixture.Metrics();
 
     @AfterEach
     void shutDown() {
@@ -166,11 +165,11 @@ class PauseDocumentTest {
     final class Member {
         final PauseDocument doc;
         final Nanos nanos;
-        final Fixture.TestClock wall;
+        final MemberFixture.TestClock wall;
         final StubPeers peers;
         final PauseDocument.Dependencies deps;
 
-        Member(Nanos nanos, Fixture.TestClock wall, StubPeers peers) {
+        Member(Nanos nanos, MemberFixture.TestClock wall, StubPeers peers) {
             this.nanos = nanos;
             this.wall = wall;
             this.peers = peers;
@@ -241,7 +240,7 @@ class PauseDocumentTest {
     }
 
     private Member member(StubPeers peers) {
-        return new Member(new Nanos(), new Fixture.TestClock(), peers);
+        return new Member(new Nanos(), new MemberFixture.TestClock(), peers);
     }
 
     private Member member() {
@@ -282,7 +281,7 @@ class PauseDocumentTest {
 
     /** A document dated at the default test wall clock. */
     static Doc doc(long sequence, long refresh, Map<Id, Target> elements, Set<Id> tombstones) {
-        return new Doc(sequence, refresh, new Fixture.TestClock().millis(), "test-issuer", elements, tombstones);
+        return new Doc(sequence, refresh, new MemberFixture.TestClock().millis(), "test-issuer", elements, tombstones);
     }
 
     static Doc docOfTools(long sequence, String prefix, int count) {
@@ -470,7 +469,7 @@ class PauseDocumentTest {
         CountingInstance counting = new CountingInstance(cluster.instance());
         PauseDocument.Dependencies deps = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument doc = new PauseDocument(cluster, () -> counting.instance,
-                new PauseDocument.Environment(new Nanos(), new Fixture.TestClock(), null), true, StubPeers.lone());
+                new PauseDocument.Environment(new Nanos(), new MemberFixture.TestClock(), null), true, StubPeers.lone());
         documents.add(doc);
         counting.whileAdding = () -> doc.release(deps);
 
@@ -488,7 +487,7 @@ class PauseDocumentTest {
         PauseDocument.Dependencies first = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument.Dependencies second = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument doc = new PauseDocument(cluster, () -> counting.instance,
-                new PauseDocument.Environment(new Nanos(), new Fixture.TestClock(), Duration.ofMillis(100)), true,
+                new PauseDocument.Environment(new Nanos(), new MemberFixture.TestClock(), Duration.ofMillis(100)), true,
                 StubPeers.lone());
         documents.add(doc);
         doc.retain(first);
@@ -505,7 +504,7 @@ class PauseDocumentTest {
         assertThat(counting.added.get()).as("the new state registered its own listener").isEqualTo(2);
         assertThat(counting.removed.get()).as("only the released user's listener was removed").isEqualTo(1);
         map(cluster).delete(key(cluster));
-        assertThat(Fixture.await(20, () -> map(cluster).get(key(cluster)) != null))
+        assertThat(MemberFixture.await(20, () -> map(cluster).get(key(cluster)) != null))
                 .as("the new state still ticks: the deleted document is repaired").isTrue();
         doc.release(second);
         assertThat(counting.removed.get()).isEqualTo(2);
@@ -517,7 +516,7 @@ class PauseDocumentTest {
         CountingInstance counting = new CountingInstance(cluster.instance());
         PauseDocument.Dependencies deps = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument doc = new PauseDocument(cluster, () -> counting.instance,
-                new PauseDocument.Environment(new Nanos(), new Fixture.TestClock(), null), true, StubPeers.lone());
+                new PauseDocument.Environment(new Nanos(), new MemberFixture.TestClock(), null), true, StubPeers.lone());
         documents.add(doc);
         counting.failToAdd = true;
 
@@ -645,7 +644,7 @@ class PauseDocumentTest {
     void aColdMemberKeepsNoGatedReplayJustBecauseAFailedPauseSetHeld() throws Exception {
         lockTimeout = SHORT_LOCK_TIMEOUT;
         solo();
-        Doc replay = new Doc(5, 0, new Fixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
+        Doc replay = new Doc(5, 0, new MemberFixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
                 "test-issuer", Map.of(id(1), Target.tool("p")), Set.of());
         plant(cluster, replay);
         Member cold = member();
@@ -700,7 +699,7 @@ class PauseDocumentTest {
         peers.shows(main.digest());
         Nanos nanos = new Nanos();
         PauseDocument index = new PauseDocument(cluster, cluster::instance,
-                new PauseDocument.Environment(nanos, new Fixture.TestClock(), null), false, peers);
+                new PauseDocument.Environment(nanos, new MemberFixture.TestClock(), null), false, peers);
         documents.add(index);
         List<String> warnings = new ArrayList<>();
         index.log = recording(warnings);
@@ -863,7 +862,7 @@ class PauseDocumentTest {
 
         // Inside the gate, alone: the replay is accepted and the member is fresh on it. The residual window equals
         // the cold-start gate: lease plus skew.
-        Fixture.TestClock insideGate = new Fixture.TestClock();
+        MemberFixture.TestClock insideGate = new MemberFixture.TestClock();
         insideGate.advance(LEASE.plus(SKEW));
         Member restarted = new Member(new Nanos(), insideGate, StubPeers.lone());
         assertThat(restarted.allPaused()).as("the residual: a replayed pre-pause document lifts the pause").isFalse();
@@ -876,7 +875,7 @@ class PauseDocumentTest {
         assertThat(covered.fresh()).isFalse();
 
         // One millisecond past the cold-start gate the replayed document is not accepted.
-        Fixture.TestClock pastGate = new Fixture.TestClock();
+        MemberFixture.TestClock pastGate = new MemberFixture.TestClock();
         pastGate.advance(LEASE.plus(SKEW).plusMillis(1));
         Member tooLate = new Member(new Nanos(), pastGate, StubPeers.lone());
         assertThat(tooLate.reads()).isFalse();
@@ -910,7 +909,7 @@ class PauseDocumentTest {
         solo();
         Member writer = member();
         writer.pauseTool("search");
-        Fixture.TestClock reader = new Fixture.TestClock();
+        MemberFixture.TestClock reader = new MemberFixture.TestClock();
         Member skewed = new Member(new Nanos(), reader, StubPeers.lone());
         assertThat(skewed.tools()).containsExactly("search");
 
@@ -928,8 +927,8 @@ class PauseDocumentTest {
         Member member = member();
         member.pauseTool("held");
         Sealer sealer = sealer(cluster);
-        ClusterKeys foreign = new ClusterKeys("other-cluster-1", Fixture.filled('x'), null, null, null, null,
-                "test-name-1", Fixture.filled('n'));
+        ClusterKeys foreign = new ClusterKeys("other-cluster-1", MemberFixture.filled('x'), null, null, null, null,
+                "test-name-1", MemberFixture.filled('n'));
         List<Object> attackers = List.of("plaintext not an envelope", 42,
                 Sealer.builder(foreign, PrivacyMetrics.none()).build()
                         .seal(PrivacyCluster.OVERSIGHT_MAP, key(cluster), "x".getBytes()),
@@ -955,7 +954,7 @@ class PauseDocumentTest {
     @Test
     void aGatedDocumentIsUnionedIntoAnOperatorPauseOverItsExactBytes() {
         solo();
-        Doc gated = new Doc(5, 0, new Fixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
+        Doc gated = new Doc(5, 0, new MemberFixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
                 "test-issuer", Map.of(id(1), Target.tool("p")), Set.of());
         plant(cluster, gated);
         Object raw = map(cluster).get(key(cluster));
@@ -973,7 +972,7 @@ class PauseDocumentTest {
 
     @Test
     void aMemberHoldingOnlyQKeepsItAndUnionsAnOlderDocumentOrAnUnreadableOneIntoAnOperatorPause() {
-        Doc older = new Doc(5, 0, new Fixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
+        Doc older = new Doc(5, 0, new MemberFixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(),
                 "test-issuer", Map.of(id(1), Target.tool("p")), Set.of());
         for (String stored : List.of("older document", "unreadable value")) {
             solo();
@@ -1439,7 +1438,7 @@ class PauseDocumentTest {
         out.writeByte(PauseDocument.FORMAT);
         out.writeLong(1000);
         out.writeLong(0);
-        out.writeLong(new Fixture.TestClock().millis());
+        out.writeLong(new MemberFixture.TestClock().millis());
         out.writeInt(1);
         out.write('i');
         out.writeInt(elements);
@@ -2005,7 +2004,7 @@ class PauseDocumentTest {
     void endScopeDoesNotRenewPastTheGateEither() {
         solo();
         StubPeers peers = StubPeers.withPeer();
-        Member m = new Member(new Nanos(), new Fixture.TestClock(), peers);
+        Member m = new Member(new Nanos(), new MemberFixture.TestClock(), peers);
         m.pauseScope("S");
         PauseDocument index = new PauseDocument(cluster, cluster::instance,
                 new PauseDocument.Environment(m.nanos, m.wall, null), false, peers);
@@ -2254,7 +2253,7 @@ class PauseDocumentTest {
         map(cluster).put(key(cluster), "garbage");
         cold.tick();
         assertThat(map(cluster).get(key(cluster))).isEqualTo("garbage");
-        Doc gated = new Doc(5, 0, new Fixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(), "i",
+        Doc gated = new Doc(5, 0, new MemberFixture.TestClock().millis() - LEASE.plus(SKEW).plusSeconds(1).toMillis(), "i",
                 Map.of(id(1), Target.tool("p")), Set.of());
         plant(cluster, gated);
         Object raw = map(cluster).get(key(cluster));
@@ -2269,7 +2268,7 @@ class PauseDocumentTest {
                 Long.MIN_VALUE + 7}) {
             Nanos nanos = new Nanos(start);
             StubPeers peers = StubPeers.withPeer();
-            Member m = new Member(nanos, new Fixture.TestClock(), peers);
+            Member m = new Member(nanos, new MemberFixture.TestClock(), peers);
             m.pauseTool("a" + start);
             assertThat(m.reads()).isTrue();
             nanos.advance(LEASE.minusNanos(1));
@@ -2374,7 +2373,7 @@ class PauseDocumentTest {
             writer.pauseScope("S");
             StubPeers peers = StubPeers.withPeer();
             PauseDocument index = new PauseDocument(cluster, cluster::instance,
-                    new PauseDocument.Environment(new Nanos(), new Fixture.TestClock(), null), false, peers);
+                    new PauseDocument.Environment(new Nanos(), new MemberFixture.TestClock(), null), false, peers);
             documents.add(index);
             index.useDependencies(writer.deps);
             assertThat(index.current(writer.deps).scopes()).containsExactly("S");
@@ -2418,12 +2417,12 @@ class PauseDocumentTest {
         solo();
         for (long start : new long[] {1_000_000_000L, Long.MAX_VALUE - 100, Long.MIN_VALUE + 100}) {
             StubPeers peers = StubPeers.withPeer();
-            Member main = new Member(new Nanos(), new Fixture.TestClock(), peers);
+            Member main = new Member(new Nanos(), new MemberFixture.TestClock(), peers);
             main.pauseTool("a");
             assertThat(main.reads()).isTrue();
             Nanos indexNanos = new Nanos(start);
             PauseDocument index = new PauseDocument(cluster, cluster::instance,
-                    new PauseDocument.Environment(indexNanos, new Fixture.TestClock(), null), false, peers);
+                    new PauseDocument.Environment(indexNanos, new MemberFixture.TestClock(), null), false, peers);
             documents.add(index);
             index.useDependencies(main.deps);
             for (long age : new long[] {0, LEASE.toNanos(), LEASE.toNanos() + 1}) {
@@ -2518,7 +2517,7 @@ class PauseDocumentTest {
         PauseDocument.Dependencies first = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument.Dependencies second = PauseDocument.Dependencies.of(cluster, metrics, TIMEOUT);
         PauseDocument shared = new PauseDocument(cluster, cluster::instance,
-                new PauseDocument.Environment(new Nanos(), new Fixture.TestClock(), null), true, StubPeers.lone());
+                new PauseDocument.Environment(new Nanos(), new MemberFixture.TestClock(), null), true, StubPeers.lone());
         documents.add(shared);
         shared.retain(first);
         shared.retain(second);
@@ -2631,7 +2630,7 @@ class PauseDocumentTest {
     void theOversightMapHoldsExactlyTheDocumentAndItOpensUnderTheTestKey() {
         int port = FreePorts.consecutive(1);
         cluster = fixture.keyed(TestMembers.uniqueName("boundary"), port, List.of("127.0.0.1:" + port),
-                TestMembers.KEYS, Fixture.settings(UnverifiedMemberAction.REFUSE), new Fixture.Metrics(),
+                TestMembers.KEYS, MemberFixture.settings(UnverifiedMemberAction.REFUSE), new MemberFixture.Metrics(),
                 new RecordingLogger(), false);
         HazelcastOversightState state = new HazelcastOversightState(cluster, TIMEOUT, metrics);
         try {
@@ -2655,13 +2654,13 @@ class PauseDocumentTest {
     void theBoundaryFailsRatherThanSkipsWhenTheNamesAreTheTestNamesAndTheEnvelopeDoesNotOpen() {
         int port = FreePorts.consecutive(1);
         cluster = fixture.keyed(TestMembers.uniqueName("boundary-fail"), port, List.of("127.0.0.1:" + port),
-                TestMembers.KEYS, Fixture.settings(UnverifiedMemberAction.REFUSE), new Fixture.Metrics(),
+                TestMembers.KEYS, MemberFixture.settings(UnverifiedMemberAction.REFUSE), new MemberFixture.Metrics(),
                 new RecordingLogger(), false);
         HazelcastOversightState state = new HazelcastOversightState(cluster, TIMEOUT, metrics);
         try {
             state.pauseTool("search");
-            ClusterKeys foreign = new ClusterKeys("other-cluster-1", Fixture.filled('x'), null, null, null, null,
-                    "test-name-1", Fixture.filled('n'));
+            ClusterKeys foreign = new ClusterKeys("other-cluster-1", MemberFixture.filled('x'), null, null, null, null,
+                    "test-name-1", MemberFixture.filled('n'));
             String wrongKey = Sealer.builder(foreign, PrivacyMetrics.none()).build()
                     .seal(PrivacyCluster.OVERSIGHT_MAP, key(cluster), "x".getBytes());
             IMap<Object, Object> contents = cluster.instance().getMap(PrivacyCluster.OVERSIGHT_MAP);

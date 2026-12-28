@@ -6,7 +6,6 @@ import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.refusal.ClusterOperationRefusedException;
 import io.github.aindriub.dataprism.hazelcast.ClusterSecuritySettings.UnverifiedMemberAction;
-import io.github.aindriub.dataprism.hazelcast.MemberCardTest.Fixture;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Doc;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Id;
 import io.github.aindriub.dataprism.hazelcast.PauseDocument.Target;
@@ -36,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class PauseSplitBrainTest {
 
-    private final Fixture fixture = new Fixture();
-    private final Fixture.Metrics metrics = new Fixture.Metrics();
+    private final MemberFixture fixture = new MemberFixture();
+    private final MemberFixture.Metrics metrics = new MemberFixture.Metrics();
     private final List<HazelcastOversightState> states = new ArrayList<>();
     private PrivacyCluster side;
     private PrivacyCluster other;
@@ -56,10 +55,10 @@ class PauseSplitBrainTest {
     private PrivacyCluster member() {
         int port = FreePorts.consecutive(1);
         return fixture.keyed(TestMembers.uniqueName("split"), port, List.of("127.0.0.1:" + port), TestMembers.KEYS,
-                Fixture.settings(UnverifiedMemberAction.REFUSE), new Fixture.Metrics(), new RecordingLogger(), false);
+                MemberFixture.settings(UnverifiedMemberAction.REFUSE), new MemberFixture.Metrics(), new RecordingLogger(), false);
     }
 
-    private HazelcastOversightState state(PrivacyCluster on, Fixture.Metrics counting) {
+    private HazelcastOversightState state(PrivacyCluster on, MemberFixture.Metrics counting) {
         HazelcastOversightState state = new HazelcastOversightState(on, ClusterLocks.DEFAULT_TIMEOUT, counting,
                 new PauseDocument.Environment(new Nanos(), fixture.clock, null));
         states.add(state);
@@ -75,7 +74,7 @@ class PauseSplitBrainTest {
         final PauseDocument.Dependencies deps;
 
         Node() {
-            deps = PauseDocument.Dependencies.of(lone, new Fixture.Metrics(), ClusterLocks.DEFAULT_TIMEOUT);
+            deps = PauseDocument.Dependencies.of(lone, new MemberFixture.Metrics(), ClusterLocks.DEFAULT_TIMEOUT);
             doc = new PauseDocument(lone, lone::instance, new PauseDocument.Environment(new Nanos(), fixture.clock,
                     null), true, peers);
             doc.useDependencies(deps);
@@ -149,7 +148,7 @@ class PauseSplitBrainTest {
         side = member();
         other = member();
         var smaller = state(side, metrics);
-        var larger = state(other, new Fixture.Metrics());
+        var larger = state(other, new MemberFixture.Metrics());
         smaller.pauseTool("issued-on-the-smaller-side");
         larger.pauseScope("CASE-A");
         larger.pauseScope("CASE-B");
@@ -165,7 +164,7 @@ class PauseSplitBrainTest {
         long healed = smaller.document().acceptedSequence();
         assertThat(healed).as("one above both sides").isGreaterThan(larger.document().acceptedSequence());
         // An instance with no memory of either side reads the same union from the cluster.
-        var fresh = state(side, new Fixture.Metrics());
+        var fresh = state(side, new MemberFixture.Metrics());
         assertThat(fresh.snapshot().pausedTools()).containsExactly("issued-on-the-smaller-side");
         assertThat(fresh.snapshot().pausedScopes()).containsExactlyInAnyOrder("CASE-A", "CASE-B");
     }
@@ -175,7 +174,7 @@ class PauseSplitBrainTest {
         side = member();
         other = member();
         var one = state(side, metrics);
-        var two = state(other, new Fixture.Metrics());
+        var two = state(other, new MemberFixture.Metrics());
         one.pauseTool("alpha");
         two.pauseTool("beta");
         assertThat(one.document().acceptedOrder()).containsExactly(two.document().acceptedOrder());
@@ -189,7 +188,7 @@ class PauseSplitBrainTest {
         assertThat(one.snapshot().pausedTools()).containsExactlyInAnyOrder("alpha", "beta");
         assertThat(metrics.count(Metric.CLUSTER_PAUSE_CONFLICT)).isEqualTo(1);
         assertThat(one.document().acceptedSequence()).isEqualTo(sequence + 1);
-        assertThat(state(side, new Fixture.Metrics()).snapshot().pausedTools())
+        assertThat(state(side, new MemberFixture.Metrics()).snapshot().pausedTools())
                 .as("the union was written back to the cluster").containsExactlyInAnyOrder("alpha", "beta");
     }
 
@@ -197,8 +196,8 @@ class PauseSplitBrainTest {
     void aResumeOnOneSideAndAPauseOnTheOtherBothHoldAfterTheHeal() {
         side = member();
         other = member();
-        var resumedSide = state(side, new Fixture.Metrics());
-        var pausedSide = state(other, new Fixture.Metrics());
+        var resumedSide = state(side, new MemberFixture.Metrics());
+        var pausedSide = state(other, new MemberFixture.Metrics());
         resumedSide.pauseTool("p");
         // Before the split both sides hold the pause of p.
         copyDocument(side, other);
@@ -238,8 +237,8 @@ class PauseSplitBrainTest {
     void reconcileWritesWhatTheMemberHeldWhenTheMergeBeganEvenIfNothingElseHoldsIt() {
         side = member();
         other = member();
-        var member = state(side, new Fixture.Metrics());
-        var theirs = state(other, new Fixture.Metrics());
+        var member = state(side, new MemberFixture.Metrics());
+        var theirs = state(other, new MemberFixture.Metrics());
         member.pauseTool("kept");
         theirs.pauseTool("theirs");
         member.document().beginMerge();
@@ -502,8 +501,8 @@ class PauseSplitBrainTest {
     void eachSideOfASplitAddingEightThousandPausesMergesToSixteenThousandAndOnlyPauseAllIsAcceptedAfterwards() {
         side = member();
         other = member();
-        var left = state(side, new Fixture.Metrics());
-        var right = state(other, new Fixture.Metrics());
+        var left = state(side, new MemberFixture.Metrics());
+        var right = state(other, new MemberFixture.Metrics());
         PauseDocumentTest.plant(side, PauseDocumentTest.docOfTools(100, "a", 8_000));
         PauseDocumentTest.plant(other, PauseDocumentTest.docOfTools(100, "b", 8_000));
         assertThat(left.snapshot().pausedTools()).hasSize(8_000);
@@ -517,7 +516,7 @@ class PauseSplitBrainTest {
         assertThat(left.snapshot().pausedTools()).hasSize(16_000);
         copyDocument(side, other);
         assertThat(right.snapshot().pausedTools()).as("every member holds all 16,000").hasSize(16_000);
-        assertThat(state(side, new Fixture.Metrics()).snapshot().pausedTools()).hasSize(16_000);
+        assertThat(state(side, new MemberFixture.Metrics()).snapshot().pausedTools()).hasSize(16_000);
 
         assertThatThrownBy(() -> left.pauseTool("late")).isInstanceOf(ClusterOperationRefusedException.class)
                 .satisfies(refusal -> assertThat(((ClusterOperationRefusedException) refusal).code())
@@ -531,7 +530,7 @@ class PauseSplitBrainTest {
     @Test
     void anAuthenticUnionOfAnySizeWithinTheFormatBoundIsWrittenByARepairWhateverTheOperatingCap() {
         side = member();
-        var only = state(side, new Fixture.Metrics());
+        var only = state(side, new MemberFixture.Metrics());
         PauseDocumentTest.plant(side, PauseDocumentTest.docOfTools(100, "a", PauseDocument.PAUSE_CAP + 500));
         assertThat(only.snapshot().pausedTools()).hasSize(PauseDocument.PAUSE_CAP + 500);
         // A rolled-back store: the repair writes the whole thing back though it is above the operating cap.
@@ -567,10 +566,10 @@ class PauseSplitBrainTest {
             onSecond.pauseTool("beta");
             onSecond.pauseTool("gamma");
 
-            assertThat(Fixture.await(60, () -> side.instance().getCluster().getMembers().size() == 2))
+            assertThat(MemberFixture.await(60, () -> side.instance().getCluster().getMembers().size() == 2))
                     .as("the clusters merged within 60 s").isTrue();
             // Reconciliation follows the lifecycle event, which follows the membership change.
-            boolean healed = Fixture.await(60, () -> pausedEverywhere(onFirst, onSecond));
+            boolean healed = MemberFixture.await(60, () -> pausedEverywhere(onFirst, onSecond));
             assertThat(healed).as("every pause of both sides is present on both; first %s, second %s",
                     describe(onFirst), describe(onSecond)).isTrue();
         } finally {
