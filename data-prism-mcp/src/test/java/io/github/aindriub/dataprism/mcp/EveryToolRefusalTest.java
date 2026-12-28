@@ -4,9 +4,11 @@ import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.correlation.InboundCorrelation;
 import io.github.aindriub.dataprism.core.metrics.Metric;
+import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
@@ -385,6 +387,20 @@ class EveryToolRefusalTest {
             assertThat(fx.admission.bindings).as("%s %s", binding.tool(), binding.arguments())
                     .containsExactly(FINGERPRINTER.fingerprint(binding.expected(), privacyContext(fx)));
         }
+    }
+
+    // Set.copyOf orders differently from one JVM to the next, and approvals can live in a shared store.
+    @Test
+    @DisplayName("the source grant's patterns are bound in sorted order, the same in every JVM")
+    void grantPatternsAreBoundSorted() {
+        InvestigationContext investigation = new InvestigationContext("principal-1", "client-1", "case-1", ALL,
+                SourceGrant.of(List.of("public-*", "hr-*", "ledger", "crm-*", "audit", "billing-*", "stock")));
+
+        assertThat(ToolCalls.binding("VALUE", "VALUE",
+                privacyContext(new Fixture(Refusal.ADMISSION_REFUSED, false)), investigation))
+                .isEqualTo("5:VALUE\0" + "5:VALUE\0" + "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0"
+                        + CAPABILITIES + "7#5:audit\0" + "9:billing-*\0" + "5:crm-*\0" + "4:hr-*\0" + "6:ledger\0"
+                        + "8:public-*\0" + "5:stock\0");
     }
 
     private static PrivacyContext privacyContext(Fixture fx) {

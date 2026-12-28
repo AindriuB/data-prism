@@ -44,7 +44,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -376,7 +375,8 @@ class ToolAdmissionEnforcementTest {
     void approvalIsBoundToTheSourceGrant() {
         AuthenticatedCaller narrow = withRoles("public");
         AuthenticatedCaller wide = withRoles("public", "hr");
-        AuthenticatedCaller reordered = withRoles("hr-then-public");
+        // another role with the same patterns as public and hr together
+        AuthenticatedCaller sameGrant = withRoles("public-and-hr");
         List<String> names = wiredTools(ToolAdmission.none()).stream().map(spec -> spec.tool().name()).toList();
         assertThat(names).containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources",
                 "list_sources", "describe_source", "follow");
@@ -384,7 +384,7 @@ class ToolAdmissionEnforcementTest {
         for (String name : names) {
             // asked for, retried under, and the caller that then uses it
             for (List<AuthenticatedCaller> c : List.of(List.of(narrow, wide, narrow), List.of(wide, narrow, wide),
-                    List.of(wide, narrow, reordered))) {
+                    List.of(wide, narrow, sameGrant))) {
                 ApprovalStore store = new InMemoryApprovalStore();
                 McpServerFeatures.SyncToolSpecification spec = wiredTools(
                         new ToolAdmission(state, store, new InMemoryCallerRateLimiter(), p, FIXED)).stream()
@@ -414,9 +414,9 @@ class ToolAdmissionEnforcementTest {
     private List<McpServerFeatures.SyncToolSpecification> wiredTools(ToolAdmission admission) {
         Set<String> all = EveryToolValidatesInputTest.ALL;
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("public", all, "hr", all, "hr-then-public", all),
+                Map.of("public", all, "hr", all, "public-and-hr", all),
                 Map.of("public", Set.of("public-*"), "hr", Set.of("hr-*"),
-                        "hr-then-public", new LinkedHashSet<>(List.of("hr-*", "public-*"))));
+                        "public-and-hr", Set.of("public-*", "hr-*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION,
                 ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
