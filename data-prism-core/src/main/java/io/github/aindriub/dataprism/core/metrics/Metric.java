@@ -26,6 +26,7 @@ public enum Metric {
     APPROVAL_DECISION_AUDIT_UNAVAILABLE("dataprism.approval.decision.audit_unavailable"),
     APPROVAL_DECISION_UNCONFIRMED("dataprism.approval.decision.unconfirmed"),
     DENIAL_AUDIT_UNAVAILABLE("dataprism.audit.denial_unavailable"),
+    AUDIT_ENTRY_TOO_LARGE("dataprism.audit.entry.too_large"),
     // One constant per refusal code, because PrivacyMetrics takes no free-form tag.
     AUDIT_RETENTION_CHAIN_UNVERIFIED("dataprism.audit.retention.unverified"),
     AUDIT_RETENTION_ANCHOR_FAILED("dataprism.audit.retention.anchor_failed"),
