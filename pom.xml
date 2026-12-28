@@ -105,9 +105,8 @@
         <artifactId>hazelcast</artifactId>
         <version>${hazelcast.version}</version>
       </dependency>
-      <!-- Managed once, ahead of the Spring Boot BOM import so it wins: Spring Security 7.1.4
-           brings 10.9.1, and the server (resource-server JWT verification) and the quickstart
-           issuer (signing) must resolve the same library (D-139-C). -->
+      <!-- Managed once: Spring Security 7.1.4 brings 10.9.1, and the server (resource-server JWT
+           verification) and the quickstart issuer (signing) must resolve the same library (D-139-C). -->
       <dependency>
         <groupId>com.nimbusds</groupId>
         <artifactId>nimbus-jose-jwt</artifactId>
