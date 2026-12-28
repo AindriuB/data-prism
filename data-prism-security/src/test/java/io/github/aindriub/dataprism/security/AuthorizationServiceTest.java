@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -17,7 +18,9 @@ class AuthorizationServiceTest {
             new ToolInvocation("get_entity_context", "GET_ENTITY_CONTEXT");
 
     private static SecurityPolicy policy(Map<String, Set<String>> roleCapabilities) {
-        return new SecurityPolicy(Set.of("fraud_investigation"), roleCapabilities);
+        Map<String, Set<String>> roleSources = new HashMap<>();
+        roleCapabilities.forEach((role, capabilities) -> roleSources.put(role, Set.of("*")));
+        return new SecurityPolicy(Set.of("fraud_investigation"), roleCapabilities, roleSources);
     }
 
     private static AuthenticatedCaller caller(Set<String> roles) {
@@ -141,7 +144,8 @@ class AuthorizationServiceTest {
                 Map.of(
                         "investigator", Set.of("GET_ENTITY_CONTEXT"),
                         "senior", Set.of("GET_ENTITY_CONTEXT", "LIST_SOURCES"),
-                        "auditor", Set.of("LIST_SOURCES")),
+                        "auditor", Set.of("LIST_SOURCES"),
+                        "unheld", Set.of("GET_ENTITY_CONTEXT")),
                 Map.of(
                         "investigator", Set.of("public-*"),
                         "senior", Set.of("crm"),
@@ -171,19 +175,6 @@ class AuthorizationServiceTest {
     void grantingRolesAreJoined() {
         assertThat(decide(Set.of("investigator", "senior")).sources().patterns())
                 .containsExactlyInAnyOrder("public-*", "crm");
-    }
-
-    @Test
-    @DisplayName("a granting role with no role-sources entry gives the empty grant")
-    void noEntryGivesNothing() {
-        AuthorizationService service = new AuthorizationService(
-                policy(Map.of("investigator", Set.of("GET_ENTITY_CONTEXT"))),
-                "DEFAULT", PrivacyScopeType.CASE, ClientAllowlist.unrestricted());
-
-        AuthorizationDecision decision = service.authorize(caller(Set.of("investigator")), GET_ENTITY_CONTEXT);
-
-        assertThat(decision.allowed()).isTrue();
-        assertThat(decision.sources()).isEqualTo(SourceGrant.none());
     }
 
     @Test

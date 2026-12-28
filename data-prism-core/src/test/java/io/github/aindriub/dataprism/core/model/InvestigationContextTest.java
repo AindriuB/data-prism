@@ -15,7 +15,7 @@ class InvestigationContextTest {
     @DisplayName("has() reflects a granted capability and nothing else")
     void reportsGrantedCapability() {
         InvestigationContext context = new InvestigationContext(
-                "principal-1", "client-1", "case-1", Set.of(Capability.GET_ENTITY_CONTEXT));
+                "principal-1", "client-1", "case-1", Set.of(Capability.GET_ENTITY_CONTEXT), SourceGrant.none());
 
         assertThat(context.has(Capability.GET_ENTITY_CONTEXT)).isTrue();
         assertThat(context.has(Capability.EXPOSE_SOURCE_NAMES)).isFalse();
@@ -25,7 +25,8 @@ class InvestigationContextTest {
     @DisplayName("capabilities are copied immutably")
     void copiesCapabilitiesImmutably() {
         Set<String> mutable = new HashSet<>(Set.of(Capability.GET_ENTITY_CONTEXT));
-        InvestigationContext context = new InvestigationContext("principal-1", "client-1", "case-1", mutable);
+        InvestigationContext context = new InvestigationContext("principal-1", "client-1", "case-1", mutable,
+                SourceGrant.none());
 
         mutable.add(Capability.EXPOSE_SOURCE_NAMES);
         assertThat(context.has(Capability.EXPOSE_SOURCE_NAMES)).isFalse();
@@ -36,36 +37,34 @@ class InvestigationContextTest {
     @Test
     @DisplayName("a null principalId is rejected")
     void rejectsNullPrincipalId() {
-        assertThatThrownBy(() -> new InvestigationContext(null, "client-1", "case-1", Set.of()))
+        assertThatThrownBy(() -> new InvestigationContext(null, "client-1", "case-1", Set.of(), SourceGrant.none()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("a blank clientId is rejected")
     void rejectsBlankClientId() {
-        assertThatThrownBy(() -> new InvestigationContext("principal-1", "  ", "case-1", Set.of()))
+        assertThatThrownBy(() -> new InvestigationContext("principal-1", "  ", "case-1", Set.of(), SourceGrant.none()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("a blank caseId is rejected")
     void rejectsBlankCaseId() {
-        assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "", Set.of()))
+        assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "", Set.of(), SourceGrant.none()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("null capabilities are rejected rather than defaulted to empty")
     void rejectsNullCapabilities() {
-        assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "case-1", null))
+        assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "case-1", null, SourceGrant.none()))
                 .isInstanceOf(NullPointerException.class);
     }
 
     @Test
-    @DisplayName("a context built without a grant permits no source, and a null grant is rejected")
-    void grantDefaultsToNothingAndIsNeverNull() {
-        assertThat(new InvestigationContext("principal-1", "client-1", "case-1", Set.of()).sources())
-                .isEqualTo(SourceGrant.none());
+    @DisplayName("a null grant is rejected rather than defaulted")
+    void rejectsNullGrant() {
         assertThatThrownBy(() -> new InvestigationContext("principal-1", "client-1", "case-1", Set.of(), null))
                 .isInstanceOf(NullPointerException.class);
     }

@@ -33,11 +33,6 @@ public record InvestigationContext(
         Objects.requireNonNull(sources, "sources");
     }
 
-    /** A context that permits no source. */
-    public InvestigationContext(String principalId, String clientId, String caseId, Set<String> capabilities) {
-        this(principalId, clientId, caseId, capabilities, SourceGrant.none());
-    }
-
     private static void requireNonBlank(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be null or blank");
