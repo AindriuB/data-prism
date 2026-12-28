@@ -163,11 +163,49 @@ class EmptySettingRefusalTest {
     void an_empty_environment_variable_or_system_property_for_a_section_refuses() {
         assertSectionRefused(fromEnvironment(Map.of("DATAPRISM_OVERSIGHT", ""))
                 .withPropertyValues("dataprism.oversight.approval-ttl=PT1M"), "dataprism.oversight");
-        assertSectionRefused(fromEnvironment(Map.of("DATAPRISM_OVERSIGHT_CALLERRATELIMIT", "  "))
+        assertSectionRefused(fromEnvironment(Map.of("DATAPRISM_OVERSIGHT_CALLERRATELIMIT", ""))
                 .withPropertyValues("dataprism.oversight.caller-rate-limit.requests=5"),
                 "dataprism.oversight.caller-rate-limit");
         assertSectionRefused(runner(required()).withPropertyValues("dataprism.limits=",
                 "dataprism.limits.request-timeout=5s"), "dataprism.limits");
+    }
+
+    // Every form in which the binder would have read the value that the empty section drops.
+    @ParameterizedTest(name = "an empty {0} above the variable {1} refuses")
+    @CsvSource(delimiter = '|', value = {
+            "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS_0",
+            "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVAL_REQUIRED_TOOLS_0",
+            "dataprism.sources.loan-history | DATAPRISM_SOURCES_LOAN_HISTORY_TIMEOUT",
+            "dataprism.security | DATAPRISM_SECURITY_JWT_ISSUER",
+            "dataprism.security-policy | DATAPRISM_SECURITYPOLICY_ROLES_REVIEWER_0"})
+    void an_empty_section_above_a_list_or_map_entry_refuses(String section, String variable) {
+        PropertySource<?> empty = yaml(section + ":");
+        assertSectionRefused(fromEnvironment(Map.of(variable, "x")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)), section);
+    }
+
+    // Only the shared prefix: none of these is a setting, so the empty section hides nothing.
+    @ParameterizedTest(name = "an empty {0} beside the variable {1} starts")
+    @CsvSource(delimiter = '|', value = {
+            "dataprism.links | DATAPRISM_LINKS_KEY",
+            "dataprism.operator | DATAPRISM_OPERATOR_SERVICE_HOST",
+            "dataprism.hazelcast | DATAPRISM_HAZELCAST_NAME_KEY"})
+    void an_empty_section_beside_a_variable_that_is_no_setting_starts(String section, String variable) {
+        PropertySource<?> empty = yaml(section + ":");
+        assertStarts(fromEnvironment(Map.of(variable, "x")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)));
+    }
+
+    @ParameterizedTest(name = "{0} above a set request timeout binds it")
+    @ValueSource(strings = {"dataprism.limits: ${NOT_SET_ANYWHERE:}", "dataprism.limits: '   '"})
+    void a_section_of_spaces_or_of_an_empty_placeholder_hides_nothing(String yaml) {
+        PropertySource<?> source = yaml(yaml);
+        fromEnvironment(Map.of("DATAPRISM_LIMITS_REQUESTTIMEOUT", "5s")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(source)).run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result.getBean(DataPrismProperties.class).getLimits().getRequestTimeout())
+                            .isEqualTo(Duration.ofSeconds(5));
+                });
     }
 
     @Test
@@ -184,8 +222,7 @@ class EmptySettingRefusalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dataprism.oversight:", "dataprism.limits: {}", "dataprism.correlation: ''",
-            "dataprism.oversight.caller-rate-limit:", "dataprism.hazelcast.member:", "dataprism.audit.checkpoint:",
-            "dataprism.hazelcast.security:", "dataprism.reidentification:", "dataprism.links:"})
+            "dataprism.hazelcast:", "dataprism.reidentification:", "dataprism.links:"})
     void an_empty_section_with_nothing_below_it_starts_with_the_defaults(String yaml) {
         PropertySource<?> source = yaml(yaml);
         runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources().addLast(source))
@@ -195,6 +232,63 @@ class EmptySettingRefusalTest {
                     assertThat(properties.getLimits().getRequestTimeout()).isEqualTo(Duration.ofSeconds(10));
                     assertThat(properties.getOversight().getCallerRateLimit().getRequests()).isNull();
                 });
+    }
+
+    // Each has no setter, so it refused before this rule existed, with no code.
+    @ParameterizedTest(name = "an empty {0} with nothing below it still refuses")
+    @ValueSource(strings = {"correlation.inbound", "correlation.outbound", "hazelcast.join",
+            "hazelcast.join.kubernetes", "hazelcast.member", "hazelcast.security", "hazelcast.security.cluster-key",
+            "hazelcast.security.cluster-key.next", "hazelcast.security.cluster-key.previous",
+            "hazelcast.security.name-key", "oversight.caller-rate-limit", "paging.list-sources", "audit.hmac-key",
+            "audit.output", "audit.output.routing", "audit.listeners", "audit.checkpoint"})
+    void an_empty_section_without_a_setter_refuses(String name) {
+        PropertySource<?> source = yaml("dataprism." + name + ":");
+        assertRefusedWith(runner(required()).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(source)),
+                "INVALID_CONFIG_SHAPE: dataprism." + name
+                        + " is set but empty: remove it, or write its settings under it");
+    }
+
+    // ---- an empty list of tools that need approval (OD-381-3) ------------------------------------------------
+
+    private static final String TOOLS = "dataprism.oversight.approval-required-tools";
+    private static final String TOOLS_VARIABLE = "DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS";
+
+    @Test
+    void an_empty_list_over_the_tools_of_a_lower_source_refuses() {
+        PropertySource<?> file = yaml(TOOLS + ": [get_entity_context]");
+        assertToolsRefused(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file)));
+        PropertySource<?> empty = yaml("later-file", TOOLS + ": ${NOT_SET_ANYWHERE:}");
+        assertToolsRefused(runner(required()).withInitializer(context -> {
+            context.getEnvironment().getPropertySources().addLast(empty);
+            context.getEnvironment().getPropertySources().addLast(file);
+        }));
+        assertToolsRefused(fromEnvironment(Map.of(TOOLS_VARIABLE + "_0", "follow"))
+                .withPropertyValues(TOOLS + "="));
+    }
+
+    @Test
+    void an_empty_list_beside_an_indexed_entry_in_one_source_refuses() {
+        assertToolsRefused(runner(required()).withPropertyValues(TOOLS + "=", TOOLS + "[0]=follow"));
+    }
+
+    @Test
+    void an_empty_list_starts_where_no_source_names_a_tool() {
+        assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")));
+        PropertySource<?> file = yaml(TOOLS + ": []");
+        assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file)));
+    }
+
+    // The list that counts is not empty: the surface check answers, not this one.
+    @Test
+    void an_empty_list_below_the_tools_that_count_is_not_refused() {
+        PropertySource<?> file = yaml(TOOLS + ": []");
+        fromEnvironment(Map.of(TOOLS_VARIABLE + "_0", "follow")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file))
+                .run(result -> assertThat(root(result.getStartupFailure()))
+                        .hasMessageStartingWith("OVERSIGHT_REQUIRES_OPERATOR_SURFACE"));
     }
 
     // ---- what an operator reads ------------------------------------------------------------------------------
@@ -311,19 +405,36 @@ class EmptySettingRefusalTest {
     }
 
     private static void assertSectionRefused(WebApplicationContextRunner runner, String section) {
+        assertRefusedWith(runner, "INVALID_CONFIG_SHAPE: " + section + " is set but empty, which hides the settings "
+                + "below it: remove it, or write them under it");
+    }
+
+    private static void assertToolsRefused(WebApplicationContextRunner runner) {
+        assertRefusedWith(runner, "INVALID_CONFIG_SHAPE: " + TOOLS + " is set but empty, and a tool is named for it "
+                + "too: remove the empty value, or name the tools in it");
+    }
+
+    private static void assertRefusedWith(WebApplicationContextRunner runner, String message) {
         runner.run(result -> {
             assertThat(result).hasFailed();
             assertThat(root(result.getStartupFailure()))
                     .isInstanceOf(DataPrismConfigurationException.class)
-                    .hasMessage("INVALID_CONFIG_SHAPE: " + section + " is set but empty, which hides the settings "
-                            + "below it: remove it, or write them under it");
+                    .hasMessage(message);
         });
     }
 
+    private static void assertStarts(WebApplicationContextRunner runner) {
+        runner.run(result -> assertThat(result).hasNotFailed());
+    }
+
     private static PropertySource<?> yaml(String text) {
+        return yaml("test-yaml", text);
+    }
+
+    private static PropertySource<?> yaml(String name, String text) {
         try {
             return new YamlPropertySourceLoader()
-                    .load("test-yaml", new ByteArrayResource(text.getBytes(StandardCharsets.UTF_8))).getFirst();
+                    .load(name, new ByteArrayResource(text.getBytes(StandardCharsets.UTF_8))).getFirst();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -3,6 +3,7 @@ package io.github.aindriub.dataprism.spring.boot;
 import io.github.aindriub.dataprism.core.model.StrictYaml;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -15,18 +16,20 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
- * Refuses a setting that is present but empty or blank, and a section that is empty above a setting. The binder
- * turns such a value into null and keeps the default, so the check reads the {@code Environment}: the bound
- * object cannot tell empty from absent.
+ * Refuses a setting that is present but empty or blank, a section that is empty above a setting, and an empty
+ * list of tools that another value names. The binder keeps the default for an empty value, so the check reads
+ * the {@code Environment}: the bound object cannot tell empty from absent.
  */
 final class EmptySettings {
     static final String TRANSPORT_MODE = "dataprism.transport.mode";
@@ -36,9 +39,8 @@ final class EmptySettings {
     static final Map<String, String> CODES = codes();
 
     private static final ConfigurationPropertyName ROOT = ConfigurationPropertyName.of("dataprism");
-
-    /** The sections bound to one object each, those of map entries aside. */
-    private static final Set<ConfigurationPropertyName> OBJECT_SECTIONS = objectSections();
+    private static final ConfigurationPropertyName TOOLS =
+            ROOT.append("oversight").append("approval-required-tools");
 
     private EmptySettings() {
     }
@@ -65,9 +67,12 @@ final class EmptySettings {
         return java.util.Collections.unmodifiableMap(codes);
     }
 
-    /** Refuses the first section that hides a setting, then the first key of the table that is set but empty. */
+    /** Refuses the first empty section or empty tool list, then the first key of the table that is set but empty. */
     static void refuse(Environment environment) {
-        refuseHidingSections(environment);
+        List<ConfigurationPropertySource> sources = new ArrayList<>();
+        ConfigurationPropertySources.get(environment).forEach(sources::add);
+        refuseSections(sources);
+        refuseEmptyToolList(environment, sources);
         CODES.keySet().forEach(key -> refuse(environment, key));
     }
 
@@ -80,14 +85,6 @@ final class EmptySettings {
         }
     }
 
-    /**
-     * Whether {@code name} is an empty object section, which is to be bound as if absent: the binder fails on
-     * one that has no setter. Ask only after {@link #refuse(Environment)}, so nothing is below it.
-     */
-    static boolean emptyObjectSection(Environment environment, ConfigurationPropertyName name) {
-        return OBJECT_SECTIONS.contains(name) && blank(Binder.get(environment), name);
-    }
-
     private static boolean blank(Binder binder, ConfigurationPropertyName name) {
         // As Object, so that a typed value is not converted: only text or an empty collection is empty.
         return binder.bind(name, Bindable.of(Object.class))
@@ -96,59 +93,99 @@ final class EmptySettings {
                 .orElse(false);
     }
 
-    /** The binder binds nothing below an empty section, whichever source the values below it come from. */
-    private static void refuseHidingSections(Environment environment) {
-        List<ConfigurationPropertySource> sources = new ArrayList<>();
-        ConfigurationPropertySources.get(environment).forEach(sources::add);
-        Set<ConfigurationPropertyName> sections = new LinkedHashSet<>();
-        Set<ConfigurationPropertyName> settings = new LinkedHashSet<>();
-        collect(DataPrismProperties.class, ROOT, sources, sections, settings);
-        Binder binder = Binder.get(environment);
-        for (ConfigurationPropertyName section : sections) {
-            if (blank(binder, section) && hasBelow(section, settings, sources)) {
+    private static void refuseSections(List<ConfigurationPropertySource> sources) {
+        Sections found = new Sections();
+        collect(DataPrismProperties.class, ROOT, sources, found);
+        for (ConfigurationPropertyName section : found.sections) {
+            // Only a raw "" makes the binder drop what is below: it still binds below spaces or a placeholder.
+            if (!sources.stream().map(source -> source.getConfigurationProperty(section)).filter(Objects::nonNull)
+                    .findFirst().map(property -> "".equals(property.getValue())).orElse(false)) {
+                continue;
+            }
+            if (found.below(section, sources)) {
                 throw new DataPrismConfigurationException(StrictYaml.INVALID_SHAPE, section
                         + " is set but empty, which hides the settings below it: remove it, or write them under it");
             }
+            // The binder cannot replace an object that has no setter, so this failed before, with no code.
+            if (found.unsettable.contains(section)) {
+                throw new DataPrismConfigurationException(StrictYaml.INVALID_SHAPE,
+                        section + " is set but empty: remove it, or write its settings under it");
+            }
         }
     }
 
-    private static boolean hasBelow(ConfigurationPropertyName section, Set<ConfigurationPropertyName> settings,
-            List<ConfigurationPropertySource> sources) {
-        return sources.stream()
-                .anyMatch(source -> source.containsDescendantOf(section) == ConfigurationPropertyState.PRESENT)
-                // A source that cannot be listed answers UNKNOWN above, so it is asked for each known setting.
-                || settings.stream().filter(section::isAncestorOf).anyMatch(
-                        name -> sources.stream().anyMatch(source -> source.getConfigurationProperty(name) != null));
+    /** An empty list of tools switches approval off, so it refuses where any source also names a tool. */
+    private static void refuseEmptyToolList(Environment environment, List<ConfigurationPropertySource> sources) {
+        boolean empty = Binder.get(environment).bind(TOOLS, Bindable.listOf(String.class))
+                .map(List::isEmpty).orElse(false);
+        if (empty && sources.stream().anyMatch(source -> namesATool(source, environment))) {
+            throw new DataPrismConfigurationException(StrictYaml.INVALID_SHAPE, TOOLS + " is set but empty, and a "
+                    + "tool is named for it too: remove the empty value, or name the tools in it");
+        }
+    }
+
+    private static boolean namesATool(ConfigurationPropertySource source, Environment environment) {
+        Binder binder = new Binder(List.of(source), new PropertySourcesPlaceholdersResolver(environment));
+        // The first element is asked for by itself: an empty value beside it in one source would hide it.
+        return binder.bind(TOOLS.append("[0]"), Bindable.of(String.class)).map(tool -> !tool.isBlank()).orElse(false)
+                || binder.bind(TOOLS, Bindable.listOf(String.class)).orElse(List.of()).stream()
+                        .anyMatch(tool -> !tool.isBlank());
+    }
+
+    /** What {@code DataPrismProperties} binds: its sections, its settings, and its maps and lists. */
+    private static final class Sections {
+        private final Set<ConfigurationPropertyName> sections = new LinkedHashSet<>();
+        private final Set<ConfigurationPropertyName> settings = new LinkedHashSet<>();
+        private final Set<ConfigurationPropertyName> containers = new LinkedHashSet<>();
+        private final Set<ConfigurationPropertyName> unsettable = new LinkedHashSet<>();
+
+        private boolean below(ConfigurationPropertyName section, List<ConfigurationPropertySource> sources) {
+            // A setting is asked for by name, which finds every form the binder reads it in.
+            return settings.stream().filter(section::isAncestorOf).anyMatch(
+                    name -> sources.stream().anyMatch(source -> source.getConfigurationProperty(name) != null))
+                    || containers.stream().filter(name -> name.equals(section) || section.isAncestorOf(name))
+                            .anyMatch(name -> sources.stream().anyMatch(source ->
+                                    source.containsDescendantOf(name) == ConfigurationPropertyState.PRESENT));
+        }
     }
 
     /**
-     * Walks what {@code type} binds at {@code name}: every object, map and list of objects is a section, and
-     * everything else a setting. The names of map entries and list elements are those the sources set.
+     * Walks what {@code type} binds at {@code name}: every object, map and list of objects is a section. The
+     * names of map entries and list elements are those the sources set.
      */
     private static void collect(Type type, ConfigurationPropertyName name, List<ConfigurationPropertySource> sources,
-            Set<ConfigurationPropertyName> sections, Set<ConfigurationPropertyName> settings) {
+            Sections found) {
         if (type instanceof ParameterizedType generic) {
             boolean map = Map.class.isAssignableFrom((Class<?>) generic.getRawType());
             Type element = generic.getActualTypeArguments()[map ? 1 : 0];
-            // A list of plain values is one setting: an empty one overrides by source precedence, as any value does.
+            found.containers.add(name);
+            // A list of plain values is one setting, not a section.
             if (map || isObject(element)) {
-                sections.add(name);
+                found.sections.add(name);
             }
             if (!map) {
-                settings.add(name);
-                settings.add(name.append("[0]"));
+                found.settings.add(name);
+                found.settings.add(name.append("[0]"));
             }
             if (element instanceof ParameterizedType || isObject(element)) {
-                children(name, sources).forEach(
-                        child -> collect(element, child, sources, sections, settings));
+                children(name, sources).forEach(child -> collect(element, child, sources, found));
             }
         } else if (isObject(type)) {
-            sections.add(name);
-            properties((Class<?>) type).forEach(
-                    (property, bound) -> collect(bound, name.append(property), sources, sections, settings));
+            found.sections.add(name);
+            properties((Class<?>) type).forEach((property, bound) -> {
+                if (isObject(bound) && !settable((Class<?>) type, property)) {
+                    found.unsettable.add(name.append(property));
+                }
+                collect(bound, name.append(property), sources, found);
+            });
         } else {
-            settings.add(name);
+            found.settings.add(name);
         }
+    }
+
+    private static boolean settable(Class<?> owner, String property) {
+        return Arrays.stream(owner.getMethods()).anyMatch(method -> method.getParameterCount() == 1
+                && method.getName().startsWith("set") && dashed(method.getName().substring(3)).equals(property));
     }
 
     private static Set<ConfigurationPropertyName> children(ConfigurationPropertyName name,
@@ -192,21 +229,5 @@ final class EmptySettings {
 
     private static String dashed(String name) {
         return name.replaceAll("(?<=[a-z0-9])(?=[A-Z])", "-").toLowerCase(Locale.ROOT);
-    }
-
-    private static Set<ConfigurationPropertyName> objectSections() {
-        Set<ConfigurationPropertyName> sections = new LinkedHashSet<>();
-        // With no sources there are no map entries, so only the fixed sections are walked.
-        collect(DataPrismProperties.class, ROOT, List.of(), sections, new LinkedHashSet<>());
-        sections.removeIf(name -> !isObjectAt(name));
-        return Set.copyOf(sections);
-    }
-
-    private static boolean isObjectAt(ConfigurationPropertyName name) {
-        Type type = DataPrismProperties.class;
-        for (int i = ROOT.getNumberOfElements(); i < name.getNumberOfElements(); i++) {
-            type = properties((Class<?>) type).get(name.getElement(i, ConfigurationPropertyName.Form.DASHED));
-        }
-        return isObject(type);
     }
 }

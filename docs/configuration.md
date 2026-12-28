@@ -1043,15 +1043,30 @@ because any value refuses too.
 
 #### Empty sections
 
-A section under `dataprism`, or `dataprism` itself, that is set but empty
+A section under `dataprism`, or `dataprism` itself, whose value is empty
 hides every setting below it, such as `dataprism.oversight:` with its lines
-commented out while an environment variable sets the rate limit. Where any
-property source sets a value below such a section, startup refuses with
-[`INVALID_CONFIG_SHAPE`](#invalid_config_shape): remove the section, or write
-the settings under it. With nothing below it, an empty section is read as
-absent; an empty entry of a map, such as a source with no settings, is still
-checked as that entry. A list of plain values is a setting, not a section: an
-empty one replaces the list of a source with lower precedence.
+commented out while an environment variable sets the rate limit. Startup
+refuses with [`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where any property
+source sets a setting, or a map or list entry, below such a section: remove the
+section, or write the settings under it. A variable that only shares the prefix
+does not count. A section of only spaces, or of a placeholder that resolves to
+nothing, hides nothing.
+
+Some sections cannot be empty at all, with the same code. They are
+`correlation.inbound`, `correlation.outbound`, `hazelcast.join`,
+`hazelcast.join.kubernetes`, `hazelcast.member`, `hazelcast.security`,
+`hazelcast.security.cluster-key` and its `.next` and `.previous`,
+`hazelcast.security.name-key`, `oversight.caller-rate-limit`,
+`paging.list-sources`, `audit.hmac-key`, `audit.output`, `audit.output.routing`,
+`audit.listeners` and `audit.checkpoint`, each under `dataprism`. Any other
+empty section with nothing below it starts as if absent.
+
+An empty `dataprism.oversight.approval-required-tools` refuses with the same
+code where any property source also names a tool in it, so an unset variable
+cannot switch approval off. A file for one environment therefore cannot empty
+the list of a base file: put the list in the files of the environments that need
+it. Any other list of plain values is a setting: an empty one replaces the list
+of a source with lower precedence.
 
 ### Scope lifetime
 
@@ -1682,7 +1697,7 @@ value at a position declared as anything but that record.
 | <a id="non_string_config_scalar"></a>`NON_STRING_CONFIG_SCALAR` | A number, boolean, empty value or collection where text is expected | json-sources key the value that the refusal names: quote it | `model-version: "1"` |
 | <a id="invalid_config_boolean"></a>`INVALID_CONFIG_BOOLEAN` | Not exactly `true` or `false` | json-sources key the value that the refusal names | `identifier: true` |
 | <a id="unsupported_config_yaml"></a>`UNSUPPORTED_CONFIG_YAML` | Only plain YAML is accepted | json-sources key the alias, anchor or tag in the file: write the value out | `timeout: PT2S` |
-| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section is empty above a setting](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings: remove it, or write them under it | `description: {entity-types: [Customer], alias-description: Reference entries}` |
+| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section or tool list is empty](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings or has no setter, or an empty list of tools that another value names: remove the empty value, or write the values under it | `# remove a key that has nothing after it, or write its entries under it` |
 | <a id="null_like_config_scalar"></a>`NULL_LIKE_CONFIG_SCALAR` | The text `~`, `null`, `Null` or `NULL` | json-sources key the value that the refusal names | `model-version: "1"` |
 | <a id="leading_zero_config_number"></a>`LEADING_ZERO_CONFIG_NUMBER` | A number written with a leading zero; no `json-sources:` file raises it | source code a number in a vocabulary or privacy profile YAML your application loads | `version: 1` |
 
