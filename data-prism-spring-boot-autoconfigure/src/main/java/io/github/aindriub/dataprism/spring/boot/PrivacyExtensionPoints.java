@@ -201,6 +201,9 @@ public final class PrivacyExtensionPoints {
      * what the first two cannot see: a post-processor that swapped a bean after the watcher ran, a definition added
      * late, a singleton registered by hand. The watcher stops reading at that point.
      * </ol>
+     * A bean of the type in a parent context is refused too, first and last of these, since it would be injected here
+     * or ignored without a word. A parent's own framework bean, one this package declares under {@code ownName}, is
+     * not.
      * A deliberate post-processor that replaces the guarded bean under its own name is not detected: that is
      * operator code (docs/architecture.md, trust boundary).
      */
@@ -211,7 +214,7 @@ public final class PrivacyExtensionPoints {
 
     private static void refuseCompetingBeans(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
                                              Supplier<? extends RuntimeException> refusal, Runnable alsoOnceCreated) {
-        if (competing(factory, type, ownName)) {
+        if (competing(factory, type, ownName) || inAncestor(factory, type, ownName, false)) {
             throw refusal.get();
         }
         Watcher watcher = new Watcher(factory, type, ownName, refusal);
@@ -251,18 +254,20 @@ public final class PrivacyExtensionPoints {
                     throw refusal.get();
                 }
             }
+            if (inAncestor(factory, type, ownName, true)) {
+                throw refusal.get();
+            }
             also.run();
         }
     }
 
     /**
-     * {@link #refuseCompetingBeans}, and also refuses a bean of the type in a parent context, and anything but the bean
-     * {@code wiring} declares taking {@code ownName}: an overriding definition, or an instance registered by hand.
-     * A parent's own framework bean is not refused.
+     * {@link #refuseCompetingBeans}, and also refuses anything but the bean {@code wiring} declares taking
+     * {@code ownName}: an overriding definition, or an instance registered by hand.
      */
     static void refuseReplacement(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
                                   Class<?> wiring, Supplier<? extends RuntimeException> refusal) {
-        if (!declaredBy(factory, ownName, wiring) || inAncestor(factory, type, ownName, wiring, false)) {
+        if (!declaredBy(factory, ownName, wiring)) {
             throw refusal.get();
         }
         AtomicBoolean built = new AtomicBoolean();
@@ -280,27 +285,32 @@ public final class PrivacyExtensionPoints {
         });
         refuseCompetingBeans(factory, type, ownName, refusal, () -> {
             // A singleton we never built was put there by hand. A lazy start may not have built ours yet.
-            if (!declaredBy(factory, ownName, wiring) || factory.containsSingleton(ownName) && !built.get()
-                    || inAncestor(factory, type, ownName, wiring, true)) {
+            if (!declaredBy(factory, ownName, wiring) || factory.containsSingleton(ownName) && !built.get()) {
                 throw refusal.get();
             }
         });
     }
 
     private static boolean declaredBy(ConfigurableListableBeanFactory factory, String name, Class<?> wiring) {
+        return wiring.getName().equals(declaringClass(factory, name));
+    }
+
+    /** The class whose {@code @Bean} method defines {@code name} in this factory, or empty. */
+    private static String declaringClass(ConfigurableListableBeanFactory factory, String name) {
         return factory.containsBeanDefinition(name)
                 && factory.getBeanDefinition(name) instanceof AnnotatedBeanDefinition annotated
                 && annotated.getFactoryMethodMetadata() != null
-                && wiring.getName().equals(annotated.getFactoryMethodMetadata().getDeclaringClassName());
+                ? annotated.getFactoryMethodMetadata().getDeclaringClassName() : "";
     }
 
     private static boolean inAncestor(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
-                                      Class<?> wiring, boolean eager) {
+                                      boolean eager) {
         BeanFactory ancestor = factory.getParentBeanFactory();
         while (ancestor instanceof ListableBeanFactory listable) {
             for (String name : listable.getBeanNamesForType(type, true, eager)) {
                 if (!(name.equals(ownName) && ancestor instanceof ConfigurableListableBeanFactory configurable
-                        && declaredBy(configurable, name, wiring))) {
+                        && declaringClass(configurable, name)
+                                .startsWith(PrivacyExtensionPoints.class.getPackageName() + "."))) {
                     return true;
                 }
             }
