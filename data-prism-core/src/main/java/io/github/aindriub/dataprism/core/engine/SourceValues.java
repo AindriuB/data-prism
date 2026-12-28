@@ -6,6 +6,8 @@ import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -41,6 +43,9 @@ public final class SourceValues {
         if (tree != null && tree.isObject()) {
             collect((ObjectNode) tree, source.getClass(), resolver, out, 0);
         }
+        // A response may hold the number a sensitive text was written from, and that is shown in its plain form.
+        List<String> plain = out.stream().map(NumberText::ofDoubleText).filter(Objects::nonNull).toList();
+        out.addAll(plain);
         return out;
     }
 
@@ -140,12 +145,34 @@ public final class SourceValues {
             return;
         }
         if (node.isValueNode()) {
-            String text = node.asString();
-            if (text != null && !text.isBlank()) {
-                out.add(text);
-            }
+            addValue(node, out);
             return;
         }
         node.forEach(child -> addScalars(child, out));
+    }
+
+    /**
+     * One value's text, if it is not blank. A number is also held in its plain form, and an exact one as the
+     * text a double would have given it.
+     */
+    static void addValue(JsonNode node, Set<String> out) {
+        String text = node.asString();
+        if (text != null && !text.isBlank()) {
+            out.add(text);
+        }
+        if (!node.isNumber()) {
+            return;
+        }
+        out.add(NumberText.of(node));
+        if (node.isBigDecimal()) {
+            String read = NumberText.asDouble(node.decimalValue());
+            if (!read.endsWith("Infinity")) {
+                out.add(read);
+            }
+            if (node.decimalValue().signum() == 0) {
+                // A BigDecimal holds no sign of zero.
+                out.add("-0.0");
+            }
+        }
     }
 }
