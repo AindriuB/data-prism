@@ -120,6 +120,11 @@ A record's number id is matched against the requested id by its plain form only,
 | `double` 1200.0 | `1200.0` | match | no match |
 | `double` 1200.0 | `1200` | no match | match |
 
+## OD-379-6 (decided (a), owner, 2026-12-28): the exact reader and the injected-mapper rule
+`ArchitectureTest.springManagedClassesDoNotInjectAMapper` refuses any class that uses Spring and names a JSON mapper, so that no class writes output with the application's mapper. OD-379-2 (a) needs such a class: it copies the reading settings of the client's own mapper.
+- **(a), chosen by the owner:** exempt the two classes by full name. The review confirms, before the merge, that neither can write JSON: the read-only rule stops both from calling a mapper's write methods or making a generator, and AC15 covers the write methods the converter inherits. The rule is unchanged for every other class.
+- (b), rejected: read the body with Data Prism's own settings. No exemption, but the settings of an adopter's own client no longer apply, which gives up part of AC7.
+
 ## Acceptance
 - [ ] AC1 Over HTTP, for configured JSON sources: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `INCONSISTENT`. A Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `CONSISTENT`.
 - [ ] AC2 JSON 1200, 1200.0, 1200.00 and 1.2E3 give `CONSISTENT` with each other, and every other number case of 378 still holds.
@@ -130,7 +135,8 @@ A record's number id is matched against the requested id by its plain form only,
 - [ ] AC7 AC1 holds as OD-379-2 decides for a configured JSON source built on an adopter's own `RestClient`, and a setting of that client's own mapper still applies. A `double` component of a Java-first record is read as before.
 - [ ] AC8 A source that sends 1E2147483648 ends as OD-379-3 decides, and the other sources answer. The number is in no log line (every logger at TRACE), audit entry or response.
 - [ ] AC9 A passed-through 4111111111111111.0 is treated as OD-379-4 decides.
-- [ ] AC10 The mapper allowlist gains one class, and the read-only rule covers it. No other architecture rule or fixture changes.
+- [ ] AC10 The mapper allowlist gains one class, and the read-only rule covers it. `springManagedClassesDoNotInjectAMapper` exempts the exact reader and its converter, by full name and in a commit of its own (OD-379-6). No other architecture rule or fixture changes, and that rule is unchanged for every other class.
+- [ ] AC15 A test shows that the converter of the exact reader writes nothing: it refuses to write every type, through every `canWrite` it has.
 - [ ] AC11 `docs/tools.md` and `docs/protect-your-own-api.md` drop the limit that 378 wrote, and state what is left as plainly: a `double`, `JsonNode`, `Object` or `Number` in a Java-first record; a number longer than 1,000 characters; the outcomes of OD-379-1, OD-379-3, OD-379-4 and OD-379-5.
 - [ ] AC12 In a scratch copy each mutation fails a named test: the body read with doubles; the prohibited values without today's text; the subject compared as text.
 - [ ] AC13 `./mvnw -B verify` passes, and no characterisation file is in the diff.
