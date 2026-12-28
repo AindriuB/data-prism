@@ -111,8 +111,6 @@ class ArchitectureTest {
             .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.mcp.DataPrismObjectMapper")
             .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.core.engine.SourceTree")
             .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.RestSources")
-            // Rebuilds a client's mapper to read numbers exactly; designatedYamlReadersDoNotWrite holds it to reading.
-            .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies")
             .should().callConstructorWhere(constructsAMapper())
             .orShould().callMethodWhere(callsAMapperBuilderFactory())
             .orShould().callMethodWhere(buildsAMapper())
