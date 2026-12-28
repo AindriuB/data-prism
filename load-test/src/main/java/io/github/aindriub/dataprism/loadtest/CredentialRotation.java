@@ -64,6 +64,13 @@ final class CredentialRotation {
         return token;
     }
 
+    /** A token and the number of the scope it is for, read together so a rotation cannot fall between them. */
+    record Pinned(String token, int scope) { }
+
+    synchronized Pinned current() {
+        return new Pinned(token(), scopeNumber);
+    }
+
     private void mint(long now) {
         try {
             token = minter.mint(tokenLifetime, TokenIssuer.CASE_ID_PREFIX + scopeNumber);

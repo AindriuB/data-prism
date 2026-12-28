@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * One HTTPS listener standing in for every generated source: {@code /<source>/parcels/<subject>} answers with
@@ -26,10 +27,18 @@ final class SyntheticSources implements AutoCloseable {
     private final HttpsServer server;
     private final long seed;
     private final Map<String, Served> sources = new HashMap<>();
+    private final Consumer<String> read;
 
     private record Served(SourceDefinition definition, int index, AtomicLong calls) { }
 
     SyntheticSources(List<SourceDefinition> definitions, long seed, SSLContext tls) throws IOException {
+        this(definitions, seed, tls, subject -> { });
+    }
+
+    /** @param read told the subject of every read a source receives */
+    SyntheticSources(List<SourceDefinition> definitions, long seed, SSLContext tls, Consumer<String> read)
+            throws IOException {
+        this.read = read;
         this.seed = seed;
         for (int i = 0; i < definitions.size(); i++) {
             SourceDefinition definition = definitions.get(i);
@@ -56,6 +65,7 @@ final class SyntheticSources implements AutoCloseable {
                 exchange.sendResponseHeaders(404, -1);
                 return;
             }
+            read.accept(parts[3]);
             try {
                 Thread.sleep(served.definition().sampleLatencyMs(seed, served.calls().getAndIncrement()));
             } catch (InterruptedException interrupted) {

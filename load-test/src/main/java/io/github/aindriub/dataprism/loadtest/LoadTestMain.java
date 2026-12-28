@@ -76,21 +76,25 @@ public final class LoadTestMain {
         RunCleanup cleanup = new RunCleanup(workDir);
         Thread hook = new Thread(cleanup, "load-test-cleanup");
         Runtime.getRuntime().addShutdownHook(hook);
+        BudgetLedger ledger = BudgetLedger.forScenario(scenario);
         try (TokenIssuer issuer = new TokenIssuer(workDir);
-                SyntheticSources fixtures = new SyntheticSources(sources, scenario.seed(), issuer.tls())) {
+                SyntheticSources fixtures =
+                        new SyntheticSources(sources, scenario.seed(), issuer.tls(), ledger::served)) {
             Path catalogue = workDir.resolve("json-sources.yaml");
             Files.writeString(catalogue, SourceGenerator.catalogueYaml(sources, fixtures.baseUrl(),
                     scenario.mix() != null && scenario.mix().needsLinks(),
                     scenario.mix() != null && scenario.mix().needsResolver()));
             System.out.println("scenario " + scenario.name() + ": " + sources.size() + " sources, starting server");
-            try (ServerProcess server = ServerProcess.start(repoRoot, workDir, resultsDir, catalogue, issuer, scenario, cleanup)) {
+            try (ServerProcess server = ServerProcess.start(repoRoot, workDir, resultsDir, catalogue, issuer, scenario, cleanup);
+                    ServerLogCounter refusals = new ServerLogCounter(server.logFile(), server.consoleFile())
+                            .start(Duration.ofMillis(500))) {
                 System.out.println("server healthy; driving " + scenario.load());
                 CredentialRotation credentials = new CredentialRotation(issuer::mintToken,
                         TokenIssuer.TOKEN_LIFETIME, ServerProcess.SCOPE_LIFETIME, System::nanoTime);
                 LoadDriver.Run run = new LoadDriver(server.mcpBaseUrl(), credentials, scenario,
-                        server::exitCode, ServerJvmProbe.forProcess(server.pid())).run();
+                        server::exitCode, ServerJvmProbe.forProcess(server.pid()), ledger).run();
                 Path file = ResultWriter.write(resultsDir, scenario, startedAt, git(repoRoot, "rev-parse", "HEAD"),
-                        !git(repoRoot, "status", "--porcelain").isBlank(), run, null);
+                        !git(repoRoot, "status", "--porcelain").isBlank(), run, null, refusals.finish());
                 System.out.println("wrote " + file);
                 if (run.serverExitCode() != null) {
                     Path kept = server.keepLog();
@@ -127,7 +131,7 @@ public final class LoadTestMain {
         String memberBuild = memberBuild(target.baseUrl(), () -> boundedOutput(List.of("bash",
                 repoRoot.resolve("load-test/soak/member-image-id.sh").toString()), Duration.ofSeconds(30)));
         Path file = ResultWriter.write(resultsDir, scenario, startedAt, git(repoRoot, "rev-parse", "HEAD"),
-                !git(repoRoot, "status", "--porcelain").isBlank(), run, memberBuild);
+                !git(repoRoot, "status", "--porcelain").isBlank(), run, memberBuild, null);
         System.out.println("wrote " + file);
     }
 

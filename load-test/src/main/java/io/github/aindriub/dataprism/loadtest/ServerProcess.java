@@ -250,6 +250,10 @@ final class ServerProcess implements AutoCloseable {
         return logFile;
     }
 
+    Path consoleFile() {
+        return consoleFile;
+    }
+
     /**
      * The server's own log, capped so a 24 h soak cannot fill the disk: a rolling file of at most 10 MB per file,
      * 2 rolled files and 30 MB in all, so the newest output (the tail) is what survives. Its console output is

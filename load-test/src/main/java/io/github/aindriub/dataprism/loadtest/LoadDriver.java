@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
@@ -36,7 +37,15 @@ final class LoadDriver {
      */
     record Run(ResultAggregator.Summary summary, Duration elapsed, long notDispatched, Duration measured,
                long tokenReissues, long scopeRotations, Integer serverExitCode,
-               List<ResultAggregator.IntervalRow> intervals) {
+               List<ResultAggregator.IntervalRow> intervals, BudgetLedger.Report budget) {
+
+        /** A run with no budget judged. */
+        Run(ResultAggregator.Summary summary, Duration elapsed, long notDispatched, Duration measured,
+            long tokenReissues, long scopeRotations, Integer serverExitCode,
+            List<ResultAggregator.IntervalRow> intervals) {
+            this(summary, elapsed, notDispatched, measured, tokenReissues, scopeRotations, serverExitCode, intervals,
+                    null);
+        }
 
         /** A run with no interval rows. */
         Run(ResultAggregator.Summary summary, Duration elapsed, long notDispatched, Duration measured,
@@ -63,6 +72,7 @@ final class LoadDriver {
 
     private final Supplier<Integer> serverExit;
     private final Supplier<ServerJvmProbe.Reading> probe;
+    private final BudgetLedger ledger;
     private volatile ServerWatch watch;
 
     LoadDriver(String baseUrl, CredentialRotation credentials, Scenario scenario) {
@@ -77,6 +87,13 @@ final class LoadDriver {
     /** @param probe reads the harness server's JVM for each interval row; a target has none to read */
     LoadDriver(String baseUrl, CredentialRotation credentials, Scenario scenario, Supplier<Integer> serverExit,
                Supplier<ServerJvmProbe.Reading> probe) {
+        this(baseUrl, credentials, scenario, serverExit, probe, BudgetLedger.forScenario(scenario));
+    }
+
+    /** @param ledger judges the read budget; the harness's synthetic sources tell it what they served */
+    LoadDriver(String baseUrl, CredentialRotation credentials, Scenario scenario, Supplier<Integer> serverExit,
+               Supplier<ServerJvmProbe.Reading> probe, BudgetLedger ledger) {
+        this.ledger = ledger;
         this.baseUrl = baseUrl;
         this.credentials = credentials;
         this.scenario = scenario;
@@ -96,13 +113,18 @@ final class LoadDriver {
     Run run() throws Exception {
         Scenario.Load load = scenario.load();
         List<McpSyncClient> clients = new ArrayList<>();
+        // Each session sends the token its worker pinned for the call in hand, so a rotation cannot fall between
+        // choosing a call's arguments and sending them.
+        List<AtomicReference<String>> pins = new ArrayList<>();
         try (ServerWatch serverWatch = ServerWatch.start(serverExit, SERVER_POLL)) {
             watch = serverWatch;
             for (int i = 0; i < load.concurrency(); i++) {
-                clients.add(newClient(load));
+                AtomicReference<String> pin = new AtomicReference<>(credentials.token());
+                pins.add(pin);
+                clients.add(newClient(load, pin));
             }
             if (load.warmupCalls() > 0) {
-                phase(clients, load.warmupCalls(), 0, 0, null, "warmup");
+                phase(clients, pins, load.warmupCalls(), 0, 0, null, "warmup");
             }
             ResultAggregator aggregator = new ResultAggregator();
             long started = System.nanoTime();
@@ -116,7 +138,7 @@ final class LoadDriver {
                     load.intervalSeconds(), java.util.concurrent.TimeUnit.SECONDS);
             long notDispatched;
             try {
-                notDispatched = phase(clients, load.calls(), load.durationSeconds(), load.ratePerSecond(),
+                notDispatched = phase(clients, pins, load.calls(), load.durationSeconds(), load.ratePerSecond(),
                         aggregator, "m");
             } finally {
                 sampler.shutdownNow();
@@ -131,7 +153,7 @@ final class LoadDriver {
                     : elapsed;
             return new Run(aggregator.summary(measured), elapsed, notDispatched, measured,
                     credentials.tokenReissues(), credentials.scopeRotations(), serverWatch.exitCode(),
-                    aggregator.intervals());
+                    aggregator.intervals(), ledger.report());
         } finally {
             // A session that will not close must not hold the run (or the result file) up.
             Bounded.run(() -> clients.forEach(client -> {
@@ -145,17 +167,20 @@ final class LoadDriver {
     }
 
     private void closeInterval(ResultAggregator aggregator, long startedNanos) {
+        // What was live at the sample, read before the probe takes its time.
+        Map<String, Integer> inFlight = aggregator.inFlight();
+        int scope = credentials.scopeNumber();
         ServerJvmProbe.Reading reading;
         try {
             reading = probe.get();
         } catch (RuntimeException unreadable) {
             reading = ServerJvmProbe.Reading.NONE;
         }
-        aggregator.closeInterval((System.nanoTime() - startedNanos) / 1_000_000_000L, reading);
+        aggregator.closeInterval((System.nanoTime() - startedNanos) / 1_000_000_000L, reading, inFlight, scope);
     }
 
-    private McpSyncClient newClient(Scenario.Load load) {
-        return openClient(baseUrl, credentials::token, Duration.ofSeconds(load.callTimeoutSeconds()));
+    private McpSyncClient newClient(Scenario.Load load, AtomicReference<String> pin) {
+        return openClient(baseUrl, pin::get, Duration.ofSeconds(load.callTimeoutSeconds()));
     }
 
     /**
@@ -189,7 +214,7 @@ final class LoadDriver {
     }
 
     /** {@code recordTo} is null for warmup, whose calls are made and discarded. Returns the calls not dispatched. */
-    private long phase(List<McpSyncClient> clients, int calls, int durationSeconds, int ratePerSecond,
+    private long phase(List<McpSyncClient> clients, List<AtomicReference<String>> pins, int calls, int durationSeconds, int ratePerSecond,
                        ResultAggregator recordTo, String subjectPrefix) throws InterruptedException {
         AtomicLong next = new AtomicLong();
         AtomicLong dispatched = new AtomicLong();
@@ -197,30 +222,49 @@ final class LoadDriver {
         long end = durationSeconds > 0 ? start + Duration.ofSeconds(durationSeconds).toNanos() : Long.MAX_VALUE;
         int subjectPool = scenario.load().subjectPool();
         List<Thread> workers = new ArrayList<>();
-        for (McpSyncClient client : clients) {
+        for (int worker = 0; worker < clients.size(); worker++) {
+            McpSyncClient client = clients.get(worker);
+            AtomicReference<String> pin = pins.get(worker);
             MixedCalls.State state = new MixedCalls.State();
-            Thread worker = new Thread(() -> workerLoop(next, dispatched, calls, start, ratePerSecond,
+            Thread thread = new Thread(() -> workerLoop(next, dispatched, calls, start, ratePerSecond,
                     end, System::nanoTime, LockSupport::parkNanos, (index, due) -> {
-                // The scope is read before the call: a rotation landing mid-call can mislabel that one call.
-                int scope = credentials.scopeNumber();
-                Called called = mixedCall(client::callTool, state, scenario, subjectFor(subjectPrefix, index, subjectPool),
-                        index, due, System::nanoTime);
+                String subject = subjectFor(subjectPrefix, index, subjectPool);
+                Scoped scoped = scopedCall(credentials, pin::set, client::callTool, state, scenario, subject, index,
+                        due, System::nanoTime, observer(recordTo, state));
                 if (recordTo != null) {
                     boolean afterDeadline = System.nanoTime() >= end;
-                    if (called.operation() == null) {
-                        recordTo.record(called.outcome(), afterDeadline, scope);
-                    } else {
-                        recordTo.record(called.operation(), called.outcome(), afterDeadline, scope);
-                    }
+                    recordTo.record(operationOf(scoped.called()), scoped.called().outcome(), afterDeadline,
+                            scoped.scope());
                 }
             }, () -> watch != null && watch.halted()), "load-worker");
-            workers.add(worker);
-            worker.start();
+            workers.add(thread);
+            thread.start();
         }
         for (Thread worker : workers) {
             worker.join();
         }
         return notDispatched(ratePerSecond, durationSeconds, calls, dispatched.get());
+    }
+
+    /** A scenario with no mix makes one operation, {@code get_entity_context}. */
+    private static String operationOf(Called called) {
+        return called.operation() != null ? called.operation() : MixedCalls.Op.ENTITY_CONTEXT.key();
+    }
+
+    /** Tells the ledger of every call, warm-up included, and the aggregator of the measured ones in flight. */
+    private CallObserver observer(ResultAggregator recordTo, MixedCalls.State state) {
+        return (operation, subject, reads) -> {
+            if (recordTo != null) {
+                recordTo.started(operation);
+            }
+            BudgetLedger.Call call = ledger.started(state.scope(), operation, subject, reads);
+            return outcome -> {
+                call.finished(outcome);
+                if (recordTo != null) {
+                    recordTo.finished(operation);
+                }
+            };
+        };
     }
 
     /** One dispatched call: its index and the time (on the clock's scale) its latency is measured from. */
@@ -307,14 +351,23 @@ final class LoadDriver {
      */
     static Called mixedCall(Sender send, MixedCalls.State state, Scenario scenario, String generatedSubject,
                             long index, long due, LongSupplier clock) {
+        return mixedCall(send, state, scenario, generatedSubject, index, due, clock, CallObserver.NONE);
+    }
+
+    /** As above, and {@code observer} hears of the call before it is sent and of how it ended. */
+    static Called mixedCall(Sender send, MixedCalls.State state, Scenario scenario, String generatedSubject,
+                            long index, long due, LongSupplier clock, CallObserver observer) {
         Duration timeout = Duration.ofSeconds(scenario.load().callTimeoutSeconds());
         Scenario.Target target = scenario.target();
         String entityType = target != null ? target.entityType() : SourceGenerator.ENTITY_TYPE;
         String subject = subjectOf(scenario, generatedSubject, index);
         if (scenario.mix() == null) {
-            return new Called(null, measuredCall(id -> send.send(new McpSchema.CallToolRequest(
+            BudgetLedger.Call call = observer.started(MixedCalls.Op.ENTITY_CONTEXT.key(), subject, BudgetLedger.FULL);
+            CallOutcome outcome = measuredCall(id -> send.send(new McpSchema.CallToolRequest(
                     "get_entity_context", Map.of("entityType", entityType, "subjectId", id))),
-                    clock, subject, due, timeout));
+                    clock, subject, due, timeout);
+            call.finished(outcome);
+            return new Called(null, outcome);
         }
         MixedCalls.Planned planned = MixedCalls.plan(MixedCalls.choose(scenario.mix(), index), state, entityType,
                 subject, index);
@@ -323,13 +376,37 @@ final class LoadDriver {
         // The context envelope: get_entity_context, and a followed link, which answers with the same envelope.
         boolean context = planned.tool().equals("get_entity_context") || planned.tool().equals("follow")
                 && planned.op() != MixedCalls.Op.INVALID_LINK;
+        BudgetLedger.Call call = observer.started(planned.op().key(), planned.subject(), planned.reads());
         CallOutcome outcome = measuredCall(id -> {
             McpSchema.CallToolResult result = send.send(planned.request());
             received.set(result);
             return result;
         }, context ? ResponseClassifier::classify : ResponseClassifier::classifyOther, clock, subject, due, timeout);
+        call.finished(outcome);
         MixedCalls.absorb(planned, received.get(), state);
         return new Called(planned.op().key(), outcome);
+    }
+
+    /** Told what a call is about to do, before it is sent; the result hears how it ended. */
+    @FunctionalInterface
+    interface CallObserver {
+        CallObserver NONE = (operation, subject, reads) -> outcome -> { };
+
+        /** {@code reads} is the sources the call reads, or {@link BudgetLedger#FULL} for all of them. */
+        BudgetLedger.Call started(String operation, String subject, int reads);
+    }
+
+    /** A call made under one token, and the number of the scope that token is for. */
+    record Scoped(Called called, int scope) { }
+
+    static Scoped scopedCall(CredentialRotation credentials, java.util.function.Consumer<String> pin, Sender send,
+                             MixedCalls.State state, Scenario scenario, String generatedSubject, long index, long due,
+                             LongSupplier clock, CallObserver observer) {
+        CredentialRotation.Pinned now = credentials.current();
+        pin.accept(now.token());
+        state.enterScope(now.scope());
+        return new Scoped(mixedCall(send, state, scenario, generatedSubject, index, due, clock, observer),
+                now.scope());
     }
 
     /** The seam around {@code callTool}. */

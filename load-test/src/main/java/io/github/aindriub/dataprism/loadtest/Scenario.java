@@ -112,9 +112,20 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
      * @param subjects   the subject ids called, cycled; absent means generated ids as for a started server
      * @param tokenLifetimeMinutes how long a minted token lives; default 60
      * @param scopeLifetimeHours   how long a privacy scope lives on the target; default 8
+     * @param scopeReadBudget      the per-subject read budget the target applies; absent means unknown, and the
+     *                             result then judges no refusal against it
+     * @param scopeTotalReadBudget the target's read total of one scope; default 50000, the framework's
      */
     public record Target(String baseUrl, String tokenUrl, String entityType, java.util.List<String> subjects,
-                         int tokenLifetimeMinutes, int scopeLifetimeHours) {
+                         int tokenLifetimeMinutes, int scopeLifetimeHours, Integer scopeReadBudget,
+                         Integer scopeTotalReadBudget) {
+
+        /** A target whose read budgets the scenario does not state. */
+        public Target(String baseUrl, String tokenUrl, String entityType, java.util.List<String> subjects,
+                      int tokenLifetimeMinutes, int scopeLifetimeHours) {
+            this(baseUrl, tokenUrl, entityType, subjects, tokenLifetimeMinutes, scopeLifetimeHours, null, null);
+        }
+
         public Target {
             if (baseUrl == null || !baseUrl.matches("https?://[^\\s/]+")) {
                 throw new IllegalArgumentException("scenario target.baseUrl must be an http or https origin");
@@ -126,6 +137,8 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
             subjects = subjects == null ? java.util.List.of() : java.util.List.copyOf(subjects);
             tokenLifetimeMinutes = tokenLifetimeMinutes <= 0 ? 60 : tokenLifetimeMinutes;
             scopeLifetimeHours = scopeLifetimeHours <= 0 ? 8 : scopeLifetimeHours;
+            scopeTotalReadBudget = scopeTotalReadBudget == null
+                    ? Integer.valueOf(Limits.DEFAULT_SCOPE_TOTAL_READ_BUDGET) : scopeTotalReadBudget;
         }
     }
 
@@ -167,11 +180,19 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
     }
 
     /**
-     * The six {@code dataprism.limits.*} keys. Every field except {@code maxSources} is explicit once built;
+     * The seven {@code dataprism.limits.*} keys. Every field except {@code maxSources} is explicit once built;
      * {@code maxSources} stays null until the enclosing {@link Scenario} resolves it to the source count.
      */
     public record Limits(Integer maxSources, Integer maxRecords, String maxResponseSize, String perSourceTimeout,
-                         Integer maxConcurrency, Integer scopeReadBudget) {
+                         Integer maxConcurrency, Integer scopeReadBudget, Integer scopeTotalReadBudget) {
+
+        static final int DEFAULT_SCOPE_TOTAL_READ_BUDGET = 50_000;
+
+        /** Limits with the framework's scope read total. */
+        public Limits(Integer maxSources, Integer maxRecords, String maxResponseSize, String perSourceTimeout,
+                      Integer maxConcurrency, Integer scopeReadBudget) {
+            this(maxSources, maxRecords, maxResponseSize, perSourceTimeout, maxConcurrency, scopeReadBudget, null);
+        }
 
         public Limits {
             // The framework defaults, docs/configuration.md "dataprism.limits". Stated explicitly so the
@@ -181,6 +202,8 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
             perSourceTimeout = perSourceTimeout == null ? "3s" : perSourceTimeout;
             maxConcurrency = maxConcurrency == null ? Integer.valueOf(4) : maxConcurrency;
             scopeReadBudget = scopeReadBudget == null ? Integer.valueOf(100) : scopeReadBudget;
+            scopeTotalReadBudget = scopeTotalReadBudget == null
+                    ? Integer.valueOf(DEFAULT_SCOPE_TOTAL_READ_BUDGET) : scopeTotalReadBudget;
         }
 
         /** Framework defaults, with {@code max-sources} large enough to call every generated source. */
@@ -197,6 +220,7 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
             properties.put("dataprism.limits.per-source-timeout", perSourceTimeout);
             properties.put("dataprism.limits.max-concurrency", String.valueOf(maxConcurrency));
             properties.put("dataprism.limits.scope-read-budget", String.valueOf(scopeReadBudget));
+            properties.put("dataprism.limits.scope-total-read-budget", String.valueOf(scopeTotalReadBudget));
             return properties;
         }
     }
@@ -258,7 +282,7 @@ public record Scenario(String name, int sources, Latency sourceLatency, Load loa
             // framework's default 8 would silently measure a skipped fan-out. A scenario that wants
             // that states max-sources itself.
             limits = new Limits(sources, limits.maxRecords(), limits.maxResponseSize(), limits.perSourceTimeout(),
-                    limits.maxConcurrency(), limits.scopeReadBudget());
+                    limits.maxConcurrency(), limits.scopeReadBudget(), limits.scopeTotalReadBudget());
         }
     }
 

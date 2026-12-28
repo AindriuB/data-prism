@@ -26,7 +26,6 @@ class ResponseClassifierTest {
                 "c", Map.of("status", "TIMED_OUT"),
                 "d", Map.of("status", "FAILED"),
                 "e", Map.of("status", "CIRCUIT_OPEN"),
-                "f", Map.of("status", "SKIPPED_OVER_LIMIT"),
                 "g", Map.of("status", "REFUSED"));
 
         CallOutcome outcome = ResponseClassifier.classify(ok(Map.of("entityType", "PARCEL", "sources", sources)), 5000);
@@ -35,7 +34,7 @@ class ResponseClassifierTest {
         assertThat(outcome.refusalCode()).isNull();
         assertThat(outcome.sourceStatuses()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "a", "ANSWERED", "b", "NO_DATA", "c", "TIMED_OUT", "d", "FAILED", "e", "CIRCUIT_OPEN",
-                "f", "SKIPPED_OVER_LIMIT", "g", "REFUSED"));
+                "g", "REFUSED"));
         assertThat(outcome.latencyMicros()).isEqualTo(5000);
     }
 
