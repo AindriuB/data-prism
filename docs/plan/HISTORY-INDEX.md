@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-28 | 379 | `## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent` |
 | 2026-12-28 | 384 | `## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup` |
 | 2026-12-28 | 372 | `## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs` |
 | 2026-12-28 | 354 | `## 2026-12-28 — 354: a source that no role pattern grants is denied` |
