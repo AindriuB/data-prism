@@ -176,7 +176,7 @@ class EmptySettingRefusalTest {
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS_0",
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVAL_REQUIRED_TOOLS_0",
             "dataprism.sources.loan-history | DATAPRISM_SOURCES_LOAN_HISTORY_TIMEOUT",
-            "dataprism.security | DATAPRISM_SECURITY_JWT_ISSUER",
+            "dataprism.security.jwt | DATAPRISM_SECURITY_JWT_ISSUER",
             "dataprism.security-policy | DATAPRISM_SECURITYPOLICY_ROLES_REVIEWER_0"})
     void an_empty_section_above_a_list_or_map_entry_refuses(String section, String variable) {
         PropertySource<?> empty = yaml(section + ":");

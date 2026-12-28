@@ -1007,8 +1007,8 @@ final class RefusalGuide {
         hints.put("INVALID_CONFIG_SHAPE", new Hint(
                 "configuration key that the refusal names. In a json-sources file, tls, description and "
                     + "namespace-types are mappings, entity-types and input-keys are lists. A dataprism section "
-                    + "that is set but empty above other settings or has no setter, or an empty list of tools "
-                    + "that another value names: remove the empty value, or write the values under it",
+                    + "that is set but empty above other settings or that cannot be empty, or an empty list "
+                    + "of tools that another value names: remove the empty value, or write the values under it",
                 "# remove a key that has nothing after it, or write its entries under it"));
         jsonKey(hints, "NULL_LIKE_CONFIG_SCALAR", "the value that the refusal names", "model-version: \"1\"");
         sourceCode(hints, "LEADING_ZERO_CONFIG_NUMBER",

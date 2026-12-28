@@ -1050,7 +1050,8 @@ refuses with [`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where any property
 source sets a setting, or a map or list entry, below such a section: remove the
 section, or write the settings under it. A variable that only shares the prefix
 does not count. A section of only spaces, or of a placeholder that resolves to
-nothing, hides nothing.
+nothing, hides nothing. A map, such as `sources` or `security-policy.roles`, is
+refused in the same way, although its entries would still be read.
 
 Some sections cannot be empty at all, with the same code. They are
 `correlation.inbound`, `correlation.outbound`, `hazelcast.join`,
@@ -1697,7 +1698,7 @@ value at a position declared as anything but that record.
 | <a id="non_string_config_scalar"></a>`NON_STRING_CONFIG_SCALAR` | A number, boolean, empty value or collection where text is expected | json-sources key the value that the refusal names: quote it | `model-version: "1"` |
 | <a id="invalid_config_boolean"></a>`INVALID_CONFIG_BOOLEAN` | Not exactly `true` or `false` | json-sources key the value that the refusal names | `identifier: true` |
 | <a id="unsupported_config_yaml"></a>`UNSUPPORTED_CONFIG_YAML` | Only plain YAML is accepted | json-sources key the alias, anchor or tag in the file: write the value out | `timeout: PT2S` |
-| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section or tool list is empty](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings or has no setter, or an empty list of tools that another value names: remove the empty value, or write the values under it | `# remove a key that has nothing after it, or write its entries under it` |
+| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section or tool list is empty](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings or that cannot be empty, or an empty list of tools that another value names: remove the empty value, or write the values under it | `# remove a key that has nothing after it, or write its entries under it` |
 | <a id="null_like_config_scalar"></a>`NULL_LIKE_CONFIG_SCALAR` | The text `~`, `null`, `Null` or `NULL` | json-sources key the value that the refusal names | `model-version: "1"` |
 | <a id="leading_zero_config_number"></a>`LEADING_ZERO_CONFIG_NUMBER` | A number written with a leading zero; no `json-sources:` file raises it | source code a number in a vocabulary or privacy profile YAML your application loads | `version: 1` |
 
