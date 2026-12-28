@@ -2559,11 +2559,11 @@ class MemberCardTest {
             };
             cards.tick();
             assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
+            // Finish the pass report(d2) woke: beside the next tick it can write a third card, or count one late.
+            cards.drainExecutorForTest();
             cards.tick();
             assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
             assertThat(cardOf(pair.a()).pauseDigest()).as(when).isEqualTo(d2);
-            // The pass report(d2) woke may not have counted its write yet.
-            cards.drainExecutorForTest();
             int writes = cards.writesStarted();
             cards.tick();
             assertThat(cards.writesStarted()).as("nothing more before the half-lease refresh, " + when)
