@@ -18,15 +18,19 @@ import io.github.aindriub.dataprism.spring.boot.SecurityPolicyProperties;
 import io.github.aindriub.dataprism.spring.boot.SourceProperties;
 import io.github.aindriub.dataprism.spring.boot.TransportProperties;
 import io.github.aindriub.dataprism.core.model.Capability;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.orchestration.catalog.PagingSettings;
 import io.github.aindriub.dataprism.orchestration.catalog.RealNamesPolicy;
 import io.github.aindriub.dataprism.security.ReservedArguments;
+import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.github.aindriub.dataprism.spring.boot.DataPrismConfigurationException;
 import io.github.aindriub.dataprism.spring.boot.DataPrismProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -863,6 +867,25 @@ public final class DataPrismPropertiesValidator {
                 }
             }
         });
+        validateRoleSources();
+    }
+
+    /**
+     * The record's own rules for {@code role-sources}, applied here so that Spring reports them as a configuration
+     * refusal, and also when an application supplies its own {@code SecurityPolicy} bean.
+     */
+    private void validateRoleSources() {
+        Map<String, Set<String>> roles = new LinkedHashMap<>();
+        securityPolicy.getRoles().forEach((role, caps) -> roles.put(role, Set.copyOf(caps)));
+        Map<String, Set<String>> roleSources = new LinkedHashMap<>();
+        securityPolicy.getRoleSources().forEach((role, patterns) ->
+                roleSources.put(role, new LinkedHashSet<>(patterns)));
+        try {
+            new SecurityPolicy(new LinkedHashSet<>(securityPolicy.getPurposes()), roles, roleSources);
+        } catch (StartupRefusalException refused) {
+            String prefix = refused.code() + ": ";
+            refuse(refused.code(), "dataprism.security-policy: " + refused.getMessage().substring(prefix.length()));
+        }
     }
 
     private void validateSources(boolean fixture) {

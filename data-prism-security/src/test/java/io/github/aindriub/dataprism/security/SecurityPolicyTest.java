@@ -1,16 +1,20 @@
 package io.github.aindriub.dataprism.security;
 
+import io.github.aindriub.dataprism.core.model.Capability;
+import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class SecurityPolicyTest {
 
@@ -31,6 +35,8 @@ class SecurityPolicyTest {
                     - COMPARE_ENTITY_SOURCES
                   admin:
                     - EXPOSE_SOURCE_NAMES
+                role-sources:
+                  investigator: ["*"]
                 """));
 
         assertThat(policy.allowedPurposes()).containsExactlyInAnyOrder("fraud_investigation", "customer_support");
@@ -85,6 +91,9 @@ class SecurityPolicyTest {
                 roles:
                   investigator: [GET_ENTITY_CONTEXT]
                   reviewer: [COMPARE_ENTITY_SOURCES]
+                role-sources:
+                  investigator: ["*"]
+                  reviewer: ["*"]
                 """));
 
         assertThat(policy.capabilitiesFor(Set.of("investigator", "reviewer")))
@@ -98,6 +107,8 @@ class SecurityPolicyTest {
                 purposes: [fraud_investigation]
                 roles:
                   investigator: [GET_ENTITY_CONTEXT]
+                role-sources:
+                  investigator: ["*"]
                 """));
 
         assertThat(policy.capabilitiesFor(Set.of("investigator", "unknown-role")))
@@ -203,18 +214,14 @@ class SecurityPolicyTest {
                   investigator: [GET_ENTITY_CONTEXT]
                 role-sources:
                   investigator: ["orders", "crm-*"]
-                  auditor: ["*"]
-                  nobody: []
                 """));
 
-        assertThat(policy.roleSources()).containsOnlyKeys("investigator", "auditor", "nobody");
+        assertThat(policy.roleSources()).containsOnlyKeys("investigator");
         assertThat(policy.roleSources().get("investigator")).containsExactlyInAnyOrder("orders", "crm-*");
-        assertThat(policy.roleSources().get("auditor")).containsExactly("*");
-        assertThat(policy.roleSources().get("nobody")).isEmpty();
     }
 
     @Test
-    @DisplayName("a policy without role-sources loads with an empty map")
+    @DisplayName("a policy with no role needing a source loads without role-sources, with an empty map")
     void roleSourcesAreOptional() {
         assertThat(SecurityPolicy.fromYaml(yaml("purposes: [p]\n")).roleSources()).isEmpty();
     }
@@ -235,13 +242,118 @@ class SecurityPolicyTest {
                 "NON_STRING_CONFIG_SCALAR: security policy role-sources.r[0] must be a quoted string");
     }
 
+    private static StartupRefusalException refusal(Runnable build) {
+        return catchThrowableOfType(StartupRefusalException.class, build::run);
+    }
+
+    private static StartupRefusalException refusalOfYaml(String body) {
+        return refusal(() -> SecurityPolicy.fromYaml(yaml(body)));
+    }
+
+    private static StartupRefusalException refusalOf(Map<String, Set<String>> roles,
+                                                     Map<String, Set<String>> roleSources) {
+        return refusal(() -> new SecurityPolicy(Set.of("p"), roles, roleSources));
+    }
+
     @Test
-    @DisplayName("a pattern outside the grammar is refused, untrimmed, from a file and from Java")
+    @DisplayName("a 0.8 policy taken over unchanged is refused, naming the role and how to keep the 0.8 behaviour")
+    void aPolicyOfVersion08IsRefused() {
+        StartupRefusalException refused = refusalOfYaml("""
+                purposes: [fraud_investigation]
+                roles:
+                  investigator: [GET_ENTITY_CONTEXT, COMPARE_ENTITY_SOURCES]
+                  admin: [EXPOSE_SOURCE_NAMES]
+                """);
+
+        assertThat(refused.code()).isEqualTo("MISSING_ROLE_SOURCES");
+        assertThat(refused).hasMessageContaining("investigator").hasMessageContaining("\"*\"")
+                .hasMessageContaining("0.8");
+    }
+
+    @Test
+    @DisplayName("an empty pattern list is refused as MISSING_ROLE_SOURCES, from a file and from Java")
+    void anEmptyPatternListIsRefused() {
+        assertThat(refusalOfYaml("purposes: [p]\nroles:\n  r: [FOLLOW]\nrole-sources:\n  r: []\n").code())
+                .isEqualTo("MISSING_ROLE_SOURCES");
+        assertThat(refusalOf(Map.of("r", Set.of("FOLLOW")), Map.of("r", Set.of())).code())
+                .isEqualTo("MISSING_ROLE_SOURCES");
+    }
+
+    @Test
+    @DisplayName("every capability other than EXPOSE_SOURCE_NAMES needs a pattern")
+    void everyToolCapabilityNeedsAPattern() {
+        for (String capability : Capability.KNOWN) {
+            if (capability.equals(Capability.EXPOSE_SOURCE_NAMES)) {
+                continue;
+            }
+            StartupRefusalException refused = refusalOf(
+                    Map.of("r", Set.of(capability, Capability.EXPOSE_SOURCE_NAMES)), Map.of());
+
+            assertThat(refused).as(capability).isNotNull();
+            assertThat(refused.code()).as(capability).isEqualTo("MISSING_ROLE_SOURCES");
+        }
+    }
+
+    @Test
+    @DisplayName("one role with a pattern does not excuse another without one")
+    void oneRoleWithoutAPatternIsNamed() {
+        StartupRefusalException refused = refusalOf(
+                Map.of("granted", Set.of("FOLLOW"), "forgotten", Set.of("FOLLOW")),
+                Map.of("granted", Set.of("*")));
+
+        assertThat(refused.code()).isEqualTo("MISSING_ROLE_SOURCES");
+        assertThat(refused).hasMessageContaining("forgotten");
+        assertThat(refused.where()).contains("forgotten");
+    }
+
+    @Test
+    @DisplayName("role-sources naming a role that roles lacks is refused as INVALID_SOURCE_ROLE")
+    void sourcesForAnUnknownRole() {
+        assertThat(refusalOfYaml("purposes: [p]\nrole-sources:\n  ghost: [\"*\"]\n").code())
+                .isEqualTo("INVALID_SOURCE_ROLE");
+        StartupRefusalException refused = refusalOf(Map.of("r", Set.of("FOLLOW")),
+                Map.of("r", Set.of("*"), "ghost", Set.of("*")));
+        assertThat(refused.code()).isEqualTo("INVALID_SOURCE_ROLE");
+        assertThat(refused).hasMessageContaining("ghost");
+    }
+
+    @Test
+    @DisplayName("role-sources for a role with no tool capability is refused as INVALID_SOURCE_ROLE")
+    void sourcesForARoleThatCallsNoTool() {
+        assertThat(refusalOf(Map.of("r", Set.of(Capability.EXPOSE_SOURCE_NAMES)), Map.of("r", Set.of("*"))).code())
+                .isEqualTo("INVALID_SOURCE_ROLE");
+        assertThat(refusalOf(Map.of("r", Set.of()), Map.of("r", Set.of("*"))).code())
+                .isEqualTo("INVALID_SOURCE_ROLE");
+        assertThat(refusalOfYaml("purposes: [p]\nroles:\n  r: [EXPOSE_SOURCE_NAMES]\nrole-sources:\n  r: []\n")
+                .code()).isEqualTo("INVALID_SOURCE_ROLE");
+    }
+
+    @Test
+    @DisplayName("a role that only exposes source names needs no pattern")
+    void exposingNamesNeedsNoPattern() {
+        SecurityPolicy policy = new SecurityPolicy(Set.of("p"),
+                Map.of("admin", Set.of(Capability.EXPOSE_SOURCE_NAMES)), Map.of());
+
+        assertThat(policy.roleSources()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a pattern outside the grammar is refused as INVALID_SOURCE_PATTERN, untrimmed and never shown, "
+            + "from a file and from Java")
     void patternOutsideGrammarRefused() {
-        assertThatThrownBy(() -> SecurityPolicy.fromYaml(yaml("purposes: [p]\nrole-sources:\n  r: [\" crm\"]\n")))
-                .isExactlyInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("[a-z][a-z0-9-]{0,63}");
-        assertThatThrownBy(() -> new SecurityPolicy(Set.of("p"), Map.of(), Map.of("r", Set.of("*crm"))))
-                .isExactlyInstanceOf(IllegalArgumentException.class);
+        for (String bad : List.of(" crm-zz", "crm-zz ", "*crm-zz", "crm-zz**", "Crm-zz", "crm-zz?", "")) {
+            StartupRefusalException fromFile = refusalOfYaml(
+                    "purposes: [p]\nroles:\n  r: [FOLLOW]\nrole-sources:\n  r: [\"" + bad + "\"]\n");
+            StartupRefusalException fromJava = refusalOf(Map.of("r", Set.of("FOLLOW")),
+                    Map.of("r", Set.of("*", bad)));
+
+            for (StartupRefusalException refused : List.of(fromFile, fromJava)) {
+                assertThat(refused.code()).as(bad).isEqualTo("INVALID_SOURCE_PATTERN");
+                if (!bad.isEmpty()) {
+                    assertThat(refused.getMessage() + refused.where()).doesNotContain(bad);
+                }
+                assertThat(refused).hasNoCause();
+            }
+        }
     }
 }

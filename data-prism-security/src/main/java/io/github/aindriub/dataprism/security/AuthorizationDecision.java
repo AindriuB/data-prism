@@ -37,12 +37,6 @@ public record AuthorizationDecision(
         }
     }
 
-    /** A decision that permits no source. */
-    public AuthorizationDecision(boolean allowed, String privacyProfile, PrivacyScopeType scopeType,
-            Set<String> capabilities, String denialCode) {
-        this(allowed, privacyProfile, scopeType, capabilities, denialCode, SourceGrant.none());
-    }
-
     public static AuthorizationDecision denied(String denialCode) {
         Objects.requireNonNull(denialCode, "denialCode");
         return new AuthorizationDecision(false, null, null, Set.of(), denialCode, SourceGrant.none());

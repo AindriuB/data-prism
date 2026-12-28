@@ -16,7 +16,8 @@ class AuthorizationDecisionTest {
     @DisplayName("a denied decision cannot carry capabilities")
     void deniedDecisionRejectsCapabilities() {
         assertThatThrownBy(() -> new AuthorizationDecision(
-                false, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), "TOOL_NOT_PERMITTED"))
+                false, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), "TOOL_NOT_PERMITTED",
+                SourceGrant.none()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -24,7 +25,8 @@ class AuthorizationDecisionTest {
     @DisplayName("an allowed decision cannot carry a denialCode")
     void allowedDecisionRejectsDenialCode() {
         assertThatThrownBy(() -> new AuthorizationDecision(
-                true, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), "TOOL_NOT_PERMITTED"))
+                true, "DEFAULT", PrivacyScopeType.CASE, Set.of("GET_ENTITY_CONTEXT"), "TOOL_NOT_PERMITTED",
+                SourceGrant.none()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

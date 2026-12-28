@@ -90,6 +90,10 @@ public final class SourceLabels {
     }
 
     /**
+     * A source is permitted only when the caller's grant matches its name <em>and</em> {@code visibility} allows it:
+     * the predicate can narrow a grant, never widen one. A source that is not permitted keeps its alias, even in a
+     * response whose labels are real.
+     *
      * @throws Collision when two permitted sources have the same label in this scope
      */
     public static SourceLabels forRequest(SourceCatalog catalog, SourceVisibility visibility,
@@ -106,11 +110,12 @@ public final class SourceLabels {
         for (SourceCatalog.Entry entry : catalog.entries()) {
             String label = kind == SourceCatalog.LabelKind.REAL
                     ? entry.name() : aliasing.aliasFor(entry.name(), context);
-            labelBySource.put(entry.name(), label);
-            boolean permitted = visibility.permitted(caller, entry.name());
+            boolean permitted = caller.sources().permits(entry.name()) && visibility.permitted(caller, entry.name());
             if (permitted) {
+                labelBySource.put(entry.name(), label);
                 permittedByLabel.computeIfAbsent(label, l -> new ArrayList<>()).add(entry);
             } else {
+                labelBySource.put(entry.name(), aliasing.aliasFor(entry.name(), context));
                 unpermitted.add(label);
             }
         }

@@ -9,6 +9,8 @@ import io.github.aindriub.dataprism.core.link.LinkSettings;
 import io.github.aindriub.dataprism.core.link.LinkConfigurationException;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
+import io.github.aindriub.dataprism.core.model.StrictYaml;
 import io.github.aindriub.dataprism.core.refusal.StartupRefusalException;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
@@ -20,6 +22,8 @@ import io.github.aindriub.dataprism.orchestration.catalog.PagingSettings;
 import io.github.aindriub.dataprism.orchestration.catalog.RealNamesPolicy;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceHosts;
+import io.github.aindriub.dataprism.orchestration.catalog.SourceVisibility;
+import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +43,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * The source catalog, the options that carry it into every orchestrator, the link key that page links need, and the
@@ -62,6 +70,8 @@ class CatalogWiring {
             refuseCompeting(factory, CatalogQueries.class, "dataPrismCatalogQueries");
             refuseCompeting(factory, LinkKeys.class, "dataPrismLinkKeys");
             refuseCompeting(factory, LinkCodec.class, "dataPrismLinkCodec");
+            // The framework wires no SourceVisibility bean, so no name is excepted: a bean name is never empty.
+            refuseCompeting(factory, SourceVisibility.class, "");
         };
     }
 
@@ -240,6 +250,10 @@ class CatalogWiring {
         return () -> {
             // Outside the try: on a lazy start this builds the catalog, and its refusals must stop the start.
             SourceCatalog catalog = beans.getBean(SourceCatalog.class);
+            SecurityPolicy policy = beans.getBeanProvider(SecurityPolicy.class).getIfAvailable();
+            if (policy != null) {
+                checkRoleSources(catalog, policy);
+            }
             try {
                 PrivacyMetrics sink = metrics.getIfAvailable(PrivacyMetrics::none);
                 sink.gauge(Metric.CATALOG_DESCRIPTIONS_GENERATED, catalog::generatedDescriptionCount);
@@ -247,6 +261,42 @@ class CatalogWiring {
                 LOG.warn("the catalog gauge could not be registered: {}", registrationFailed.getClass().getSimpleName());
             }
         };
+    }
+
+    /**
+     * The effective policy's {@code role-sources} against the registered sources. A full name that is not
+     * registered is refused: a typo would otherwise read as missing data. A prefix that matches nothing, and a
+     * source that nothing matches, grant and get nothing, and are each warned about once.
+     */
+    private static void checkRoleSources(SourceCatalog catalog, SecurityPolicy policy) {
+        Set<String> registered = catalog.entries().stream().map(SourceCatalog.Entry::name)
+                .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> unmatchedPrefixes = new TreeSet<>();
+        Set<String> ungranted = new TreeSet<>(registered);
+        new TreeMap<>(policy.roleSources()).forEach((role, patterns) -> {
+            for (String pattern : new TreeSet<>(patterns)) {
+                SourceGrant grant = SourceGrant.of(Set.of(pattern));
+                boolean matched = registered.stream().anyMatch(grant::permits);
+                ungranted.removeIf(grant::permits);
+                if (matched || "*".equals(pattern)) {
+                    continue;
+                }
+                if (!pattern.endsWith("*")) {
+                    throw new DataPrismConfigurationException("UNKNOWN_SOURCE_PATTERN",
+                            "dataprism.security-policy.role-sources for role " + StrictYaml.shown(role)
+                                    + " names source '" + pattern + "', which is not registered");
+                }
+                unmatchedPrefixes.add(pattern);
+            }
+        });
+        if (!unmatchedPrefixes.isEmpty()) {
+            LOG.warn("role-sources prefix(es) {} match no registered source; each grants nothing until a matching "
+                    + "source is registered", unmatchedPrefixes);
+        }
+        if (!ungranted.isEmpty()) {
+            LOG.warn("no role-sources pattern matches the registered source(s) {}; every call is denied them",
+                    ungranted);
+        }
     }
 
     /**

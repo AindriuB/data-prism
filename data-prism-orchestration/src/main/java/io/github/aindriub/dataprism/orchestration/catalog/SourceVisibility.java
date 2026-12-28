@@ -3,18 +3,18 @@ package io.github.aindriub.dataprism.orchestration.catalog;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
 
 /**
- * Which sources a caller may see in the catalog.
+ * A further narrowing of the sources a caller's grant permits.
  *
- * <p>{@link #allowAll()} is the only implementation in 0.8: every source is allowed to a caller
- * holding the tool capability (catalog OD-C5 (a)). From 0.9 a source that no pattern matches is
- * denied (D-RM-11).
+ * <p>The grant ({@code InvestigationContext.sources()}) is applied first, by {@link SourceLabels}; a predicate is
+ * asked only about a source the grant matches, so it can never widen one. A source that no role pattern matches is
+ * denied (D-RM-11). {@link #allowAll()} is the only implementation the framework wires.
  */
 @FunctionalInterface
 public interface SourceVisibility {
 
     boolean permitted(InvestigationContext caller, String sourceName);
 
-    /** Permits every source to every caller. See the type documentation for when that ends. */
+    /** Narrows nothing: every source the grant permits stays permitted. */
     static SourceVisibility allowAll() {
         return (caller, sourceName) -> true;
     }

@@ -212,7 +212,7 @@ The audit always records real names plus the effective setting (D-RM-10). Where 
 
 ### Authorisation (D-RM-11)
 
-Which sources a caller may see is decided by a single predicate, `SourceVisibility`: `permitted(caller, source)`. In 0.8 there is no per-source policy yet, so its behaviour before 0.9 is OD-C5. From 0.9 it implements D-RM-11: role-to-source patterns in `dataprism.security-policy`, and an unmatched source is denied. `list_sources`, `describe_source`, `describe_entity_model`, `get_entity_context` targeting and `follow` all call the same predicate, so a source that is not listed can be neither described, targeted nor linked to. Whether a not-permitted source is hidden from the list or listed as not permitted is OD-C4 (recommendation: hidden).
+Which sources a caller may see is decided in one place, `SourceLabels`: the grant of the tool being called, then `SourceVisibility.permitted(caller, source)`, which can only narrow it. The grant is the source patterns of the held roles that grant that tool's capability (`dataprism.security-policy.role-sources`, D-RM-11, task 354, specs/2026-12-25-per-source-authorisation.md); an unmatched source is denied. `list_sources`, `describe_source`, `describe_entity_model`, `get_entity_context` targeting and `follow` all use it, each with its own grant. So two tools can show one caller different sources when different roles grant them: a source that `list_sources` does not list may still be read by `get_entity_context`, and the reverse. A link is issued under the issuing tool's grant and checked again under `follow`'s. Whether a not-permitted source is hidden from the list or listed as not permitted is OD-C4, decided: hidden.
 
 ### Input schema
 
@@ -531,7 +531,7 @@ With `dataprism.links.enabled` set to `false` the tool omits `producedBy` and `r
 
 ### How it avoids leaking estate shape beyond `list_sources`
 
-1. **Only permitted sources.** Every source named is one `list_sources` would list for the same caller. The same predicate (`SourceVisibility`) is used; there is no separate list to drift.
+1. **Only permitted sources.** Every source named is one that the grant of the tool being called permits (`describe_entity_model` under `DESCRIBE_ENTITY_MODEL`), through the same `SourceLabels` that every tool uses; there is no separate list to drift. It is not necessarily one that `list_sources` would list: that tool uses its own grant.
 2. **The same labels.** A source is named by its label in the current effective setting, never by a real name under alias, and never by a resolver name. A resolver is internal: the client sees that a namespace is reachable as another one, never which bean does it.
 3. **Nothing beyond declarations.** No counts, no data, no "also reachable by sources you may not use", no number of omitted sources or relations. A relation to a source the caller cannot use is absent, not marked.
 4. **Field names only as `describe_source` already shows them.** `producedBy.field` is the path of a chainable field, which `describe_source` lists for the same source and caller.
@@ -718,7 +718,7 @@ The schema has no `maxItems` on purpose: a schema ceiling would make an over-lon
 
 ### Behaviour
 
-1. **No `targetSources`.** The server counts the sources that serve `entityType` (or declare none) and that the caller may use. If the count is at most `dataprism.catalog.unselected-source-limit`, every one is asked, exactly as today: existing clients and small estates see no change. If the count is above it, the call is refused with `SOURCE_SELECTION_REQUIRED` (D-RM-9). The client sees the bare code, as for every refusal, and learns the next step from the name; it does not learn the count or the limit.
+1. **No `targetSources`.** The server counts the sources that serve `entityType` (or declare none) and that the caller may use. A count of zero is refused with `SOURCE_NOT_AVAILABLE` (audit reason `CATALOG_NO_PERMITTED_SOURCE`) and no source is called. Otherwise, if the count is at most `dataprism.catalog.unselected-source-limit`, every one is asked, exactly as today: existing clients and small estates see no change. If the count is above it, the call is refused with `SOURCE_SELECTION_REQUIRED` (D-RM-9). The client sees the bare code, as for every refusal, and learns the next step from the name; it does not learn the count or the limit.
 2. **With `targetSources`.** Each label is resolved by the section 3 mechanism. Every label must resolve to a permitted source that serves the entity type. If any label does not, the call is refused with `SOURCE_NOT_AVAILABLE` and no source is called (whole-call refusal rather than dropping the label is OD-C19). An unknown label, a label of the wrong kind, a source the caller may not use and a source that does not serve the entity type are the same refusal, so the call cannot be used to probe the estate. The whole-call refusal is the recommendation of OD-C19, not a decision.
 3. **Too many chosen.** More labels than `dataprism.limits.max-sources` is refused (OD-C8) with `SOURCE_SELECTION_TOO_LARGE`, not silently cut: the 0.8 fan-out rewrite removes the silent cut-off at `maxSources`. Whether the cap is `max-sources` or something else is OD-C8.
 4. The chosen sources then run through the unchanged pipeline: authorisation, read budget, deadlines, scrub, validate, per-source status (D-070-1). A chosen source cannot bypass the privacy engine; targeting selects which adapters are called and changes nothing about what happens to their output (rule 1).
@@ -728,7 +728,7 @@ The schema has no `maxItems` on purpose: a schema ceiling would make an over-lon
 |---|---|
 | `SOURCE_SELECTION_REQUIRED` | none needed: the code is already specific, and the decision is `DENY:SOURCE_SELECTION_REQUIRED` |
 | `SOURCE_SELECTION_TOO_LARGE` | none needed, as above |
-| `SOURCE_NOT_AVAILABLE` | `CATALOG_UNKNOWN_SOURCE`, `CATALOG_SOURCE_NOT_PERMITTED` or `CATALOG_ENTITY_TYPE_MISMATCH` |
+| `SOURCE_NOT_AVAILABLE` | `CATALOG_UNKNOWN_SOURCE`, `CATALOG_SOURCE_NOT_PERMITTED`, `CATALOG_ENTITY_TYPE_MISMATCH` or `CATALOG_NO_PERMITTED_SOURCE` |
 | `ENTITY_MODEL_NOT_AVAILABLE` | `CATALOG_UNKNOWN_ENTITY_TYPE` or `CATALOG_NO_PERMITTED_SOURCE` |
 | `SOURCE_LABEL_COLLISION` | none needed |
 

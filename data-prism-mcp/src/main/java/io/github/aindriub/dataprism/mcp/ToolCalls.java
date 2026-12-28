@@ -103,6 +103,9 @@ final class ToolCalls {
      *   <li>{@code capabilities}: bound here, sorted. They change the output
      *       (for example real source names under {@code EXPOSE_SOURCE_NAMES}),
      *       so a changed set is a different call.</li>
+     *   <li>{@code sources}: bound here, the grant's patterns sorted. They decide
+     *       which sources are read, so a wider or narrower grant is a different
+     *       call.</li>
      *   <li>{@code caseId}: bound by {@code ToolAdmission} through scopeId
      *       {@code case:<caseId>}; it also keys the binding HMAC and
      *       pseudonymisation.</li>
@@ -118,21 +121,19 @@ final class ToolCalls {
 
     /**
      * As above, and the source selection (task 247). {@code targetSources} is {@code null} when the caller
-     * chose none: nothing is added, which is byte-for-byte the binding an approval granted before
-     * {@code targetSources} existed was made over, so such an approval still covers exactly an unselected
-     * call and nothing wider. An explicit selection adds a marked section holding the labels as sent,
+     * chose none: nothing is added. An explicit selection adds a marked section holding the labels as sent,
      * sorted and de-duplicated, so a permutation or a repeated label is the same call and any other set is
      * not. The section is never equal to the absent case, whatever it lists.
      *
      * <p>The labels, not the sources they resolve to: a label means one source only within one scope and
-     * one label kind, and the scope, the client and the capabilities that decide the kind are all bound
-     * already, so the same labels cannot reach a different set under the same approval. The binding is
+     * one label kind, and the scope, the client, the capabilities that decide the kind and the source grant
+     * are all bound already, so the same labels cannot reach a different set under the same approval. The binding is
      * only ever fingerprinted with the scope's key and compared server-side; no label or real name is
      * returned to a client or written to the approval record.
      */
     static String binding(String entityType, String subjectId, PrivacyContext context,
                           InvestigationContext investigation, List<String> targetSources) {
-        StringBuilder out = new StringBuilder(legacyBinding(entityType, subjectId, context, investigation));
+        StringBuilder out = new StringBuilder(unselectedBinding(entityType, subjectId, context, investigation));
         if (targetSources != null) {
             List<String> labels = new ArrayList<>(new java.util.TreeSet<>(targetSources));
             out.append("targetSources:").append(labels.size()).append('#');
@@ -143,20 +144,26 @@ final class ToolCalls {
         return out.toString();
     }
 
-    private static String legacyBinding(String entityType, String subjectId, PrivacyContext context,
-                                        InvestigationContext investigation) {
+    private static String unselectedBinding(String entityType, String subjectId, PrivacyContext context,
+                                            InvestigationContext investigation) {
         StringBuilder out = new StringBuilder();
         for (String part : new String[] {entityType, subjectId, context.purpose(),
                 context.redactionProfile(), investigation.clientId()}) {
             append(out, part);
         }
-        List<String> capabilities = new ArrayList<>(investigation.capabilities());
-        Collections.sort(capabilities);
-        out.append(capabilities.size()).append('#');
-        for (String capability : capabilities) {
-            append(out, capability);
-        }
+        appendSorted(out, investigation.capabilities());
+        appendSorted(out, investigation.sources().patterns());
         return out.toString();
+    }
+
+    /** The count, then each value in order, so two sets can never read as one. */
+    private static void appendSorted(StringBuilder out, Collection<String> values) {
+        List<String> sorted = new ArrayList<>(values);
+        Collections.sort(sorted);
+        out.append(sorted.size()).append('#');
+        for (String value : sorted) {
+            append(out, value);
+        }
     }
 
     private static void append(StringBuilder out, String part) {
