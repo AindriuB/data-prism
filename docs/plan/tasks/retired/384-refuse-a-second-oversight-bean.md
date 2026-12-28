@@ -55,3 +55,29 @@ Decided, chosen by the coordinator at the owner's request, 2026-12-27; the owner
 ## Out of scope
 - The `FORBIDDEN_PRIVACY_OVERRIDE` hint in `RefusalGuide.java` and its row in `docs/configuration.md` list the guarded types, and `RefusalGuideCoverageTest` keeps the two equal. 281 adds the two names to both: give them in the Outcome. 381 owns both files in this wave.
 - Plain-Java embedders, who build the server themselves.
+
+## Outcome
+
+Landed 2026-12-28, verified at `db7dd59fdbc7f4a7ee953b6ff512fc03f46f68d9`. An application `ToolAdmission` or `OversightPolicy` bean refuses startup with `FORBIDDEN_PRIVACY_OVERRIDE`, with or without `@Primary`, in the context or in a parent. `OversightState`, `ApprovalStore`, `CallerRateLimiter` and `ParameterFingerprinter` stay replaceable, and `docs/extending.md` has the section "Oversight: what you may replace". The bean count in `AutoConfiguredBeanInventoryTest` went up by one, for the preflight bean.
+
+A whole `./mvnw -B verify` passed at `8043d8da` (6942 tests, 0 failed, 42 skipped). One test and one page changed after it, and every test of `data-prism-spring-boot-autoconfigure` passed at the head. Three code reviews ran at high effort: the first round found three missing tests and four gaps on the page, the second one missing test, the third nothing. Acceptance was approved.
+
+Two things changed beyond the two types. The parent-context check is in the shared `refuseCompetingBeans`, so every type it guards is now refused in a parent too, `SourceVisibility` included, which closes a finding of the second review of 354. A parent bean is exempt only if a class of the framework's package declares it under the framework's name. A test that mocks `ToolAdmission` with `@MockitoBean` is now refused; mock `OversightState`, `ApprovalStore` or `CallerRateLimiter` instead.
+
+Mutations in a scratch copy, each failing a named test:
+
+| Mutation | Failing tests |
+|---|---|
+| without the `ToolAdmission` check | 8, among them `refuses_an_application_tool_admission_with_and_without_primary` |
+| without the `OversightPolicy` check | 5, among them `refuses_an_application_oversight_policy_with_and_without_primary` |
+| without the parent check | `refuses_a_bean_in_a_parent_context`, `a_guarded_bean_in_a_parent_context_is_refused` |
+| without the hand-registered check | `refuses_an_instance_registered_by_hand_under_the_frameworks_name` |
+| without the `PostCheck` parent check | `refuses_a_lazy_factory_in_a_parent_whose_declaration_does_not_name_its_type` |
+| only the first parent walked | `refuses_a_bean_in_a_grandparent_context` |
+| without both later `declaredBy` checks | `refuses_a_definition_that_takes_the_frameworks_name_after_the_preflight` |
+
+Removing only one of the two later `declaredBy` checks fails no test, because the other still refuses that input.
+
+Limits, as `docs/extending.md` states them: code that reaches into the bean factory (a resolvable dependency, an instance supplier on the framework's definition, a post-processor that replaces the bean under its own name) is inside the trust boundary and is not detected. An application that builds its own `HttpTransport` brings its own `ToolAdmission`, and `ToolAdmission.none()` there switches the pause, the approvals and the rate limit off without a refusal. An instance registered by hand after startup is not covered, and the check of the framework's own name reads `@Bean` method metadata, so it assumes no Spring AOT.
+
+For 281: add `ToolAdmission` and `OversightPolicy` to the types the `FORBIDDEN_PRIVACY_OVERRIDE` hint names, in `RefusalGuide.java` and in `docs/configuration.md`. Changelog line: An application `ToolAdmission` or `OversightPolicy` bean now refuses startup, and a guarded bean in a parent context does too. A test that mocks `ToolAdmission` with `@MockitoBean` is refused: mock `OversightState`, `ApprovalStore` or `CallerRateLimiter` instead.

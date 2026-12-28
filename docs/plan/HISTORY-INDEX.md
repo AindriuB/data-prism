@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-28 | 384 | `## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup` |
 | 2026-12-28 | 372 | `## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs` |
 | 2026-12-28 | 354 | `## 2026-12-28 — 354: a source that no role pattern grants is denied` |
 | 2026-12-28 | 400 | `## 2026-12-28 — 400: four card-write tests no longer race the wrapper's executor` |
