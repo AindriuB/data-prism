@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 354, 355, 373
+**Depends on:** 354, 355, 373, 382
 **Owns:**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/AuditEntryLimitTest.java
@@ -15,6 +15,7 @@
 
 ## Context
 Line numbers are at 8427d32d.
+- 382 edits `contract-register.md` first.
 - docs/plan/specs/2026-12-25-audit-entry-size.md section 3. Decided: OD-AS-1 (a).
 - Both paths audit twice, on a denial and on success: `buildContext` at :347 and :376, `follow` at :785 and :805. A failed denial audit becomes `DenialAuditFailedException`, which the tools answer as `AUDIT_UNAVAILABLE`.
 - The metrics for withheld sources and released links are counted before the success audit (:367 to :375 and :797 to :804).
