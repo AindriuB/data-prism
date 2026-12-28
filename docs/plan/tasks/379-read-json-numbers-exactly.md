@@ -17,6 +17,8 @@
 - data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ExactJsonNumbersTest.java *(new)*
 - data-prism-connectors-rest/src/test/java/io/github/aindriub/dataprism/connectors/rest/ConfiguredJsonFindingsTest.java
 - data-prism-architecture/src/test/java/io/github/aindriub/dataprism/architecture/ArchitectureTest.java *(insertions only: the allowlist entry and the read-only rule for the new reader)*
+- data-prism-validation/src/main/java/io/github/aindriub/dataprism/validation/RawValueLeakValidator.java
+- data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/RawValueLeakValidatorTest.java
 - docs/tools.md
 - docs/protect-your-own-api.md
 
@@ -64,6 +66,7 @@ Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task r
 - One class makes the exact reader. It only reads, it is not public, and it is on the architecture allowlist.
 - Two numbers that are equal in value are equal to the subject rules of 378, whatever form each was sent in.
 - The raw-value leak check refuses every response it refuses today, apart from a match on the text `Infinity`.
+  So `RawValueLeakValidator` also checks a decimal in the response by the text a double gave it (added to Owns by the orchestrator, 2026-12-28): one engine alone cannot see a sensitive value of another source.
 - No step writes out the digits of an exponent. A number whose plain form is longer than 64 characters keeps its short form.
 - No message, log line or audit entry carries a number that could not be read.
 
