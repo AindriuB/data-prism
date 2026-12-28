@@ -385,7 +385,7 @@ class EmptySettingRefusalTest {
 
     @Test
     void a_source_that_cannot_be_listed_and_has_nothing_hides_nothing() {
-        assertStarts(runner(required()).withPropertyValues("dataprism.correlation=").withInitializer(
+        assertStarts(runner(required()).withPropertyValues("dataprism.reidentification=").withInitializer(
                 context -> context.getEnvironment().getPropertySources().addLast(unlisted("other", "x"))));
     }
 
