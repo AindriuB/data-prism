@@ -10,6 +10,8 @@
 - data-prism-security/src/main/java/io/github/aindriub/dataprism/security/AuthorizationDecision.java
 - data-prism-security/src/test/java/io/github/aindriub/dataprism/security/SecurityPolicyTest.java
 - data-prism-security/src/test/java/io/github/aindriub/dataprism/security/AuthorizationDecisionTest.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/AuthorizationServiceTest.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/ScopeResolverTest.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceLabels.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceSelection.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/catalog/SourceVisibility.java
@@ -40,6 +42,7 @@ Line numbers are at 8427d32d.
 - The rows that need the catalog belong in `CatalogWiring.dataPrismCatalogSignals`, which builds the catalog on a lazy start too and lets a refusal stop it. No bean is added.
 - `CatalogWiring.refuseCompeting` refuses an application bean of a type. For `SourceVisibility` there is no bean of our own to except. Each such check adds a `dataPrismCompetitionCheck.<type>` line to the files in `bean-inventory/`.
 - `RefusalGuideCoverageTest` wants a hint and an index row for each startup code.
+- Left by 351 and 352 (their Outcomes): four test files still use the constructors that AC3 removes (`InvestigationContextTest`, `AuthorizationDecisionTest`, `AuthorizationServiceTest`, `ScopeResolverTest`), and three tests of `RoleSourcesConfigurationTest` assert that a role without patterns starts. All are in Owns (two joined on 2026-12-28).
 
 ## Contract: startup
 | Condition | Result |
