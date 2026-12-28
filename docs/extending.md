@@ -567,9 +567,12 @@ A test that replaces `ToolAdmission` with `@MockitoBean` is refused the same way
 `ApprovalStore` or `CallerRateLimiter` instead.
 
 A `@Bean` method of yours under the framework's own name, `dataPrismToolAdmission` or `dataPrismOversightPolicy`,
-does not replace the check, and is not refused with that code. By default Spring refuses the start itself with
-`BeanDefinitionOverrideException`. With `spring.main.allow-bean-definition-overriding=true` your bean is dropped
-without a message and the framework's is used. An instance that an `ApplicationContextInitializer` registers under
+does not replace the check. In a configuration class of the same context that is read before the framework's, it is
+not refused with that code: by default Spring refuses the start itself with `BeanDefinitionOverrideException`, and
+with `spring.main.allow-bean-definition-overriding=true` your bean is dropped without a message and the framework's
+is used. With overriding allowed, the same method in an auto-configuration ordered after
+`DataPrismAutoConfiguration` is refused with `FORBIDDEN_PRIVACY_OVERRIDE`, and so is one in a parent context. An
+instance that an `ApplicationContextInitializer` registers under
 `dataPrismToolAdmission` is dropped without a message too.
 
 `HttpTransport` stays replaceable. An application that builds its own transport brings its own `ToolAdmission`,

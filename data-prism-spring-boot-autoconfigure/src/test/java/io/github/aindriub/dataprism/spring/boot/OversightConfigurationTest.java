@@ -341,6 +341,14 @@ class OversightConfigurationTest {
         }
     }
 
+    @Test void refuses_a_bean_in_a_parent_that_only_borrows_the_frameworks_name() {
+        try (var parent = new AnnotationConfigApplicationContext()) {
+            parent.getBeanFactory().registerSingleton("dataPrismToolAdmission", ToolAdmission.none());
+            parent.refresh();
+            overrideRefused(runner("single-node").withParent(parent), "ToolAdmission");
+        }
+    }
+
     @Test void a_parent_that_holds_only_the_frameworks_own_checks_does_not_refuse_the_child() {
         runner("single-node").run(parent -> {
             assertThat(parent).hasNotFailed();
