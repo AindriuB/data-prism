@@ -58,8 +58,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 352, 353, 355, 401 (landed 2026-12-28); 400 (in flight), 372 (waits for 400) |
-| 3 | 354, alone |
+| 2 | 351, 352, 353, 355, 400, 401 (landed 2026-12-28); 372 is next |
+| 3 | 354, alone (in flight) |
 | 3a | 379, alone |
 | 3b | 380, alone |
 | 3c | 381, 382, 383, 384, 385 |
@@ -90,10 +90,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
 - 401, landed 2026-12-28: Spring Boot 4.1.4. The scheduled supply-chain run of 2026-12-28 (52230771380) failed on GHSA-qrf8-rpgm-gx6r; `main` has the fix, and the next scheduled run shows it.
-- Open question to the owner: whether to release 0.8.1 for that advisory. If so, it is cut from `v0.8.0`, not from `main`, because the examples on `main` show `role-sources`, which 0.8.0 does not know.
 - 401 f-czbq (NOTE): `docs/extending.md:896` compiles a 0.8.0 adapter against a newer `spring-web` than the 0.8.0 server runs, and does not say so; the next release removes the gap.
-- 400, in flight: four races in the card-write tests, one of which failed in CI. Blocker: none.
-- 372 waits for 400, which must land first because 372 may not change a test body (OD-400-2).
+- 372 is next: 400 has landed, and 372 starts its five CI runs again. Blocker: none.
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
@@ -200,7 +198,7 @@ Follow-ups from wave 6, each belonging to the task named (Lows unless said other
 
 - 254: `SKIPPED_OVER_LIMIT` is still referenced in `load-test/` (README, `SourceStatuses.java`, `ResultAggregatorTest`, `FailureScenarioTest`, `ResponseClassifierTest`, baselines JSON), `docs/plan/perf/baseline-0.7.md` and design docs. 261 corrected the user pages (`docs/architecture.md` and `docs/migration-0.7.md` in the 13a record). `docs/migration-0.8.md` still says "eight status codes"; see 239-12.
 - 262:
-  - `examples/quickstart-demo/run.sh` is broken on the new stack (it reads `structuredContent.entity`, which sits under `sources`);
+  - `examples/quickstart-demo/run.sh` reads `structuredContent.entity`, but since 0.8.0 the answer holds each source under `sources.<label>.entity`, so the script exits 1 although the call is answered (seen again by the container checks of 354, 2026-12-28); no task owns it yet, 282 is the natural place, before 0.9.0;
   - `docs/reidentification.md` ends with a stale line, "Using the operator surface end to end in the Compose quickstart is not yet done." (213/261);
   - the reruns of the walkthrough capture and `reidentification-smoke.sh` against the published 0.8.0 images, not the build overlay, are not recorded (see "Open after the 0.8.0 release" above);
   - `operatorScope` is tied to the server's required scope only by default.
