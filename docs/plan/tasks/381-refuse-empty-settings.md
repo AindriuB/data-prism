@@ -55,7 +55,7 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 
 The text names the property and says that it is set but empty: give it a value or remove it. For `dataprism.hazelcast.identity-cache-ttl` it says only to remove it, because any value refuses as well (375). An empty value from any property source counts, in any form relaxed binding accepts. A property that is absent keeps its default.
 
-A section under `dataprism` that is set but empty refuses with `INVALID_CONFIG_SHAPE` when any property source sets a value below it (OD-381-2). The text names the section and says that it hides the settings below it: remove it, or write them under it. It names no value. An empty section with nothing below it in any source starts as if it were absent.
+A section under `dataprism` that is set but empty refuses with `INVALID_CONFIG_SHAPE` when any property source sets a value below it (OD-381-2). The text names the section and says that it hides the settings below it: remove it, or write them under it. It names no value. An empty section with nothing below it in any source starts as if it were absent, where it starts today. Where it fails today (`oversight.caller-rate-limit`, `audit.checkpoint`, `hazelcast.member`, `hazelcast.security`, with Spring's own error) it keeps failing, now with this code: nothing that refuses today may start silently.
 
 ## Acceptance
 - [ ] AC1 Each key of the table, set to an empty value, refuses startup with its code and the text above. Each has a row in one parameterised test, and one row uses the environment-variable form.
