@@ -172,7 +172,8 @@ public final class ExampleApplication {
     static SecurityPolicy shippedSecurityPolicy() {
         return new SecurityPolicy(Set.of(DEVELOPMENT_PURPOSE),
                 Map.of(DEVELOPMENT_ROLE, Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES,
-                        Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE)));
+                        Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE)),
+                Map.of(DEVELOPMENT_ROLE, Set.of("*")));
     }
 
     /**

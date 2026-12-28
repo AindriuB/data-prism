@@ -63,7 +63,8 @@ class EndToEndTest {
     }
 
     private static AuthorizationService authorizationService(String privacyProfile) {
-        SecurityPolicy policy = new SecurityPolicy(Set.of(PURPOSE), Map.of(ROLE, Set.of("GET_ENTITY_CONTEXT")));
+        SecurityPolicy policy = new SecurityPolicy(Set.of(PURPOSE), Map.of(ROLE, Set.of("GET_ENTITY_CONTEXT")),
+                Map.of(ROLE, Set.of("*")));
         return new AuthorizationService(policy, privacyProfile, PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
     }
 

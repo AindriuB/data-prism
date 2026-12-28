@@ -66,7 +66,8 @@ class ToolResultCharacterisationTest {
     private final AuditRecorder toolAudit = new AuditRecorder(event -> { }, FIXED, "characterisation-1");
     private final AuthorizationService authorization = new AuthorizationService(
             new SecurityPolicy(Set.of(PURPOSE), Map.of(ROLE,
-                    Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES))),
+                    Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES)),
+                    Map.of(ROLE, Set.of("*"))),
             "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
     private final ScopeResolver scopes = new ScopeResolver(assembly.pseudonymisationVersion(),
             Duration.ofHours(8), new PurposeValidator(Set.of(PURPOSE)), CaseAuthorizer.tokenTrusted());

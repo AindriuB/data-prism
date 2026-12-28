@@ -45,6 +45,12 @@ dataprism:
         - GET_ENTITY_CONTEXT
         - COMPARE_ENTITY_SOURCES
         - EXPOSE_SOURCE_NAMES
+    # Every source. A real deployment names the sources each role may call.
+    role-sources:
+      investigator:
+        - "*"
+      privileged-investigator:
+        - "*"
   privacy:
     profile: DEFAULT
     locale: neutral

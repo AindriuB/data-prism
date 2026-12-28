@@ -86,7 +86,7 @@ class SecurityPolicyYamlCharacterisationTest {
     void capabilitySpelling() {
         assertThat(Observe.table(java.util.List.of("get_entity_context", "Get_Entity_Context",
                         "\"  GET_ENTITY_CONTEXT  \""),
-                s -> "purposes: [p]\nroles:\n  r: [" + s + "]\n",
+                s -> "purposes: [p]\nroles:\n  r: [" + s + "]\nrole-sources:\n  r: [\"*\"]\n",
                 SecurityPolicyYamlCharacterisationTest::render)).isEqualTo("get_entity_context => refused IllegalArgumentException \"role 'r' names unknown capability 'get_entity_context'\"\n"
                 + "Get_Entity_Context => refused IllegalArgumentException \"role 'r' names unknown capability 'Get_Entity_Context'\"\n"
                 + "\"  GET_ENTITY_CONTEXT  \" => ok purposes=[p] roles={r=[GET_ENTITY_CONTEXT]}\n");

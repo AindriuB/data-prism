@@ -93,11 +93,6 @@ final class ServerProcess implements AutoCloseable {
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",
-                // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
-                "--dataprism.security-policy.case-authorisation=token-trusted",
-                "--dataprism.security-policy.client-allowlist=unrestricted",
-                "--dataprism.security-policy.purposes[0]=" + TokenIssuer.PURPOSE,
-                "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
                 "--dataprism.identity.resolver=pass-through",
                 "--dataprism.privacy.profile=DEFAULT",
                 "--dataprism.privacy.scope-lifetime=" + SCOPE_LIFETIME.toHours() + "h",
@@ -112,6 +107,7 @@ final class ServerProcess implements AutoCloseable {
                 // A call that names no sources may reach as many as it may call, so the fan-out is what is measured.
                 "--dataprism.catalog.unselected-source-limit=" + scenario.limits().maxSources(),
                 "--dataprism.hazelcast.topology=single-node"));
+        command.addAll(policyArguments());
         command.addAll(loggingArguments(log));
         command.addAll(mixArguments(scenario));
         scenario.limits().asProperties().forEach((key, value) -> command.add("--" + key + "=" + value));
@@ -155,6 +151,18 @@ final class ServerProcess implements AutoCloseable {
             throw failed;
         }
         return server;
+    }
+
+    /** Who may call, and which tools and sources the load-test role may use. */
+    static List<String> policyArguments() {
+        return List.of(
+                // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
+                "--dataprism.security-policy.case-authorisation=token-trusted",
+                "--dataprism.security-policy.client-allowlist=unrestricted",
+                "--dataprism.security-policy.purposes[0]=" + TokenIssuer.PURPOSE,
+                "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                // Every source: the generated adapters differ with the scenario.
+                "--dataprism.security-policy.role-sources.investigator[0]=*");
     }
 
     /**

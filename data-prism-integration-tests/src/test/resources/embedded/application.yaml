@@ -32,6 +32,9 @@ dataprism:
     roles:
       investigator:
         - GET_ENTITY_CONTEXT
+    role-sources:
+      investigator:
+        - "*"
   privacy:
     profile: DEFAULT
     locale: neutral

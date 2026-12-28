@@ -12,6 +12,7 @@ import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
@@ -258,7 +259,7 @@ class ConfiguredSourceDescribeTest {
 
         ContextResponse response = orchestrator.buildContext(ContextRequest.of("CUSTOMER", SUBJECT), privacy,
                 new InvestigationContext("jwt-principal-task-299", "jwt-client-task-299", "CASE-TASK-299",
-                        Set.of()));
+                        Set.of(), SourceGrant.of(Set.of("*"))));
         ModelDescription description = orchestrator.describe(SOURCE, privacy, false).orElseThrow();
 
         SourceResult answered = response.sources().values().stream()
