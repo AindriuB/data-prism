@@ -34,7 +34,7 @@
          dependency sits in a profile active only when it is passed, so a build without it reaches the enforcer
          rule below and stops there with a clear message. KeyResolver is in no published release and `mvn install` is not
          used, so the core jar is the one run.sh's reactor build leaves in ../data-prism-core/target. -->
-    <spring-boot.version>4.1.1</spring-boot.version>
+    <spring-boot.version>4.1.4</spring-boot.version>
   </properties>
 
   <dependencies>

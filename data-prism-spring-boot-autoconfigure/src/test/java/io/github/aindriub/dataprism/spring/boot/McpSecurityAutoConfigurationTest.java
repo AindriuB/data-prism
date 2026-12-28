@@ -210,7 +210,9 @@ class McpSecurityAutoConfigurationTest {
             "GET,/health,200", "GET,/actuator/health,200", "GET,/actuator/health/liveness,200",
             "GET,/actuator/health/readiness,200",
             "POST,/health,401", "GET,/actuator/health/db,401", "GET,/actuator/health/other,401",
-            "GET,/actuator/info,401", "GET,/actuator/env,401", "GET,/mcp/x,401", "GET,/mcp/,401"})
+            "GET,/actuator/info,401", "GET,/actuator/env,401", "GET,/mcp/x,401", "GET,/mcp/,401",
+            "GET,/health/,401", "GET,/actuator/health/,401", "GET,/actuator/health/liveness/,401",
+            "GET,/actuator/health/readiness/,401"})
     void with_no_application_security_a_request_with_no_token_is_decided_by_the_default_chains(
             String method, String path, int expected) {
         runner().run(context -> {

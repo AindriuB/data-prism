@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Embedded Tomcat is managed at 11.0.29, up from 11.0.27. Tomcat 11.0.27 is
-  affected by GHSA-hjgg-fgrg-v37h (CVE-2026-118028, critical), a flaw in the
-  rewrite valve, which Data Prism does not use; it is fixed in 11.0.29. An
-  application that embeds `data-prism-spring-boot-starter` and imports its own
-  Spring Boot BOM must manage `org.apache.tomcat.embed` at 11.0.29 or later
-  itself, ahead of that BOM (`docs/extending.md`, "The pom shape").
+- Spring Boot is 4.1.4, up from 4.1.1, which brings Spring Security 7.1.4. This
+  fixes GHSA-qrf8-rpgm-gx6r (CVE-2026-59414, critical) in `spring-boot-security`
+  and GHSA-jvvm-h938-83p5 in `spring-security-web`. Data Prism uses none of the
+  affected classes (`EndpointRequest`, `PathRequest`, `ELRequestMatcher`).
+- Embedded Tomcat resolves at 11.0.30 and Jackson 3 at 3.1.9, both as Spring Boot
+  4.1.4 manages them, and Data Prism no longer overrides either. 0.8.0 managed
+  Tomcat 11.0.27, which is affected by GHSA-hjgg-fgrg-v37h (CVE-2026-118028,
+  critical), a flaw in the rewrite valve, which Data Prism does not use.
+- An application that embeds `data-prism-spring-boot-starter` and imports its own
+  Spring Boot BOM must raise it to 4.1.4 or later itself (`docs/extending.md`,
+  "The pom shape").
 
 ## [0.8.0] - 2026-11-14
 
