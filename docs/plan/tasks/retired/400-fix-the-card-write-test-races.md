@@ -44,3 +44,31 @@ Both by the orchestrator, 2026-12-28; the owner may still change them.
 
 ## Out of scope
 - Any change in `src/main`, and any other test. The split and the two JVMs: 372. The edit of `known-flakes.md`: the record.
+
+## Outcome
+
+Landed 2026-12-28, verified at `381a4e8ce54416483d9344d9070797294fcd976a`. Only `MemberCardTest` and `HazelcastOversightTest` changed. No change in `src/main`, and no lost change was found in the product: the four defects are in the tests. A whole `./mvnw -B verify` passed (6875 tests, 0 failures, 0 errors, 42 skipped), and acceptance was approved after one fix round.
+
+The fixes: T1 asserts that the mark is clear and then sets `reportedDigest` instead of calling `report()`. T2 waits for the flag and for `writesStarted() - before == 1`. T3 drains the executor right after its first tick: `report(d2)` submits its pass inside that tick, the executor has one thread and nothing else submits a writing pass in the test, so the test thread is then the only writer. T4 drains the peer's executor before it deletes the peer's card. T3 and T4 now declare `throws Exception`.
+
+Forced failures, 10 repeats each, old body and new body. The hooks stayed in the scratch copies.
+
+| Test | Forcing | Old | New |
+|---|---|---|---|
+| T1 | the submitted pass held until the outstanding write clears | 10 | 0 |
+| T2 | 100 ms lag before the write count on the executor | 10 | 0 |
+| T4 | each submitted pass 40 ms late | 5 | 0 |
+
+T3 was forced three ways, against the old body, the round-0 body (at `9c49ea14`) and the final body.
+
+| T3 forcing | Old | Round 0 | Final |
+|---|---|---|---|
+| pass held after the write, 3 ms count lag | 6 | 1 | 0 |
+| 5 ms stall between the due check and `beginWrite` | 6 | 10 | 0 |
+| 200 ms stall there | 0 (the old body never saw the third write) | 10 | 0 |
+
+Product mutations in a scratch copy, each failing the new body: for T1, X1 sets no mark on a moved digest or generation; for T2, `beginWrite` ignores the held flag; for T3, X1 clears the mark, and separately W1 keeps it (10 of 10 each on the final body); for T4, `close()` clears the instance's tracked map.
+
+No test was renamed, removed or weakened, no wait on real time was added, and the two classes still run 99 and 48 tests. Both passed 10 runs in a row at the verified commit.
+
+Limits: T2 to T4 were seen only when forced. The drain is an unbounded `get()` on the executor, as at its other callers, and T4 has no `@Timeout`. The T4 drain covers the passes queued by then, not one that a later document change on the peer would submit.

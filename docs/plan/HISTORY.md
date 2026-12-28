@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 400: four card-write tests no longer race the wrapper's executor
+Brief and Outcome: `docs/plan/tasks/retired/400-fix-the-card-write-test-races.md`; verified at `381a4e8c`. Four tests of `MemberCardTest` and `HazelcastOversightTest`, one of which failed in CI, now wait for or drain the wrapper's executor before they read or change what a late pass could change. Test sources only: the product was not at fault and lost no change.
+**Cost:** One fix round. The first fix of the third test drained the executor later, before the write count was read, and still raced: under a 5 ms stall between the due check and `beginWrite` it failed 10 of 10, worse than the old body. Drain right after the hand-run tick that wakes the pass, and force a fix in more than one place before trusting it.
+
 ## 2026-12-28 — 401: Spring Boot is 4.1.4
 Brief and Outcome: `docs/plan/tasks/retired/401-take-spring-boot-4-1-4.md`; verified at `11ab9006`. `main` builds on Spring Boot 4.1.4, which fixes the critical advisory GHSA-qrf8-rpgm-gx6r that failed the supply-chain run and GHSA-jvvm-h938-83p5, and tests hold that health and actuator paths with a trailing slash need a token. An application on an older Boot BOM must raise it, and no release carries this yet.
 **Cost:** One fix round, for a comment that said an override won by standing before the BOM import; an explicit managed entry wins wherever it stands. A Boot patch can overtake our own overrides: Jackson and Tomcat would have been lowered had they stayed, so compare each override with the new BOM at every Boot step. The 4.1.4 consumer pom in `docs/extending.md` was not built.
