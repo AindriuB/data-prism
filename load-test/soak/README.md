@@ -170,10 +170,10 @@ Every secret is a throwaway value made on the spot. Export it in the shell, and 
   made the same way, and refuses without it. Afterwards, export the new value as
   `DATAPRISM_CLUSTER_KEY_MATERIAL` or `DATAPRISM_NAME_KEY_MATERIAL` before any later script, or its recreate
   will fail with `CLUSTER_KEY_MISMATCH`.
-- `fault-hostile-member.sh` needs `HEALTH_PATH`, naming a readiness path, and `HEALTH_BEARER`, a token the
-  members accept, and refuses to run without either: the default `/health` is liveness and always answers 200,
-  so it could never show the DOWN the run looks for. The quickstart issuer in the overlay mints the token (it
-  lives an hour here, so mint it just before the script):
+- `fault-hostile-member.sh` needs `HEALTH_PATH`, naming a readiness path (`/actuator/health/readiness`), and
+  `HEALTH_BEARER`, a token, and refuses to run without either: the default `/health` is liveness and always
+  answers 200, so it could never show the DOWN the run looks for. The overlay's issuer mints a token (it lives
+  an hour here, so mint it just before the script):
 
   ```
   export HEALTH_PATH=/actuator/health/readiness
@@ -181,6 +181,10 @@ Every secret is a throwaway value made on the spot. Export it in the shell, and 
     -d '{"roles":["investigator"],"purpose":"investigation","caseId":"CASE-HEALTH-1","ttlMinutes":60}' \
     | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
   ```
+
+  The packaged server the overlay runs exposes no actuator endpoint and denies every other path, so with this
+  token it answers that path 403: the readiness of `clusterSecurity` cannot be observed on this overlay, and no
+  token changes that (`docs/configuration.md`).
 - `capture-member-port.sh` takes `SUBJECT_IDS`, the exact ids the scenario calls (for the three-member scenario,
   `1001,1002`), searches the capture for exactly those strings, and refuses to report unless its own positive
   control finds a planted id. Its sidecar image is pinned by digest, has `NET_RAW` (plus `SETUID` and `SETGID`,
