@@ -329,17 +329,18 @@ From `load-test/soak/link-timing.sh`.
 
 ## Successor tasks (AC9)
 
-Every failed or unverifiable criterion is listed. None is waived. Each row is "to be filed": no successor task
-exists yet.
+Every failed or unverifiable criterion is listed. None is waived. Task 385 (landed 2026-12-28) closes eight rows: the
+harness can now record what the row asks for. No soak has been run again, so no verdict above changes. The runs that
+were not made are 392 and 397.
 
 | Failed or unverifiable criterion | Successor task |
 |---|---|
-| Harness: clear the driver's held labels and links when the scope number changes, so the run proves AC2.5 instead of excusing it. Also keep the raw result JSON and the per-operation refusal codes. Target: 0.9 | To be filed |
-| AC2.4, both runs: the harness output carries no budget counter or reads-made figure, so the criterion cannot be checked; expose and record both | To be filed |
-| AC2.1, three members: heap after GC not measured (the member image has no `jcmd`); add a way to read member heap | To be filed |
-| AC2.3, three members: target mode writes no source statuses, so `FAILED` and `RESOLVER_FAILED` are not observable; record them in target mode | To be filed |
-| AC2.6, single node: no record of the "Resolving class ... is not allowed" count for the harness server; record it | To be filed |
-| Single-node hour-6 thread spike (44 or 45 to 84, back to 44), heap 2.7 MB above the rest; explained as an inference (the sample falls about 50 s into the fresh scope, while real reads, including the slow sources, are live); kept listed so a recorded per-call trace can confirm it | To be filed |
-| AC3, AC5, AC6, AC7, AC8, AC10 not run (inputs the owner supplies); AC4 500-source rows not run | To be filed |
-| Harness: make the overlay's cluster subnet configurable (a fixed subnet overlapped an existing host network) | To be filed |
-| Harness: add the pre-pull of the digest-pinned load-balancer image to the soak README (`up` runs with `--pull never`) | To be filed |
+| Harness: clear the driver's held labels and links when the scope number changes, so the run proves AC2.5 instead of excusing it. Also keep the raw result JSON and the per-operation refusal codes. Target: 0.9 | 385, landed 2026-12-28 |
+| AC2.4, both runs: the harness output carries no budget counter or reads-made figure, so the criterion cannot be checked; expose and record both | 385, landed 2026-12-28 |
+| AC2.1, three members: heap after GC not measured (the member image has no `jcmd`); add a way to read member heap | 385, landed 2026-12-28 |
+| AC2.3, three members: target mode writes no source statuses, so `FAILED` and `RESOLVER_FAILED` are not observable; record them in target mode | 385, landed 2026-12-28 |
+| AC2.6, single node: no record of the "Resolving class ... is not allowed" count for the harness server; record it | 385, landed 2026-12-28 |
+| Single-node hour-6 thread spike (44 or 45 to 84, back to 44), heap 2.7 MB above the rest; explained as an inference (the sample falls about 50 s into the fresh scope, while real reads, including the slow sources, are live); kept listed so a recorded per-call trace can confirm it | 385, landed 2026-12-28 |
+| AC3, AC5, AC6, AC7, AC8, AC10 not run (inputs the owner supplies); AC4 500-source rows not run | 392 and 397 |
+| Harness: make the overlay's cluster subnet configurable (a fixed subnet overlapped an existing host network) | 385, landed 2026-12-28 |
+| Harness: add the pre-pull of the digest-pinned load-balancer image to the soak README (`up` runs with `--pull never`) | 385, landed 2026-12-28 |

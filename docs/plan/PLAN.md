@@ -63,7 +63,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 3a | 379, alone (landed 2026-12-28) |
 | 3a, then | 402, after 381 and before 380 |
 | 3b | 380, alone |
-| 3c | 381 (in review), 382, 383, 384 (landed 2026-12-28), 385 (in review) |
+| 3c | 381 (in review), 382, 383, 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
@@ -88,7 +88,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 - 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
 - 332-1 (P3, for 322): `MemberCardWriteProtocolTest.severalChangesWhileAWriteIsHeld…` reads the flag before the count in its last wait; read the count first.
-- 354 (P3, for 385 or later): the smoke script passes without a call and without waiting for "Started", so it does not prove a policy.
+- 354 (P3): the smoke script passes without a call and without waiting for "Started", so it does not prove a policy.
 - 354: a second security review at high effort on 2026-12-28 found that the source grant holds (a differential test, 19,656 calls over 120 random estates), with no P1; its two P2 are 402. From that date security-related reviews run at high effort (owner).
 - 354 (P3, for 358 or later): an application's own `ContextOrchestrator` bean is not told (Javadoc and a WARN at startup) that it must apply the source grant.
 - 354 (P3, 358): the published image's configuration grants `investigator` the pattern `"*"`, so a 0.8 environment starts there with no message; list it in `docs/configuration.md` with the image's other permissive settings.
@@ -96,6 +96,27 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 - 354 (P3, 358): no page says that re-identification ignores source grants.
 - 385 (P3, found while running it, for 397): the packaged server answers `/actuator/health/readiness` with 403 to a valid token, so the hostile-member script cannot watch readiness on the overlay.
 - 385 (P3, found while running it, look before 392, which would count them): the three-member overlay refused 105 calls with `OVERSIGHT_UNAVAILABLE` in the first 40 seconds although `/health` was 200 and all members had joined.
+
+##### 385 follow-ups (verified at `5a1042a4`, 2026-12-28)
+
+The first three are in `load-test/soak/README.md` and are wanted before 392.
+
+- f-0gw2 (P3): the check the README gives for a lost resolver report does not show one.
+- f-21qv (P3): the README no longer says that one call refused for another reason can leave every later refusal of a target subject unjudged.
+- f-67xe (P3): the README does not say that a limit the run never reached was not tested, or which scenario tests which limit.
+- f-h2xm (P3): no test covers the system property that tells the server where the resolver reports.
+- f-qncb (P3): `BudgetLedger` keeps one entry per subject and scope, so a long run with no `subjectPool` grows the driver heap.
+- f-c16s (NOTE): a log roll between two checks in `ServerLogCounter.poll` can leave the count `unknown` for good.
+- f-70c0 (NOTE): `LoadDriverRunTest` uses a 1.5 s sleep.
+
+##### Outside reviews of PR 335 and PR 336 (2026-12-28)
+
+The three of 336 are proposed to the owner as one small task, 403, and are not approved yet.
+
+- 336-1 (P3): a sensitive decimal is not prohibited in the form the source sent (`1200.50` redacted, a text `"1200.50"` beside it is shown), as before 379.
+- 336-2 (P3): `RawValueLeakValidator` does not check the plain form of a Java-first `BigDecimal`, as before 379.
+- 336-3 (P3): a chained key with an exponent is sealed as `1.0E+7`, not `1.0E7`; a migration line for 281, or seal the plain form.
+- 335-1 (P3) is 281's, as planned.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
@@ -158,10 +179,10 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- In review: 381, 385.
+- In review: 381.
 - 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381, before 380; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
 - A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
-- Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397.
+- Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
 - Module merge: 398 moves validation, pseudonymisation and security into core. 13 published modules become ten.
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
@@ -195,7 +216,7 @@ Waves 1 to 20 have landed (`HISTORY-INDEX.md`); 306 is still open from wave 13 (
 Open after the 0.8.0 release (the met obligations of the cut are in `archive/PLAN-2026-12-15-0.8.0-released.md`):
 
 - Not recorded, with no evidence found in the repository (2026-12-15): the step 7 reruns of `tasks/retired/321-cut-0-8-0.md` against the published 0.8.0 images, which are a clean-checkout `docker compose up` (262), the `docs/quickstart.md` walkthrough capture and `SMOKE_IMAGES=published docker/smoke/reidentification-smoke.sh`; and the step 6 checks per `docs/verifying-releases.md`. Run them or record why not.
-- The nine soak-0.8 successors are filed: 385 has eight, and "not run" is split over 392 and 397.
+- Soak-0.8 successors: 385 closed eight; "not run" is split over 392 and 397.
 
 Owner decisions that change behaviour and belong in `docs/migration-0.8.md`: the cutover is non-rolling and refuses `UNSEALED_CLUSTER_STATE` when no other verified 0.8 member is present (cached state is fetched again, pending approvals must be requested again); every serving 0.8 member fences 0.7 members by keeping key `all` = TRUE in `dataprism.oversight` (residuals: anyone on the network can delete the fence until it is re-asserted, and plain-Java embedders using `ToolAdmission.none()` are not fenced); `dataprism.limits.scope-read-budget` stays 100 but now counts source reads; the new defaults are `request-timeout` `PT10S` and `scope-total-read-budget` 50,000; `SKIPPED_OVER_LIMIT` is removed before the 0.9 freeze (Breaking in `CHANGELOG.md` when built); a missing shared link limiter refuses with `MISSING_SHARED_LINK_LIMITER`, which in 1.0 refuses links and page links on every `tcp-ip` or `kubernetes` member (264 deferred). Per-instance weakening of the link limiter is excluded. Added 2026-10-23 (owner decision (b)): a `tcp-ip` or `kubernetes` member needs `dataprism.hazelcast.trusted-network: true` and a private `member.interface` (284), and a plain-Java joining member needs the same declaration (287).
 
@@ -211,7 +232,7 @@ Follow-ups from wave 5, each belonging to the task named (Lows unless said other
 
 Follow-ups from wave 6, each belonging to the task named (Lows unless said otherwise):
 
-- 254: `SKIPPED_OVER_LIMIT` is still referenced in `load-test/` (README, `SourceStatuses.java`, `ResultAggregatorTest`, `FailureScenarioTest`, `ResponseClassifierTest`, baselines JSON), `docs/plan/perf/baseline-0.7.md` and design docs. 261 corrected the user pages (`docs/architecture.md` and `docs/migration-0.7.md` in the 13a record). `docs/migration-0.8.md` still says "eight status codes"; see 239-12.
+- 254: `SKIPPED_OVER_LIMIT` is still in the load-test baselines JSON, `docs/plan/perf/baseline-0.7.md` and design docs. `docs/migration-0.8.md` still says "eight status codes"; see 239-12.
 - 262:
   - `examples/quickstart-demo/run.sh` reads `structuredContent.entity`, but since 0.8.0 the answer holds each source under `sources.<label>.entity`, so the script exits 1 although the call is answered (seen again by the container checks of 354, 2026-12-28; its acceptance review confirms that no change of 354 caused it); no task owns it yet, 282 is the natural place, before 0.9.0;
   - `docs/reidentification.md` ends with a stale line, "Using the operator surface end to end in the Compose quickstart is not yet done." (213/261);
@@ -368,7 +389,7 @@ Open items from the external reviews, none blocking. The review text is not on G
 - 260 notes: unused imports in `MapNamesFreezeTest`; `EnumVocabularyFreezeTest` duplicates `MainSources.mainClasses()`. No automated test ties the operator surface in `codes.txt` to what the controllers return (240-3 added the lines by hand).
 - 239-8 to 239-20 (Lows, docs, PR #239 round 3): `docs/audit.md:330` `AUDIT_RETENTION_FAILED` is a fallback, a JSON listing failure is `DELETE_FAILED`, and `ANCHOR` means nothing further is deleted (239-8); `docs/configuration.md:1062` alias rule 5 also forbids a source name, adapter class name or base-url host (239-9); `docs/extending.md:256` an `IllegalArgumentException` from `description()` is `INVALID_SOURCE_DESCRIPTION` rule 4 (239-10); `docs/migration-0.8.md:10` the CHANGELOG `[Unreleased]` omits page approval, the audit-sink thread, the trusted-network rule and the paging codes (239-11); `docs/migration-0.8.md:115` and `docs/tools.md:142` say eight status codes, `SourceOutcome.Status` has seven (239-12); `docs/multiple-instances.md:140` `PUBLIC_MEMBER_INTERFACE` fires only for an address beyond the private and trusted ranges (239-14); `docs/operations.md:101` a link key equal to the cluster or name key is refused with `CLUSTER_KEY_SHARED` or `NAME_KEY_SHARED`, not `LINK_KEY_SHARED` (239-15); `docs/operations.md:122` a retired key id reaches the client as `LINK_INVALID`, `LINK_UNKNOWN_KEY` is only the audit reason (239-16); `docs/tools.md:458` the catalog input schemas lack `additionalProperties: false`, so a typo returns everything (239-17); `docs/tools.md:515` expired, filter-mismatch and catalog-change page-link refusals are uncounted (239-18); `docs/tools.md:642` `items` and `itemsTruncated` leave out deadline truncation and that refused items are dropped (239-19); `docs/tools.md:649` `LINK_ATTEMPTS_EXHAUSTED` also fires when the limiter is full, and a locked caller's valid links are refused but not counted (239-20). 239-13 is under "Untasked security follow-ups".
 - 239-21 to 239-24 (Nits): the duplicate CHANGELOG line; the incomplete `KeyResolutionException` list in `docs/extending.md:302`; "1.0" where `docs/operations.md:16` should say 0.8; the "two calls" example at `docs/tools.md:523`.
-- Not documented because they do not exist in 0.8: the proposed-0.9 codes `BATCH_*`, `BULK_*`, `INVALID_SOURCE_NAME`, `ENTITY_MODEL_NOT_AVAILABLE`. `load-test/` and the design documents still reference `SKIPPED_OVER_LIMIT`.
+- Not documented because they do not exist in 0.8: the proposed-0.9 codes `BATCH_*`, `BULK_*`, `INVALID_SOURCE_NAME`, `ENTITY_MODEL_NOT_AVAILABLE`. The design documents still reference `SKIPPED_OVER_LIMIT`.
 - Items elsewhere in this file that name 261 as owner (for example the 228 "Design-doc facts", the 249 documentation list and the plain-Java `McpSdkLogPin` note) were not itemised in PR #239's Outcome; check them against the pages before relying on them being done.
 
 ##### Wave 14a follow-ups (PRs #257 to #260 reviews, 2026-11-12)
@@ -388,7 +409,6 @@ Docs, P3. None blocked 0.8.0; whoever next edits the page takes them.
 - (a) `docs/migration-0.8.md:403`: the `SensitivePatternValidator(SensitiveDataScanner)` removal note sits under "## Added: free-text recognisers". Give it its own `## Breaking:` heading, as the `DefaultContextOrchestrator` constructor has at :264.
 - (b) The migration page omits that `DataClassification.FREE_TEXT`, a new constant in an enum released in 0.7.1, breaks integrators' exhaustive `switch` statements that have no default.
 - (c) Note: CHANGELOG puts the `ClusterSecurityStatus` change under Breaking, while the migration page heads it "Changed". Make them agree.
-- (d) The load-test `SourceStatuses.java` and its tests still list `SKIPPED_OVER_LIMIT`, which product code has removed.
 - (e) `docs/multiple-instances.md` "Shared state" says raw subject ids (a 312 docs bug).
 
 ##### 263 Part A follow-ups (PR #243 review, 2026-11-11)
@@ -568,10 +588,6 @@ Open, none with a brief yet:
 - f-0ff9 (NOTE): the US-ASCII refusal says the body is "written as UTF-8" also when the first recorded value names another charset.
 - f-enhp (NOTE): `file:///%2Fhost` is still shown.
 - 305-1 (P3, external review of PR #305): the form check ignores the HTTP method, so a GET source with a form `Content-Type` header is refused and the message's remedy is wrong for it (`DeclaredSourcesRegistrar.java:433`).
-
-##### 329 follow-ups (merge `f13b1168`, 2026-12-22)
-
-- f-643c is moot, since 331 refuses those names. f-d2n9 is closed by 332.
 
 ##### 331 follow-ups (merge `db21faf3`, 2026-12-23)
 
@@ -788,7 +804,6 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 - S4 (0.8, before the 0.9 freeze): add the freeze tests of register section 15 that need no decision: code extraction and frozen lists (run E1c as well as E1), golden `tools/list`, map names, operator endpoints, SPI signature snapshot. Its frozen list must classify the five enums whose exits were not traced.
 - S6 (0.9; per-source authorisation is enforced since 354): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is still open, has no task, and must happen before the 0.9.0 freeze.
 - The offline audit verifier loads the whole log into memory (`AuditChainVerifier.java:386-417`), so it cannot check about 2 GB or more. No brief yet.
-- No task briefs the 5,000-item scale run (`design/batch-and-bulk-follow.md` section 8, item 28). It belongs to the roadmap's load and soak item.
 
 
 ### 0.7.0 follow-ups found in review
@@ -822,7 +837,7 @@ Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-f
 **Risk, unscheduled (2026-10-07):** Spring Boot 4.1 supports Jackson 2 but has
 deprecated it for removal since 4.0.0.
 
-- 0.8.x byte-cap task (decided OD-291-2 (b), `DECISIONS.md:158`, archive:187): still to be filed. It depends on 291 (landed). On landing, add the byte cap to the docs' memory clause; the clause stays, since neither cap is a memory limit.
+- Byte cap (OD-291-2 (b), `DECISIONS.md:158`): briefed as 383. On landing, add the byte cap to the docs' memory clause; the clause stays, since neither cap is a memory limit.
 - Jackson 3 port (scrubbing module, mcp-json-jackson3, flip the enforcer ban) before a Boot release removes Jackson 2 support. D-139-A keeps 0.5.0 on Jackson 2.
 
 The "Found" lists from v0.3.0 wave 1 and tasks 81, 84, 82, 77 and 69 (2026-09-22 and 2026-09-23) moved verbatim to `archive/PLAN-2026-11-12-wave-14a.md` (block 1). Read them before touching the files they name.

@@ -4,8 +4,10 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -22,12 +24,22 @@ final class ResultWriter {
     private ResultWriter() { }
 
     static Path write(Path resultsDir, Scenario scenario, Instant startedAt, String commit, boolean dirty,
-                      LoadDriver.Run run, String memberBuild) throws IOException {
+                      LoadDriver.Run run, String memberBuild, Integer resolvingClass) throws IOException {
         Files.createDirectories(resultsDir);
-        Path file = resultsDir.resolve(scenario.name() + "-" + STAMP.format(startedAt) + ".json");
+
         JsonMapper mapper = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
-        Files.writeString(file, mapper.writeValueAsString(document(scenario, startedAt, commit, dirty, run, memberBuild)) + "\n");
-        return file;
+        String body = mapper.writeValueAsString(
+                document(scenario, startedAt, commit, dirty, run, memberBuild, resolvingClass)) + "\n";
+        String name = scenario.name() + "-" + STAMP.format(startedAt);
+        // CREATE_NEW: a result is evidence of one run, so another of the same second takes a numbered name.
+        for (int attempt = 1; ; attempt++) {
+            Path file = resultsDir.resolve(name + (attempt == 1 ? "" : "-" + attempt) + ".json");
+            try {
+                return Files.writeString(file, body, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            } catch (FileAlreadyExistsException taken) {
+                // The next number.
+            }
+        }
     }
 
     static Map<String, Object> document(Scenario scenario, Instant startedAt, String commit, boolean dirty,
@@ -42,6 +54,11 @@ final class ResultWriter {
      */
     static Map<String, Object> document(Scenario scenario, Instant startedAt, String commit, boolean dirty,
                                         LoadDriver.Run run, String memberBuild) {
+        return document(scenario, startedAt, commit, dirty, run, memberBuild, null);
+    }
+
+    static Map<String, Object> document(Scenario scenario, Instant startedAt, String commit, boolean dirty,
+                                        LoadDriver.Run run, String memberBuild, Integer resolvingClass) {
         ResultAggregator.Summary s = run.summary();
         long causes = s.failureCauses().values().stream().mapToLong(Long::longValue).sum();
         if (causes != s.transportFailures()) {
@@ -93,13 +110,18 @@ final class ResultWriter {
         if (run.serverExitCode() != null) {
             server.put("exitCode", run.serverExitCode());
         }
+        if (!target) {
+            // A target's members are not the driver's to read; soak/common.sh counts theirs.
+            server.put("resolvingClassRefusals", resolvingClass == null ? "unknown" : resolvingClass);
+        }
         doc.put("server", server);
         doc.put("throughputPerSecond", s.throughputPerSecond());
         doc.put("refusalCodes", s.refusalCodes());
-        if (!target) {
-            doc.put("sourceStatusTotals", s.totalStatus());
-            doc.put("sourcesNotAnswered", s.sourcesNotAnswered());
-            doc.put("perSourceStatus", s.perSourceStatus());
+        doc.put("sourceStatusTotals", s.totalStatus());
+        doc.put("sourcesNotAnswered", s.sourcesNotAnswered());
+        doc.put("perSourceStatus", s.perSourceStatus());
+        if (run.budget() != null) {
+            doc.put("budget", run.budget());
         }
         if (!s.perOperation().isEmpty()) {
             doc.put("perOperation", s.perOperation());

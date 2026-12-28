@@ -58,13 +58,35 @@ final class MixedCalls {
     static final class State {
         private static final int MAX_HELD = 50;
         private List<String> labels = List.of();
-        private List<String> links = List.of();
-        private List<String> translatedLinks = List.of();
+        private List<Held> links = List.of();
+        private List<Held> translatedLinks = List.of();
         private String pageNext;
+        private int scope = 1;
+
+        int scope() {
+            return scope;
+        }
+
+        /** Labels, links and the page link are good only in the scope that offered them. */
+        void enterScope(int number) {
+            if (number != scope) {
+                scope = number;
+                labels = List.of();
+                links = List.of();
+                translatedLinks = List.of();
+                pageNext = null;
+            }
+        }
     }
 
-    /** The call to make: the operation that is actually sent (after any substitution) and its request. */
-    record Planned(Op op, McpSchema.CallToolRequest request) {
+    /** A link and the subject whose context offered it, which is the one a follow of it is charged to. */
+    private record Held(String link, String subject) { }
+
+    /**
+     * The call to make: the operation that is actually sent (after any substitution) and its request, the subject
+     * whose read budget it draws on, and the sources it reads ({@link BudgetLedger#FULL} for all, 0 for none).
+     */
+    record Planned(Op op, McpSchema.CallToolRequest request, String subject, int reads) {
         String tool() {
             return op.tool();
         }
@@ -106,10 +128,13 @@ final class MixedCalls {
         }
         Map<String, Object> arguments = new LinkedHashMap<>();
         String tool = op.tool();
+        String budgetSubject = subject;
+        int reads = 0;
         switch (op) {
             case ENTITY_CONTEXT -> {
                 arguments.put("entityType", entityType);
                 arguments.put("subjectId", subject);
+                reads = BudgetLedger.FULL;
             }
             case TARGETED_ENTITY_CONTEXT -> {
                 arguments.put("entityType", entityType);
@@ -119,6 +144,7 @@ final class MixedCalls {
                     chosen.add(state.labels.get((int) ((index + k) % state.labels.size())));
                 }
                 arguments.put("targetSources", chosen);
+                reads = chosen.size();
             }
             case LIST_SOURCES -> {
                 if (state.pageNext != null) {
@@ -127,21 +153,27 @@ final class MixedCalls {
             }
             case DESCRIBE_SOURCE -> arguments.put("source", state.labels.get((int) (index % state.labels.size())));
             case FOLLOW -> {
-                List<String> held = new ArrayList<>(state.links);
+                List<Held> held = new ArrayList<>(state.links);
                 // A link is followed once: a valid link used again is not what an agent does.
-                arguments.put("link", held.remove(held.size() - 1));
+                Held link = held.remove(held.size() - 1);
+                arguments.put("link", link.link());
+                budgetSubject = link.subject();
+                reads = 1;
                 state.links = held;
             }
             case FOLLOW_TRANSLATED -> {
-                List<String> held = new ArrayList<>(state.translatedLinks);
-                arguments.put("link", held.remove(held.size() - 1));
+                List<Held> held = new ArrayList<>(state.translatedLinks);
+                Held link = held.remove(held.size() - 1);
+                arguments.put("link", link.link());
+                budgetSubject = link.subject();
+                reads = 1;
                 state.translatedLinks = held;
             }
             // Not consumed: the held link is still a valid one to follow later.
             case INVALID_LINK -> arguments.put("link", tamper(
-                    state.links.isEmpty() ? state.translatedLinks.get(0) : state.links.get(0)));
+                    (state.links.isEmpty() ? state.translatedLinks.get(0) : state.links.get(0)).link()));
         }
-        return new Planned(op, new McpSchema.CallToolRequest(tool, arguments));
+        return new Planned(op, new McpSchema.CallToolRequest(tool, arguments), budgetSubject, reads);
     }
 
     /**
@@ -186,11 +218,11 @@ final class MixedCalls {
                 if (body == null) {
                     return;
                 }
-                List<String> links = new ArrayList<>();
-                List<String> translated = new ArrayList<>();
-                collectLinks(body.path("_links"), links, translated);
-                body.path("sources").properties()
-                        .forEach(source -> collectLinks(source.getValue().path("_links"), links, translated));
+                List<Held> links = new ArrayList<>();
+                List<Held> translated = new ArrayList<>();
+                collectLinks(body.path("_links"), planned.subject(), links, translated);
+                body.path("sources").properties().forEach(source ->
+                        collectLinks(source.getValue().path("_links"), planned.subject(), links, translated));
                 if (!links.isEmpty()) {
                     state.links = List.copyOf(links);
                 }
@@ -202,12 +234,12 @@ final class MixedCalls {
         }
     }
 
-    private static void collectLinks(JsonNode array, List<String> direct, List<String> translated) {
+    private static void collectLinks(JsonNode array, String subject, List<Held> direct, List<Held> translated) {
         array.forEach(node -> {
             String link = node.path("link").asString("");
-            List<String> into = node.path("toNamespace").asString("").isEmpty() ? direct : translated;
+            List<Held> into = node.path("toNamespace").asString("").isEmpty() ? direct : translated;
             if (!link.isEmpty() && into.size() < State.MAX_HELD) {
-                into.add(link);
+                into.add(new Held(link, subject));
             }
         });
     }
