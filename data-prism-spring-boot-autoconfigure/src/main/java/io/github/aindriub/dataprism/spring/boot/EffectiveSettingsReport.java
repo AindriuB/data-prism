@@ -5,8 +5,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.beans.factory.config.InstantiationAwareBeanPostProcessor;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBindHandlerAdvisor;
+import org.springframework.boot.context.properties.bind.AbstractBindHandler;
+import org.springframework.boot.context.properties.bind.BindContext;
+import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ApplicationListener;
@@ -130,8 +135,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
      * Fills the values that come from Spring's properties into the bound {@link DataPrismProperties}, before its
      * {@code @PostConstruct} validation runs: after binding, before initialisation.
      */
-    static final class Derivation
-            implements InstantiationAwareBeanPostProcessor, PriorityOrdered, BeanClassLoaderAware {
+    static final class Derivation implements InstantiationAwareBeanPostProcessor, PriorityOrdered,
+            BeanClassLoaderAware, ConfigurationPropertiesBindHandlerAdvisor {
         private static final String METER_REGISTRY = "io.micrometer.core.instrument.MeterRegistry";
         private final Environment environment;
         private ClassLoader classLoader;
@@ -150,14 +155,28 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
             return Ordered.LOWEST_PRECEDENCE - 10;
         }
 
-        // Before the object exists, so before binding: binding refuses an empty value from some sources with
-        // no code, and silently keeps the default for one from an environment variable or system property.
+        // Before binding, which refuses an empty value from some sources with no code and silently keeps the
+        // default for one from an environment variable. Not before instantiation: the message is lost there.
         @Override
-        public Object postProcessBeforeInstantiation(Class<?> beanClass, String beanName) throws BeansException {
-            if (DataPrismProperties.class.isAssignableFrom(beanClass)) {
+        public boolean postProcessAfterInstantiation(Object bean, String beanName) throws BeansException {
+            if (bean instanceof DataPrismProperties) {
                 EmptySettings.refuse(environment);
             }
-            return null;
+            return true;
+        }
+
+        @Override
+        public BindHandler apply(BindHandler handler) {
+            return new AbstractBindHandler(handler) {
+                @Override
+                public Object onSuccess(ConfigurationPropertyName name, Bindable<?> target, BindContext context,
+                        Object result) {
+                    Object bound = super.onSuccess(name, target, context, result);
+                    // An empty section keeps the object it already has, as if absent.
+                    return target.getValue() != null && EmptySettings.emptyObjectSection(environment, name)
+                            ? target.getValue().get() : bound;
+                }
+            };
         }
 
         @Override

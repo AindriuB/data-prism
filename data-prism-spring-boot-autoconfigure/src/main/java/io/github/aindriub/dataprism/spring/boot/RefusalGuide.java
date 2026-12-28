@@ -1004,10 +1004,11 @@ final class RefusalGuide {
         jsonKey(hints, "UNSUPPORTED_CONFIG_YAML",
                 "the alias, anchor or tag in the file: write the value out",
                 "timeout: PT2S");
-        jsonKey(hints, "INVALID_CONFIG_SHAPE",
-                "the block that the refusal names: tls, description and namespace-types are mappings, "
-                    + "entity-types and input-keys are lists",
-                "description: {entity-types: [Customer], alias-description: Reference entries}");
+        hints.put("INVALID_CONFIG_SHAPE", new Hint(
+                "configuration key that the refusal names. In a json-sources file, tls, description and "
+                    + "namespace-types are mappings, entity-types and input-keys are lists. A dataprism section "
+                    + "that is set but empty above other settings: remove it, or write them under it",
+                "description: {entity-types: [Customer], alias-description: Reference entries}"));
         jsonKey(hints, "NULL_LIKE_CONFIG_SCALAR", "the value that the refusal names", "model-version: \"1\"");
         sourceCode(hints, "LEADING_ZERO_CONFIG_NUMBER",
                 "a number in a vocabulary or privacy profile YAML your application loads",

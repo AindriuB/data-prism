@@ -1041,6 +1041,18 @@ because any value refuses too.
 | `dataprism.hazelcast.identity-cache-ttl` | [`INVALID_HAZELCAST_TTL`](#invalid_hazelcast_ttl) |
 | `dataprism.transport.mode` | [`INVALID_TRANSPORT`](#invalid_transport) |
 
+#### Empty sections
+
+A section under `dataprism`, or `dataprism` itself, that is set but empty
+hides every setting below it, such as `dataprism.oversight:` with its lines
+commented out while an environment variable sets the rate limit. Where any
+property source sets a value below such a section, startup refuses with
+[`INVALID_CONFIG_SHAPE`](#invalid_config_shape): remove the section, or write
+the settings under it. With nothing below it, an empty section is read as
+absent; an empty entry of a map, such as a source with no settings, is still
+checked as that entry. A list of plain values is a setting, not a section: an
+empty one replaces the list of a source with lower precedence.
+
 ### Scope lifetime
 
 `dataprism.privacy.scope-lifetime` defaults to `PT8H`, one working session. It
@@ -1670,7 +1682,7 @@ value at a position declared as anything but that record.
 | <a id="non_string_config_scalar"></a>`NON_STRING_CONFIG_SCALAR` | A number, boolean, empty value or collection where text is expected | json-sources key the value that the refusal names: quote it | `model-version: "1"` |
 | <a id="invalid_config_boolean"></a>`INVALID_CONFIG_BOOLEAN` | Not exactly `true` or `false` | json-sources key the value that the refusal names | `identifier: true` |
 | <a id="unsupported_config_yaml"></a>`UNSUPPORTED_CONFIG_YAML` | Only plain YAML is accepted | json-sources key the alias, anchor or tag in the file: write the value out | `timeout: PT2S` |
-| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else | json-sources key the block that the refusal names: tls, description and namespace-types are mappings, entity-types and input-keys are lists | `description: {entity-types: [Customer], alias-description: Reference entries}` |
+| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section is empty above a setting](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings: remove it, or write them under it | `description: {entity-types: [Customer], alias-description: Reference entries}` |
 | <a id="null_like_config_scalar"></a>`NULL_LIKE_CONFIG_SCALAR` | The text `~`, `null`, `Null` or `NULL` | json-sources key the value that the refusal names | `model-version: "1"` |
 | <a id="leading_zero_config_number"></a>`LEADING_ZERO_CONFIG_NUMBER` | A number written with a leading zero; no `json-sources:` file raises it | source code a number in a vocabulary or privacy profile YAML your application loads | `version: 1` |
 
