@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 353: the example application, starter examples, server image and load test name their role sources
+Brief and Outcome: `docs/plan/tasks/retired/353-role-sources-in-examples-and-harness.md`; verified at `c7e0627f`. Every configuration here with a tool role now grants a source: the three starter examples name their one source, and the server image grants `"*"` with a comment that a real deployment names its sources. Nothing refuses a role without a pattern yet; 354 turns that on.
+**Cost:** One fix round, for a comment and three indents. The image cannot name its sources, because a full source name that is not registered refuses startup for anyone who mounts other adapters. `compose.soak.yaml` needs no grant of its own, since it overrides `roles` entries only.
+
+## 2026-12-28 — 351: the mcp, orchestration and connector tests carry a source grant
+Brief and Outcome: `docs/plan/tasks/retired/351-grants-in-mcp-orchestration-tests.md`; verified at `d59ac171`. The fixtures of the three modules use the constructors with a source grant, so 354 can remove the old ones without touching them. Test sources only, and nothing refuses a role without a pattern yet.
+**Cost:** No fix round. The implementer could not edit its scratch copy (the owns guard refuses in a copy with an empty `.git`), so make such a copy without `.git`. Four tests of the old constructors in core and security stay for 354.
+
 ## 2026-12-28 — 355: the recorder refuses an audit entry over 4 MB
 Brief and Outcome: `docs/plan/tasks/retired/355-cap-the-entry-in-the-recorder.md`; landed as merge `dabc9860`, verified at `5de1fb98`. `AuditRecorder` counts the line before the sink sees it and refuses one over its cap with `AuditEntryTooLargeException`, writing nothing and using no sequence number. Nothing records a smaller entry until 356, the cap is not a setting until 357, and 359 documents it.
 **Cost:** No fix round. The check cannot live in a sink, because a sink that throws poisons `SegmentedFileAuditSink` and stops all auditing. `audit` may not use `audit.format`, so `AuditEntrySize` counts the bytes itself and a test compares it with the serialiser; do not replace it with a call to the format.

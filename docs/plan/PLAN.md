@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 352, 353, 355 (landed 2026-12-28), 372 |
+| 2 | 351, 353, 355 (landed 2026-12-28); 352, 372 |
 | 3 | 354, alone |
 | 3a | 379, alone |
 | 3b | 380, alone |
@@ -84,6 +84,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
 
+- 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
