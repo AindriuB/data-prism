@@ -886,8 +886,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
         Set<String> prohibited = new LinkedHashSet<>();
         // The chained key and every key the resolver returned are raw values a target record must not echo.
-        prohibited.add(target.key());
-        prohibited.addAll(keys);
+        SourceValues.addForms(target.key(), prohibited);
+        keys.forEach(key -> SourceValues.addForms(key, prohibited));
         Set<String> emitted = new LinkedHashSet<>();
         Set<String> declared = new LinkedHashSet<>();
         List<FollowItem> items = new ArrayList<>();

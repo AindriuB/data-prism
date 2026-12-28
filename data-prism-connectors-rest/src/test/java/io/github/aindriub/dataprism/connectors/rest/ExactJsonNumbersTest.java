@@ -9,6 +9,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.github.aindriub.dataprism.annotations.DataClassification;
 import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
+import io.github.aindriub.dataprism.annotations.NonSensitive;
 import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.annotations.SensitiveData;
@@ -38,7 +39,11 @@ import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import io.github.aindriub.dataprism.core.spi.KeyNamespace;
+import io.github.aindriub.dataprism.core.spi.KeyResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
+import io.github.aindriub.dataprism.core.spi.ResolutionContext;
+import io.github.aindriub.dataprism.core.spi.SourceDescription;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
@@ -107,6 +112,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -153,6 +159,10 @@ class ExactJsonNumbersTest {
     }
 
     private record Reading(String id, double amount) {
+    }
+
+    @LlmExposedModel
+    private record Hub(@InternalIdentifier String hub, @NonSensitive(reason = "reviewed") double shown) {
     }
 
     @LlmExposedModel
@@ -388,6 +398,41 @@ class ExactJsonNumbersTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1200.50 | \"1200.5\"",
+            "1200.00 | \"1200.0\"",
+            "0.50 | \"0.5\"",
+            "10000000.0 | \"1.0E7\"",
+            "123456.123456789012 | 123456.12345678901",
+    })
+    void followingAChainedNumberRefusesATargetThatShowsItAsAnotherText(String key, String shown) {
+        assertRefusedAtShown(() -> follow(key, shown));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"123456.123456789012, 123456.123456789012", "1200.00, 1200.0"})
+    void followingAChainedNumberRefusesAJavaFirstTargetThatShowsItAsADouble(String key, double shown) {
+        assertRefusedAtShown(() -> follow(key, "0", javaFirstHub(new Hub("H-1", shown))));
+    }
+
+    @Test
+    void followingAResolvedKeyRefusesATargetThatShowsItAsAnotherText() {
+        KeyResolver toDepot = new KeyResolver() {
+            @Override public String name() { return "to-depot"; }
+            @Override public KeyNamespace from() { return new KeyNamespace("parcel-ref"); }
+            @Override public KeyNamespace to() { return new KeyNamespace("depot-ref"); }
+            @Override public Resolution resolve(String key, ResolutionContext context, int maxResults) {
+                return new Resolution(List.of("77.50"), false);
+            }
+        };
+
+        // The resolver's invoker reads the system clock, so the follow's deadline has to come from it too.
+        assertRefusedAtShown(() -> follow("7", "\"77.5\"", new KeyResolvers(List.of(toDepot)), "[depot-ref]",
+                Clock.systemUTC()));
+        assertThat(requested).contains("/hub-service/77.50");
+    }
+
     @Test
     void aSensitiveTextRefusesNoIntegerOfTheSameValue() {
         List<ConfiguredJsonSource> sources = List.of(source("source-a", AMOUNT, "shown: {" + SHOWN + "}"));
@@ -460,11 +505,21 @@ class ExactJsonNumbersTest {
     @Test
     void aConverterOfAnotherKindFailsItsSourceOnADouble() {
         RestClient adopter = RestClient.builder()
-                .configureMessageConverters(builder -> builder.registerDefaults().addCustomConverter(new Other()))
+                .configureMessageConverters(builder -> builder.registerDefaults().addCustomConverter(new Other(body -> body)))
                 .build();
 
         assertThat(read(adopter, "{\"id\":\"CUST-1\"}").get("id").asString()).isEqualTo("CUST-1");
         assertRefusedAsInexact(adopter, "{\"id\":\"CUST-1\",\"amount\":1234567890123456.78}");
+    }
+
+    @Test
+    void aFloatInTheBodyFailsItsSource() {
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(builder -> builder.registerDefaults()
+                        .addCustomConverter(new Other(body -> body.put("amount", 1.5f))))
+                .build();
+
+        assertRefusedAsInexact(adopter, "{\"id\":\"CUST-1\"}");
     }
 
     private static RestClient converters(Consumer<JacksonJsonHttpMessageConverter> configure) {
@@ -525,8 +580,11 @@ class ExactJsonNumbersTest {
 
     private static final class Other extends AbstractHttpMessageConverter<ObjectNode> {
 
-        private Other() {
+        private final UnaryOperator<ObjectNode> then;
+
+        private Other(UnaryOperator<ObjectNode> then) {
             super(MediaType.APPLICATION_JSON);
+            this.then = then;
         }
 
         @Override
@@ -537,7 +595,7 @@ class ExactJsonNumbersTest {
         @Override
         protected ObjectNode readInternal(Class<? extends ObjectNode> type, HttpInputMessage message)
                 throws IOException {
-            return (ObjectNode) JsonMapper.shared().readTree(message.getBody().readAllBytes());
+            return then.apply((ObjectNode) JsonMapper.shared().readTree(message.getBody().readAllBytes()));
         }
 
         @Override
@@ -562,11 +620,38 @@ class ExactJsonNumbersTest {
         };
     }
 
-    private void follow(String key, String shown) {
-        List<ConfiguredJsonSource> sources = linked();
+    private static void assertRefusedAtShown(org.assertj.core.api.ThrowableAssert.ThrowingCallable follow) {
+        assertThatThrownBy(follow).isInstanceOfSatisfying(PrivacyRefusedException.class,
+                e -> assertThat(e.getMessage()).contains("RAW_SOURCE_VALUE", "$.shown"));
+    }
+
+    private static DataSourceAdapter<Hub> javaFirstHub(Hub record) {
+        DataSourceAdapter<Hub> read = javaFirst("hub-service", record);
+        return new DataSourceAdapter<>() {
+            @Override public String sourceName() { return read.sourceName(); }
+            @Override public Class<Hub> responseType() { return Hub.class; }
+            @Override public Hub fetch(DataRequest request) { return read.fetch(request); }
+            @Override public SourceDescription description() {
+                return new SourceDescription(Set.of("CUSTOMER"), null, null,
+                        List.of(new KeyNamespace("parcel-ref")), null, null);
+            }
+        };
+    }
+
+    /** With a Java-first target, the configured hub source is left out and {@code shown} is not used. */
+    private void follow(String key, String shown, DataSourceAdapter<?>... javaFirstTarget) {
+        follow(key, shown, new KeyResolvers(List.of()), "[depot-ref, parcel-ref]", CLOCK, javaFirstTarget);
+    }
+
+    private void follow(String key, String shown, KeyResolvers resolvers, String inputKeys, Clock clock,
+                        DataSourceAdapter<?>... javaFirstTarget) {
+        List<ConfiguredJsonSource> sources = linked(inputKeys).stream()
+                .filter(s -> javaFirstTarget.length == 0 || !s.transport().name().equals("hub-service"))
+                .toList();
         bodies.put("parcel-service", "{\"parcel\":" + key + "}");
         bodies.put("hub-service", "{\"hub\":\"H-1\",\"shown\":" + shown + "}");
-        DefaultContextOrchestrator orchestrator = orchestrator(sources, RestClient.create(), linking(), List.of());
+        DefaultContextOrchestrator orchestrator = orchestrator(sources, RestClient.create(), linking(resolvers, clock),
+                List.of(javaFirstTarget));
         ContextResponse response = orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"), context(),
                 caller());
         String link = response.sources().values().stream().flatMap(s -> s.links().stream()).findFirst()
@@ -574,7 +659,7 @@ class ExactJsonNumbersTest {
         orchestrator.follow(FollowRequest.of(link), context(), caller());
     }
 
-    private List<ConfiguredJsonSource> linked() {
+    private List<ConfiguredJsonSource> linked(String inputKeys) {
         return sources("""
                 parcel-service:
                   base-url: %1$s
@@ -592,14 +677,11 @@ class ExactJsonNumbersTest {
                   subject-json-path: hub
                   description:
                     entity-types: [CUSTOMER]
-                    input-keys: [depot-ref, parcel-ref]
-                    namespace-types:
-                      parcel-ref: CUSTOMER
-                      depot-ref: CUSTOMER
+                    input-keys: %3$s
                   fields:
                     hub: {identifier: true}
                     shown: {%2$s}
-                """.formatted(baseUrl(), SHOWN));
+                """.formatted(baseUrl(), SHOWN, inputKeys));
     }
 
     @Test
@@ -775,17 +857,20 @@ class ExactJsonNumbersTest {
     }
 
     private static OrchestrationOptions linking() {
+        return linking(new KeyResolvers(List.of()), CLOCK);
+    }
+
+    private static OrchestrationOptions linking(KeyResolvers resolvers, Clock clock) {
         LinkKeys keys = new LinkKeys(id -> (id.equals("link-key")
                 ? "link-key-material-0123456789abcdef0123456789"
                 : "pseudo-key-material-0123456789abcdef012345").getBytes(StandardCharsets.UTF_8),
                 "link-key", "pseudo-key");
         LinkCodec codec = new LinkCodec(new LinkSettings("link-key", Optional.of(Duration.ofMinutes(30)), 1024,
-                true, Duration.ofSeconds(5)), keys, CLOCK);
-        KeyResolvers resolvers = new KeyResolvers(List.of());
+                true, Duration.ofSeconds(5)), keys, clock);
         return OrchestrationOptions.defaults()
-                .withLinks(new OrchestrationOptions.LinkIssuing(codec, 50, resolvers, Map.of(), CLOCK))
+                .withLinks(new OrchestrationOptions.LinkIssuing(codec, 50, resolvers, Map.of(), clock))
                 .withFollow(OrchestrationOptions.FollowSettings.of(
-                        new LinkAttemptGate(codec, new InMemoryLinkAttemptLimiter(3, Duration.ofMinutes(10), CLOCK)),
+                        new LinkAttemptGate(codec, new InMemoryLinkAttemptLimiter(3, Duration.ofMinutes(10), clock)),
                         keys, resolvers, new ResolverInvoker(PrivacyMetrics.none())));
     }
 

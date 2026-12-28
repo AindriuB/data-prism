@@ -1,13 +1,16 @@
 package io.github.aindriub.dataprism.core.engine;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.DecimalNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Extracts the raw values a response must not contain.
@@ -29,6 +32,13 @@ import java.util.Set;
 public final class SourceValues {
 
     static final int MAX_DEPTH = 16;
+
+    /** A number written with a point or an exponent. */
+    private static final Pattern DECIMAL_TEXT =
+            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
+
+    /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
+    private static final int MAX_NUMBER_TEXT = 1_100;
 
     private SourceValues() {
     }
@@ -145,6 +155,22 @@ public final class SourceValues {
             return;
         }
         node.forEach(child -> addScalars(child, out));
+    }
+
+    /**
+     * Adds a raw value that is held as a text, such as a chained key, which is sealed as the source sent it.
+     * One written as a decimal number is also held in every form of that number, as {@link #addValue} holds it.
+     */
+    public static void addForms(String raw, Set<String> out) {
+        out.add(raw);
+        if (raw.length() > MAX_NUMBER_TEXT || !DECIMAL_TEXT.matcher(raw).matches()) {
+            return;
+        }
+        try {
+            addValue(DecimalNode.valueOf(new BigDecimal(raw)), out);
+        } catch (NumberFormatException e) {
+            // An exponent too large to hold: the text as sent is all there is.
+        }
     }
 
     /**

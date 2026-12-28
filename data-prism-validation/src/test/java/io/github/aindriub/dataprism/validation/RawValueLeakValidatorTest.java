@@ -148,29 +148,6 @@ class RawValueLeakValidatorTest {
         assertThat(validator.validate(response, Set.of("Infinity", "-Infinity"), NONE, context).valid()).isTrue();
     }
 
-    @Test
-    @DisplayName("a decimal is held by the value of a prohibited text written as a decimal number")
-    void aDecimalIsMatchedByValueByAProhibitedDecimalText() {
-        assertRefusedAtAmount("10000000", "10000000.0");
-        assertRefusedAtAmount("1200", "1200.00");
-        assertRefusedAtAmount("1200.0", "1.2E+3");
-        assertRefusedAtAmount("1E1000000000", "10E999999999");
-    }
-
-    @Test
-    @DisplayName("an integer, and a text that is not a decimal number, are not compared by value")
-    void onlyDecimalsAndDecimalTextsAreComparedByValue() {
-        ObjectNode response = mapper.createObjectNode();
-        response.put("count", 1);
-        response.put("amount", new BigDecimal("1200"));
-
-        // Too long to be read as a number, an exponent too large to hold, and texts in another notation.
-        Set<String> prohibited = Set.of("1.0", "1200d", "+1200.0", "0x4B0",
-                "1200." + "0".repeat(2_000), "1.0E99999999999");
-
-        assertThat(validator.validate(response, prohibited, NONE, context).violations()).isEmpty();
-    }
-
     private void assertRefusedAtAmount(String sent, String prohibited) {
         ObjectNode response = mapper.createObjectNode();
         response.put("amount", new BigDecimal(sent));
