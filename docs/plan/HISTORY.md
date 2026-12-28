@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 385: the soak harness measures what the 0.8 run could not
+Brief and Outcome: `docs/plan/tasks/retired/385-make-the-soak-harness-measure.md`; verified at `5a1042a4`. A soak result now says whether the read budgets held, which calls were refused and why, what the sources returned and what was in flight at each sample, and a script reads the members' heap. No soak has been run again, and each shipped scenario tests only some of the limits.
+**Cost:** Three fix rounds. All three patched estimates of what the server charges for a resolver call; measuring the call in the harness ended it. When a check needs a third patch to an estimate, look for a way to observe the fact.
+
 ## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent
 Brief and Outcome: `docs/plan/tasks/retired/379-read-json-numbers-exactly.md`; verified at `5414cc77`. A configured JSON source is read with every number exact, and one plain form per number is what gets compared, tokenised, hashed, matched as an id and charged to the read budget. Some tokens change and some responses are newly refused, and no release carries this yet.
 **Cost:** Three fix rounds. Both P1s and the budget gap were one fault: the text of a source number was also a key somewhere else (the prohibited set of a follow, the subject of the read budget), so a change of that text has to be followed to every place that compares or counts by it. Ask for that list in the brief of the next change to how a value is read. On Spring 7.0.x, `configureMessageConverters` on a client with default converters drops them all unless `registerDefaults` is called.

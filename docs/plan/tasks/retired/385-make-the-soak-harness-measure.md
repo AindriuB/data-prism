@@ -63,3 +63,39 @@ Decided, chosen by the coordinator at the owner's request, 2026-12-27; the owner
 - The batch, bulk and paging scenarios: 388.
 - A tamper-flood tool and a skewed clock: 397.
 - The other script and harness Lows of PR 243 and PR 254 in `PLAN.md`.
+
+## Outcome
+
+Landed 2026-12-28, verified at `5a1042a4faa87991bb1d8f49ff1819dd9459bf43`. A result now has refusal codes for each operation, a `budget` block, the source statuses of a target run, the count of class-resolution refusals of the harness server, and, in each interval row, the operations in flight and the live scope. A worker drops its labels, links and page link when the scope changes. `soak/heap-after-gc.sh` prints each member's heap after collection, and `DATAPRISM_CLUSTER_SUBNET_PREFIX` moves the cluster subnet of the multi-instance Compose files. This closes eight of the nine successor rows of `docs/plan/perf/soak-0.8.md`; the runs that were not made are 392 and 397. No soak has been run again.
+
+The budget is judged by behaviour. The harness resolver tells the synthetic sources of each call it gets, so the resolver charge is measured and not estimated (`budget.resolverCalls`). A target whose mix has a follow gets no verdict, and `budget.notJudged` says why.
+
+Checks: 225 harness tests at the head, 0 failed, 0 skipped, and `sources-8` run there with a complete budget block. No whole verify was run, because the branch leaves the reactor's modules alone. A tester ran the three-member overlay, the heap script and AC8 at `b2838eab`, and nothing they rest on changed after it: every member logged `Members {size:3`, 480 of 480 calls were made, nothing was accused, and the heap script exited 0 with 43 to 45 MiB as the most after a collection. With the subnet variable unset, the base file's `docker compose config` is identical to `main`'s and the overlay's differs only in the `JAVA_TOOL_OPTIONS` lines; with another prefix neither holds a 172.28.57 address. Four code reviews, three fix rounds, the last review clean. Acceptance was approved.
+
+A real `soak-single-node` run with the scope total lowered to 6,000 for 150 s made 5,973 reads and 27 resolver calls in the scope and 371 refusals, one not judged, and no subject was refused early or late.
+
+Mutations in scratch copies, each over all 225 tests or over the named class:
+
+| Mutation | Failing test |
+|---|---|
+| `ledger.started(1, ...)` | `HarnessBudgetWiringTest.readsAfterARotationCountInTheNewScope` |
+| targeted and translated calls count no reads, and a follow is not charged to the link subject | `MixedCallsTest.eachCallSaysWhatItReadsAndAFollowDrawsOnTheSubjectOfItsLink` |
+| `ledger::served`, `read.accept`, `ledger.started` or the observer wiring removed (at `b2838eab`) | `HarnessBudgetWiringTest` |
+
+`BudgetLedgerFuzzTest` is seeded, runs 1,500 times for each mix (also run once at 15,000), never accuses a correct server, and reports a server with no subject limit, no scope total or an uncharged resolver.
+
+Limits of the budget verdict:
+
+- Each of the three server defects is seen by at least one shipped scenario and not by every one. No subject limit: `failure-read-budget` and the three-member run, not `soak-single-node`. No scope total: `soak-single-node`, not the three-member run. Resolver not charged: `soak-single-node` only.
+- A 0 says nothing about a limit that the run never reached.
+- A target whose mix has a follow gets no verdict.
+- A lost resolver report could make a later refusal look early.
+- A resolver that is charged and not called (pool full or deadline passed, answered `RESOLVER_FAILED`) cannot make a server look late.
+- After an unanswered call or a refusal for another reason, a budget refusal counts as justified only if the budget was already spent to the last read.
+- The ledger's three-member figures come from a model and a two-minute run, not from a soak.
+
+Found and not fixed: the packaged server answers `/actuator/health/readiness` with 403 to a valid token (397), and the overlay refused 105 calls with `OVERSIGHT_UNAVAILABLE` in its first 40 seconds (look before 392). Both are in `PLAN.md`.
+
+Changelog: none, the change is in `load-test/` and one Compose file. An earlier implementer note proposed a line that names the subnet variable; the last note says none.
+
+Open follow-ups, in `PLAN.md`: f-0gw2, f-21qv, f-67xe, f-h2xm, f-qncb (P3), f-c16s and f-70c0 (NOTE).
