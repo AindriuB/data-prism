@@ -72,7 +72,8 @@ class AuditFieldDispositionTest {
                     FIXED_CLOCK, fileSink);
             AuditRecorder toolAudit = new AuditRecorder(fileSink, FIXED_CLOCK, "disposition-mcp");
             SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
-                    Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)));
+                    Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)),
+                Map.of(role, Set.of("*")));
             AuthorizationService authorizationService =
                     new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(),
@@ -135,7 +136,8 @@ class AuditFieldDispositionTest {
                     UndeclaredKeyFixture.UPSTREAM.sources(), FIXED_CLOCK, fileSink, UndeclaredKeyFixture.defaultProfiles());
             AuditRecorder toolAudit = new AuditRecorder(fileSink, FIXED_CLOCK, "disposition-mcp");
             SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
-                    Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)));
+                    Map.of(role, Set.of(Capability.GET_ENTITY_CONTEXT)),
+                Map.of(role, Set.of("*")));
             AuthorizationService authorizationService =
                     new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(),

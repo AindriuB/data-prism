@@ -12,6 +12,7 @@ import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
@@ -248,7 +249,8 @@ class ConfiguredSourceCatalogWiringTest {
 
     private static InvestigationContext caller(boolean exposeNames) {
         return new InvestigationContext("jwt-principal-task-254", "jwt-client-task-254", "CASE-TASK-254",
-                exposeNames ? Set.of(Capability.EXPOSE_SOURCE_NAMES) : Set.of());
+                exposeNames ? Set.of(Capability.EXPOSE_SOURCE_NAMES) : Set.of(),
+                SourceGrant.of(Set.of("*")));
     }
 
     private static PrivacyContext privacy(String scope) {

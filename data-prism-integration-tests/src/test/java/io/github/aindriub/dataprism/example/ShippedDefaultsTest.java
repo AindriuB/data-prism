@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.example;
 
 import io.github.aindriub.dataprism.core.model.Capability;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.github.aindriub.dataprism.spring.boot.DataPrismProperties;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +47,7 @@ class ShippedDefaultsTest {
                 .isEqualTo(Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES,
                         Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE));
         assertThat(context.has(Capability.EXPOSE_SOURCE_NAMES)).isFalse();
+        assertThat(context.sources()).isEqualTo(SourceGrant.of(Set.of("*")));
     }
 
     @Test
@@ -59,6 +61,7 @@ class ShippedDefaultsTest {
         assertThat(capabilities).isEqualTo(Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES,
                 Capability.LIST_SOURCES, Capability.DESCRIBE_SOURCE));
         assertThat(capabilities).doesNotContain(Capability.EXPOSE_SOURCE_NAMES);
+        assertThat(policy.roleSources()).isEqualTo(Map.of("developer", Set.of("*")));
     }
 
     /**
@@ -91,5 +94,7 @@ class ShippedDefaultsTest {
         assertThat(Set.copyOf(roles.get("privileged-investigator")))
                 .isEqualTo(Set.of(Capability.GET_ENTITY_CONTEXT, Capability.COMPARE_ENTITY_SOURCES,
                         Capability.EXPOSE_SOURCE_NAMES));
+        assertThat(properties.getSecurityPolicy().getRoleSources())
+                .isEqualTo(Map.of("investigator", List.of("*"), "privileged-investigator", List.of("*")));
     }
 }
