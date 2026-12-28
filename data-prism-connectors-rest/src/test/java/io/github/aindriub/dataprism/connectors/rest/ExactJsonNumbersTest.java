@@ -181,7 +181,9 @@ class ExactJsonNumbersTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1200, 1200.0", "1200.0, 1200.00", "1200.00, 1.2E3", "1.2E3, 1200"})
+    @CsvSource({"1200, 1200.0", "1200.0, 1200.00", "1200.00, 1.2E3", "1.2E3, 1200",
+            // Too large to strip of its zeros inside a BigDecimal.
+            "100E2147483647, 1000E2147483646"})
     void formsOfOneNumberAreConsistent(String first, String second) {
         assertThat(amounts(first, second)).isEqualTo(Kind.CONSISTENT);
     }
