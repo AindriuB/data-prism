@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-28 | 354 | `## 2026-12-28 — 354: a source that no role pattern grants is denied` |
 | 2026-12-28 | 400 | `## 2026-12-28 — 400: four card-write tests no longer race the wrapper's executor` |
 | 2026-12-28 | 401 | `## 2026-12-28 — 401: Spring Boot is 4.1.4` |
 | 2026-12-28 | 352 | `## 2026-12-28 — 352: the auto-configuration and server tests grant their sources` |

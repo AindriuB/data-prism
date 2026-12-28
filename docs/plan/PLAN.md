@@ -44,7 +44,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343, and no source is denied by `role-sources` until 354); waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), and 354 landed 2026-12-28, so `role-sources` is enforced; waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -59,8 +59,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
 | 2 | 351, 352, 353, 355, 400, 401 (landed 2026-12-28); 372 is next |
-| 3 | 354, alone (in flight) |
-| 3a | 379, alone |
+| 3 | 354, alone (landed 2026-12-28) |
+| 3a | 379, alone (next) |
 | 3b | 380, alone |
 | 3c | 381, 382, 383, 384, 385 |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
@@ -82,10 +82,12 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 18 | 395, the cut |
 | after publication | 283, 396, 397 |
 
-281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
+281 is off hold: 354, which edits `docs/configuration.md` too, landed 2026-12-28. 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
 
 - 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
+- 332-1 (P3, for 322): `MemberCardTest.severalChangesWhileAWriteIsHeld…` reads the flag before the count in its last wait; read the count first.
+- 354 (P3, for 385 or later): the smoke script passes without a call and without waiting for "Started", so it does not prove a policy.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
@@ -172,7 +174,7 @@ Waves 1 to 20 have landed (`HISTORY-INDEX.md`); 306 is still open from wave 13 (
 
 | Wave | Briefs |
 |---|---|
-| 21 (0.9) | 281 (depends on 354; see the wave order above) |
+| 21 (0.9) | 281 (see the wave order above) |
 | 22 (0.9) | 282 (any time after 281) |
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
 | deferred past 1.0 | 224, 226, 229, 230, 231, 264 (`tasks/deferred/`; see "After 1.0: untrusted-network clusters") |
@@ -198,7 +200,7 @@ Follow-ups from wave 6, each belonging to the task named (Lows unless said other
 
 - 254: `SKIPPED_OVER_LIMIT` is still referenced in `load-test/` (README, `SourceStatuses.java`, `ResultAggregatorTest`, `FailureScenarioTest`, `ResponseClassifierTest`, baselines JSON), `docs/plan/perf/baseline-0.7.md` and design docs. 261 corrected the user pages (`docs/architecture.md` and `docs/migration-0.7.md` in the 13a record). `docs/migration-0.8.md` still says "eight status codes"; see 239-12.
 - 262:
-  - `examples/quickstart-demo/run.sh` reads `structuredContent.entity`, but since 0.8.0 the answer holds each source under `sources.<label>.entity`, so the script exits 1 although the call is answered (seen again by the container checks of 354, 2026-12-28); no task owns it yet, 282 is the natural place, before 0.9.0;
+  - `examples/quickstart-demo/run.sh` reads `structuredContent.entity`, but since 0.8.0 the answer holds each source under `sources.<label>.entity`, so the script exits 1 although the call is answered (seen again by the container checks of 354, 2026-12-28; its acceptance review confirms that no change of 354 caused it); no task owns it yet, 282 is the natural place, before 0.9.0;
   - `docs/reidentification.md` ends with a stale line, "Using the operator surface end to end in the Compose quickstart is not yet done." (213/261);
   - the reruns of the walkthrough capture and `reidentification-smoke.sh` against the published 0.8.0 images, not the build overlay, are not recorded (see "Open after the 0.8.0 release" above);
   - `operatorScope` is tied to the server's required scope only by default.
@@ -771,7 +773,7 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 - S1 (0.8, before the 0.8 briefs): correct the stale rows in the design documents (`sealed-links.md` closing and relation tables, `key-resolvers.md` closing and failure tables, `cluster-security.md` lock-timeout rows) and apply the OD-200-4 length caps, OD-200-3, -6, -7, -8, -9 and -10 renames. Depends on the decisions above, now made.
 - S3 (0.8): document the shipped codes the shipped pages lack ("Docs: no" in register section 3) (`CLUSTER_OPERATION_REFUSED` is already in `docs/tools.md`). Part of this lands in 201.
 - S4 (0.8, before the 0.9 freeze): add the freeze tests of register section 15 that need no decision: code extraction and frozen lists (run E1c as well as E1), golden `tools/list`, map names, operator endpoints, SPI signature snapshot. Its frozen list must classify the five enums whose exits were not traced.
-- S6 (0.9): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is still open, has no task, and must happen before the 0.9.0 freeze.
+- S6 (0.9; per-source authorisation is enforced since 354): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is still open, has no task, and must happen before the 0.9.0 freeze.
 - The offline audit verifier loads the whole log into memory (`AuditChainVerifier.java:386-417`), so it cannot check about 2 GB or more. No brief yet.
 - No task briefs the 5,000-item scale run (`design/batch-and-bulk-follow.md` section 8, item 28). It belongs to the roadmap's load and soak item.
 
