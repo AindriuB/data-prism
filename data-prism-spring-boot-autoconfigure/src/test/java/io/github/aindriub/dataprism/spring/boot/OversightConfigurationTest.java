@@ -12,8 +12,10 @@ import io.github.aindriub.dataprism.oversight.InMemoryApprovalStore;
 import io.github.aindriub.dataprism.oversight.InMemoryCallerRateLimiter;
 import io.github.aindriub.dataprism.oversight.InMemoryOversightState;
 import io.github.aindriub.dataprism.oversight.OversightState;
+import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
 import io.github.aindriub.dataprism.security.AuthenticatedCaller;
 import io.github.aindriub.dataprism.security.OversightPolicy;
+import io.github.aindriub.dataprism.security.ToolAdmission;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -22,19 +24,31 @@ import io.modelcontextprotocol.spec.McpSchema;
 import io.github.aindriub.dataprism.mcp.GetEntityContextTool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Scope;
+import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -273,5 +287,162 @@ class OversightConfigurationTest {
         run(new String[0], context -> assertThat(context.getBean(McpSyncServer.class).listTools())
                 .extracting(McpSchema.Tool::name)
                 .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources", "describe_source"));
+    }
+
+    // ---- the oversight checks cannot be replaced ------------------------------------------------
+
+    private static void overrideRefused(WebApplicationContextRunner runner, String type) {
+        runner.run(result -> {
+            assertThat(result).as(type).hasFailed();
+            assertThat(rootMessage(result.getStartupFailure()))
+                    .isEqualTo("FORBIDDEN_PRIVACY_OVERRIDE: an application " + type + " bean cannot replace the framework's");
+        });
+    }
+
+    private static ToolAdmission admissionSubtype() {
+        return new ToolAdmission(new InMemoryOversightState(), new InMemoryApprovalStore(),
+                new InMemoryCallerRateLimiter(), OversightPolicy.none(), Clock.systemUTC()) { };
+    }
+
+    private static <T> WebApplicationContextRunner withApplicationBean(Class<T> type, Supplier<T> bean,
+                                                                       boolean primary) {
+        return runner("single-node").withBean("applicationBean", type, bean,
+                definition -> definition.setPrimary(primary));
+    }
+
+    @Test void refuses_an_application_tool_admission_with_and_without_primary() {
+        for (boolean primary : List.of(false, true)) {
+            overrideRefused(withApplicationBean(ToolAdmission.class, ToolAdmission::none, primary), "ToolAdmission");
+        }
+    }
+
+    @Test void refuses_an_application_oversight_policy_with_and_without_primary() {
+        for (boolean primary : List.of(false, true)) {
+            overrideRefused(withApplicationBean(OversightPolicy.class, OversightPolicy::none, primary),
+                    "OversightPolicy");
+        }
+    }
+
+    @Test void refuses_a_subtype_of_tool_admission() {
+        overrideRefused(runner("single-node").withUserConfiguration(SubtypeAdmission.class), "ToolAdmission");
+    }
+
+    @Test void refuses_a_bean_in_a_parent_context() {
+        for (Object bean : List.of(ToolAdmission.none(), OversightPolicy.none())) {
+            try (var parent = new AnnotationConfigApplicationContext()) {
+                parent.getBeanFactory().registerSingleton("parentBean", bean);
+                parent.refresh();
+                overrideRefused(runner("single-node").withParent(parent), bean.getClass().getSimpleName());
+            }
+        }
+    }
+
+    @Test void a_parent_that_holds_only_the_frameworks_own_checks_does_not_refuse_the_child() {
+        runner("single-node").run(parent -> {
+            assertThat(parent).hasNotFailed();
+            runner("single-node").withParent(parent.getSourceApplicationContext())
+                    .run(child -> assertThat(child).hasNotFailed());
+        });
+    }
+
+    @Test void refuses_a_bean_whose_declaration_does_not_name_its_type() {
+        overrideRefused(runner("single-node").withUserConfiguration(ObjectTypedAdmission.class), "ToolAdmission");
+        overrideRefused(runner("single-node").withUserConfiguration(RawFactoryPolicy.class), "OversightPolicy");
+        overrideRefused(runner("single-node").withInitializer(registers("supplied", () -> {
+            RootBeanDefinition definition = new RootBeanDefinition();
+            definition.setInstanceSupplier(ToolAdmission::none);
+            definition.setPrimary(true);
+            return definition;
+        })), "ToolAdmission");
+    }
+
+    @Test void refuses_a_scoped_proxy() {
+        overrideRefused(runner("single-node").withUserConfiguration(ScopedAdmission.class), "ToolAdmission");
+    }
+
+    @Test void refuses_an_instance_registered_by_hand() {
+        overrideRefused(runner("single-node").withInitializer(context ->
+                context.getBeanFactory().registerSingleton("byHand", ToolAdmission.none())), "ToolAdmission");
+    }
+
+    @Test void refuses_an_instance_registered_by_hand_under_the_frameworks_name() {
+        for (Object bean : List.of(ToolAdmission.none(), OversightPolicy.none())) {
+            String type = bean.getClass().getSimpleName();
+            overrideRefused(runner("single-node").withBean("registrar", BeanFactoryPostProcessor.class,
+                    () -> factory -> factory.registerSingleton("dataPrism" + type, bean)), type);
+        }
+    }
+
+    @Test void refuses_a_definition_that_overrides_the_frameworks_name() {
+        for (Object bean : List.of(ToolAdmission.none(), OversightPolicy.none())) {
+            String type = bean.getClass().getSimpleName();
+            overrideRefused(runner("single-node").withAllowBeanDefinitionOverriding(true)
+                    .withInitializer(registers("dataPrism" + type, () -> {
+                        RootBeanDefinition definition = new RootBeanDefinition();
+                        definition.setInstanceSupplier(() -> bean);
+                        return definition;
+                    })), type);
+        }
+    }
+
+    @Test void a_lazy_start_with_no_such_bean_still_starts() {
+        runner("single-node").withInitializer(context -> context.addBeanFactoryPostProcessor(
+                        new org.springframework.boot.LazyInitializationBeanFactoryPostProcessor()))
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test void the_state_approvals_limiter_and_fingerprinter_are_still_replaced_by_the_application() {
+        runner("single-node").withUserConfiguration(ReplacedParts.class).run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBean(OversightState.class)).isSameAs(result.getBean("ownState"));
+            assertThat(result.getBean(ApprovalStore.class)).isSameAs(result.getBean("ownApprovals"));
+            assertThat(result.getBean(CallerRateLimiter.class)).isSameAs(result.getBean("ownLimiter"));
+            assertThat(result.getBean(ParameterFingerprinter.class)).isSameAs(result.getBean("ownFingerprinter"));
+        });
+    }
+
+    private static ApplicationContextInitializer<ConfigurableApplicationContext> registers(String name,
+            Supplier<RootBeanDefinition> definition) {
+        return context -> context.addBeanFactoryPostProcessor(new BeanDefinitionRegistryPostProcessor() {
+            @Override public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) {
+                registry.registerBeanDefinition(name, definition.get());
+            }
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class SubtypeAdmission {
+        @Bean ToolAdmission applicationAdmission() { return admissionSubtype(); }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ObjectTypedAdmission {
+        @Bean Object applicationAdmission() { return ToolAdmission.none(); }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RawFactoryPolicy {
+        @Bean FactoryBean<Object> applicationPolicy() {
+            return new FactoryBean<>() {
+                @Override public Object getObject() { return OversightPolicy.none(); }
+                @Override public Class<?> getObjectType() { return OversightPolicy.class; }
+            };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ScopedAdmission {
+        @Bean @Scope(value = "prototype", proxyMode = ScopedProxyMode.TARGET_CLASS)
+        ToolAdmission applicationAdmission() { return admissionSubtype(); }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ReplacedParts {
+        @Bean OversightState ownState() { return new InMemoryOversightState(); }
+        @Bean ApprovalStore ownApprovals() { return new InMemoryApprovalStore(); }
+        @Bean CallerRateLimiter ownLimiter() { return new InMemoryCallerRateLimiter(); }
+        @Bean ParameterFingerprinter ownFingerprinter(io.github.aindriub.dataprism.core.spi.SecretKeyProvider keys) {
+            return new ParameterFingerprinter(keys);
+        }
     }
 }

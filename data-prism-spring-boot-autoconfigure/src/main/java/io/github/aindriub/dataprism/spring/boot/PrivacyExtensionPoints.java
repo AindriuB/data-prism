@@ -1,10 +1,14 @@
 package io.github.aindriub.dataprism.spring.boot;
 
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryUtils;
 import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.HierarchicalBeanFactory;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.InstantiationAwareBeanPostProcessor;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -16,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /**
@@ -136,14 +141,16 @@ public final class PrivacyExtensionPoints {
             entry("dataPrismMcpServlet", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismPrivacyCluster", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismSuppliedClusterGauge", Classification.REPLACEABLE, Guard.NONE),
+            // State, approvals and limiter are extension points. The checks that apply them are not (see below).
+            entry("dataPrismOversightPreflight", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismOversightState", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismClusterOversightState", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismApprovalStore", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismClusterApprovalStore", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismCallerRateLimiter", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismClusterCallerRateLimiter", Classification.REPLACEABLE, Guard.NONE),
-            entry("dataPrismOversightPolicy", Classification.REPLACEABLE, Guard.NONE),
-            entry("dataPrismToolAdmission", Classification.REPLACEABLE, Guard.NONE),
+            entry("dataPrismOversightPolicy", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
+            entry("dataPrismToolAdmission", Classification.PRIVACY_CRITICAL, Guard.COMPETING_BEAN_REFUSAL),
             entry("dataPrismParameterFingerprinter", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismReidentificationPolicy", Classification.REPLACEABLE, Guard.NONE),
             entry("dataPrismReidentificationService", Classification.REPLACEABLE, Guard.NONE),
@@ -199,6 +206,11 @@ public final class PrivacyExtensionPoints {
      */
     static void refuseCompetingBeans(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
                                      Supplier<? extends RuntimeException> refusal) {
+        refuseCompetingBeans(factory, type, ownName, refusal, () -> { });
+    }
+
+    private static void refuseCompetingBeans(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
+                                             Supplier<? extends RuntimeException> refusal, Runnable alsoOnceCreated) {
         if (competing(factory, type, ownName)) {
             throw refusal.get();
         }
@@ -206,7 +218,7 @@ public final class PrivacyExtensionPoints {
         factory.addBeanPostProcessor(watcher);
         if (factory instanceof BeanDefinitionRegistry registry) {
             RootBeanDefinition check = new RootBeanDefinition(PostCheck.class,
-                    () -> new PostCheck(factory, watcher, type, ownName, refusal));
+                    () -> new PostCheck(factory, watcher, type, ownName, refusal, alsoOnceCreated));
             check.setRole(BeanDefinition.ROLE_INFRASTRUCTURE);
             registry.registerBeanDefinition("dataPrismCompetitionCheck." + type.getSimpleName(), check);
         }
@@ -219,14 +231,16 @@ public final class PrivacyExtensionPoints {
         private final Class<?> type;
         private final String ownName;
         private final Supplier<? extends RuntimeException> refusal;
+        private final Runnable also;
 
         PostCheck(ConfigurableListableBeanFactory factory, Watcher watcher, Class<?> type, String ownName,
-                  Supplier<? extends RuntimeException> refusal) {
+                  Supplier<? extends RuntimeException> refusal, Runnable also) {
             this.factory = factory;
             this.watcher = watcher;
             this.type = type;
             this.ownName = ownName;
             this.refusal = refusal;
+            this.also = also;
         }
 
         @Override
@@ -237,7 +251,62 @@ public final class PrivacyExtensionPoints {
                     throw refusal.get();
                 }
             }
+            also.run();
         }
+    }
+
+    /**
+     * {@link #refuseCompetingBeans}, and also refuses a bean of the type in a parent context, and anything but the bean
+     * {@code wiring} declares taking {@code ownName}: an overriding definition, or an instance registered by hand.
+     * A parent's own framework bean is not refused.
+     */
+    static void refuseReplacement(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
+                                  Class<?> wiring, Supplier<? extends RuntimeException> refusal) {
+        if (!declaredBy(factory, ownName, wiring) || inAncestor(factory, type, ownName, wiring, false)) {
+            throw refusal.get();
+        }
+        AtomicBoolean built = new AtomicBoolean();
+        factory.addBeanPostProcessor(new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                if (ownName.equals(beanName)) {
+                    if (!declaredBy(factory, ownName, wiring)) {
+                        throw refusal.get();
+                    }
+                    built.set(true);
+                }
+                return bean;
+            }
+        });
+        refuseCompetingBeans(factory, type, ownName, refusal, () -> {
+            // A singleton we never built was put there by hand. A lazy start may not have built ours yet.
+            if (!declaredBy(factory, ownName, wiring) || factory.containsSingleton(ownName) && !built.get()
+                    || inAncestor(factory, type, ownName, wiring, true)) {
+                throw refusal.get();
+            }
+        });
+    }
+
+    private static boolean declaredBy(ConfigurableListableBeanFactory factory, String name, Class<?> wiring) {
+        return factory.containsBeanDefinition(name)
+                && factory.getBeanDefinition(name) instanceof AnnotatedBeanDefinition annotated
+                && annotated.getFactoryMethodMetadata() != null
+                && wiring.getName().equals(annotated.getFactoryMethodMetadata().getDeclaringClassName());
+    }
+
+    private static boolean inAncestor(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
+                                      Class<?> wiring, boolean eager) {
+        BeanFactory ancestor = factory.getParentBeanFactory();
+        while (ancestor instanceof ListableBeanFactory listable) {
+            for (String name : listable.getBeanNamesForType(type, true, eager)) {
+                if (!(name.equals(ownName) && ancestor instanceof ConfigurableListableBeanFactory configurable
+                        && declaredBy(configurable, name, wiring))) {
+                    return true;
+                }
+            }
+            ancestor = ancestor instanceof HierarchicalBeanFactory child ? child.getParentBeanFactory() : null;
+        }
+        return false;
     }
 
     /** Whether {@code bean} is, or is a factory for, a {@code type}; reads a factory's declared product type only. */

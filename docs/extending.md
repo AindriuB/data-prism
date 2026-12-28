@@ -541,6 +541,28 @@ Beans are called in `@Order`. A listener that throws is isolated and logged by
 class name only; one that blocks delays the listeners after it, not the audited
 call.
 
+## Oversight: what you may replace
+
+The pause, the approvals and the caller rate limit are applied by `ToolAdmission`, under the rules in
+`OversightPolicy`, which is built from `dataprism.oversight.*`. You may replace the parts those checks use, not
+the checks.
+
+| Bean | May an application replace it? |
+|---|---|
+| `OversightState` | Yes: declare your own bean |
+| `ApprovalStore` | Yes |
+| `CallerRateLimiter` | Yes |
+| `ParameterFingerprinter` | Yes |
+| `ToolAdmission` | No |
+| `OversightPolicy` | No: change `dataprism.oversight.*` instead |
+
+Your `OversightState`, `ApprovalStore` or `CallerRateLimiter` also replaces the cluster-wide one, so on a cluster
+it must be shared between the members, or a pause, an approval or a limit holds on one member only.
+
+A bean of type `ToolAdmission` or `OversightPolicy`, or of a subtype, refuses startup with
+`FORBIDDEN_PRIVACY_OVERRIDE`, with or without `@Primary`, in the application context or in a parent of it. Remove
+the bean.
+
 ## Implement `IdentityResolver`
 
 `IdentityResolver` is how a subject's per-source keys relate to one canonical
