@@ -38,13 +38,13 @@ Owner decisions:
 Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11-11-wave-13b.md` (block 1).
 
 
-### Open work and execution state (updated 2026-12-26)
+### Open work and execution state (updated 2026-12-28)
 
 0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343, and no source is denied by `role-sources` until 354); waves 2, 3, 3a and 3b are approved to run one after another once pull request 326 is merged (owner, 2026-12-27), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343, and no source is denied by `role-sources` until 354); waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -58,29 +58,40 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 352, 353, 355, 372 |
+| 2 | 351, 352, 353, 355 (landed 2026-12-28), 372 |
 | 3 | 354, alone |
 | 3a | 379, alone |
 | 3b | 380, alone |
+| 3c | 381, 382, 383, 384, 385 |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
-| 6 | 341 |
+| 6 | 341, 386 |
 | 7 | 342, 343 |
 | 8 | 344, 345, 358 |
 | 9 | 346, 347, 357 |
 | 10 | 348, 359 |
-| 11 | 349 |
-| 12 | 306, 214, 322 |
-| after publication | 283 |
+| 11 | 349, 388 |
+| 12 | 306, 322 |
+| 12a | 398, alone, with no other worktree open |
+| 13 | 387, 389, 391 |
+| 13a | 214, 390 |
+| 14 | 393 |
+| 15 | 399; its fixes land here |
+| 16 | 392 |
+| 17 | 394 |
+| 18 | 395, the cut |
+| after publication | 283, 396, 397 |
 
-281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306, 322 and 214 carry a rig note with what each needs.
+281 now depends on 354, since both edit `docs/configuration.md`. 281 comes off hold when 354 has merged (owner, 2026-12-25). 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
+
+- 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
 From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026-12-26.
 
 - Privacy and audit: 367, 368.
-- Flakes: 364, landed 2026-12-26. 322 is split; only its guard and load-test rows remain.
+- Flakes: 364, landed 2026-12-26. 322 is split; only its guard rows remain.
 - Speed: 369 to 372.
 - 369 merges before 341 starts: both edit `SourceFanOut.java`.
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
@@ -105,9 +116,9 @@ From a code quality review of the production code; 377 comes from the owner's an
 
 Follow-ups:
 
-- 378 f-djdc and f-v5hp (P3): three guards of the walk in `ComparableValues` have no test that fails without them.
-- 378 f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze.
-- 375 f-0sxj (P3): an empty `dataprism.hazelcast.identity-cache-ttl` still starts, since the binder makes it null; nothing takes effect.
+- 378 f-djdc and f-v5hp (P3): three guards of the walk in `ComparableValues` have no test that fails without them. 386, AC4 (since 2026-12-28).
+- 378 f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze. 389 decides it.
+- 375 f-0sxj (P3): an empty `dataprism.hazelcast.identity-cache-ttl` still starts, since the binder makes it null; nothing takes effect. 381.
 - 375 f-m4jj (NOTE): the `StaticHeaders.java:10` Javadoc still sends a declared source to `service-credential-reference` or `mtls`, which it refuses.
 - 373 f-xpym (NOTE): the AC7 leak assertion (`ConfiguredJsonFindingsTest.java:315`) does not list the subject id.
 - 374 f-50rv (P3): no test holds `?` as an allowed case id character (`ScopeResolverTest.java:318`).
@@ -119,30 +130,27 @@ Follow-ups:
 - 376, kept difference: `follow` audits `<unregistered>` with a caller and empty without one.
 - 376, kept difference: with no caller and no argument, the entity tools audit `<unregistered>` and the others empty.
 - 376, existing gap: a runtime exception from `authorize` or `resolve` leaves no audit event.
-- `pom.xml:84-88`: the Tomcat comment still says 11.0.25 or later; GHSA-hjgg-fgrg-v37h needs 11.0.29.
+- `pom.xml:84-88`: the Tomcat comment still says 11.0.25 or later; GHSA-hjgg-fgrg-v37h needs 11.0.29. 390.
 
 Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 
+##### Work before 0.9.0 that had no task: briefed as 381 to 399 (2026-12-27)
+
+Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
+
+- New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks).
+- A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
+- Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397.
+- Mutation testing: 386 (tests for the open mutants), 387 (the gate).
+- Module merge: 398 moves validation, pseudonymisation and security into core. 13 published modules become ten.
+- The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
+- Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
+- Release: 394 (operations and upgrade guides), 395 (the cut). After publication: 396 (a check against the published API), 397 (hostile member, clock, capture; before 1.0.0).
+- Edges: 281 depends on 381 to 384; 345 and 357 on 381; 348 and 356 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
+
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
-Central limits the organisation to 1,000 files a month; the portal showed 0 of 1,000 for November before 0.8.0, which was November's release. Release at most once a month, and check the portal count before each dispatch. 0.7.1 published about 400 files (an estimate). The module-merge item below is still undecided. The 2026-11-04 deferral and the pre-cut wording are in `archive/PLAN-2026-12-15-0.8.0-released.md`.
-
-##### Open (owner, deferred 2026-10-23): merge small modules to cut published artifacts
-
-The owner has asked to record the options and return to this later; nothing is decided. This is the architect's assessment of 2026-10-23, and it bears on the File Count item above.
-
-- **Recommended (a):** merge `data-prism-validation`, `data-prism-pseudonymisation` and `data-prism-security` into `data-prism-core`, keeping the package names. Central goes from 13 published jars to 10. Also make `data-prism-spring-boot-starter` pom-only, since it holds only `package-info.java`. Per-release files go from about 400 to about 300 (an estimate). Do it as the last 0.8 task, after 203, 208, 248, 250 and 256 have merged, because their Owns name those module paths.
-  - Cost: three Maven coordinates are removed, which is a breaking change. The build-level barrier goes, leaving ArchUnit as the only guard. `docs/architecture.md:35-52` and `ArchitectureCoverageTest` need updating, and the connectors-rest "depends on core" drift needs fixing (it also depends on validation and orchestration).
-- **(b):** merge only validation and pseudonymisation, keeping security separate if core's published dependency footprint should stay minimal.
-- **(c):** no merge; handle the limit through the Central portal plan, or a release cadence of at most one a month.
-- **Must not merge:**
-  - annotations and processor: the processor must stay off the compile classpath.
-  - connectors-rest: it is an opt-in `-Dloader.path` plug-in.
-  - mcp and orchestration into core: boundary 1, and "core carries no business domain".
-  - hazelcast and reidentification: both are optional for single-node deployments.
-  - reidentification into hazelcast: it weakens boundary 5.
-- **Note:** one release a month matters more than module count for the File Count limit.
-- **Bears on 0.9 starter onboarding (2026-10-23):** if a merge brief is filed, 277 (the starter pom) and 280 (the root and architecture poms) depend on it. 277's OD-277-1 (a) adds `data-prism-connectors-rest` as a starter dependency, which every option here allows, a pom-only starter included.
+Central limits the organisation to 1,000 files a month; the portal showed 0 of 1,000 for November before 0.8.0, which was November's release. Release at most once a month, and check the portal count before each dispatch. 0.7.1 published about 400 files (an estimate). The module merge was decided on 2026-12-27: 398 (the options are in `archive/PLAN-2026-12-28-0.9-briefs-381-399.md`, block 1). The 2026-11-04 deferral and the pre-cut wording are in `archive/PLAN-2026-12-15-0.8.0-released.md`.
 
 #### 0.7.0 and 0.7.1: released
 
@@ -166,7 +174,7 @@ Waves 1 to 20 have landed (`HISTORY-INDEX.md`); 306 is still open from wave 13 (
 Open after the 0.8.0 release (the met obligations of the cut are in `archive/PLAN-2026-12-15-0.8.0-released.md`):
 
 - Not recorded, with no evidence found in the repository (2026-12-15): the step 7 reruns of `tasks/retired/321-cut-0-8-0.md` against the published 0.8.0 images, which are a clean-checkout `docker compose up` (262), the `docs/quickstart.md` walkthrough capture and `SMOKE_IMAGES=published docker/smoke/reidentification-smoke.sh`; and the step 6 checks per `docs/verifying-releases.md`. Run them or record why not.
-- File the nine soak-0.8 successors listed at the end of `docs/plan/perf/soak-0.8.md` (owner decision D8, 2026-11-15; target 0.9).
+- The nine soak-0.8 successors are filed: 385 has eight, and "not run" is split over 392 and 397.
 
 Owner decisions that change behaviour and belong in `docs/migration-0.8.md`: the cutover is non-rolling and refuses `UNSEALED_CLUSTER_STATE` when no other verified 0.8 member is present (cached state is fetched again, pending approvals must be requested again); every serving 0.8 member fences 0.7 members by keeping key `all` = TRUE in `dataprism.oversight` (residuals: anyone on the network can delete the fence until it is re-asserted, and plain-Java embedders using `ToolAdmission.none()` are not fenced); `dataprism.limits.scope-read-budget` stays 100 but now counts source reads; the new defaults are `request-timeout` `PT10S` and `scope-total-read-budget` 50,000; `SKIPPED_OVER_LIMIT` is removed before the 0.9 freeze (Breaking in `CHANGELOG.md` when built); a missing shared link limiter refuses with `MISSING_SHARED_LINK_LIMITER`, which in 1.0 refuses links and page links on every `tcp-ip` or `kubernetes` member (264 deferred). Per-instance weakening of the link limiter is excluded. Added 2026-10-23 (owner decision (b)): a `tcp-ip` or `kubernetes` member needs `dataprism.hazelcast.trusted-network: true` and a private `member.interface` (284), and a plain-Java joining member needs the same declaration (287).
 
@@ -409,7 +417,7 @@ Owner review round 2 of PR #254, "Looks good", nothing Medium or above. Paths ar
 Open follow-ups on security, privacy, audit or fail-closed behaviour that no open task file covers. They were in the cut text and are carried here so the 2026-11-10 cut did not drop them. Each cites its archive line (`archive/PLAN-2026-11-10.md`). The older items (archive:788 to archive:1524) are carried as filed and have not been re-checked against the current code, except archive:794, which was (`PrivacyExtensionPoints.java:130` still lists `dataPrismToolAdmission` as `REPLACEABLE`, `Guard.NONE`).
 
 - 263 Part A review (PR #243, 2026-11-11), Lows: 243-15 `capture-member-port.sh:84` the full-payload pcap is kept indefinitely, mode 0644 after `docker cp` (delete after counting unless `KEEP_PCAP`, else `chmod 600`); 243-19 `Scenario.java:119` plain-http target URLs are accepted for any host (http only for loopback); 243-20 `ResultWriter.java:48` parameters echo target subjects and URLs and results are uploaded as artifacts (record a subject count); 243-21 `TargetTokens.java:41` a non-JSON issuer answer can carry token text in the exception chain (fixed message, no cause); 243-30 `capture-member-port.sh:63` ids are not trimmed or validated and the control plants only the first id (trim, validate, control per id); 243-31 `capture-member-port.sh:66` four-digit fixture ids match unrelated digits (delimited matches or a long distinctive id). Nits: 243-26 `fault-clock-skew.sh:19` `FAKETIME_LIB` and the offset are spliced into YAML (validate); 243-39 `HarnessKeyResolverAutoConfiguration.java:8` auto-configures if the jar is on the loader path (gate on a harness property); 243-40 `ServerJvmProbe.java:34` leaves a local JMX agent running in the harness server (note in the README or use `jcmd`).
-- 239-13 (from 261's review, PR #239): `docs/migration-0.8.md:130`. A bare `*` in `real-names-scopes` is accepted and opts every scope in, with no warning. Warn about it in the migration notes, or file a code follow-up to refuse it.
+- 239-13 (from 261's review, PR #239): `docs/migration-0.8.md:130`. A bare `*` in `real-names-scopes` is accepted and opts every scope in, with no warning. Warn about it in the migration notes, or file a code follow-up to refuse it. 281.
 - archive:309: `TrustedNetwork.java` should reject `0.0.0.0/8` ranges (no match for it in the current file).
 - archive:314: a caller without `FOLLOW` still sees source relationships (from 251; an authorisation gap).
 - archive:307: `FileAuditCheckpointSink` has the same write pattern as 297's sinks, so an interrupt can close its channel.
@@ -450,7 +458,7 @@ Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spe
 - 273 to 280, 323 and 329 to 335 have landed (`HISTORY.md`; detail in `archive/PLAN-2026-12-26-code-review-briefs.md`, block 2). 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
-- Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the pending module-merge decision above (277 and 280 gain an edge to the merge brief if one is filed; every option is compatible with this plan).
+- Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the module merge (398; 277 and 280 have landed).
 
 Owner decisions: OD-283-1 is open. OD-273-1, OD-273-2, OD-273-3, OD-275-1, OD-276-1, OD-277-1 and OD-331-1 are decided and recorded in `DECISIONS.md`.
 
@@ -785,6 +793,8 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 The closed sections cut on 2026-12-25 are in `archive/PLAN-2026-12-25-0.9-briefs.md`.
 
 Finished text cut on 2026-12-26 is in `archive/PLAN-2026-12-26-code-review-briefs.md`.
+
+The module-merge options and the soak-0.8 filing item, cut on 2026-12-28, are in `archive/PLAN-2026-12-28-0.9-briefs-381-399.md`.
 
 Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-for-byte copy of this file at `3dbc3324`. Landed work is in `HISTORY.md` (scan `HISTORY-INDEX.md`). Decisions and accepted residuals that lived only in the cut text are in `DECISIONS.md`. Cut sections, by line in the archive: the 0.7.0 state and design outcomes (618-684); the EU AI Act plan and releases 0.4.0 and 0.4.1 (732-971); release 0.5.0 and its open owner questions and lettered follow-ups (997-1176); the 0.6.0 plan and its owner decisions (1199-1536); tasks 09 to 58 and the 0.2.0 release (1537-2135); the v0.3.0 plan, discoverability, site polish and task 91 (2136-2974).
 
