@@ -5,6 +5,7 @@ import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.spi.ChainableField;
 import io.github.aindriub.dataprism.core.spi.ChainableView;
 import io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine;
+import io.github.aindriub.dataprism.core.engine.NumberText;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.connectors.rest.jsonpath.JsonPathCoverage;
 import io.github.aindriub.dataprism.core.model.FieldProtection;
@@ -13,6 +14,8 @@ import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.policy.EffectivePrivacyPolicy;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.DecimalNode;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.refusal.RefusalPaths;
@@ -27,6 +30,7 @@ import io.github.aindriub.dataprism.validation.RawValueLeakValidator;
 import io.github.aindriub.dataprism.validation.ValidationResult;
 import io.github.aindriub.dataprism.validation.Violation;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -267,7 +271,7 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                     Optional.empty()));
         }
         return Optional.of(new RecordView(payload.body(), ConfiguredJsonPayload.class, resolver,
-                subjectValue(payload.body(), resolver.compiled()).map(tools.jackson.databind.JsonNode::asString)));
+                subjectValue(payload.body(), resolver.compiled()).map(NumberText::of)));
     }
 
     /** The scalar at the source's subject path, if the response holds one. */
@@ -413,6 +417,34 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
         return new ScrubResult(scrubbed.tree(), scrubbed.emitted(), dispositions);
     }
 
+    /** Rewrites, in place, each exact number that is passed through to its plain form. */
+    private static void showPlain(tools.jackson.databind.JsonNode node) {
+        if (node instanceof ObjectNode object) {
+            object.propertyNames().forEach(name -> {
+                tools.jackson.databind.JsonNode value = object.get(name);
+                if (value.isBigDecimal()) {
+                    object.replace(name, plain(value));
+                } else {
+                    showPlain(value);
+                }
+            });
+        } else if (node instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) {
+                if (array.get(i).isBigDecimal()) {
+                    array.set(i, plain(array.get(i)));
+                } else {
+                    showPlain(array.get(i));
+                }
+            }
+        }
+    }
+
+    private static tools.jackson.databind.JsonNode plain(tools.jackson.databind.JsonNode number) {
+        String text = NumberText.of(number);
+        // A short form is left as it is. A number below 0.000001 is written with an exponent by the writer.
+        return text.indexOf('E') < 0 ? DecimalNode.valueOf(new BigDecimal(text)) : number;
+    }
+
     @Override
     public ScrubResult scrub(Object source, PrivacyContext context) {
         if (source instanceof ConfiguredJsonPayload payload) {
@@ -437,6 +469,7 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
 
             ScrubResult scrubbed = scrubWithSubject(engine, payload.body(), plan, context);
             Set<String> prohibited = SourceValues.prohibited(payload.body(), resolver);
+            showPlain(scrubbed.tree());
             ValidationResult check = leakCheck.validate(scrubbed.tree(), prohibited, scrubbed.emitted(), context);
             if (!check.valid()) {
                 Violation first = check.violations().get(0);

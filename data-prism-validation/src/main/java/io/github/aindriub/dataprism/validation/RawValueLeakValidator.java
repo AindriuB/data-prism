@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.validation;
 
 import tools.jackson.databind.JsonNode;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.core.engine.NumberText;
 import io.github.aindriub.dataprism.core.engine.Text;
 
 import java.util.ArrayList;
@@ -78,9 +79,20 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
             }
             return;
         }
-        String text = node.asString();
-        if (text != null && !text.isBlank() && prohibited.contains(Text.canonical(text))) {
+        if (holds(prohibited, node.asString()) || node.isBigDecimal() && heldAsDouble(prohibited, node)) {
             out.add(new Violation(path, "RAW_SOURCE_VALUE", "exact-match"));
         }
+    }
+
+    private static boolean holds(Set<String> prohibited, String text) {
+        return text != null && !text.isBlank() && prohibited.contains(Text.canonical(text));
+    }
+
+    /** Whether an exact number is prohibited in the text a double gave it, as another source may hold it. */
+    private static boolean heldAsDouble(Set<String> prohibited, JsonNode number) {
+        String read = NumberText.asDouble(number.decimalValue());
+        // A BigDecimal holds no sign of zero. A match on "Infinity" is no match on anything a source sent.
+        return number.decimalValue().signum() == 0 && holds(prohibited, "-0.0")
+                || !read.endsWith("Infinity") && holds(prohibited, read);
     }
 }

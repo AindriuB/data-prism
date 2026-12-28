@@ -599,7 +599,7 @@ final class SourceRecordWalker {
         if (c == DecimalNode.class) {
             BigDecimal number = n.decimalValue();
             // Trailing zeros are stripped, as the reader the base commit used wrote them (1.50 is 1.5).
-            return number.getClass() == BigDecimal.class ? f.numberNode(number.stripTrailingZeros())
+            return number.getClass() == BigDecimal.class ? f.numberNode(stripped(number))
                     : foreignNode(pos, foreign);
         }
         if (c == BigIntegerNode.class) {
@@ -616,6 +616,15 @@ final class SourceRecordWalker {
             return f.binaryNode(n.binaryValue().clone());
         }
         return foreignNode(pos, foreign);
+    }
+
+    /** Without trailing zeros, unless the scale that would leave does not fit an int. */
+    private static BigDecimal stripped(BigDecimal number) {
+        try {
+            return number.stripTrailingZeros();
+        } catch (ArithmeticException e) {
+            return number;
+        }
     }
 
     /** Past the bound: strict refuses; the lenient copy keeps what it has and drops only this position. */
@@ -638,7 +647,7 @@ final class SourceRecordWalker {
 
     private void addNodeScalars(JsonNode node) {
         if (node.isValueNode()) {
-            addText(node.asString());
+            SourceValues.addValue(node, prohibited);
         } else {
             node.forEach(this::addNodeScalars);
         }
@@ -850,7 +859,7 @@ final class SourceRecordWalker {
                 if (binary != null) {
                     addText(binary);
                 } else if (leaf.getClass() != tools.jackson.databind.node.POJONode.class) {
-                    addText(leaf.asString());
+                    SourceValues.addValue(leaf, prohibited);
                 }
             }
         } catch (VirtualMachineError e) {

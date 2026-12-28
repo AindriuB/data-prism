@@ -668,19 +668,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * Charges and runs a plan: one read per callable source is reserved against {@code budgetSubject} and the
+     * Charges and runs a plan: one read per callable source is reserved against {@code idOrKey} and the
      * scope total, and nothing is called if that is refused. {@code path} names the entity type in a refusal.
      * With a {@code deadline} (a follow's), the reservation may take time: if the deadline has passed when it
      * returns, the reservation is released, nothing is called and the answer is null; otherwise the reads are
      * bound by the time left, not by a fresh request timeout.
      */
     private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
-                                                    String budgetSubject, String path, Instant deadline) {
+                                                    String idOrKey, String path, Instant deadline) {
         ReadReservation reservation = null;
         if (!plan.callable().isEmpty()) {
             try {
-                reservation = budget.reserve(context.scopeId(), budgetSubject, plan.callable().size(),
-                        limits.scopeReadBudget(), limits.scopeTotalReadBudget());
+                reservation = reserve(context, idOrKey, plan.callable().size());
             } catch (RuntimeException failure) {
                 fanOut.abandon(plan);
                 throw failure;
@@ -886,8 +885,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
         Set<String> prohibited = new LinkedHashSet<>();
         // The chained key and every key the resolver returned are raw values a target record must not echo.
-        prohibited.add(target.key());
-        prohibited.addAll(keys);
+        SourceValues.addForms(target.key(), prohibited);
+        keys.forEach(key -> SourceValues.addForms(key, prohibited));
         Set<String> emitted = new LinkedHashSet<>();
         Set<String> declared = new LinkedHashSet<>();
         List<FollowItem> items = new ArrayList<>();
@@ -1041,11 +1040,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
     }
 
+    /** The one charge to the read budget: every spelling of a decimal id or key is one subject. */
+    private ReadReservation reserve(PrivacyContext context, String idOrKey, int reads) {
+        return budget.reserve(context.scopeId(), SourceValues.chargedSubject(idOrKey), reads,
+                limits.scopeReadBudget(), limits.scopeTotalReadBudget());
+    }
+
     /** Charges one resolver call to the chained key's own counter and the scope total; refuses if unaffordable. */
     private void chargeResolver(PrivacyContext context, String key, String path) {
         int cost = options.follow().orElseThrow().budgetCost();
-        ReadReservation reservation = budget.reserve(context.scopeId(), key, cost, limits.scopeReadBudget(),
-                limits.scopeTotalReadBudget());
+        ReadReservation reservation = reserve(context, key, cost);
         if (!reservation.granted()) {
             throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
                     reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
