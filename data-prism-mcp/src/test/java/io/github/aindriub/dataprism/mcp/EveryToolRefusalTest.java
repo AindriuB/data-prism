@@ -338,7 +338,8 @@ class EveryToolRefusalTest {
 
     private static final String CAPABILITIES = "5#22:COMPARE_ENTITY_SOURCES\0"
             + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "12:LIST_SOURCES\0";
-    private static final String CONTEXT = "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0" + CAPABILITIES;
+    private static final String CONTEXT = "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0" + CAPABILITIES
+            + "1#1:*\0";
 
     private static String entity(String targetSources) {
         return "5:VALUE\0" + "5:VALUE\0" + CONTEXT + targetSources;

@@ -718,7 +718,7 @@ The schema has no `maxItems` on purpose: a schema ceiling would make an over-lon
 
 ### Behaviour
 
-1. **No `targetSources`.** The server counts the sources that serve `entityType` (or declare none) and that the caller may use. If the count is at most `dataprism.catalog.unselected-source-limit`, every one is asked, exactly as today: existing clients and small estates see no change. If the count is above it, the call is refused with `SOURCE_SELECTION_REQUIRED` (D-RM-9). The client sees the bare code, as for every refusal, and learns the next step from the name; it does not learn the count or the limit.
+1. **No `targetSources`.** The server counts the sources that serve `entityType` (or declare none) and that the caller may use. A count of zero is refused with `SOURCE_NOT_AVAILABLE` (audit reason `CATALOG_NO_PERMITTED_SOURCE`) and no source is called. Otherwise, if the count is at most `dataprism.catalog.unselected-source-limit`, every one is asked, exactly as today: existing clients and small estates see no change. If the count is above it, the call is refused with `SOURCE_SELECTION_REQUIRED` (D-RM-9). The client sees the bare code, as for every refusal, and learns the next step from the name; it does not learn the count or the limit.
 2. **With `targetSources`.** Each label is resolved by the section 3 mechanism. Every label must resolve to a permitted source that serves the entity type. If any label does not, the call is refused with `SOURCE_NOT_AVAILABLE` and no source is called (whole-call refusal rather than dropping the label is OD-C19). An unknown label, a label of the wrong kind, a source the caller may not use and a source that does not serve the entity type are the same refusal, so the call cannot be used to probe the estate. The whole-call refusal is the recommendation of OD-C19, not a decision.
 3. **Too many chosen.** More labels than `dataprism.limits.max-sources` is refused (OD-C8) with `SOURCE_SELECTION_TOO_LARGE`, not silently cut: the 0.8 fan-out rewrite removes the silent cut-off at `maxSources`. Whether the cap is `max-sources` or something else is OD-C8.
 4. The chosen sources then run through the unchanged pipeline: authorisation, read budget, deadlines, scrub, validate, per-source status (D-070-1). A chosen source cannot bypass the privacy engine; targeting selects which adapters are called and changes nothing about what happens to their output (rule 1).
@@ -728,7 +728,7 @@ The schema has no `maxItems` on purpose: a schema ceiling would make an over-lon
 |---|---|
 | `SOURCE_SELECTION_REQUIRED` | none needed: the code is already specific, and the decision is `DENY:SOURCE_SELECTION_REQUIRED` |
 | `SOURCE_SELECTION_TOO_LARGE` | none needed, as above |
-| `SOURCE_NOT_AVAILABLE` | `CATALOG_UNKNOWN_SOURCE`, `CATALOG_SOURCE_NOT_PERMITTED` or `CATALOG_ENTITY_TYPE_MISMATCH` |
+| `SOURCE_NOT_AVAILABLE` | `CATALOG_UNKNOWN_SOURCE`, `CATALOG_SOURCE_NOT_PERMITTED`, `CATALOG_ENTITY_TYPE_MISMATCH` or `CATALOG_NO_PERMITTED_SOURCE` |
 | `ENTITY_MODEL_NOT_AVAILABLE` | `CATALOG_UNKNOWN_ENTITY_TYPE` or `CATALOG_NO_PERMITTED_SOURCE` |
 | `SOURCE_LABEL_COLLISION` | none needed |
 
