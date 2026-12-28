@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 355: the recorder refuses an audit entry over 4 MB
+Brief and Outcome: `docs/plan/tasks/retired/355-cap-the-entry-in-the-recorder.md`; landed as merge `dabc9860`, verified at `5de1fb98`. `AuditRecorder` counts the line before the sink sees it and refuses one over its cap with `AuditEntryTooLargeException`, writing nothing and using no sequence number. Nothing records a smaller entry until 356, the cap is not a setting until 357, and 359 documents it.
+**Cost:** No fix round. The check cannot live in a sink, because a sink that throws poisons `SegmentedFileAuditSink` and stops all auditing. `audit` may not use `audit.format`, so `AuditEntrySize` counts the bytes itself and a test compares it with the serialiser; do not replace it with a call to the format.
+
 ## 2026-12-26 — 378: nested values, lists and numbers are compared between sources
 Brief and Outcome: `docs/plan/tasks/retired/378-compare-nested-and-repeated-values.md`; landed as merge `d2fb3875`, verified at `457367f6`. Sources that disagree on a nested or listed name, or on a number or boolean, now give a finding, and two that share a value while one holds more give `PARTIAL_OVERLAP` where they could give a false `INCONSISTENT`. A value about the id a source was asked for, such as an applicant's name on a loan record, is compared as the record's own too (OD-378-4, verified at `f3450328` on pull request 326).
 **Cost:** Four fix rounds. Whose value a field is must be asked of the id the source was asked for, not only of the record's own identifier; an internal review that read the brief as right did not see it, and the outside review did. The first three were mostly on `identity`: it looks a name up at the root, so a field the walk descends into could copy a whole other person's object, and deciding by what one record holds failed because `fieldsFor` is the union over sources. Do not patch that lookup again; 380 does it per source. Comparing `asString` of a number is the wrong rule, and a JSON decimal is already a double before anything sees it (379).

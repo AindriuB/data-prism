@@ -823,6 +823,7 @@ Proposed disposition keys and values, taken from the closing tables:
 | verifier CLI flags `--checkpoints`, `--min-retention`, `--help`/`-h` | shipped | 0.4.0 (not traced per flag) | core:AuditChainVerifierCli.java:96 |  |
 | verifier CLI flags `--hmac-key-file <path>` (repeatable), `--allow-unkeyed-writers`; key file format "key id and base64 key" | proposed | 0.8 | t206:53 | task 206; D-1.0-4. The CLI never prints key material |
 | `AuditChainKey`, `AuditChainMode` (`unkeyed()`, `keyed(AuditChainKey)`), `AuditEventHash.compute(AuditEvent, AuditChainKey)`, a new `AuditChainVerifier` entry point `(path, checkpoints, minRetention, keys, allowUnkeyedWriters)` | proposed | 0.8 | t206:46 | public API; `AuditRecorder` full constructor changes in place (no forwarding overload, D-1.0-5) |
+| `AuditEntryTooLargeException` (`size()`, `cap()`); `AuditRecorder(sink, clock, writerId, checkpointSink, listeners, mode, maxEntryBytes)` | proposed | 0.9 | specs/2026-12-25-audit-entry-size.md section 3 (OD-AS-1 (a)) | task 355; public API. The recorder throws the exception, before the sink, for an entry whose native line (UTF-8, newline included) is over the cap; it uses no sequence number. It carries the two sizes only and has no public constructor. The other constructors cap at 4 MB; a cap that is not positive is an `IllegalArgumentException`. The record format does not change |
 | JSON projection field presets `canonical`, `ecs`; `field-names` overrides | shipped | 0.5.0 | spring-boot-autoconfigure:AuditProperties.java:115 | the projection renames and reshapes only; `canonical` names are the component names |
 | verifier anomaly type `INTERRUPTED_WRITE_FRAGMENT` | shipped | 0.3.0 | core:AuditChainVerifier.java:704 | printed by the verifier; documented in docs/audit.md |
 | verifier anomaly type `DUPLICATE_SEQUENCE` | shipped | 0.3.0 | core:AuditChainVerifier.java:706 | printed by the verifier; not in docs/ |
@@ -860,6 +861,7 @@ Every metric is one constant of `Metric`, with no free-form tag or value (core:M
 | `dataprism.audit.retention.anchor_failed` | shipped | 0.4.0 | core:Metric.java:27 (`AUDIT_RETENTION_ANCHOR_FAILED`) |  |
 | `dataprism.audit.retention.delete_failed` | shipped | 0.4.0 | core:Metric.java:28 (`AUDIT_RETENTION_DELETE_FAILED`) |  |
 | `dataprism.audit.retention.failed` | shipped | 0.4.0 | core:Metric.java:29 (`AUDIT_RETENTION_FAILED`) | the four retention metrics are one constant per failure code because `PrivacyMetrics` takes no tag; spelled with underscores (`anchor_failed`, `delete_failed`) unlike the rest |
+| `dataprism.audit.entry.too_large` | proposed | 0.9 | core:Metric.java (`AUDIT_ENTRY_TOO_LARGE`) | declared by task 355; counted by task 356, once for each reduced entry |
 
 Proposed metrics (closing tables):
 

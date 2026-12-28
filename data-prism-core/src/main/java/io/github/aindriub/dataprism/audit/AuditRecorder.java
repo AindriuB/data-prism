@@ -23,6 +23,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * it and chains against the same {@code previousHash} the failed attempt did.
  * Task 66's verifier therefore never has to tolerate a gap: a failed write
  * leaves no trace in either this recorder's state or the sink's own output.
+ *
+ * <p>An entry whose line would be over the recorder's cap, 4 MB unless the constructor says otherwise, is
+ * refused with {@link AuditEntryTooLargeException} before the sink sees it, and leaves no trace either.
  */
 public final class AuditRecorder implements AutoCloseable {
 
@@ -35,11 +38,14 @@ public final class AuditRecorder implements AutoCloseable {
      */
     private static final char INSTANCE_ID_SEPARATOR = '/';
 
+    private static final long DEFAULT_MAX_ENTRY_BYTES = 4L * 1024 * 1024;
+
     private final AuditSink sink;
     private final Clock clock;
     private final String instanceId;
     private final AuditChainMode mode;
     private final AtomicLong sequence = new AtomicLong();
+    private final long maxEntryBytes;
 
     /** Null for the constructors that write no checkpoints. */
     private final AuditCheckpointSink checkpointSink;
@@ -66,7 +72,7 @@ public final class AuditRecorder implements AutoCloseable {
      * new writer starting at GENESIS instead of a false chain break.
      */
     public AuditRecorder(AuditSink sink, Clock clock, String writerId) {
-        this(sink, clock, writerId, null, false, null, AuditChainMode.unkeyed());
+        this(sink, clock, writerId, null, false, null, AuditChainMode.unkeyed(), DEFAULT_MAX_ENTRY_BYTES);
     }
 
     /**
@@ -77,7 +83,7 @@ public final class AuditRecorder implements AutoCloseable {
      */
     public AuditRecorder(AuditSink sink, Clock clock, String writerId, AuditCheckpointSink checkpointSink) {
         this(sink, clock, writerId, Objects.requireNonNull(checkpointSink, "checkpointSink"), true, null,
-                AuditChainMode.unkeyed());
+                AuditChainMode.unkeyed(), DEFAULT_MAX_ENTRY_BYTES);
     }
 
     /**
@@ -89,11 +95,21 @@ public final class AuditRecorder implements AutoCloseable {
      */
     public AuditRecorder(AuditSink sink, Clock clock, String writerId, AuditCheckpointSink checkpointSink,
                          AuditEventListeners listeners, AuditChainMode mode) {
-        this(sink, clock, writerId, checkpointSink, checkpointSink != null, listeners, mode);
+        this(sink, clock, writerId, checkpointSink, checkpointSink != null, listeners, mode, DEFAULT_MAX_ENTRY_BYTES);
+    }
+
+    /**
+     * As above, with the largest entry this recorder writes: the bytes of its line in UTF-8, newline
+     * included. An entry of exactly {@code maxEntryBytes} is written. It must be positive.
+     */
+    public AuditRecorder(AuditSink sink, Clock clock, String writerId, AuditCheckpointSink checkpointSink,
+                         AuditEventListeners listeners, AuditChainMode mode, long maxEntryBytes) {
+        this(sink, clock, writerId, checkpointSink, checkpointSink != null, listeners, mode, maxEntryBytes);
     }
 
     private AuditRecorder(AuditSink sink, Clock clock, String writerId, AuditCheckpointSink checkpointSink,
-                          boolean writeBoot, AuditEventListeners listeners, AuditChainMode mode) {
+                          boolean writeBoot, AuditEventListeners listeners, AuditChainMode mode,
+                          long maxEntryBytes) {
         this.mode = Objects.requireNonNull(mode, "mode");
         this.listeners = listeners;
         this.checkpointSink = checkpointSink;
@@ -107,6 +123,10 @@ public final class AuditRecorder implements AutoCloseable {
             throw new IllegalArgumentException(
                     "writerId must not contain '" + INSTANCE_ID_SEPARATOR + "': " + writerId);
         }
+        if (maxEntryBytes <= 0) {
+            throw new IllegalArgumentException("maxEntryBytes must be positive: " + maxEntryBytes);
+        }
+        this.maxEntryBytes = maxEntryBytes;
         this.instanceId = writerId + INSTANCE_ID_SEPARATOR + UUID.randomUUID();
         if (writeBoot) {
             writeCheckpoint(AuditCheckpoint.Kind.BOOT, 0, GENESIS);
@@ -217,6 +237,13 @@ public final class AuditRecorder implements AutoCloseable {
                 draft.policyDecision(), draft.sourceSystems(), draft.rejectedArguments(),
                 draft.correlationId(), instanceId, seq, prior, hash, version, draft.fieldDispositions(),
                 draft.approvalId(), draft.approverId(), draft.externalCorrelationId());
+
+        // Here and not in a sink: a sink that throws stops all auditing.
+        long size = AuditEntrySize.of(event);
+        if (size > maxEntryBytes) {
+            sequence.decrementAndGet();
+            throw new AuditEntryTooLargeException(size, maxEntryBytes);
+        }
 
         try {
             sink.record(event);

@@ -15,6 +15,7 @@
 Give developers a GitHub "Use this template" starting point. It is the `starter-yaml` example as a standalone project that depends only on artifacts published to Maven Central, with no parent from this reactor. It replaces the owner's unpushed external demo project.
 
 ## Context
+- 398 merges validation, pseudonymisation and security into `data-prism-core` before 0.9.0, so those three coordinates are not published for 0.9.0. The starter keeps its own. Use only coordinates that 0.9.0 has on Central.
 - docs/plan/specs/2026-10-23-starter-onboarding.md, section 4, "After 0.8.0 is published".
 - examples/starter-yaml (280) and examples/starter-application-template.yaml (282).
 - The repository must build in a clean environment from an empty local Maven repository, with no snapshot, staging or local repository. That is the meaning of "depending only on Maven Central".

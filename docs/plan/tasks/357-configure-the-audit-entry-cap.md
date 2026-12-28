@@ -2,8 +2,10 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 345, 356
+**Depends on:** 345, 356, 381
 **Owns:**
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/EmptySettings.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/EmptySettingRefusalTest.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/AuditProperties.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/AuditWiring.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java
@@ -19,6 +21,7 @@
 
 ## Context
 Line numbers are at 8427d32d.
+- 381 refuses a setting that is present but empty, and `EmptySettingRefusalTest` fails for a bound key that is neither in its table (`EmptySettings`) nor in its list of exceptions with a reason. Place `dataprism.audit.max-entry-size` there.
 - docs/plan/specs/2026-12-25-audit-entry-size.md section 3.
 - `segment-max-size` is the shape to follow: a `DataSize` in `AuditProperties` (:24), checked in `validateAuditSegmentSize` (:243).
 - `AuditWiring.dataPrismAuditRecorder` (:28) builds the recorder. `dataPrismAuditRecorderKeyPreflight` (:46) refuses `audit.hmac-key` beside an application `AuditRecorder`, ancestors included. Extend it. No bean is added.

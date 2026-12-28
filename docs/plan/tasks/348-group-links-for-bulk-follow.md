@@ -2,8 +2,10 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 344, 345, 346, 357
+**Depends on:** 344, 345, 346, 357, 382
 **Owns:**
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/EmptySettings.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/EmptySettingRefusalTest.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/link/**
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/link/**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java
@@ -41,6 +43,8 @@ The criteria follow (a).
 
 ## Context
 Line numbers are at 8427d32d.
+- 381 refuses a setting that is present but empty, and `EmptySettingRefusalTest` fails for a bound key that is neither in its table (`EmptySettings`) nor in its list of exceptions with a reason. Place `dataprism.bulk.max-group-elements` there.
+- 382 changes `ResponseSize` first: the comparison body then has `sources`.
 - docs/plan/design/batch-and-bulk-follow.md section 5, "Group links", and section 8 item 23. Decided: OD-B14 (c), OD-B20, OD-B23.
 - The design's payload names the target, path, offset, element count, origin key and boundary fingerprint. That is not enough to read the origin: it also needs the origin's label, its entity type, the origin key's namespace, the number of records on the page, and the chained field's namespace with its resolver. This brief adds them. Work out the worst case from the layout constants; it must fit the default `max-length` of 1024.
 - `LinkCodec` still refuses to open `GROUP`; 336 opened only the page link.

@@ -5,8 +5,8 @@ Renumbered from 199 on 2026-10-19 (id collision with the 0.7.0 plan). Reconciled
 **Repo:** `.`
 **Release:** 0.9.0 (release-candidate evidence; no new feature)
 **Executor:** `scribe` (docs only; no code)
-**Base branch:** `origin/main` once 213 has merged
-**Depends on:** 213 (cites its anchors in `audit.md`, `key-rotation.md` and `architecture.md`; both edit `mkdocs.yml`)
+**Base branch:** `origin/main` once 213, 389 and 398 have merged
+**Depends on:** 213 (cites its anchors in `audit.md`, `key-rotation.md` and `architecture.md`; both edit `mkdocs.yml`), 389 (edits `mkdocs.yml`), 398 (moves source files that this page cites)
 **Owns:**
 - docs/data-protection.md *(new)*
 - mkdocs.yml *(one `nav` insertion and one `llmstxt` insertion for `data-protection.md` only)*
@@ -20,6 +20,7 @@ absorbs the S12 `data-protection.md` item. The rest of S12 (threat model, mutati
 stays open.
 
 ## Context
+- 398 moves validation, pseudonymisation and security into `data-prism-core`. Cite each source line by the path it has after that.
 - docs/design-review.md:272-277 — pseudonymised output is still personal data; the page must say so first
 - docs/use-cases/gdpr-data-minimisation-mcp.md — the citation style to follow: EUR-Lex links, verbatim quotes, "not legal advice"
 - docs/eu-ai-act.md — the existing EU AI Act support mapping; link to it rather than repeat it

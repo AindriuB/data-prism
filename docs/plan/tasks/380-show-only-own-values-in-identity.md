@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 378
+**Depends on:** 378, 379 (379: decided, orchestrator, 2026-12-28; the owner may still change it. They share files, and only the wave order kept them apart)
 **Owns:**
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/ContextResponse.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/ResponseSize.java
@@ -10,6 +10,7 @@
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/CompareEntitySourcesTool.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/ContextResponseTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/ResponseSizeTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/RequestedIdCorrelationTest.java *(its one `fieldsFor` call only)*
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/CompareEntitySourcesIdentityTest.java *(new)*
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/CompareEntitySourcesToolTest.java
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ResponseLimitRefusalTest.java
@@ -24,7 +25,7 @@
 ## Context
 Line numbers are at 457367f6, the head of 378. This task fixes f-e58j, f-611k and f-7p94 of 378 (OD-378-3). Every value shown today is scrubbed: the fault is whose value it is, not a raw value.
 
-- OD-378-4 (2026-12-27) changed whose value a field is: `ComparableValues.of` and `ownRootFields` take the requested id, and their line numbers below are from before that.
+- OD-378-4 (2026-12-27) changed whose value a field is: `ComparableValues.of` and `ownRootFields` take the requested id, and their line numbers below are from before that. Its test `RequestedIdCorrelationTest` calls `ContextResponse.fieldsFor`, which this task changes.
 
 How a name gets into `identity`:
 - `DefaultContextOrchestrator.fieldsByNamespace` (:496) asks `ComparableValues.ownRootFields` (:71) for each source's own root fields. That answer is right for each source. The method then joins them into one list for each namespace, and which source a name came from is lost.
@@ -104,3 +105,4 @@ Both options fix f-611k and f-7p94.
   - The `mcp` and connector tests: 351. If 351 has landed, the new test gives its caller a source grant.
   - `ConfiguredJsonFindingsTest` and `docs/tools.md`: 379.
   - `docs/tools.md`: 281, 306, 349, 358, 359.
+  - 382 runs after this task: it changes the tool, `ResponseSize`, their tests, the two characterisation files and `docs/tools.md` again.

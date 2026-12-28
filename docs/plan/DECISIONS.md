@@ -592,3 +592,33 @@ D6 and D7 are recorded above. The rejected options are in `tasks/retired/279-sta
 - **OD-379-3 (coordinator, 2026-12-27): (a).** A source that sends an exponent too large for a `BigDecimal` fails, and the message is dropped; chosen by the coordinator at the owner's request; the owner may still change it. Rejected: reading that one number as a double.
 - **OD-379-4 (coordinator, 2026-12-27): (a).** New refusals by the pattern check on exact digits are accepted and documented; chosen by the coordinator at the owner's request; the owner may still change it. Rejected: not checking a number with a fraction or an exponent.
 - **OD-380-1 (coordinator, 2026-12-27): (a).** An instruction finding adds nothing to `identity` (380); chosen by the coordinator at the owner's request; the owner may still change it. Rejected: the flagged root field where it is the record's own.
+
+## Decisions of 2026-12-27 (the briefs of 381 to 399)
+
+- **Security review (owner, 2026-12-27).** It is done in-house, by reviewers who did not write the code, and no document calls it external or independent (393, 399). It replaces "external security review" in the roadmap.
+- **Module merge (owner, 2026-12-27).** Before 0.9.0, if a check supports it. The check did (398).
+- **Wave 3c (owner, 2026-12-27).** 381 to 385 may run after 380.
+
+Each of the following was chosen by the coordinator at the owner's request; the owner may still change it.
+
+- **OD-381-1 (coordinator, 2026-12-27).** Every setting in the table of 381 refuses startup when it is present but empty. Rejected: `scope-lifetime` only.
+- **OD-382-1 (coordinator, 2026-12-27).** `compare_entity_sources` stays, with the status of each source added. This closes the review of D-RM-13 (a). Rejected: retiring it, which loses the only report of agreement; leaving it as it is, which hides a missing source.
+- **OD-383-1 (coordinator, 2026-12-27).** The size cap of OD-291-2 (b) is fixed at 67,108,864 units for one source value. Rejected: a setting.
+- **OD-384-1 (coordinator, 2026-12-27).** A competing `ToolAdmission` or `OversightPolicy` bean refuses startup. Rejected: leaving them replaceable without a word.
+- **OD-385-1 (coordinator, 2026-12-27).** The soak proves the read budget by behaviour, reads member heap from the GC log, and takes its subnet from one variable. Rejected: a budget counter in the server.
+- **OD-387-1 (coordinator, 2026-12-27).** The mutation gate runs weekly, on demand and at a release, with five floors, each the measured score less one point. Only the owner lowers a floor. Rejected: on each pull request.
+- **OD-389-1 (coordinator, 2026-12-27).** What the stability promise covers, what it does not, what a minor release may add, and the exception for a privacy or security fix. Metric names are not covered; four that nothing emits are removed.
+- **OD-390-1 (coordinator, 2026-12-27).** Before 0.9.0 only patches, and updates that close an advisory. Minor steps of Spring Boot, the MCP SDK, Jackson and Hazelcast wait, unless an advisory or the end of support forces one.
+- **OD-391-1 (coordinator, 2026-12-27).** The clients to verify are Claude Code CLI, MCP Inspector and the official Python and TypeScript SDKs. The guides name graphical clients as not verified.
+- **OD-392-1 (coordinator, 2026-12-27).** The keys and tokens of the evidence runs are throwaway test values, made by the agent that runs them.
+- **OD-393-1 (coordinator, 2026-12-27).** The security review runs before the soak and before 0.9.0, so that a finding can still change the surface.
+- **OD-397-1 (coordinator, 2026-12-27).** The hostile member, the skewed clock and the packet capture run after 0.9.0 and before 1.0.0. Rejected: before 0.9.0.
+- **OD-398-1 (coordinator, 2026-12-27).** Validation, pseudonymisation and security move into core with their packages unchanged, and no relocation poms are published. Rejected: every other merge, and a starter without a jar.
+- **OD-399-1 (coordinator, 2026-12-27).** The reviewers are agents that did not write the code, two for each of the two heaviest areas.
+
+Each of the following was decided by the orchestrator on 2026-12-28; the owner may still change it.
+
+- **OD-379-5 (orchestrator, 2026-12-28).** A record's number id is matched against the requested id by its plain form only, so there is one rule for equal numbers everywhere. A `BigDecimal` id 1200.00 now matches a requested `1200`, and a `double` id 1200.0 no longer matches a requested `1200.0`.
+- **Edges (orchestrator, 2026-12-28).** 379 also depends on 354, 380 on 379, and 371 on 379. They share files, and only the wave order kept them apart.
+
+Still the owner's: accepting the result of 399; the go for each publishing step of 395; the template repository (OD-283-1).

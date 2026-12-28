@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 352, 354, 360
+**Depends on:** 352, 354, 360, 379 (379: decided, orchestrator, 2026-12-28; the owner may still change it. They share files, and only the wave order kept them apart)
 **Owns:**
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ClusterConfigurationTest.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ClusterLockTimeoutConfigurationTest.java
