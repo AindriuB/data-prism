@@ -206,7 +206,7 @@ final class EmptySettings {
     }
 
     private static boolean isObject(Type type) {
-        return type instanceof Class<?> c && c.getPackageName().startsWith("io.github.aindriub.");
+        return type instanceof Class<?> c && !c.isEnum() && c.getPackageName().startsWith("io.github.aindriub.");
     }
 
     /** Dashed property name to declared type. */

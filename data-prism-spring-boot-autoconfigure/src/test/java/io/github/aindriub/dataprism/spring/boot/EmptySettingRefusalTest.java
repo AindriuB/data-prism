@@ -141,6 +141,7 @@ class EmptySettingRefusalTest {
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS=get_entity_context",
             "dataprism.oversight.caller-rate-limit | DATAPRISM_OVERSIGHT_CALLERRATELIMIT_REQUESTS=5",
             "dataprism.limits | DATAPRISM_LIMITS_REQUESTTIMEOUT=5s",
+            "dataprism.transport | DATAPRISM_TRANSPORT_MODE=stdio",
             "dataprism.hazelcast.security | DATAPRISM_HAZELCAST_SECURITY_NAMEKEY_ENVIRONMENTVARIABLE=NAME_KEY",
             "dataprism.correlation | dataprism.correlation.mdc-key=request"})
     void an_empty_section_in_a_file_above_a_value_set_elsewhere_refuses(String section, String below) {
