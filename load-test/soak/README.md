@@ -10,6 +10,7 @@ What is here, and what is not. Running the soaks is the owner's job on a dedicat
 | `compose.soak.yaml` | Overlay on `docker/multi-instance/compose.yaml`: three members, a load balancer, trusted network, private member interface, links off, no link key |
 | `common.sh` | Helpers the scripts source |
 | `build-images.sh` | Builds the four data-prism images from one snapshot of the checkout, tags them by its hash, writes the stamp |
+| `heap-after-gc.sh` | Each member's heap after collection, per hour, from its GC log; see "Member heap" |
 | `member-image-id.sh` | Prints the build identity the three members run now; `unknown` and exit 1 when it cannot read it |
 | `fault-*.sh`, `probe-startup-refusals.sh` | The Part B faults and the AC3 startup probes |
 | `capture-member-port.sh` | Member-port capture for one transport profile |
@@ -26,12 +27,32 @@ data-prism images (server, issuer, fixtures, certs-init) once with their existin
 a git failure also refuses. The overlay has no `build:` and uses `pull_policy: never`; `lb` is pinned by digest.
 Nothing builds or pulls on `up`, on a recreate, or inside a measured window.
 
+The load balancer is the one image nothing builds, and `dc` runs `up` with `--pull never`, so pull it once
+before the first bring-up (`build-images.sh` needs no stamp for this, and the digest is the one in
+`compose.soak.yaml`):
+
+```
+docker pull "$(sed -n 's/^ *image: \(haproxy:.*\)$/\1/p' load-test/soak/compose.soak.yaml)"
+```
+
 ```
 load-test/soak/build-images.sh
 export DATAPRISM_CLUSTER_KEY_MATERIAL="$(openssl rand -hex 32)" DATAPRISM_NAME_KEY_MATERIAL="$(openssl rand -hex 32)"
 SOAK_IMAGE_TAG="$(grep ^tag= load-test/results/soak-images.stamp | cut -d= -f2)" \
   docker compose -f docker/multi-instance/compose.yaml -f load-test/soak/compose.soak.yaml up -d --no-build
 ```
+
+### The member subnet
+
+The members sit on `172.28.57.0/24`. If that overlaps a network on the host (`up` fails with "Pool overlaps"),
+export another free /24 prefix, three octets, in the shell that runs `up` and every later script:
+
+```
+export DATAPRISM_CLUSTER_SUBNET_PREFIX=10.158.57
+```
+
+The subnet, the join lists, the member interface and each member's fixed address follow it. `docker network
+inspect` shows which subnets are taken.
 
 The scripts' `dc` takes the tag from the stamp (never from your shell), refuses when the stamp is missing, a tag's
 image ID differs from it, a running or stopped container is not on the stamp's image, or the running-container lookup fails
@@ -59,9 +80,12 @@ carries a `toNamespace`) and `invalidLink` (a held link with its last byte chang
 the key for and fails at the AEAD tag, so the costly refusal path is the one measured; it is refused as
 `LINK_INVALID`, and the held link is still followed later). A call that needs what the worker does not
 hold yet is replaced by the call that gets it. An unknown name in `mix` is rejected when the scenario loads.
-The result file then also holds `perOperation` counts and percentiles, one entry per call kind (`entityContext`,
+A worker drops the source labels, links and page link it holds when the scope number changes, before its next
+call, so a rotation provokes no `SOURCE_NOT_AVAILABLE` or `LINK_INVALID` of the harness's own making. The result
+file holds `perOperation` counts, refusal codes and percentiles, one entry per call kind (`entityContext`,
 `targetedEntityContext`, `listSources`, `describeSource`, `follow`, `followTranslated`, `invalidLink`), and
-`intervals`.
+`intervals`. Keep the raw result file of each run: a later run never overwrites it (a second one in the same
+second is named `-2`).
 
 Run through `run.sh`, a mix with `follow` or `invalidLink` starts the server with links enabled, and a mix with
 `invalidLink` raises `dataprism.links.invalid-attempt-limit` so the one caller is not locked out within seconds:
@@ -80,7 +104,8 @@ run (pending the owner: it needs decision (b) reversed or task 264).
 ## Interval rows
 
 Every `load.intervalSeconds` (default 3600) the driver closes an interval and the result file's `intervals` gets
-a row: per operation p50, p95, p99, calls, refused and failed counts; refusals by code; and, for the harness's own
+a row: per operation p50, p95, p99, calls, refused and failed counts and refusal codes; refusals by code; the
+operations in flight at the moment of the sample (`inFlight`) and the scope number then live (`scope`); and, for the harness's own
 server, heap after GC and live threads read from its JVM through the attach API (null where unreadable, and always
 null for a target, whose members the driver cannot read). A final partial row closes the run. The per-hour tables
 of `docs/plan/perf/soak-0.8.md` are filled from these rows.
@@ -100,6 +125,31 @@ naming the field, because the harness cannot apply them to a target, and its res
 no `effectiveLimits` and no source counts. The limits belong to the members: the overlay's `member-env` sets the
 scope read budget and the per-source timeout, and the investigator role's `LIST_SOURCES` and `DESCRIBE_SOURCE`.
 
+## The read budget
+
+The server exposes no budget counter, so the result's `budget` block judges it by behaviour: the reads of one
+subject in one scope must never pass the budget (`refusedTooLate`), and a refusal must come only when the call
+would pass it (`refusedTooEarly`, which also allows for the scope's read total). Each list names at most 100
+subjects, as `scope-<n>/<subject>`, and its `count` is of all. For the harness's own server the reads are what
+the synthetic sources served (`readsFrom: synthetic sources`); for a target they are the sources the answered
+calls reported (`readsFrom: answered calls`). The target's budget is not readable, so the scenario states it
+(`target.scopeReadBudget`, and `target.scopeTotalReadBudget`, default 50,000); without the first nothing is
+judged. A target run judges a fresh scope only: reads an earlier run made in the same scope are unknown to it,
+so restart the overlay between runs. When calls for one subject overlap, a refusal is judged against the reads
+at the end of the run, which can miss an early refusal but does not invent one.
+
+The harness result also has `server.resolvingClassRefusals`, the "Resolving class ... is not allowed" lines of
+its own server, counted while the run goes, or `unknown` when the log could not be read in full. For members,
+`resolving_class_count` in `common.sh` counts them.
+
+## Member heap
+
+The overlay adds `-Xlog:gc` to each member's `JAVA_TOOL_OPTIONS`. `load-test/soak/heap-after-gc.sh` reads each
+member's log and prints, for each member and hour, the number of collections and the least, greatest and last
+heap after collection in MiB; a member whose log it cannot read is `unknown` and the script exits 1. Run it
+before anything recreates a member, which starts a new log. The least figure of an hour is the one to read for a
+trend: a young collection leaves old garbage in the others.
+
 ## The three-member run
 
 The subjects are the fixture's two ids, each served by the one fixture source, so a context call is one source
@@ -110,31 +160,47 @@ refusals is about 29% of the context calls (about 17% of all calls), and the fir
 minutes in. This is an estimate to be compared with the measured `refusalCodes`, not a pass criterion. Source
 timeouts are single-node only; the overlay's per-source timeout is the 3 s default.
 
-## Inputs the owner supplies
+## Inputs a script needs
 
-- `fault-hostile-member.sh` takes `TAMPER_FLOOD_CMD`, the command that floods the member port with tampered
-  frames, and refuses to run without it. This repository ships no such tool.
-- `fault-clock-skew.sh` takes `FAKETIME_LIB`, the path of a libfaketime build for the member image, and
-  refuses to run without it.
-- `fault-hostile-member.sh` also needs `HEALTH_PATH`, naming a readiness path (for example
-  `/actuator/health/readiness`), and `HEALTH_BEARER`, a token it accepts, and refuses to run without either: the
-  default `/health` is liveness and always answers 200, so it could never show the DOWN the run looks for.
-- `fault-full-restart-key-change.sh` takes the new key as `NEW_CLUSTER_KEY_MATERIAL` or `NEW_NAME_KEY_MATERIAL`
-  and refuses without it. Afterwards, export the new value as `DATAPRISM_CLUSTER_KEY_MATERIAL` or
-  `DATAPRISM_NAME_KEY_MATERIAL` before any later script, or its recreate will fail with `CLUSTER_KEY_MISMATCH`.
+Every secret is a throwaway value made on the spot. Export it in the shell, and write it to no file.
+
+- The cluster key and the name key, distinct, 32 characters or more: `openssl rand -hex 32`, one each, as in
+  "The build rule and provenance".
+- `fault-full-restart-key-change.sh` takes the new key as `NEW_CLUSTER_KEY_MATERIAL` or `NEW_NAME_KEY_MATERIAL`,
+  made the same way, and refuses without it. Afterwards, export the new value as
+  `DATAPRISM_CLUSTER_KEY_MATERIAL` or `DATAPRISM_NAME_KEY_MATERIAL` before any later script, or its recreate
+  will fail with `CLUSTER_KEY_MISMATCH`.
+- `fault-hostile-member.sh` needs `HEALTH_PATH`, naming a readiness path, and `HEALTH_BEARER`, a token the
+  members accept, and refuses to run without either: the default `/health` is liveness and always answers 200,
+  so it could never show the DOWN the run looks for. The quickstart issuer in the overlay mints the token (it
+  lives an hour here, so mint it just before the script):
+
+  ```
+  export HEALTH_PATH=/actuator/health/readiness
+  export HEALTH_BEARER="$(curl -sk -X POST https://localhost:8544/token -H 'Content-Type: application/json' \
+    -d '{"roles":["investigator"],"purpose":"investigation","caseId":"CASE-HEALTH-1","ttlMinutes":60}' \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+  ```
 - `capture-member-port.sh` takes `SUBJECT_IDS`, the exact ids the scenario calls (for the three-member scenario,
   `1001,1002`), searches the capture for exactly those strings, and refuses to report unless its own positive
-  control finds a planted id. Its sidecar image is pinned by digest, has `NET_RAW` (plus `SETUID` and `SETGID`, which tcpdump uses to drop its own privileges), and the analysis runs with
-  no network.
-- The partition's pause is issued by the owner, as the header of `fault-network-partition.sh` says.
+  control finds a planted id. Its sidecar image is pinned by digest, has `NET_RAW` (plus `SETUID` and `SETGID`,
+  which tcpdump uses to drop its own privileges), and the analysis runs with no network.
+
+Two scripts need a tool this repository does not ship:
+
+- `fault-hostile-member.sh` takes `TAMPER_FLOOD_CMD`, the command that floods the member port with tampered
+  frames, and refuses to run without it.
+- `fault-clock-skew.sh` takes `FAKETIME_LIB`, the path of a libfaketime build for the member image, and
+  refuses to run without it.
+
+The partition's pause is issued by whoever runs it, as the header of `fault-network-partition.sh` says.
 
 The scripts that wait for a member (`kill-restart`, `roll-all`, `kill-owner-and-backup`, `key-change`,
 `network-partition`) wait until it answers `/health` **and** its own log's latest member list holds three members;
 the summaries say "answering health" for the liveness probe alone. A roll stops at the first member that does not
 rejoin.
 
-`load-test/README.md` is outside task 263's files, so it does not describe the `mix` or `target` fields;
-this file does.
+`load-test/README.md` does not describe the `mix` or `target` fields; this file does.
 
 ## Other limits
 

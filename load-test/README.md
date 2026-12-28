@@ -45,7 +45,7 @@ table, and `FailureScenarioTest` asserts it over recorded responses:
 |---|---|---|
 | `failure-source-timeouts` | Eight sources, four of them (`slowSources`) answering in 2.5 to 3.5 s (`slowLatency`) against a `perSourceTimeout` of `1s` | `TIMED_OUT` for four sources of every call and `ANSWERED` for the rest; no transport failure. Were every source slow the call would be refused `NO_SOURCE_DATA` and report no per-source status |
 | `failure-read-budget` | Five subjects read 40 times each against a `scopeReadBudget` of 10 (`load.subjectPool`) | `SCOPE_READ_BUDGET` in `refusalCodes` once a subject is past its budget |
-| `failure-over-limit` | 16 sources against a `maxSources` of 8 | on a 0.7 server `SKIPPED_OVER_LIMIT` per source; after the fan-out rewrite the `SOURCE_SELECTION_TOO_LARGE` refusal |
+| `failure-over-limit` | 16 sources against a `maxSources` of 8 | the `SOURCE_SELECTION_TOO_LARGE` refusal |
 
 The format also takes a 500-source scenario and a soak run of up to 24 hours:
 
@@ -85,10 +85,10 @@ The format also takes a 500-source scenario and a soak run of up to 24 hours:
   dispatching when `durationSeconds` passes rather than working through the
   backlog, and the scheduled calls they never made are reported as
   `calls.notDispatched`.
-- `limits` are the six `dataprism.limits.*` keys. An omitted key takes the
+- `limits` are seven `dataprism.limits.*` keys (`scopeTotalReadBudget` among them). An omitted key takes the
   framework default (`docs/configuration.md`), except `maxSources`, which takes
-  `sources` so the fan-out is not silently skipped. Pass a smaller `maxSources`
-  to measure `SKIPPED_OVER_LIMIT`, or a small `maxRecords` or `maxResponseSize`
+  `sources` so the fan-out is not silently refused. Pass a smaller `maxSources`
+  to measure `SOURCE_SELECTION_TOO_LARGE`, or a small `maxRecords` or `maxResponseSize`
   to measure `TOO_MANY_RECORDS` and `RESPONSE_TOO_LARGE`.
 - Unless `load.subjectPool` is set, every call asks for a different subject, so
   the per-subject `scope-read-budget` is not what a run measures.
@@ -132,13 +132,16 @@ max are exact up to about 262 ms and within 0.002 % above; values over six
 hours are recorded as six hours and counted in `clamped`, which is 0 in any
 run that is not badly overloaded), `throughputPerSecond` (calls completed within the
 window, over `measuredSeconds`; the run's full wall time is `elapsedSeconds`), `refusalCodes` (count by code of calls the server
-refused or denied), `sourceStatusTotals` and `perSourceStatus` (all eight
+refused or denied), `sourceStatusTotals` and `perSourceStatus` (all seven
 statuses, `ANSWERED`, `NO_DATA`, `TIMED_OUT`, `FAILED`, `CIRCUIT_OPEN`,
-`SKIPPED_OVER_LIMIT`, `REFUSED`, `RESOLVER_FAILED`, always present and zero when
+`REFUSED`, `RESOLVER_FAILED`, always present and zero when
 they did not occur; a status this list does not know is tallied under its own
 name), `sourcesNotAnswered` (source readings whose status is neither
 `ANSWERED` nor `NO_DATA`, an unknown status included), `credentials` (`tokenReissues`
-and `scopeRotations`), plus `commit` (and `workingTreeDirty`), `jdk`, `host`, the scenario
+and `scopeRotations`), `perOperation` (per call kind: calls, failed, refused,
+`refusalCodes`, percentiles), `intervals` (the same per interval, with the calls `inFlight` at the sample and the
+`scope` then live), `budget` (the read budget judged by behaviour; see `soak/README.md`),
+`server.resolvingClassRefusals` (a count, or `unknown`; not for a target), plus `commit` (and `workingTreeDirty`), `jdk`, `host`, the scenario
 `parameters` and the `effectiveLimits` the server was started with.
 
 Source keys in `perSourceStatus` are `scope-<n>/<name>`, where `<name>` is the
