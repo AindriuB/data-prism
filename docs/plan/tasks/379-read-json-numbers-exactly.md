@@ -21,6 +21,7 @@
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/RawValueLeakValidatorTest.java
 - docs/tools.md
 - docs/protect-your-own-api.md
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java *(the prohibited set of `follow` only)*
 - docs/architecture.md *(the two paragraphs on who may build or name a JSON mapper)*
 
 ## Goal
@@ -68,7 +69,7 @@ Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task r
 - Two numbers that are equal in value are equal to the subject rules of 378, whatever form each was sent in.
 - The raw-value leak check refuses every response it refuses today, apart from a match on the text `Infinity`.
   So `RawValueLeakValidator` also checks a decimal in the response by the text a double gave it (added to Owns by the orchestrator, 2026-12-28): one engine alone cannot see a sensitive value of another source.
-  A decimal in the response is also checked by value against every prohibited text that is itself written as a decimal number, with a point or an exponent: a link key sealed as `10000000.0` is the number a source shows as 10000000.
+  Every raw value goes into the prohibited set in all the forms its number can be shown in: as sent, plain, and the text a double gave it. That holds for the chained key and the resolver's keys of a `follow` too, which are sealed as sent, so one method makes the forms for both.
 - No number reaches the engine inexact. A body that arrives with a double or a float in it was not read exactly, and that source fails (OD-379-7).
 - No step writes out the digits of an exponent. A number whose plain form is longer than 64 characters keeps its short form.
 - No message, log line or audit entry carries a number that could not be read.
@@ -131,6 +132,7 @@ A record's number id is matched against the requested id by its plain form only,
 ## OD-379-7 (decided, orchestrator, 2026-12-28): a client whose JSON converter is the adopter's own class
 Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the code review (f-z4mn, f-zxeq, f-0xxj): a subclass of Spring's JSON converter was bypassed, and any other converter gave doubles without a sign.
 - **Chosen:** only Spring's own converter class gets the exact reader ahead of it. An adopter's subclass or own converter is left to read the body as its author wrote it. If the body then holds a double or a float, the source fails, and one log line names the source and says to switch on `USE_BIG_DECIMAL_FOR_FLOATS` in that converter's mapper. It keeps the contract, and can be relaxed later without breaking anyone.
+- A body served as YAML, and `NaN` or an infinity where the client's mapper allows them, are not read exactly either, so they fail the source too. The pages say so.
 - Rejected: a warning only. Two different amounts could still agree falsely.
 - Rejected: replacing the adopter's converter. Its own reading code would no longer run.
 
@@ -144,7 +146,7 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 - [ ] AC7 AC1 holds as OD-379-2 decides for a configured JSON source built on an adopter's own `RestClient`, and a setting of that client's own mapper still applies. A `double` component of a Java-first record is read as before.
 - [ ] AC8 A source that sends 1E2147483648 ends as OD-379-3 decides, and the other sources answer. The number is in no log line (every logger at TRACE), audit entry or response.
 - [ ] AC9 A passed-through 4111111111111111.0 is treated as OD-379-4 decides.
-- [ ] AC10 The mapper allowlist gains one class, and the read-only rule covers it. `springManagedClassesDoNotInjectAMapper` exempts the exact reader and its converter, by full name and in a commit of its own (OD-379-6). No other architecture rule or fixture changes, and that rule is unchanged for every other class.
+- [ ] AC10 No class is added to the mapper allowlist, as the exact reader builds no mapper, and the read-only rule covers the reader and its converter. `springManagedClassesDoNotInjectAMapper` exempts the exact reader and its converter, by full name and in a commit of its own (OD-379-6). No other architecture rule or fixture changes, and that rule is unchanged for every other class.
 - [ ] AC15 A test shows that the converter of the exact reader writes nothing: it refuses to write every type, through every `canWrite` it has.
 - [ ] AC11 `docs/tools.md` and `docs/protect-your-own-api.md` drop the limit that 378 wrote, and state what is left as plainly: a `double`, `JsonNode`, `Object` or `Number` in a Java-first record; a number longer than 1,000 characters; the outcomes of OD-379-1, OD-379-3, OD-379-4 and OD-379-5.
 - [ ] AC12 In a scratch copy each mutation fails a named test: the body read with doubles; the prohibited values without today's text; the subject compared as text.
@@ -152,7 +154,7 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 - [ ] AC14 Each row of OD-379-5 holds in `ComparableValuesTest`: in a record whose own id is another one, a nested object and a field with `subject=` are compared as the record's own where their number id matches the requested id, and left out where it does not.
 
 - [ ] AC16 (OD-379-7) A client with a subclass of Spring's JSON converter, one with a converter of another kind, and one whose converter configuration swaps the reader's mapper: each reads a body without decimals as before, and a body with one is either exact or fails that source. The subclass's own `read` runs. The log line holds no value from the body.
-- [ ] AC17 A `follow` whose target shows the chained key as a number in another form is refused, as today: key 10000000.0 beside 10000000.0, and 1200.00 beside 1200.00.
+- [ ] AC17 A `follow` whose target shows the chained key as a number in another form is refused, as today: key 10000000.0 beside 10000000.0, and 1200.00 beside 1200.00. Also where the target shows the text the double gave the key (`1200.5` for 1200.50), as a text or as a number, and where the target is a Java-first record with a `double`.
 
 ## Checks
 - `text` test — AC3, AC4, AC14
