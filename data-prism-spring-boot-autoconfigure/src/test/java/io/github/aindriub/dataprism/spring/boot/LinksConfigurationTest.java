@@ -116,7 +116,8 @@ class LinksConfigurationTest {
             assertThat(pageGate(result.getBean(CatalogQueries.class))).isSameAs(result.getBean(LinkAttemptGate.class));
             CatalogQueries queries = result.getBean(CatalogQueries.class);
             InvestigationContext caller = new InvestigationContext("investigator-1", "client-1", "CASE-1",
-                    Set.of(io.github.aindriub.dataprism.core.model.Capability.EXPOSE_SOURCE_NAMES));
+                    Set.of(io.github.aindriub.dataprism.core.model.Capability.EXPOSE_SOURCE_NAMES),
+                    io.github.aindriub.dataprism.core.model.SourceGrant.of(Set.of("*")));
             PrivacyContext scope = new PrivacyContext("scope-a", PrivacyScopeType.CASE, "DEFAULT", "test",
                     Instant.parse("2030-01-01T00:00:00Z"), PseudonymisationVersion.HMAC_SHA256_V1.withKey("v1"));
             CatalogQueries.ListRequest invalid =
