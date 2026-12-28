@@ -563,6 +563,23 @@ A bean of type `ToolAdmission` or `OversightPolicy`, or of a subtype, refuses st
 `FORBIDDEN_PRIVACY_OVERRIDE`, with or without `@Primary`, in the application context or in a parent of it. Remove
 the bean.
 
+A test that replaces `ToolAdmission` with `@MockitoBean` is refused the same way. Mock `OversightState`,
+`ApprovalStore` or `CallerRateLimiter` instead.
+
+A `@Bean` method of yours under the framework's own name, `dataPrismToolAdmission` or `dataPrismOversightPolicy`,
+does not replace the check, and is not refused with that code. By default Spring refuses the start itself with
+`BeanDefinitionOverrideException`. With `spring.main.allow-bean-definition-overriding=true` your bean is dropped
+without a message and the framework's is used. An instance that an `ApplicationContextInitializer` registers under
+`dataPrismToolAdmission` is dropped without a message too.
+
+`HttpTransport` stays replaceable. An application that builds its own transport brings its own `ToolAdmission`,
+through `ToolOptions`. Give it the framework's `ToolAdmission` bean: with `ToolAdmission.none()`, or `noAdmission()`,
+the transport has no pause, approvals or rate limit, and startup does not refuse it.
+
+The refusal looks at beans. Code of yours that reaches into the bean factory is inside the trust boundary and is not
+detected: for example `registerResolvableDependency(ToolAdmission.class, ...)`, an instance supplier set on the
+`dataPrismToolAdmission` definition, or a post-processor that replaces the bean under its own name.
+
 ## Implement `IdentityResolver`
 
 `IdentityResolver` is how a subject's per-source keys relate to one canonical

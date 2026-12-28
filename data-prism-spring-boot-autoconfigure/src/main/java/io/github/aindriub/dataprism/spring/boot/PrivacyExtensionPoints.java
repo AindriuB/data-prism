@@ -204,8 +204,9 @@ public final class PrivacyExtensionPoints {
      * A bean of the type in a parent context is refused too, first and last of these, since it would be injected here
      * or ignored without a word. A parent's own framework bean, one this package declares under {@code ownName}, is
      * not.
-     * A deliberate post-processor that replaces the guarded bean under its own name is not detected: that is
-     * operator code (docs/architecture.md, trust boundary).
+     * Code that reaches into the bean factory is not detected: a post-processor that replaces the guarded bean under
+     * its own name, an instance supplier set on our definition, or a {@code registerResolvableDependency} for the
+     * type. That is operator code (docs/architecture.md, trust boundary).
      */
     static void refuseCompetingBeans(ConfigurableListableBeanFactory factory, Class<?> type, String ownName,
                                      Supplier<? extends RuntimeException> refusal) {

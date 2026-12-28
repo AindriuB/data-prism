@@ -24,8 +24,10 @@ import io.modelcontextprotocol.spec.McpSchema;
 import io.github.aindriub.dataprism.mcp.GetEntityContextTool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.beans.factory.support.RootBeanDefinition;
@@ -38,6 +40,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Scope;
 import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -345,6 +349,26 @@ class OversightConfigurationTest {
         });
     }
 
+    @Test void refuses_a_lazy_factory_in_a_parent_whose_declaration_does_not_name_its_type() {
+        try (var parent = new AnnotationConfigApplicationContext(LazyFactoryAdmission.class)) {
+            overrideRefused(runner("single-node").withParent(parent), "ToolAdmission");
+        }
+    }
+
+    @Test void refuses_a_bean_in_a_grandparent_context() {
+        try (var grandparent = new AnnotationConfigApplicationContext(PrimaryObjectTypedAdmission.class);
+                var parent = new AnnotationConfigApplicationContext()) {
+            parent.setParent(grandparent);
+            parent.refresh();
+            overrideRefused(runner("single-node").withParent(parent), "ToolAdmission");
+        }
+    }
+
+    @Test void refuses_a_definition_that_takes_the_frameworks_name_after_the_preflight() {
+        overrideRefused(runner("single-node").withAllowBeanDefinitionOverriding(true)
+                .withUserConfiguration(LateOverride.class), "ToolAdmission");
+    }
+
     @Test void refuses_a_bean_whose_declaration_does_not_name_its_type() {
         overrideRefused(runner("single-node").withUserConfiguration(ObjectTypedAdmission.class), "ToolAdmission");
         overrideRefused(runner("single-node").withUserConfiguration(RawFactoryPolicy.class), "OversightPolicy");
@@ -418,6 +442,32 @@ class OversightConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     static class ObjectTypedAdmission {
         @Bean Object applicationAdmission() { return ToolAdmission.none(); }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class LazyFactoryAdmission {
+        @Bean @Lazy @Primary FactoryBean<?> applicationAdmission() {
+            return new FactoryBean<ToolAdmission>() {
+                @Override public ToolAdmission getObject() { return ToolAdmission.none(); }
+                @Override public Class<?> getObjectType() { return ToolAdmission.class; }
+            };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class PrimaryObjectTypedAdmission {
+        @Bean @Primary Object applicationAdmission() { return ToolAdmission.none(); }
+    }
+
+    /** A bean post-processor is created after every factory post-processor, the preflight included, has run. */
+    @Configuration(proxyBeanMethods = false)
+    static class LateOverride {
+        @Bean static BeanPostProcessor lateOverride(BeanFactory factory) {
+            RootBeanDefinition definition = new RootBeanDefinition();
+            definition.setInstanceSupplier(ToolAdmission::none);
+            ((BeanDefinitionRegistry) factory).registerBeanDefinition("dataPrismToolAdmission", definition);
+            return new BeanPostProcessor() { };
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
