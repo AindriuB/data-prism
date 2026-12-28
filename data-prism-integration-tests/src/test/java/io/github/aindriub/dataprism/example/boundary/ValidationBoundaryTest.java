@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.example.boundary;
 
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import io.github.aindriub.dataprism.audit.AuditEvent;
@@ -100,7 +101,8 @@ class ValidationBoundaryTest {
     }
 
     private static InvestigationContext caller() {
-        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of());
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                SourceGrant.of(Set.of("*")));
     }
 
     private record Thing(String id, String value) {

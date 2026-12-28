@@ -5,6 +5,7 @@ import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.pseudonymisation.HmacValueTokenSource;
 import io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +30,7 @@ class SourceAliasingTest {
     @SuppressWarnings("removal")
     void aliasesWithoutCapability() {
         InvestigationContext noCapability = new InvestigationContext(
-                "investigator-1", "client-1", "CASE-1", Set.of());
+                "investigator-1", "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
 
         String name = aliasing.nameFor("customer-api", noCapability, CONTEXT);
 
@@ -41,7 +42,8 @@ class SourceAliasingTest {
     @SuppressWarnings("removal")
     void namesWithCapability() {
         InvestigationContext exposed = new InvestigationContext(
-                "investigator-1", "client-1", "CASE-1", Set.of(Capability.EXPOSE_SOURCE_NAMES));
+                "investigator-1", "client-1", "CASE-1", Set.of(Capability.EXPOSE_SOURCE_NAMES),
+                SourceGrant.of(Set.of("*")));
 
         String name = aliasing.nameFor("customer-api", exposed, CONTEXT);
 
@@ -53,7 +55,7 @@ class SourceAliasingTest {
     @SuppressWarnings("removal")
     void aliasIsStableWithinScope() {
         InvestigationContext noCapability = new InvestigationContext(
-                "investigator-1", "client-1", "CASE-1", Set.of());
+                "investigator-1", "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
 
         String first = aliasing.nameFor("customer-api", noCapability, CONTEXT);
         String second = aliasing.nameFor("customer-api", noCapability, CONTEXT);

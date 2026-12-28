@@ -203,7 +203,8 @@ final class PerSourceHarness {
                 events::add, UndeclaredKeyFixture.defaultProfiles());
         AuditRecorder toolAudit = new AuditRecorder(e -> { }, CLOCK, "per-source-mcp");
         SecurityPolicy policy = new SecurityPolicy(Set.of(PURPOSE), Map.of(ROLE,
-                Set.of(Capability.GET_ENTITY_CONTEXT, Capability.EXPOSE_SOURCE_NAMES)));
+                Set.of(Capability.GET_ENTITY_CONTEXT, Capability.EXPOSE_SOURCE_NAMES)),
+                Map.of(ROLE, Set.of("*")));
         AuthorizationService authorizationService =
                 new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(),

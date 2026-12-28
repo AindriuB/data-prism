@@ -41,6 +41,7 @@ The test starts the application against an in-process API and token issuer:
 | `security.caller-claims.principal`, `roles`, `investigation` | which claims say who is calling and why |
 | `security-policy.case-authorisation`, `client-allowlist` | here `token-trusted` and `unrestricted`. A real deployment supplies a `CaseAuthorizer` bean and lists its clients in `allowed-clients` |
 | `security-policy.purposes`, `roles` | which purposes are allowed and what each role may do |
+| `security-policy.role-sources` | which sources each role may call. Here `librarian` may call `loans` |
 | `privacy.hmac-key.key-id`, `environment-variable` | which key derives the pseudonyms. The application class supplies the `HmacKeyReferenceResolver` that reads it |
 | `audit.sink` | where audit events go |
 | `sources.loans.base-url`, `sources.loans.timeout` | your API and how long to wait for it |

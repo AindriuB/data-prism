@@ -202,7 +202,8 @@ class UnregisteredEntityTypeAuditTest {
     private static McpSchema.CallToolResult call(int tool, Path_ path, AuditedEntityTypes types, String entityType,
                                                  AuditRecorder audit) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());
@@ -397,7 +398,8 @@ class UnregisteredEntityTypeAuditTest {
             both.countDown();
         }, FIXED, "test-150-stdio");
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());

@@ -152,7 +152,8 @@ class CorrelationMdcToolTest {
                                                  CorrelationMdc mdc, AuthenticatedCaller caller,
                                                  InboundCorrelation inbound, String subject) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(VERSION, Duration.ofHours(8),
                 new PurposeValidator(Set.of("demonstration")), CaseAuthorizer.tokenTrusted());

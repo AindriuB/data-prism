@@ -329,7 +329,8 @@ class AuditSinkFailureAbortsResponseTest {
         DataPrismAssembly assembly = DataPrismAssembly.standard();
         AuditRecorder toolAudit = new AuditRecorder(recordingSink, clock, "audit-sink-failure-test-control");
         SecurityPolicy policy = new SecurityPolicy(Set.of(purpose),
-                Map.of(role, Set.of(io.github.aindriub.dataprism.core.model.Capability.GET_ENTITY_CONTEXT)));
+                Map.of(role, Set.of(io.github.aindriub.dataprism.core.model.Capability.GET_ENTITY_CONTEXT)),
+                Map.of(role, Set.of("*")));
         AuthorizationService authorizationService =
                 new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
         ScopeResolver scopeResolver = new ScopeResolver(assembly.pseudonymisationVersion(), Duration.ofHours(8),

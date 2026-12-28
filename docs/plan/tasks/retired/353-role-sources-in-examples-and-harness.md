@@ -60,3 +60,27 @@ Line numbers are at 8427d32d.
 ## Out of scope
 - Starting the containers: 354 does it, with the refusal in place.
 - `docs/`, `server.json` and the commands in the guides: 358. The template of 282.
+
+## Outcome
+Landed 2026-12-28, verified at `c7e0627f`. The whole verify ran 6,858 tests with 0 failed and 42 skipped. One fix round (a comment and three indents), then a clean review, and acceptance approved.
+
+Nothing refuses a role without a pattern yet; 354 turns that on. The three starter examples now name their one source (`library-loans` for starter-yaml, `loans` for starter-record and starter-http-interface), in their YAML and README. The server image grants `"*"`, with a comment that a real deployment names the sources each role may call. 353 left no changelog line for 281.
+
+Files with a role that has a tool capability, now given a pattern:
+
+- Example application: `ExampleApplication` (`developer`), `DataPrismAssembly` (stdio context), the integration tests' `application.yaml` and `embedded/application.yaml`.
+- Every policy or command line with a tool capability in the integration tests, and `QuickstartSmokeIT`.
+- Starter examples: the three `application.yaml` files.
+- Server image: `docker/server/application.yaml`.
+- Load test: `ServerProcess`.
+
+Files that need nothing:
+
+- `load-test/soak/compose.soak.yaml` overrides `roles.investigator` only, and `role-sources` comes from the image YAML.
+- The load-test call mixes use the same `investigator` role that `ServerProcess` covers.
+- `reidentification.roles` in `docker/server/application.yaml` grants no tool capability.
+- The `examples/agent-config` scripts run `ExampleApplication` or the image and set no policy.
+- The `server.json` environment example and `docs/` belong to 358, and `CHANGELOG.md` is prose.
+- The test sources of server, mcp, security, core and autoconfigure, and the architecture freeze files, belong to other tasks.
+
+AC4 ran in a scratch copy without the old constructors, where `SecurityPolicy` also refused a tool role with no pattern: integration tests (204 unit, 48 IT), the quickstart extension (9 unit, 3 IT) and the three examples passed with no failure or skip. `load-test/run.sh --build-only` passed with 160 harness tests.

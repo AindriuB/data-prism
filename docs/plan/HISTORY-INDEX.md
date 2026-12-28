@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-28 | 353 | `## 2026-12-28 — 353: the example application, starter examples, server image and load test name their role sources` |
+| 2026-12-28 | 351 | `## 2026-12-28 — 351: the mcp, orchestration and connector tests carry a source grant` |
 | 2026-12-28 | 355 | `## 2026-12-28 — 355: the recorder refuses an audit entry over 4 MB` |
 | 2026-12-26 | 378 | `## 2026-12-26 — 378: nested values, lists and numbers are compared between sources` |
 | 2026-12-26 | 364 | `## 2026-12-26 — 364: the Hazelcast tests wait on state, and the port allocator tries 100 times` |

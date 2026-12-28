@@ -26,6 +26,7 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
@@ -698,7 +699,8 @@ class FollowTest {
         String link = other.direct("parcel-api", "parcel-ref", "P-1");
 
         Throwable caller = catchThrowable(() -> other.orchestrator().follow(FollowRequest.of(link), other.context(),
-                new InvestigationContext("investigator-2", "client-1", "CASE-1", Set.of())));
+                new InvestigationContext("investigator-2", "client-1", "CASE-1", Set.of(),
+                        SourceGrant.of(Set.of("*")))));
         assertThat(caller).isInstanceOf(AuditedRefusalException.class);
         assertThat(other.lastAudit().fieldDispositions()).containsEntry("link", "REFUSED:LINK_AUTH_FAILED");
 

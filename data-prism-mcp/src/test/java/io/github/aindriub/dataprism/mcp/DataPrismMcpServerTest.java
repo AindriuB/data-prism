@@ -57,7 +57,8 @@ class DataPrismMcpServerTest {
     }
 
     private static AuthorizationService authorizationServiceGranting(Set<String> capabilities) {
-        SecurityPolicy policy = new SecurityPolicy(Set.of("demonstration"), Map.of("developer", capabilities));
+        SecurityPolicy policy = new SecurityPolicy(Set.of("demonstration"), Map.of("developer", capabilities),
+                Map.of("developer", Set.of("*")));
         return new AuthorizationService(policy, "DEFAULT", PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
     }
 

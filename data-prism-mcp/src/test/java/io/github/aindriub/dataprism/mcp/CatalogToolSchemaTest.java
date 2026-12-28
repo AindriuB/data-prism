@@ -94,7 +94,7 @@ class CatalogToolSchemaTest {
 
     private static io.github.aindriub.dataprism.security.AuthorizationService null_authz() {
         return new io.github.aindriub.dataprism.security.AuthorizationService(
-                new io.github.aindriub.dataprism.security.SecurityPolicy(Set.of("p"), Map.of()), "DEFAULT",
+                new io.github.aindriub.dataprism.security.SecurityPolicy(Set.of("p"), Map.of(), Map.of()), "DEFAULT",
                 io.github.aindriub.dataprism.core.model.PrivacyScopeType.INVESTIGATION,
                 io.github.aindriub.dataprism.security.ClientAllowlist.unrestricted());
     }
