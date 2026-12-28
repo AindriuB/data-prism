@@ -1050,8 +1050,9 @@ refuses with [`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where any property
 source sets a setting, or a map or list entry, below such a section: remove the
 section, or write the settings under it. A variable that only shares the prefix
 does not count. A section of only spaces, or of a placeholder that resolves to
-nothing, hides nothing. A map, such as `sources` or `security-policy.roles`, is
-refused in the same way, although its entries would still be read.
+nothing, hides nothing. Nor does an empty map, such as `sources` or
+`security-policy.roles`: its entries are still read, so it starts. An empty
+entry, such as `sources.<name>` above its settings, hides them and refuses.
 
 Some sections cannot be empty at all, with the same code. They are
 `correlation.inbound`, `correlation.outbound`, `hazelcast.join`,

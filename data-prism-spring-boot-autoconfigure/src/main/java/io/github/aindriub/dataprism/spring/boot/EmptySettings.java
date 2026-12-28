@@ -150,8 +150,8 @@ final class EmptySettings {
     }
 
     /**
-     * Walks what {@code type} binds at {@code name}: every object, map and list of objects is a section. The
-     * names of map entries and list elements are those the sources set.
+     * Walks what {@code type} binds at {@code name}: every object and list of objects is a section. The names of
+     * map entries and list elements are those the sources set.
      */
     private static void collect(Type type, ConfigurationPropertyName name, List<ConfigurationPropertySource> sources,
             Sections found) {
@@ -159,11 +159,11 @@ final class EmptySettings {
             boolean map = Map.class.isAssignableFrom((Class<?>) generic.getRawType());
             Type element = generic.getActualTypeArguments()[map ? 1 : 0];
             found.containers.add(name);
-            // A list of plain values is one setting, not a section.
-            if (map || isObject(element)) {
-                found.sections.add(name);
-            }
+            // A map is no section: the binder keeps its entries below an empty value. Nor is a list of plain values.
             if (!map) {
+                if (isObject(element)) {
+                    found.sections.add(name);
+                }
                 found.settings.add(name);
                 found.settings.add(name.append("[0]"));
             }

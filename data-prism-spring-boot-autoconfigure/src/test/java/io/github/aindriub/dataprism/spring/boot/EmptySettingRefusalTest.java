@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -148,8 +150,8 @@ class EmptySettingRefusalTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"dataprism", "dataprism.security", "dataprism.sources", "dataprism.sources.customer",
-            "dataprism.security-policy.roles"})
+    @ValueSource(strings = {"dataprism", "dataprism.security", "dataprism.security-policy",
+            "dataprism.sources.customer"})
     void an_empty_section_above_the_settings_of_another_file_refuses(String section) {
         PropertySource<?> empty = yaml(section + ":");
         assertSectionRefused(runner(Map.of()).withInitializer(context -> {
@@ -176,12 +178,56 @@ class EmptySettingRefusalTest {
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS_0",
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVAL_REQUIRED_TOOLS_0",
             "dataprism.sources.loan-history | DATAPRISM_SOURCES_LOAN_HISTORY_TIMEOUT",
-            "dataprism.security.jwt | DATAPRISM_SECURITY_JWT_ISSUER",
+            "dataprism.audit.output | DATAPRISM_AUDIT_OUTPUT_FIELDNAMES_ACTOR",
             "dataprism.security-policy | DATAPRISM_SECURITYPOLICY_ROLES_REVIEWER_0"})
     void an_empty_section_above_a_list_or_map_entry_refuses(String section, String variable) {
         PropertySource<?> empty = yaml(section + ":");
         assertSectionRefused(fromEnvironment(Map.of(variable, "x")).withInitializer(
                 context -> context.getEnvironment().getPropertySources().addLast(empty)), section);
+    }
+
+    // The binder merges a map's entries whatever the value at the map's own name, so nothing is lost.
+    @ParameterizedTest(name = "an empty map {0} keeps its entry {1}")
+    @CsvSource(delimiter = '|', value = {
+            "sources | customer.base-url | https://customer.example",
+            "security-policy.roles | investigator[0] | GET_ENTITY_CONTEXT",
+            "security-policy.role-sources | investigator[0] | *",
+            "links.keys | k1.environment-variable | LINK_KEY_REF",
+            "audit.output.field-names | tool | custom.action",
+            "reidentification.roles | reviewer[0] | APPROVE"})
+    void an_empty_map_over_its_entries_starts_and_binds_them(String map, String entry, String value) {
+        String name = "dataprism." + map;
+        PropertySource<?> empty = yaml(name + ":");
+        runner(required()).withPropertyValues(name + "." + entry + "=" + value).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)).run(result -> {
+                    assertThat(result).hasNotFailed();
+                    // Bound again from the same sources, so that one assertion serves every map.
+                    Binder binder = Binder.get(result.getEnvironment());
+                    assertThat(binder.bind(name + "." + entry, String.class).get()).isEqualTo(value);
+                    assertThat(binder.bind(name, Bindable.mapOf(String.class, Object.class)).get()).isNotEmpty();
+                });
+    }
+
+    // These entries are refused for what they say, which shows that they are still read.
+    @ParameterizedTest(name = "an entry of an empty map {0} still refuses with {2}")
+    @CsvSource(delimiter = '|', value = {
+            "security.jwt | issuer | JWT_SETTINGS_MOVED",
+            "audit.retired-hmac-keys | v0.environment-variable | AUDIT_HMAC_REQUIRES_HASH_CHAINED"})
+    void an_entry_of_an_empty_map_is_still_checked(String map, String entry, String code) {
+        PropertySource<?> empty = yaml("dataprism." + map + ":");
+        runner(required()).withPropertyValues("dataprism." + map + "." + entry + "=OLD_KEY_REF").withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty))
+                .run(result -> assertThat(root(result.getStartupFailure())).hasMessageStartingWith(code));
+    }
+
+    @Test
+    void the_bound_object_keeps_the_entries_of_an_empty_map() {
+        fromEnvironment(Map.of("DATAPRISM_SOURCES", "", "DATAPRISM_SECURITYPOLICY_ROLES", "")).run(result -> {
+            assertThat(result).hasNotFailed();
+            DataPrismProperties properties = result.getBean(DataPrismProperties.class);
+            assertThat(properties.getSources().get("customer").getBaseUrl()).isEqualTo("https://customer.example");
+            assertThat(properties.getSecurityPolicy().getRoles()).containsKey("investigator");
+        });
     }
 
     // Only the shared prefix: none of these is a setting, so the empty section hides nothing.
