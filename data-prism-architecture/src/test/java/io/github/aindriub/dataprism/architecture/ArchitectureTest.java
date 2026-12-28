@@ -213,6 +213,9 @@ class ArchitectureTest {
     private static final ArchRule SPRING_MANAGED_CLASSES_DO_NOT_INJECT_A_MAPPER = noClasses()
             .that().resideInAPackage("io.github.aindriub.dataprism..")
             .and(isManagedBySpring())
+            // OD-379-6: the exact reader copies the reading settings of the client's own mapper and writes nothing.
+            .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies")
+            .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies$Reader")
             .should().dependOnClassesThat(JavaClass.Predicates.assignableTo(ObjectMapper.class))
             .because("the auto-configured mapper is not the engine's mapper");
 
