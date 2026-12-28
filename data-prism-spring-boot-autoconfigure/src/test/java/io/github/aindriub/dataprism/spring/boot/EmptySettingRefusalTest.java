@@ -3,6 +3,7 @@ package io.github.aindriub.dataprism.spring.boot;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -12,6 +13,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.env.ConfigTreePropertySource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -30,6 +32,8 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Period;
 import java.util.LinkedHashMap;
@@ -256,14 +260,18 @@ class EmptySettingRefusalTest {
 
     @Test
     void a_source_that_cannot_be_listed_is_asked_for_the_known_settings() {
-        PropertySource<?> unlisted = new PropertySource<Object>("unlisted") {
+        assertSectionRefused(runner(required()).withPropertyValues("dataprism.limits=").withInitializer(
+                context -> context.getEnvironment().getPropertySources()
+                .addLast(unlisted("dataprism.limits.request-timeout", "5s"))), "dataprism.limits");
+    }
+
+    private static PropertySource<?> unlisted(String property, String value) {
+        return new PropertySource<Object>("unlisted") {
             @Override
             public Object getProperty(String name) {
-                return "dataprism.limits.request-timeout".equals(name) ? "5s" : null;
+                return property.equals(name) ? value : null;
             }
         };
-        assertSectionRefused(runner(required()).withPropertyValues("dataprism.limits=").withInitializer(
-                context -> context.getEnvironment().getPropertySources().addLast(unlisted)), "dataprism.limits");
     }
 
     @ParameterizedTest
@@ -293,6 +301,92 @@ class EmptySettingRefusalTest {
                 context -> context.getEnvironment().getPropertySources().addLast(source)),
                 "INVALID_CONFIG_SHAPE: dataprism." + name
                         + " is set but empty: remove it, or write its settings under it");
+    }
+
+    // What spring.application.json and a default property give for {} and [], and a configtree file for "".
+    @ParameterizedTest(name = "an empty {0} of another type than text, above {1}, refuses")
+    @CsvSource(delimiter = '|', value = {
+            "dataprism.oversight | DATAPRISM_OVERSIGHT_CALLERRATELIMIT_REQUESTS | map",
+            "dataprism.limits | DATAPRISM_LIMITS_REQUESTTIMEOUT | map",
+            "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS | list"})
+    void an_empty_map_or_list_value_for_a_section_refuses(String section, String variable, String form) {
+        Object empty = form.equals("map") ? Map.of() : java.util.List.of();
+        assertSectionRefused(fromEnvironment(Map.of(variable, "5")).withInitializer(context -> context.getEnvironment()
+                .getPropertySources().addLast(new MapPropertySource("json", Map.of(section, empty)))), section);
+    }
+
+    @Test
+    void an_empty_configtree_file_for_a_section_refuses(@TempDir Path tree) throws IOException {
+        Files.writeString(tree.resolve("dataprism.oversight"), "");
+        assertSectionRefused(fromEnvironment(Map.of("DATAPRISM_OVERSIGHT_CALLERRATELIMIT_REQUESTS", "5"))
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .addLast(new ConfigTreePropertySource("tree", tree))), "dataprism.oversight");
+    }
+
+    @Test
+    void an_empty_map_value_for_a_section_without_a_setter_refuses() {
+        assertRefusedWith(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .addLast(new MapPropertySource("json", Map.of("dataprism.oversight.caller-rate-limit", Map.of())))),
+                "INVALID_CONFIG_SHAPE: dataprism.oversight.caller-rate-limit is set but empty: remove it, or write its "
+                        + "settings under it");
+    }
+
+    // The binder never reaches the inner section, so nothing failed here before.
+    @ParameterizedTest(name = "an empty {1} below an empty {0} starts")
+    @CsvSource(delimiter = '|', value = {
+            "dataprism.oversight | DATAPRISM_OVERSIGHT_CALLERRATELIMIT",
+            "dataprism.hazelcast | DATAPRISM_HAZELCAST_MEMBER"})
+    void an_empty_section_below_an_empty_one_starts(String section, String variable) {
+        PropertySource<?> empty = yaml(section + ":");
+        assertStarts(fromEnvironment(Map.of(variable, "")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)));
+    }
+
+    // Only the highest source's value counts: the binder binds below its spaces, whatever lies under them.
+    @Test
+    void a_section_of_spaces_over_an_empty_one_hides_nothing() {
+        PropertySource<?> higher = yaml("higher", "dataprism.limits: '   '");
+        PropertySource<?> lower = yaml("lower", "dataprism.limits:");
+        assertStarts(fromEnvironment(Map.of("DATAPRISM_LIMITS_REQUESTTIMEOUT", "5s")).withInitializer(context -> {
+            context.getEnvironment().getPropertySources().addLast(higher);
+            context.getEnvironment().getPropertySources().addLast(lower);
+        }));
+    }
+
+    // Each of these names is below the section, and none is something the binder would have bound.
+    @ParameterizedTest(name = "an empty {0} beside {1} starts")
+    @CsvSource(delimiter = '|', value = {
+            "dataprism.links | DATAPRISM_LINKS_CLASS | x",
+            "dataprism.reidentification | DATAPRISM_REIDENTIFICATION_ROLES | ''"})
+    void an_empty_section_above_nothing_bound_starts(String section, String variable, String value) {
+        PropertySource<?> empty = yaml(section + ":");
+        assertStarts(fromEnvironment(Map.of(variable, value)).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)));
+    }
+
+    @Test
+    void an_empty_section_above_a_boolean_setting_refuses() {
+        PropertySource<?> empty = yaml("dataprism.operator:");
+        assertSectionRefused(fromEnvironment(Map.of("DATAPRISM_OPERATOR_ENABLED", "true")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(empty)), "dataprism.operator");
+    }
+
+    @Test
+    void a_name_outside_dataprism_is_not_checked() {
+        assertStarts(runner(required()).withPropertyValues("app.example.client=", "app.example.client.timeout=1s"));
+    }
+
+    @Test
+    void a_source_that_cannot_be_listed_is_asked_for_the_first_tool() {
+        assertSectionRefused(runner(required()).withPropertyValues("dataprism.oversight=")
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .addLast(unlisted(TOOLS + "[0]", "follow"))), "dataprism.oversight");
+    }
+
+    @Test
+    void a_source_that_cannot_be_listed_and_has_nothing_hides_nothing() {
+        assertStarts(runner(required()).withPropertyValues("dataprism.correlation=").withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(unlisted("other", "x"))));
     }
 
     // ---- an empty list of tools that need approval (OD-381-3) ------------------------------------------------
@@ -335,6 +429,29 @@ class EmptySettingRefusalTest {
                 context -> context.getEnvironment().getPropertySources().addLast(file))
                 .run(result -> assertThat(root(result.getStartupFailure()))
                         .hasMessageStartingWith("OVERSIGHT_REQUIRES_OPERATOR_SURFACE"));
+    }
+
+    // A list written as one text, as a properties file writes it, names its tools too.
+    @Test
+    void an_empty_list_over_tools_written_as_one_value_refuses() {
+        assertToolsRefused(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(context -> context
+                .getEnvironment().getPropertySources()
+                .addLast(new MapPropertySource("file", Map.of(TOOLS, "get_entity_context")))));
+    }
+
+    @Test
+    void an_empty_list_over_a_list_that_names_no_tool_starts() {
+        PropertySource<?> file = yaml(TOOLS + ": ['${NOT_SET_ANYWHERE:}']");
+        assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file)));
+    }
+
+    @Test
+    void an_empty_list_value_for_a_key_of_the_table_refuses() {
+        String key = "dataprism.oversight.caller-rate-limit.requests";
+        assertRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .addFirst(new MapPropertySource("json", Map.of(key, java.util.List.of())))),
+                "INVALID_OVERSIGHT_LIMIT", key);
     }
 
     // ---- what an operator reads ------------------------------------------------------------------------------

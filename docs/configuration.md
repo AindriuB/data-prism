@@ -1044,9 +1044,9 @@ because any value refuses too.
 #### Empty sections
 
 A section under `dataprism`, or `dataprism` itself, whose value is empty
-hides every setting below it, such as `dataprism.oversight:` with its lines
-commented out while an environment variable sets the rate limit. Startup
-refuses with [`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where any property
+(also `{}` or `[]`, as in `spring.application.json`) hides every setting below
+it, such as `dataprism.oversight:` with its lines commented out while an
+environment variable sets the rate limit. Startup refuses with [`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where any property
 source sets a setting, or a map or list entry, below such a section: remove the
 section, or write the settings under it. A variable that only shares the prefix
 does not count. A section of only spaces, or of a placeholder that resolves to
@@ -1060,7 +1060,8 @@ Some sections cannot be empty at all, with the same code. They are
 `hazelcast.security.cluster-key` and its `.next` and `.previous`,
 `hazelcast.security.name-key`, `oversight.caller-rate-limit`,
 `paging.list-sources`, `audit.hmac-key`, `audit.output`, `audit.output.routing`,
-`audit.listeners` and `audit.checkpoint`, each under `dataprism`. Any other
+`audit.listeners` and `audit.checkpoint`, each under `dataprism`. One of them
+below another empty section is never reached, so it is not refused. Any other
 empty section with nothing below it starts as if absent.
 
 An empty `dataprism.oversight.approval-required-tools` refuses with the same
