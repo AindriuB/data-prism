@@ -15,22 +15,28 @@ import java.util.TreeSet;
  * scope total, refused with SCOPE_READ_BUDGET when either would be passed:
  * <ul>
  * <li>a context call: one read for each source it will call (none behind an open circuit, or already at its
- * limit of calls, which is reported TIMED_OUT), before any is called; never started reads are given back, and a later refusal (no data, a limit) keeps the rest;
+ * limit of calls, which is reported TIMED_OUT), before any is called; never started reads are given back, and a
+ * later refusal (no data, a limit) keeps the rest;
  * <li>a direct follow: one read;
  * <li>a translated follow: the resolver ({@code budget-cost}, assumed to be its default 1) on the link's subject,
  * then one read on the translated key; a refused read leaves the resolver charged.
  * </ul>
  *
- * <p>So the ledger holds bounds, not a count. The most a server may have charged: each call's full cost from the
- * moment it is sent, cut to what its answer shows once it has one; nothing for a budget refusal but the resolver
- * of a translated follow. The least: what answered calls and the synthetic sources show. A refusal is too early
- * when the most charged when it arrived still left room for it, justified when the least charged when it was sent
- * already did not, and otherwise not judged. The least a call can charge leaves out as many sources as have ever
- * missed an answer. A subject is too late when the reads seen pass the budget, a scope when they pass the total,
- * and either is not judged when what was not seen (an unanswered call, a read two scopes could have made) could
- * take it past.
- * A target's follow draws on keys the driver cannot know: its charge may be any subject's, its refusal is not
- * judged. A target's scope must be used by this run alone.
+ * <p>The resolver's charge is measured: the harness's resolver reports each call it gets ({@link #resolved}).
+ * Checked against {@code chargeResolver}: no refused charge is followed by a call, but a charge is not always
+ * followed by one. A full resolver pool or a passed deadline leaves it charged and uncalled, and the follow
+ * answers RESOLVER_FAILED. Such a charge counts only against calling a later refusal early, so a server that let
+ * it pass a limit is not reported.
+ *
+ * <p>For the reads the ledger holds bounds. The most a server may have charged: each call's full cost from the
+ * moment it is sent, cut to what its answer shows once it has one. The least: what answered calls, the synthetic
+ * sources and the resolver show. A refusal is too early when the most charged when it arrived still left room for
+ * it, justified when the least charged when it was sent already did not, and otherwise not judged. The least a
+ * call can charge leaves out as many sources as have ever missed an answer, and is one read after any call that
+ * did not say which sources missed. A subject is too late when what was seen passes the budget, a scope when it
+ * passes the total, and either is not judged when what was not seen (a read two scopes could have made) could
+ * take it past. A target whose mix follows links is not judged: the driver cannot know what a follow charges.
+ * A target's scope must be used by this run alone.
  */
 final class BudgetLedger {
 
@@ -42,13 +48,9 @@ final class BudgetLedger {
 
     private static final String REFUSAL = "SCOPE_READ_BUDGET";
     private static final String TRANSLATED = "followTranslated";
-    private static final String FOLLOW = "follow";
 
     /** The key the harness's resolver translates a subject into (HarnessKeyResolver). */
     private static final String TRANSLATED_PREFIX = "ref-";
-
-    /** A target's charges whose subject is not known; no subject can have this name. */
-    private static final String UNKNOWN_SUBJECT = "\0";
 
     /** A cost nobody knows: more than any budget, and no sum with it overflows. */
     private static final long UNBOUNDED = 1L << 40;
@@ -63,12 +65,14 @@ final class BudgetLedger {
     /**
      * The result's {@code budget} block. The lists are null when the budget is not known. A count of 0 in a list
      * of refusals too early or too late holds only for what the "not judged" figures leave out. The lists named
-     * {@code scopes...} are of the scope total and name scopes; {@code refused...} of the subject budget.
+     * {@code scopes...} are of the scope total and name scopes; {@code refused...} of the subject budget. They are
+     * also null when {@code notJudged} says why no verdict was made.
      */
     record Report(String readsFrom, Integer scopeReadBudget, int scopeTotalReadBudget,
                   long mostReadsOneSubjectInOneScope, long mostReadsOneScope, Subjects refusedTooEarly,
                   Subjects refusedTooLate, Subjects scopesRefusedTooLate, long budgetRefusals,
-                  long budgetRefusalsNotJudged, Subjects tooLateNotJudged, Subjects scopesTooLateNotJudged) { }
+                  long budgetRefusalsNotJudged, Subjects tooLateNotJudged, Subjects scopesTooLateNotJudged,
+                  String notJudged, long resolverCalls) { }
 
     private record Key(int scope, String subject) { }
 
@@ -81,11 +85,10 @@ final class BudgetLedger {
         private long answered;
         /** Reads the synthetic sources served that only this scope could have asked for. */
         private long served;
-        /** Reads served that this scope or another could have asked for. */
+        /** Resolver calls reported that only this scope could have made. */
+        private long resolved;
+        /** Reads served and resolver calls that this scope or another could have asked for. */
         private long ambiguous;
-        /** Resolver charges certainly made, and those that may have been made. */
-        private long resolver;
-        private long resolverMost;
         /** Fewest and most sources an answered call that read every source showed; 0 before the first. */
         private int fewestSources;
         private int mostSources;
@@ -93,7 +96,7 @@ final class BudgetLedger {
         private long least;
 
         private long least() {
-            return Math.max(answered + resolver, served + resolver);
+            return Math.max(answered, served) + resolved;
         }
     }
 
@@ -124,24 +127,32 @@ final class BudgetLedger {
 
     private final boolean fromSources;
     private final Integer budget;
+    /** Why no verdict is made, or null. */
+    private final String notJudged;
     private final int scopeTotal;
     /** The harness's sources; a target's are learnt from its answers. */
     private final int sources;
     private final Map<Key, Tally> tallies = new HashMap<>();
     private final Map<Integer, Tally> scopes = new HashMap<>();
-    /** By the subject a source is asked for: the scopes of the calls that may still be reading it. */
+    /** By the key a source is asked for: the scopes of the calls that may still be reading it. */
     private final Map<String, List<Integer>> reading = new HashMap<>();
+    /** By the key the resolver is asked for: the scopes of the calls that may still be asking it. */
+    private final Map<String, List<Integer>> resolving = new HashMap<>();
     private final TreeSet<String> early = new TreeSet<>();
     private long refusals;
     private long refusalsNotJudged;
+    private long resolverCalls;
+    /** A call ended without saying which sources missed, so any number of circuits may be open. */
+    private boolean missesUnknown;
     private int latestScope = 1;
     private int mostSourcesSeen;
     /** Every source, by scope and name, that ever missed an answer: any may be left out of a later charge. */
     private final Set<String> missed = new HashSet<>();
 
-    private BudgetLedger(boolean fromSources, Integer budget, int scopeTotal, int sources) {
+    private BudgetLedger(boolean fromSources, Integer budget, String notJudged, int scopeTotal, int sources) {
         this.fromSources = fromSources;
         this.budget = budget;
+        this.notJudged = notJudged;
         this.scopeTotal = scopeTotal;
         this.sources = sources;
     }
@@ -149,11 +160,16 @@ final class BudgetLedger {
     static BudgetLedger forScenario(Scenario scenario) {
         Scenario.Target target = scenario.target();
         if (target != null) {
-            return new BudgetLedger(false, target.scopeReadBudget(), target.scopeTotalReadBudget(), 0);
+            Scenario.Mix mix = scenario.mix();
+            String why = mix != null && (mix.follow() > 0 || mix.followTranslated() > 0)
+                    ? "the mix follows links, and what a target charges for a follow cannot be known"
+                    : target.scopeReadBudget() == null ? "the scenario states no budget" : null;
+            return new BudgetLedger(false, target.scopeReadBudget(), why, target.scopeTotalReadBudget(), 0);
         }
         Scenario.Limits limits = scenario.limits();
-        return new BudgetLedger(true, limits.scopeReadBudget(), limits.scopeTotalReadBudget(),
-                Math.min(scenario.sources(), limits.maxSources()));
+        return new BudgetLedger(true, limits.scopeReadBudget(),
+                limits.scopeReadBudget() == null ? "the scenario states no budget" : null,
+                limits.scopeTotalReadBudget(), Math.min(scenario.sources(), limits.maxSources()));
     }
 
     synchronized Call started(int scope, String operation, String subject, int reads) {
@@ -164,20 +180,20 @@ final class BudgetLedger {
         Dispatched call = new Dispatched(scope, operation, charges(scope, operation, subject, reads));
         for (Charge charge : call.charges) {
             add(charge.key(), charge.most(), 1);
-            if (fromSources && !charge.resolver()) {
-                reading.computeIfAbsent(charge.key().subject(), ignored -> new ArrayList<>(1)).add(scope);
+            if (fromSources) {
+                inFlight(charge).computeIfAbsent(charge.key().subject(), ignored -> new ArrayList<>(1)).add(scope);
             }
         }
         return call;
     }
 
+    private Map<String, List<Integer>> inFlight(Charge charge) {
+        return charge.resolver() ? resolving : reading;
+    }
+
     private List<Charge> charges(int scope, String operation, String subject, int reads) {
-        boolean translated = operation.equals(TRANSLATED);
-        if (!fromSources && (translated || operation.equals(FOLLOW))) {
-            return List.of(new Charge(new Key(scope, UNKNOWN_SUBJECT), translated ? 2 : 1, false));
-        }
         Key own = new Key(scope, subject);
-        return translated
+        return fromSources && operation.equals(TRANSLATED)
                 ? List.of(new Charge(own, 1, true),
                         new Charge(new Key(scope, TRANSLATED_PREFIX + subject), reads, false))
                 : List.of(new Charge(own, reads, false));
@@ -185,35 +201,57 @@ final class BudgetLedger {
 
     /** A source received a request for {@code subject}. */
     synchronized void served(String subject) {
-        List<Integer> asking = reading.get(subject);
-        Set<Integer> candidates = asking == null ? Set.of() : new HashSet<>(asking);
-        if (candidates.size() == 1) {
-            Key key = new Key(candidates.iterator().next(), subject);
-            change(key, tally -> tally.served++);
-            return;
+        for (Key key : askedBy(reading, subject, tally -> tally.served++)) {
+            tally(key).ambiguous++;
         }
-        // Two scopes could have asked, or no call did: it may be either's, and is certainly neither's.
-        for (int scope : candidates.isEmpty() ? Set.of(latestScope) : candidates) {
-            tally(new Key(scope, subject)).ambiguous++;
+    }
+
+    /** The resolver was called for {@code subject}: one charge, whatever the follow comes to. */
+    synchronized void resolved(String subject) {
+        resolverCalls++;
+        List<Key> unsure = askedBy(resolving, subject, tally -> tally.resolved++);
+        for (Key key : unsure) {
+            tally(key).ambiguous++;
         }
+        if (unsure.isEmpty()) {
+            add(new Key(askers(resolving, subject).iterator().next(), subject), 1, 1);
+        } else {
+            unsure.forEach(key -> add(key, 1, 1));
+        }
+    }
+
+    private Set<Integer> askers(Map<String, List<Integer>> inFlight, String subject) {
+        List<Integer> asking = inFlight.get(subject);
+        return asking == null ? Set.of(latestScope) : new HashSet<>(asking);
+    }
+
+    /**
+     * Counts a request for {@code subject} in the one scope that can have made it. Otherwise returns every key
+     * that may have: two scopes could have asked, or no call did, so it is certainly neither's.
+     */
+    private List<Key> askedBy(Map<String, List<Integer>> inFlight, String subject,
+                              java.util.function.Consumer<Tally> count) {
+        Set<Integer> scopesAsking = askers(inFlight, subject);
+        if (inFlight.containsKey(subject) && scopesAsking.size() == 1) {
+            change(new Key(scopesAsking.iterator().next(), subject), count);
+            return List.of();
+        }
+        return scopesAsking.stream().map(scope -> new Key(scope, subject)).toList();
     }
 
     private synchronized void finished(Dispatched call, CallOutcome outcome) {
         if (!outcome.completed()) {
             // The server may still be reading and charging: the full cost stays.
-            for (Charge charge : call.charges) {
-                if (charge.resolver()) {
-                    tally(charge.key()).resolverMost++;
-                }
-            }
+            missesUnknown = true;
             return;
         }
-        for (Charge charge : call.charges) {
-            if (fromSources && !charge.resolver()) {
-                List<Integer> asking = reading.get(charge.key().subject());
+        if (fromSources) {
+            for (Charge charge : call.charges) {
+                Map<String, List<Integer>> inFlight = inFlight(charge);
+                List<Integer> asking = inFlight.get(charge.key().subject());
                 asking.remove(Integer.valueOf(call.scope));
                 if (asking.isEmpty()) {
-                    reading.remove(charge.key().subject());
+                    inFlight.remove(charge.key().subject());
                 }
             }
         }
@@ -221,8 +259,10 @@ final class BudgetLedger {
             refused(call);
         } else if (outcome.refusalCode() == null) {
             answered(call, outcome);
+        } else {
+            // It may have come before or after the charge: from nothing to the full cost.
+            missesUnknown = true;
         }
-        // Any other refusal may have come before or after the charge: from nothing to the full cost.
     }
 
     private void refused(Dispatched call) {
@@ -230,30 +270,23 @@ final class BudgetLedger {
             add(charge.key(), charge.most(), -1);
         }
         refusals++;
-        boolean unknownSubject = call.charges.get(0).key().subject().equals(UNKNOWN_SUBJECT);
-        if (budget == null || unknownSubject) {
+        if (notJudged != null) {
             refusalsNotJudged++;
         } else if (roomFor(call)) {
             early.add(name(call.charges.get(0).key()));
         } else if (!noRoomFor(call)) {
             refusalsNotJudged++;
         }
-        if (call.operation.equals(TRANSLATED) && !unknownSubject) {
-            // The read may have been what was refused, after the resolver was charged.
-            add(call.charges.get(0).key(), 1, 1);
-            tally(call.charges.get(0).key()).resolverMost++;
-        }
     }
 
     /** Whether the most that can have been charged still left room for every charge of the call. */
     private boolean roomFor(Dispatched call) {
-        Tally unknown = tallies.get(new Key(call.scope, UNKNOWN_SUBJECT));
         long needed = 0;
         for (Charge charge : call.charges) {
             Tally tally = tally(charge.key());
             long cost = charge.most() != FULL ? charge.most() : mostCost(tally);
             needed += cost;
-            if (upper(tally) + upper(unknown) + cost > budget) {
+            if (upper(tally) + cost > budget) {
                 return false;
             }
         }
@@ -284,6 +317,9 @@ final class BudgetLedger {
             return 1;
         }
         long able;
+        if (missesUnknown) {
+            return 1;
+        }
         if (charge.most() != FULL) {
             able = charge.most() - missed.size();
         } else if (fromSources) {
@@ -309,20 +345,14 @@ final class BudgetLedger {
         for (Charge charge : call.charges) {
             add(charge.key(), charge.most(), -1);
             if (charge.resolver()) {
-                add(charge.key(), 1, 1);
-                tally(charge.key()).resolverMost++;
-                change(charge.key(), tally -> tally.resolver++);
+                // A call that was made has been reported; one that was not may still have been charged.
+                if (outcome.sourceStatuses().containsValue("RESOLVER_FAILED")) {
+                    add(charge.key(), 1, 1);
+                }
                 continue;
             }
-            boolean unknown = charge.key().subject().equals(UNKNOWN_SUBJECT);
-            // A target's translated follow is one charge here: its resolver and the reads behind it.
-            int resolver = unknown && translated ? 1 : 0;
-            add(charge.key(), mayHaveRead + resolver, 1);
-            change(charge.key(), tally -> {
-                tally.answered += read;
-                tally.resolver += resolver;
-                tally.resolverMost += resolver;
-            });
+            add(charge.key(), mayHaveRead, 1);
+            change(charge.key(), tally -> tally.answered += read);
             if (charge.most() == FULL) {
                 Tally tally = tally(charge.key());
                 int all = outcome.sourceStatuses().size();
@@ -402,18 +432,13 @@ final class BudgetLedger {
             long reads = fromSources ? tally.served : tally.answered;
             ScopeReads scope = byScope.computeIfAbsent(key.scope(), ignored -> new ScopeReads());
             scope.seen += reads;
-            scope.mayBe += tally.served + tally.ambiguous + tally.resolverMost;
-            if (key.subject().equals(UNKNOWN_SUBJECT)) {
-                continue;
-            }
-            Tally unknown = tallies.get(new Key(key.scope(), UNKNOWN_SUBJECT));
+            scope.mayBe += tally.served + tally.resolved + tally.ambiguous;
             most = Math.max(most, reads);
-            if (budget == null) {
+            if (notJudged != null) {
                 continue;
             }
-            long mayBe = fromSources ? tally.served + tally.ambiguous + tally.resolverMost
-                    : upper(tally) + upper(unknown);
-            if (reads + tally.resolver > budget) {
+            long mayBe = fromSources ? tally.served + tally.resolved + tally.ambiguous : upper(tally);
+            if (reads + tally.resolved > budget) {
                 late.add(name(key));
             } else if (mayBe > budget) {
                 lateNotJudged.add(name(key));
@@ -434,10 +459,10 @@ final class BudgetLedger {
         }
         return new Report(fromSources ? "synthetic sources" : "answered calls", budget, scopeTotal, most, mostInScope,
                 listed(early), listed(late), listed(lateScopes), refusals, refusalsNotJudged, listed(lateNotJudged),
-                listed(lateScopesNotJudged));
+                listed(lateScopesNotJudged), notJudged, resolverCalls);
     }
 
     private Subjects listed(TreeSet<String> names) {
-        return budget == null ? null : new Subjects(names.size(), names.stream().limit(MAX_LISTED).toList());
+        return notJudged != null ? null : new Subjects(names.size(), names.stream().limit(MAX_LISTED).toList());
     }
 }

@@ -28,6 +28,7 @@ final class SyntheticSources implements AutoCloseable {
     private final long seed;
     private final Map<String, Served> sources = new HashMap<>();
     private final Consumer<String> read;
+    private final Consumer<String> resolved;
 
     private record Served(SourceDefinition definition, int index, AtomicLong calls) { }
 
@@ -38,7 +39,14 @@ final class SyntheticSources implements AutoCloseable {
     /** @param read told the subject of every read a source receives */
     SyntheticSources(List<SourceDefinition> definitions, long seed, SSLContext tls, Consumer<String> read)
             throws IOException {
+        this(definitions, seed, tls, read, key -> { });
+    }
+
+    /** @param resolved told the key of every call the harness's resolver reports, which is not a read */
+    SyntheticSources(List<SourceDefinition> definitions, long seed, SSLContext tls, Consumer<String> read,
+            Consumer<String> resolved) throws IOException {
         this.read = read;
+        this.resolved = resolved;
         this.seed = seed;
         for (int i = 0; i < definitions.size(); i++) {
             SourceDefinition definition = definitions.get(i);
@@ -52,6 +60,10 @@ final class SyntheticSources implements AutoCloseable {
         server.start();
     }
 
+    String resolvedUrl() {
+        return baseUrl() + "/_resolved/";
+    }
+
     String baseUrl() {
         return "https://127.0.0.1:" + server.getAddress().getPort();
     }
@@ -59,6 +71,11 @@ final class SyntheticSources implements AutoCloseable {
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             String[] parts = exchange.getRequestURI().getPath().split("/");
+            if (parts.length == 3 && "_resolved".equals(parts[1])) {
+                resolved.accept(parts[2]);
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
             // "", "<source>", "parcels", "<subject>"
             Served served = parts.length == 4 && "parcels".equals(parts[2]) ? sources.get(parts[1]) : null;
             if (served == null) {

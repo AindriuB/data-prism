@@ -127,8 +127,8 @@ scope read budget and the per-source timeout, and the investigator role's `LIST_
 
 ## The read budget
 
-The server exposes no budget counter, so the result's `budget` block judges it by behaviour, and only where the
-charge is known. The charging rule is in the class comment of `BudgetLedger`.
+The server exposes no budget counter, so the result's `budget` block judges it by behaviour. The charging rule is
+in the class comment of `BudgetLedger`.
 
 | Field | Meaning |
 |---|---|
@@ -137,6 +137,8 @@ charge is known. The charging rule is in the class comment of `BudgetLedger`.
 | `scopesRefusedTooLate` | Scopes whose reads and resolver calls, as seen, passed the scope total (`scopeTotalReadBudget`) |
 | `budgetRefusals`, `budgetRefusalsNotJudged` | All `SCOPE_READ_BUDGET` refusals, and those that could not be told early or justified |
 | `tooLateNotJudged`, `scopesTooLateNotJudged` | Subjects, and scopes, that may have passed their limit, by a charge that was not seen |
+| `notJudged` | Why no verdict was made (the lists are then null), or null |
+| `resolverCalls` | Calls the harness's resolver reported |
 
 A count of 0 means none found among those judged, so read it beside the "not judged" figure of the same limit;
 `budgetRefusalsNotJudged` counts for both. The two limits are separate: with a pool of subjects the scope total can
@@ -145,15 +147,20 @@ refuse every call while no subject is near its own budget.
 A refusal, a subject or a scope is left unjudged when:
 
 - calls overlap so that the order of the charges is unknown;
-- a call was never answered;
-- a read could belong to either of two scopes, at a scope rotation;
-- a translated follow was refused, and the refusal is at the scope total;
+- a read or a resolver call could belong to either of two scopes, at a scope rotation;
 - a source has timed out, failed or had an open circuit: it may be left out of a later charge (a busy one is), so
   what a call costs is then known only as a lower figure;
-- an earlier call for the subject was refused for another reason (`NO_SOURCE_DATA`, `TOO_MANY_RECORDS`,
-  `RESPONSE_TOO_LARGE` and the like), and may or may not have been charged. In a target run one such call can leave
-  every later refusal of that subject unjudged;
-- for a target, every follow, and everything until a full call has shown how many sources it reads.
+- any call was never answered, or was refused for another reason (`NO_SOURCE_DATA`, `TOO_MANY_RECORDS`,
+  `RESPONSE_TOO_LARGE` and the like): it did not say which sources missed, so from then on a refusal is justified
+  only if the budget was already spent to the last read;
+- for a target, everything until a full call has shown how many sources it reads.
+
+The harness's resolver reports each call it gets to the synthetic sources, on a path that is not counted as a read,
+so the resolver's charge is measured. Two things stay unknown. The server charges before it calls: with its resolver
+pool full or the follow's deadline passed it charges and does not call, the follow answers `RESOLVER_FAILED`, and a
+server that let that charge pass a limit is not reported. A report that does not arrive fails no call, but leaves
+the counts one short, so a later refusal can be called early: `resolverCalls` below the number of translated follows
+that were answered without `RESOLVER_FAILED` shows it.
 
 Each list names at most 100 entries, as `scope-<n>/<subject>`, or `scope-<n>` for the scope total, and its `count`
 is of all. `mostReadsOneSubjectInOneScope` and `mostReadsOneScope` count reads seen, without resolver calls.
@@ -161,7 +168,9 @@ is of all. `mostReadsOneSubjectInOneScope` and `mostReadsOneScope` count reads s
 For the harness's own server the reads are what the synthetic sources served (`readsFrom: synthetic sources`);
 for a target they are the sources the answered calls reported (`readsFrom: answered calls`). The target's budget
 is not readable, so the scenario states it (`target.scopeReadBudget`, and `target.scopeTotalReadBudget`, default
-50,000); without the first nothing is judged, the total included. A target run judges a fresh scope only, used by this run alone, so
+50,000); without the first nothing is judged, the total included. A target whose mix has a `follow` or
+`followTranslated` weight is not judged either: the driver cannot know what a follow charges. Its reads are then
+counted under the subject the link came from. A target run judges a fresh scope only, used by this run alone, so
 restart the overlay between runs.
 
 The harness result also has `server.resolvingClassRefusals`, the "Resolving class ... is not allowed" lines of

@@ -63,11 +63,16 @@ public final class LoadTestMain {
         Harness(Scenario scenario, List<SourceDefinition> definitions, TokenIssuer issuer) throws Exception {
             this.scenario = scenario;
             this.ledger = BudgetLedger.forScenario(scenario);
-            this.sources = new SyntheticSources(definitions, scenario.seed(), issuer.tls(), ledger::served);
+            this.sources = new SyntheticSources(definitions, scenario.seed(), issuer.tls(), ledger::served,
+                    ledger::resolved);
         }
 
         SyntheticSources sources() {
             return sources;
+        }
+
+        BudgetLedger.Report budget() {
+            return ledger.report();
         }
 
         LoadDriver driver(String mcpBaseUrl, CredentialRotation credentials, Supplier<Integer> serverExit,
@@ -115,7 +120,8 @@ public final class LoadTestMain {
                     scenario.mix() != null && scenario.mix().needsLinks(),
                     scenario.mix() != null && scenario.mix().needsResolver()));
             System.out.println("scenario " + scenario.name() + ": " + sources.size() + " sources, starting server");
-            try (ServerProcess server = ServerProcess.start(repoRoot, workDir, resultsDir, catalogue, issuer, scenario, cleanup);
+            try (ServerProcess server = ServerProcess.start(repoRoot, workDir, resultsDir, catalogue, issuer,
+                    scenario, fixtures.resolvedUrl(), cleanup);
                     ServerLogCounter refusals = new ServerLogCounter(server.logFile(), server.consoleFile())
                             .start(Duration.ofMillis(500))) {
                 System.out.println("server healthy; driving " + scenario.load());
