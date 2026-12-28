@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 363, 364, 366
+**Depends on:** 363, 364, 366, 400
 **Owns:**
 - data-prism-hazelcast/src/test/java/io/github/aindriub/dataprism/hazelcast/MemberCardTest.java
 - data-prism-hazelcast/src/test/java/io/github/aindriub/dataprism/hazelcast/MemberFixture.java
@@ -38,6 +38,7 @@ Line numbers are at 8427d32d; 363 and 364 move them.
 - JUnit parallelism inside one JVM is not possible: static hooks, system properties and `Hazelcast.shutdownAll()`.
 - Peak heap was about 260 MB in one JVM. The runner has 4 cores and 16 GB, and homelab caps a full run at 8 GB.
 - `FilterRejectionGuard` and the "no instance left" assertions hold for one JVM each, so forks do not disturb them.
+- 400 fixes the test that failed CI attempt 4 of 74cfb783, on `main` first; 372 then takes `main` in, moves the fixed bodies, and starts its five CI runs again at the new head.
 
 ## Acceptance
 - [ ] AC1 The first commit only moves the fixture. The second only moves tests. Every test method keeps its name and body, except for renamed references, and the five classes together run as many tests as `MemberCardTest` had before this task (99 at 8427d32d).
