@@ -21,7 +21,7 @@
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/RawValueLeakValidatorTest.java
 - docs/tools.md
 - docs/protect-your-own-api.md
-- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java *(the prohibited set of `follow`, and the subject its reads are charged to, only)*
+- data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/DefaultContextOrchestrator.java *(the prohibited set of `follow`, and the subject that every read is charged to, only)*
 - docs/architecture.md *(the two paragraphs on who may build or name a JSON mapper)*
 
 ## Goal
@@ -154,7 +154,7 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 - [ ] AC14 Each row of OD-379-5 holds in `ComparableValuesTest`: in a record whose own id is another one, a nested object and a field with `subject=` are compared as the record's own where their number id matches the requested id, and left out where it does not.
 
 - [ ] AC16 (OD-379-7) A client with a subclass of Spring's JSON converter, one with a converter of another kind, and one whose converter configuration swaps the reader's mapper: each reads a body without decimals as before, and a body with one is either exact or fails that source. The subclass's own `read` runs. The log line holds no value from the body.
-- [ ] AC18 A `follow` charges the read budget of a key that is written as a decimal by its plain form, for the resolver and for the read, so that 1200.5, 1200.50 and 12005E-1 stay one subject, as today.
+- [ ] AC18 The read budget charges one subject for one number, by one method for every read: an id or key that is written as a decimal is charged by its plain form, in a direct call as in a follow and for the resolver, so that 1200.5, 1200.50 and 12005E-1 are one subject, and an id read directly and then followed is not counted twice. Any other id is charged by its text.
 - [ ] AC17 A `follow` whose target shows the chained key as a number in another form is refused, as today: key 10000000.0 beside 10000000.0, and 1200.00 beside 1200.00. Also where the target shows the text the double gave the key (`1200.5` for 1200.50), as a text or as a number, and where the target is a Java-first record with a `double`.
 
 ## Checks
