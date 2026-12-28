@@ -1,8 +1,13 @@
 package io.github.aindriub.dataprism.loadtest;
 
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -149,5 +154,171 @@ class BudgetLedgerTest {
         assertThat(report.scopeReadBudget()).isNull();
         assertThat(report.refusedTooEarly()).isNull();
         assertThat(report.refusedTooLate()).isNull();
+        assertThat(report.tooLateNotJudged()).isNull();
+        assertThat(report.budgetRefusalsNotJudged()).isEqualTo(1);
+    }
+
+    /** One row of the table: what happens to a ledger, and the verdicts that must come out. */
+    private record Row(String name, BudgetLedger ledger, Consumer<BudgetLedger> steps, List<String> early,
+                       List<String> late, long refusalsNotJudged, List<String> lateNotJudged) { }
+
+    private static final List<String> NONE = List.of();
+    private static final List<String> A = List.of("scope-1/a");
+
+    private static BudgetLedger of(int budget) {
+        return BudgetLedger.forScenario(harness(4, budget));
+    }
+
+    private static BudgetLedger of(int budget, int total) {
+        return BudgetLedger.forScenario(new Scenario("t", 4, null, new Scenario.Load(1, 1, 0, 0, 0, 30, 0),
+                new Scenario.Limits(4, null, null, null, null, budget, total), 1, 0, null));
+    }
+
+    private static BudgetLedger.Call start(BudgetLedger ledger, int scope, String operation, String subject) {
+        int reads = operation.startsWith("follow") ? 1 : BudgetLedger.FULL;
+        return ledger.started(scope, operation, subject, reads);
+    }
+
+    private static void served(BudgetLedger ledger, String subject, int reads) {
+        for (int i = 0; i < reads; i++) {
+            ledger.served(subject);
+        }
+    }
+
+    private static void refusedAs(BudgetLedger ledger, String operation, String subject) {
+        start(ledger, 1, operation, subject).finished(CallOutcome.refused(1, REFUSAL));
+    }
+
+    private static void targetRead(BudgetLedger ledger, int sources) {
+        start(ledger, 1, "entityContext", "1001").finished(answered(sources));
+    }
+
+    private static List<Row> rows() {
+        return List.of(
+                new Row("refused exactly at the budget", of(10), l -> {
+                    read(l, 1, "a", 4);
+                    read(l, 1, "a", 4);
+                    refused(l, 1, "a");
+                }, NONE, NONE, 0, NONE),
+                new Row("the scope total is judged as it stood at the refusal", of(100, 8), l -> {
+                    read(l, 1, "a", 4);
+                    refused(l, 1, "b");
+                    read(l, 1, "c", 4);
+                }, List.of("scope-1/b"), NONE, 0, NONE),
+                new Row("a refused translated follow may have left its resolver charge", of(100, 5), l -> {
+                    read(l, 1, "a", 4);
+                    refusedAs(l, "followTranslated", "a");
+                    refusedAs(l, "follow", "a");
+                }, NONE, NONE, 1, NONE),
+                new Row("a translated follow with room for both charges is early", of(100), l -> {
+                    refusedAs(l, "followTranslated", "a");
+                }, A, NONE, 0, NONE),
+                new Row("a direct follow at the budget", of(4), l -> {
+                    read(l, 1, "a", 4);
+                    refusedAs(l, "follow", "a");
+                }, NONE, NONE, 0, NONE),
+                new Row("a direct follow with room", of(10), l -> {
+                    read(l, 1, "a", 4);
+                    refusedAs(l, "follow", "a");
+                }, A, NONE, 0, NONE),
+                new Row("an answered resolver call passes the budget", of(4), l -> {
+                    read(l, 1, "a", 4);
+                    BudgetLedger.Call call = start(l, 1, "followTranslated", "a");
+                    served(l, "ref-a", 1);
+                    call.finished(answered(1));
+                }, NONE, A, 0, NONE),
+                new Row("reads at a rotation that two scopes could have made are judged in neither", of(4), l -> {
+                    read(l, 1, "a", 4);
+                    BudgetLedger.Call old = start(l, 1, "entityContext", "a");
+                    BudgetLedger.Call fresh = start(l, 2, "entityContext", "a");
+                    served(l, "a", 4);
+                    old.finished(CallOutcome.refused(1, REFUSAL));
+                    fresh.finished(answered(4));
+                }, NONE, NONE, 0, A),
+                new Row("reads past the budget behind an overlap are not passed as fine", of(4), l -> {
+                    BudgetLedger.Call old = start(l, 1, "entityContext", "a");
+                    BudgetLedger.Call fresh = start(l, 2, "entityContext", "a");
+                    served(l, "a", 4);
+                    old.finished(CallOutcome.refused(1, "OVERSIGHT_UNAVAILABLE"));
+                    fresh.finished(answered(4));
+                    read(l, 2, "a", 4);
+                }, NONE, NONE, 0, List.of("scope-2/a")),
+                new Row("a call in flight could have filled the budget", of(6), l -> {
+                    BudgetLedger.Call first = start(l, 1, "entityContext", "a");
+                    refused(l, 1, "a");
+                    served(l, "a", 4);
+                    first.finished(answered(4));
+                }, NONE, NONE, 1, NONE),
+                new Row("a call in flight could not have filled the budget", of(100), l -> {
+                    start(l, 1, "entityContext", "a");
+                    refused(l, 1, "a");
+                }, A, NONE, 0, NONE),
+                new Row("an unanswered call may have been charged", of(6), l -> {
+                    start(l, 1, "entityContext", "a").finished(CallOutcome.timeout("t", 1));
+                    refused(l, 1, "a");
+                }, NONE, NONE, 1, NONE),
+                new Row("a later refusal for no data was still charged", of(6), l -> {
+                    BudgetLedger.Call call = start(l, 1, "entityContext", "a");
+                    served(l, "a", 4);
+                    call.finished(CallOutcome.refused(1, "NO_SOURCE_DATA"));
+                    refused(l, 1, "a");
+                }, NONE, NONE, 0, NONE),
+                new Row("an open circuit makes the cost of a call unknown", of(5), l -> {
+                    BudgetLedger.Call call = start(l, 1, "entityContext", "a");
+                    served(l, "a", 2);
+                    call.finished(CallOutcome.completed(1, Map.of("s0", "ANSWERED", "s1", "ANSWERED",
+                            "s2", "CIRCUIT_OPEN", "s3", "CIRCUIT_OPEN")));
+                    refused(l, 1, "a");
+                }, NONE, NONE, 1, NONE),
+                new Row("a target's refusal after a call that returned no data", BudgetLedger.forScenario(target(3)),
+                        l -> {
+                            refusedWith(l, "NO_SOURCE_DATA");
+                            targetRead(l, 1);
+                            targetRead(l, 1);
+                            refused(l, 1, "1001");
+                        }, NONE, NONE, 1, NONE),
+                new Row("a target's refusal at the budget", BudgetLedger.forScenario(target(3)), l -> {
+                    targetRead(l, 1);
+                    targetRead(l, 1);
+                    targetRead(l, 1);
+                    refused(l, 1, "1001");
+                }, NONE, NONE, 0, NONE),
+                new Row("a target's refusal with room", BudgetLedger.forScenario(target(10)), l -> {
+                    targetRead(l, 1);
+                    refused(l, 1, "1001");
+                }, List.of("scope-1/1001"), NONE, 0, NONE),
+                new Row("a target whose source count was never seen", BudgetLedger.forScenario(target(10)),
+                        l -> refused(l, 1, "1001"), NONE, NONE, 1, NONE),
+                new Row("a target's follow refusal has an unknown subject", BudgetLedger.forScenario(target(10)), l -> {
+                    targetRead(l, 1);
+                    refusedAs(l, "follow", "1001");
+                }, NONE, NONE, 1, NONE),
+                new Row("a target's follow reads an unknown subject", BudgetLedger.forScenario(target(3)), l -> {
+                    targetRead(l, 3);
+                    start(l, 1, "follow", "1001").finished(answered(1));
+                }, NONE, NONE, 0, List.of("scope-1/1001")),
+                new Row("a target's unanswered call may be past the budget", BudgetLedger.forScenario(target(2)), l -> {
+                    targetRead(l, 1);
+                    targetRead(l, 1);
+                    start(l, 1, "entityContext", "1001").finished(CallOutcome.timeout("t", 1));
+                }, NONE, NONE, 0, List.of("scope-1/1001")));
+    }
+
+    private static void refusedWith(BudgetLedger ledger, String code) {
+        start(ledger, 1, "entityContext", "1001").finished(CallOutcome.refused(1, code));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> outcomesAndOverlaps() {
+        return rows().stream().map(row -> DynamicTest.dynamicTest(row.name(), () -> {
+            row.steps().accept(row.ledger());
+
+            BudgetLedger.Report report = row.ledger().report();
+
+            assertThat(report.refusedTooEarly().subjects()).as("early").isEqualTo(row.early());
+            assertThat(report.refusedTooLate().subjects()).as("late").isEqualTo(row.late());
+            assertThat(report.budgetRefusalsNotJudged()).as("refusals not judged").isEqualTo(row.refusalsNotJudged());
+            assertThat(report.tooLateNotJudged().subjects()).as("late not judged").isEqualTo(row.lateNotJudged());
+        }));
     }
 }

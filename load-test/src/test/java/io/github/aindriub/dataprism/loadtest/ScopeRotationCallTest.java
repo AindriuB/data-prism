@@ -73,4 +73,34 @@ class ScopeRotationCallTest {
         // A link is charged to the subject whose context offered it, not to the call's own.
         assertThat(told).containsExactly("entityContext first -1", "follow first 1");
     }
+
+    @Test
+    void aFailedMintIsOneRecordedFailureAndKeepsTheScope() {
+        AtomicLong mints = new AtomicLong();
+        AtomicLong clock = new AtomicLong();
+        CredentialRotation credentials = new CredentialRotation((lifetime, caseId) -> {
+            if (mints.incrementAndGet() == 2) {
+                throw new java.io.IOException("issuer restarting");
+            }
+            return "token-" + caseId;
+        }, Duration.ofHours(12), Duration.ofHours(8), clock::get);
+        credentials.token();
+        clock.set(Duration.ofHours(7).toNanos());
+        MixedCalls.State state = new MixedCalls.State();
+        List<String> pinned = new ArrayList<>();
+
+        LoadDriver.Scoped failed = LoadDriver.scopedCall(credentials, pinned::add, request -> answer(request, 1),
+                state, SCENARIO, "s", 0, 0, () -> 0L, LoadDriver.CallObserver.NONE);
+
+        assertThat(failed.called().outcome().completed()).isFalse();
+        assertThat(failed.called().operation()).isNotNull();
+        assertThat(failed.scope()).isEqualTo(1);
+        assertThat(pinned).isEmpty();
+        // The next call mints again, and only then is the new scope live.
+        LoadDriver.Scoped next = LoadDriver.scopedCall(credentials, pinned::add, request -> answer(request, 2),
+                state, SCENARIO, "s", 1, 0, () -> 0L, LoadDriver.CallObserver.NONE);
+        assertThat(next.scope()).isEqualTo(2);
+        assertThat(pinned).containsExactly("token-" + TokenIssuer.CASE_ID_PREFIX + 2);
+        assertThat(credentials.scopeRotations()).isEqualTo(1);
+    }
 }

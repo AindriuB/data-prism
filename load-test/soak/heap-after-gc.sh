@@ -3,13 +3,20 @@
 # image is a JRE with no jcmd, so the log is the only view of its heap. Run it while the members' containers
 # still exist: a recreated container starts a new log.
 #
-# Hours count from the first collection any member logged. A member whose log cannot be read, or holds no
-# collection, is reported as unknown and the script exits 1: it never prints a figure it did not read.
+#   heap-after-gc.sh [hours the run lasted]
+#
+# Hours count from the first collection any member logged. A member, or a member's hour, with no collection read
+# is reported as unknown and the script exits 1: it never prints a figure it did not read. Hours run to the last
+# one any member logged, or to the argument: give it, or logs that all start late read as a shorter run.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
+wanted="${1:-0}"
+[[ "$wanted" =~ ^[0-9]+$ ]] || { echo "usage: heap-after-gc.sh [hours the run lasted]" >&2; exit 2; }
+
 summary="$(summary_file heap-after-gc)"
 : > "$summary"
+provenance_begin "$summary"
 
 # One line per collection: <member> <docker timestamp> <heap after, KiB>.
 collections=""
@@ -35,7 +42,7 @@ for m in "${members[@]}"; do
   collections+="$lines"$'\n'
 done
 
-report="$(printf '%s' "$collections" | awk '
+report="$(printf '%s' "$collections" | awk -v members="${members[*]}" -v wanted="$wanted" '
   # Seconds since 1970 of a UTC timestamp, without gawk: days_from_civil, then the time of day.
   function seconds(t,    y, m, d, era, yoe, doy, doe) {
     y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0; d = substr(t, 9, 2) + 0
@@ -45,22 +52,38 @@ report="$(printf '%s' "$collections" | awk '
     doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
     return (era * 146097 + doe - 719468) * 86400 + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
   }
-  { member[NR] = $1; at[NR] = seconds($2); kib[NR] = $3; if (NR == 1 || at[NR] < first) first = at[NR] }
+  { member[NR] = $1; at[NR] = seconds($2); kib[NR] = $3; if (NR == 1 || at[NR] < first) { first = at[NR]; from = $2 } }
   END {
     for (i = 1; i <= NR; i++) {
-      key = member[i] " " int((at[i] - first) / 3600) + 1
-      if (!(key in n)) { order[++keys] = key; low[key] = kib[i]; high[key] = kib[i] }
+      hour = int((at[i] - first) / 3600) + 1
+      if (hour > hours) hours = hour
+      key = member[i] " " hour
+      seen[member[i]] = 1
+      if (!(key in n)) { low[key] = kib[i]; high[key] = kib[i] }
       n[key]++
       if (kib[i] < low[key]) low[key] = kib[i]
       if (kib[i] > high[key]) high[key] = kib[i]
       last[key] = kib[i]
     }
-    for (k = 1; k <= keys; k++) {
-      key = order[k]
-      split(key, part, " ")
-      printf "%s hour=%d collections=%d heapAfterGcMiB min=%.1f max=%.1f last=%.1f\n", part[1], part[2], n[key], \
-        low[key] / 1024, high[key] / 1024, last[key] / 1024
+    if (NR == 0) exit 0
+    if (wanted + 0 > hours) hours = wanted + 0
+    printf "hours=%d counted from %s\n", hours, from
+    count = split(members, name, " ")
+    for (k = 1; k <= count; k++) {
+      # A member with no collection at all has had its own line already.
+      if (!(name[k] in seen)) continue
+      for (hour = 1; hour <= hours; hour++) {
+        key = name[k] " " hour
+        if (!(key in n)) {
+          printf "%s hour=%d unknown (no collection read)\n", name[k], hour
+          missing = 1
+          continue
+        }
+        printf "%s hour=%d collections=%d heapAfterGcMiB min=%.1f max=%.1f last=%.1f\n", name[k], hour, n[key], \
+          low[key] / 1024, high[key] / 1024, last[key] / 1024
+      }
     }
-  }')"
+    exit missing
+  }')" || failed=1
 [ -z "$report" ] || note "$summary" "$report"
 exit "$failed"

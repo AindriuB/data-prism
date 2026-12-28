@@ -46,20 +46,22 @@ final class CredentialRotation {
         long now = clock.getAsLong();
         if (token == null) {
             scopeStartedAt = now;
-            mint(now);
+            mint(now, scopeNumber);
             return token;
         }
         boolean scopeDue = now - scopeStartedAt >= scopeRefreshAfterNanos;
         boolean tokenDue = now - tokenMintedAt >= tokenRefreshAfterNanos;
-        if (scopeDue) {
-            scopeNumber++;
-            scopeStartedAt = now;
-            scopeRotations++;
-        }
         if (scopeDue || tokenDue) {
+            // Minted first: a mint that fails changes nothing, so the old token never goes with a new scope.
+            int next = scopeDue ? scopeNumber + 1 : scopeNumber;
+            mint(now, next);
             // Every re-mint is a reissue, whichever lifetime asked for it: a scope rotation replaces the token too.
             tokenReissues++;
-            mint(now);
+            if (scopeDue) {
+                scopeNumber = next;
+                scopeStartedAt = now;
+                scopeRotations++;
+            }
         }
         return token;
     }
@@ -71,9 +73,9 @@ final class CredentialRotation {
         return new Pinned(token(), scopeNumber);
     }
 
-    private void mint(long now) {
+    private void mint(long now, int scope) {
         try {
-            token = minter.mint(tokenLifetime, TokenIssuer.CASE_ID_PREFIX + scopeNumber);
+            token = minter.mint(tokenLifetime, TokenIssuer.CASE_ID_PREFIX + scope);
         } catch (Exception failure) {
             throw new IllegalStateException("could not mint a token", failure);
         }

@@ -122,21 +122,33 @@ ids that fixture holds.
 
 A target-mode scenario that sets `sources`, `slowSources`, `slowLatency` or `limits` is refused when it loads,
 naming the field, because the harness cannot apply them to a target, and its result records `mode: target` with
-no `effectiveLimits` and no source counts. The limits belong to the members: the overlay's `member-env` sets the
+no `effectiveLimits`. Its source counts are the statuses the calls returned. The limits belong to the members: the overlay's `member-env` sets the
 scope read budget and the per-source timeout, and the investigator role's `LIST_SOURCES` and `DESCRIBE_SOURCE`.
 
 ## The read budget
 
-The server exposes no budget counter, so the result's `budget` block judges it by behaviour: the reads of one
-subject in one scope must never pass the budget (`refusedTooLate`), and a refusal must come only when the call
-would pass it (`refusedTooEarly`, which also allows for the scope's read total). Each list names at most 100
-subjects, as `scope-<n>/<subject>`, and its `count` is of all. For the harness's own server the reads are what
-the synthetic sources served (`readsFrom: synthetic sources`); for a target they are the sources the answered
-calls reported (`readsFrom: answered calls`). The target's budget is not readable, so the scenario states it
-(`target.scopeReadBudget`, and `target.scopeTotalReadBudget`, default 50,000); without the first nothing is
-judged. A target run judges a fresh scope only: reads an earlier run made in the same scope are unknown to it,
-so restart the overlay between runs. When calls for one subject overlap, a refusal is judged against the reads
-at the end of the run, which can miss an early refusal but does not invent one.
+The server exposes no budget counter, so the result's `budget` block judges it by behaviour, and only where the
+charge is known. The charging rule is in the class comment of `BudgetLedger`.
+
+| Field | Meaning |
+|---|---|
+| `refusedTooEarly` | Subjects refused although the most they can have been charged by then left room, in the subject and in the scope total |
+| `refusedTooLate` | Subjects whose reads and resolver calls, as seen, passed the budget |
+| `budgetRefusals`, `budgetRefusalsNotJudged` | All `SCOPE_READ_BUDGET` refusals, and those that could not be told early or justified |
+| `tooLateNotJudged` | Subjects that may have passed the budget, by a charge that was not seen |
+
+A count of 0 means none found among those judged, so read it beside the two "not judged" figures. A refusal or a
+subject is left unjudged when calls overlap so that the order of the charges is unknown, when a call was never
+answered, at a scope rotation when a read could belong to either scope, at the scope total after a refused
+translated follow, when an open circuit hides what a call costs, and, for a target, for every follow and until a
+full call has shown how many sources it reads. Each list names at most 100 subjects, as `scope-<n>/<subject>`,
+and its `count` is of all. `mostReadsOneSubjectInOneScope` counts reads seen, without resolver calls.
+
+For the harness's own server the reads are what the synthetic sources served (`readsFrom: synthetic sources`);
+for a target they are the sources the answered calls reported (`readsFrom: answered calls`). The target's budget
+is not readable, so the scenario states it (`target.scopeReadBudget`, and `target.scopeTotalReadBudget`, default
+50,000); without the first nothing is judged. A target run judges a fresh scope only, used by this run alone, so
+restart the overlay between runs.
 
 The harness result also has `server.resolvingClassRefusals`, the "Resolving class ... is not allowed" lines of
 its own server, counted while the run goes, or `unknown` when the log could not be read in full. For members,
@@ -146,8 +158,9 @@ its own server, counted while the run goes, or `unknown` when the log could not 
 
 The overlay adds `-Xlog:gc` to each member's `JAVA_TOOL_OPTIONS`. `load-test/soak/heap-after-gc.sh` reads each
 member's log and prints, for each member and hour, the number of collections and the least, greatest and last
-heap after collection in MiB; a member whose log it cannot read is `unknown` and the script exits 1. Run it
-before anything recreates a member, which starts a new log. The least figure of an hour is the one to read for a
+heap after collection in MiB. A member, or a member's hour, with no collection read is `unknown` and the script
+exits 1. Give it the length of the run in hours (`heap-after-gc.sh 4`): without that it can only count to the
+last collection it read. Run it before anything recreates a member, which starts a new log. The least figure of an hour is the one to read for a
 trend: a young collection leaves old garbage in the others.
 
 ## The three-member run

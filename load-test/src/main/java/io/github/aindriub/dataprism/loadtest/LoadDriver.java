@@ -402,7 +402,15 @@ final class LoadDriver {
     static Scoped scopedCall(CredentialRotation credentials, java.util.function.Consumer<String> pin, Sender send,
                              MixedCalls.State state, Scenario scenario, String generatedSubject, long index, long due,
                              LongSupplier clock, CallObserver observer) {
-        CredentialRotation.Pinned now = credentials.current();
+        CredentialRotation.Pinned now;
+        try {
+            now = credentials.current();
+        } catch (RuntimeException failedMint) {
+            // Nothing was sent. One recorded failure, as a failed mint was inside the request; the next call retries.
+            String operation = scenario.mix() == null ? null : MixedCalls.choose(scenario.mix(), index).key();
+            return new Scoped(new Called(operation, CallOutcome.transportFailure(
+                    failedMint.getClass().getSimpleName(), FailureCause.of(failedMint))), credentials.scopeNumber());
+        }
         pin.accept(now.token());
         state.enterScope(now.scope());
         return new Scoped(mixedCall(send, state, scenario, generatedSubject, index, due, clock, observer),
