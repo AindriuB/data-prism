@@ -629,4 +629,9 @@ Decided by the owner on 2026-12-28:
 
 - **OD-402-1 (owner, 2026-12-28).** A real description that names another source refuses startup with `SOURCE_DESCRIPTION_LEAKS_NAME`, as an alias description does, so some operators must reword a description when they upgrade (402). Rejected: showing the alias description instead, since the swap hints that something is hidden; a warning at startup, since the leak stays until somebody acts on it.
 
+Decided on 2026-12-28 for 379:
+
+- **OD-379-6 (owner, 2026-12-28): (a).** `ExactJsonBodies` and its converter `ExactJsonBodies$Reader` are exempt by full name from `springManagedClassesDoNotInjectAMapper`, on the condition that the review confirms before the merge that neither can write JSON. The condition is met: the review confirmed it, the read-only rule stops both from calling a mapper's write methods or making a generator, and the converter refuses every write (AC15). The inherited `getMapper()` is left open and returns the mapper that the client already had. Rejected: reading the body with Data Prism's own settings, which drops the settings of an application's own client.
+- **OD-379-7 (orchestrator, 2026-12-28).** Only Spring's own JSON converter class gets the exact reader ahead of it; a subclass or another converter reads the body as its author wrote it, and a body that then holds a `double` or `float` fails that source. A YAML body by default, `NaN` and an infinity fail it too. A passed-through number below 0.000001 is written with an exponent, a documented limit. The owner may still change this. Rejected: a warning only, since two different amounts could still agree falsely; replacing the application's converter, whose own reading code would no longer run.
+
 Still the owner's: accepting the result of 399; the go for each publishing step of 395; the template repository (OD-283-1).

@@ -182,3 +182,53 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 - An adopter's own adapter class that reads its own body.
 - The changelog and migration lines (which tokens change, what is newly refused, and that a number id now matches the requested id by its plain form only, with both directions of OD-379-5): put them in the Outcome for 281.
 - Not beside this task, as they share files: 351 (connector tests), 371 (`ArchitectureTest`), and 281, 306, 349, 358 and 359 (the two pages).
+
+## Outcome
+
+Landed 2026-12-28, verified at `5414cc7792f03f4b2d80206ec6b860b8cb26d7eb`. A configured JSON source is now read with every number exact, and `NumberText` gives each number one plain text, which is compared, tokenised, hashed, matched as an id and, for a configured source, shown. `ExactJsonBodies` is the exact reader. `RawValueLeakValidator`, `DefaultContextOrchestrator` and `docs/architecture.md` joined Owns during review, and AC15 to AC18 were added.
+
+A whole verify at the verified SHA passed (6,998 tests, 0 failed, 42 skipped), before 372 and 384 were on the branch; the merged result was not verified as a whole. Four code reviews ran at high effort with three fix rounds, and the last found nothing to fix in the round. Acceptance was approved.
+
+Changelog and migration lines for 281, as they are true at the verified SHA.
+
+Changed results:
+
+- A configured JSON source is read with every number exact, also over an application's own `RestClient`, whose mapper settings still apply, where Spring's own JSON converter reads the body. A comparison can now give `INCONSISTENT` for numbers that agreed as doubles, and the reverse.
+- Tokens, hashes and subjects are made from the plain form (OD-379-1). This changes them for JSON numbers with a decimal point or an exponent and for Java-first numbers whose old text had a trailing zero or an exponent. A scope that is open during the upgrade sees both.
+- A passed-through number of a configured source is shown in its plain form: 1200.0 is `1200`, and 1E400 is a number, not the text `"Infinity"`. A number below 0.000001 is written with an exponent, and one whose plain form is longer than 64 characters keeps its short form. How a Java-first number is written does not change.
+- `GENERALIZE` bands the exact value: 999.99999999999999999 is below a bound of 1000, and 1E400 is in the top band instead of an error.
+- A number id matches the requested id by its plain form only (OD-379-5). A `BigDecimal` 1200.00 now matches `1200`, a `double` 1200.0 now matches `1200`, and a `double` 1200.0 no longer matches `1200.0`.
+- A resolver and a direct read receive a key as the source sent it (1200.50, not 1200.5), so a lookup can find something else or nothing, and the audit subject token of a follow is of that text (from reading the code, not run).
+
+Newly refused:
+
+- A passed-through number with a fraction or an exponent whose digits match a detector refuses the response (OD-379-4): 4111111111111111.0 has the payment-card shape.
+- A sensitive number also prohibits its plain form: a sensitive 5.0 refuses `5`, and a sensitive 0.0 refuses 0.
+- A passed-through exact number is refused where the text a double gives it equals a sensitive value of any source.
+- A `follow` is refused where the target shows any form of the chained key or of a resolver's key: as sent, plain, or the double text. This includes a text id written as a decimal (key `1.50` refuses `1.5`).
+- A source fails where its body was not read exactly (OD-379-7): a converter of the application's own, or a subclass of Spring's, that leaves a `double` or `float`; a `NaN` or an infinity; by default a decimal in a YAML body; and an exponent too large for a `BigDecimal`, such as 1E2147483648. A body that the exact reader cannot read now fails without the parser's message or cause.
+
+Read budget:
+
+- A read counts one subject for one number: an id or key written as a decimal is charged by its plain form, in a direct read, a follow and a resolver call, so 1200.0 and 1200 share one counter. A text id counts too: `1.1` and `1.10`, or `12E3` and `12000`, now share one.
+- During a rolling upgrade, old and new members may count one id under two texts (f-5dkw, from reading the code). An id sent as 1200.50 can get up to twice `scope-read-budget` until the old members are gone, and reads that old members counted do not carry over in that scope. The scope total still holds.
+
+For 389, the new public surface in core is `NumberText`, `SourceValues.addForms` and `SourceValues.chargedSubject`.
+
+Mutations in scratch copies, each failing a named test:
+
+| Mutation | Failing test |
+|---|---|
+| `toPlainString` in the number text | `NumberTextTest#aHugeExponentCostsNothingInAnyText` (out of memory) |
+| body read with doubles | `ExactJsonNumbersTest#numbersThatShareADoubleAreInconsistent` and others |
+| prohibited values without the double text | `ExactJsonNumbersTest#aSensitiveNumberElsewhereInTheResponseIsRefused`, `NumberTextTest#anExactNumberIsProhibitedInItsShortItsPlainAndTheTextADoubleGaveIt` |
+| subject compared as text | `ComparableValuesTest#aNumberIdMatchesTheRequestedIdByItsPlainFormOnly` |
+| leak check without the double text | `RawValueLeakValidatorTest#anExactNumberIsMatchedByTheTextADoubleGivesIt` |
+| leak check without the zero case | `RawValueLeakValidatorTest#anExactZeroIsMatchedByNegativeZero` |
+| leak check without the infinity guard | `RawValueLeakValidatorTest#anExactNumberIsNeverMatchedByInfinity` |
+| reader `canWrite` true, or `writeInternal` not overridden | `ExactJsonNumbersTest#theExactReaderWritesNothing` |
+| subclass of Spring's converter wrapped too | `ExactJsonNumbersTest#aSubclassOfSpringsConverterReadsItselfAndFailsItsSourceOnADouble` |
+| registered `ObjectNode` mapper not copied | `ExactJsonNumbersTest#aMapperTheClientRegisteredForObjectNodeKeepsItsSettings` |
+| `float` not treated as inexact | `ExactJsonNumbersTest#aFloatInTheBodyFailsItsSource` |
+
+Limits, as `docs/tools.md` states them: in a Java-first record only a `BigDecimal` or a whole-number type is exact, and a JSON number longer than 1,000 characters fails its source. Not on the pages: texts longer than 1,100 characters are not parsed as numbers, and the pages do not say that the read budget counts a decimal by its plain form (f-151z).

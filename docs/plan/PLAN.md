@@ -60,8 +60,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
 | 2 | 351, 352, 353, 355, 372, 400, 401 (landed 2026-12-28) |
 | 3 | 354, alone (landed 2026-12-28) |
-| 3a | 379, alone (in review) |
-| 3a, then | 402, after 379 and 381 and before 380 |
+| 3a | 379, alone (landed 2026-12-28) |
+| 3a, then | 402, after 381 and before 380 |
 | 3b | 380, alone |
 | 3c | 381 (in review), 382, 383, 384 (landed 2026-12-28), 385 (in review) |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
@@ -125,7 +125,10 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 379 (in review): read JSON numbers exactly, so two are not reported as agreeing when they differ. Must land before 0.9.0; OD-379-1 to OD-379-4 decided (a) by the coordinator.
+- 379 landed 2026-12-28, so 380 and 383 are off hold on it and 402 waits for 381 only.
+- 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
+- 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
+- 379 (for 340): `LinkBuilder` seals a Java-first `BigDecimal` key of 1200 as `1.2E+3`.
 - 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; OD-380-1 decided (a) by the coordinator.
 - 351, 379 and 380 overlap in files pairwise, so they run one after another: waves 2, 3, 3a (379) and 3b (380), approved by the owner on 2026-12-27 once pull request 326 is merged. 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
 - 378 landed 2026-12-26 and fixes the P2 f-fhzh of 373.
@@ -155,8 +158,8 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- In review: 379, 381, 385.
-- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 379 and 381, before 380; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
+- In review: 381, 385.
+- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381, before 380; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
 - A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).

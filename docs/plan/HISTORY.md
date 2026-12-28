@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent
+Brief and Outcome: `docs/plan/tasks/retired/379-read-json-numbers-exactly.md`; verified at `5414cc77`. A configured JSON source is read with every number exact, and one plain form per number is what gets compared, tokenised, hashed, matched as an id and charged to the read budget. Some tokens change and some responses are newly refused, and no release carries this yet.
+**Cost:** Three fix rounds. Both P1s and the budget gap were one fault: the text of a source number was also a key somewhere else (the prohibited set of a follow, the subject of the read budget), so a change of that text has to be followed to every place that compares or counts by it. Ask for that list in the brief of the next change to how a value is read. On Spring 7.0.x, `configureMessageConverters` on a client with default converters drops them all unless `registerDefaults` is called.
+
 ## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup
 Brief and Outcome: `docs/plan/tasks/retired/384-refuse-a-second-oversight-bean.md`; verified at `db7dd59f`. An application bean can no longer replace the checks that apply the pause, the approvals and the rate limit, and every guarded type is now refused in a parent context too. No release carries this yet.
 **Cost:** Two fix rounds, for refusals that no test held and for a page that said more was refused than is. A guard that asks one bean factory does not see a parent; check ancestors. Do not try to refuse code that reaches into the bean factory: a resolvable dependency or an instance supplier gets past the check, and both are accepted as operator code. A test that mocks `ToolAdmission` with `@MockitoBean` is now refused.
