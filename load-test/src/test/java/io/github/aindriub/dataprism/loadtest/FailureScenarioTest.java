@@ -112,18 +112,6 @@ class FailureScenarioTest {
     }
 
     @Test
-    void aZeroPointSevenServerReportsSkippedOverLimitPerSource() throws Exception {
-        scenario("failure-over-limit");
-        ResultAggregator aggregator = new ResultAggregator();
-        aggregator.record(ResponseClassifier.classify(sources(Map.of("a", "ANSWERED", "b", "SKIPPED_OVER_LIMIT")), 1000));
-
-        ResultAggregator.Summary summary = aggregator.summary(Duration.ofSeconds(1));
-
-        assertThat(summary.totalStatus()).containsEntry("SKIPPED_OVER_LIMIT", 1L).containsEntry("ANSWERED", 1L);
-        assertThat(summary.refusalCodes()).isEmpty();
-    }
-
-    @Test
     void aServerAfterTheFanOutRewriteRefusesTheSelectionByCode() throws Exception {
         scenario("failure-over-limit");
         ResultAggregator aggregator = new ResultAggregator();

@@ -1,5 +1,7 @@
 package io.github.aindriub.dataprism.loadtest;
 
+import io.github.aindriub.dataprism.loadtest.resolver.HarnessKeyResolver;
+
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
@@ -67,7 +69,7 @@ final class ServerProcess implements AutoCloseable {
     }
 
     static ServerProcess start(Path repoRoot, Path workDir, Path resultsDir, Path catalogue, TokenIssuer issuer,
-            Scenario scenario, RunCleanup cleanup)
+            Scenario scenario, String resolvedUrl, RunCleanup cleanup)
             throws IOException, InterruptedException {
         Path serverJar = single(repoRoot.resolve("data-prism-server/target"), "data-prism-server-*.jar");
         Path restJar = single(repoRoot.resolve("data-prism-connectors-rest/target"), "data-prism-connectors-rest-*.jar");
@@ -82,6 +84,8 @@ final class ServerProcess implements AutoCloseable {
                 "-Djavax.net.ssl.trustStore=" + issuer.trustStore(),
                 "-Djavax.net.ssl.trustStorePassword=" + issuer.trustStorePassword(),
                 "-Djavax.net.ssl.trustStoreType=PKCS12",
+                // Where the harness's resolver reports each call; unread when the jar is not on the loader path.
+                "-D" + HarnessKeyResolver.REPORT_PROPERTY + "=" + resolvedUrl,
                 "-jar", serverJar.toString(),
                 "--server.port=" + port,
                 "--spring.main.banner-mode=off",
@@ -248,6 +252,10 @@ final class ServerProcess implements AutoCloseable {
 
     Path logFile() {
         return logFile;
+    }
+
+    Path consoleFile() {
+        return consoleFile;
     }
 
     /**

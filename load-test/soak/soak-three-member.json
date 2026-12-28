@@ -21,6 +21,7 @@
     "entityType": "CUSTOMER",
     "tokenLifetimeMinutes": 60,
     "scopeLifetimeHours": 8,
+    "scopeReadBudget": 12000,
     "subjects": [
       "1001",
       "1002"

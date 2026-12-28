@@ -151,6 +151,23 @@ class MixedCallsTest {
     }
 
     @Test
+    void eachCallSaysWhatItReadsAndAFollowDrawsOnTheSubjectOfItsLink() {
+        MixedCalls.State state = new MixedCalls.State();
+        MixedCalls.absorb(MixedCalls.plan(MixedCalls.Op.LIST_SOURCES, state, "PARCEL", "s1", 0), json("""
+                {"sources":[{"source":"a"},{"source":"b"}],"page":{"last":true}}"""), state);
+        MixedCalls.absorb(MixedCalls.plan(MixedCalls.Op.ENTITY_CONTEXT, state, "PARCEL", "s1", 0), json("""
+                {"_links":[{"link":"AAAA"},{"link":"BBBB","toNamespace":"parcel-ref"}],"sources":{}}"""), state);
+
+        assertThat(MixedCalls.plan(MixedCalls.Op.TARGETED_ENTITY_CONTEXT, state, "PARCEL", "s2", 0).reads())
+                .isEqualTo(2);
+        for (MixedCalls.Op op : java.util.List.of(MixedCalls.Op.FOLLOW, MixedCalls.Op.FOLLOW_TRANSLATED)) {
+            MixedCalls.Planned follow = MixedCalls.plan(op, state, "PARCEL", "s2", 1);
+            assertThat(follow.reads()).isEqualTo(1);
+            assertThat(follow.subject()).isEqualTo("s1");
+        }
+    }
+
+    @Test
     void operationsAreNamedByCallKind() {
         assertThat(MixedCalls.Op.INVALID_LINK.key()).isEqualTo("invalidLink");
         assertThat(MixedCalls.Op.TARGETED_ENTITY_CONTEXT.key()).isEqualTo("targetedEntityContext");
