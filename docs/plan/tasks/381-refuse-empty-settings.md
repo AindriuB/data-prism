@@ -37,6 +37,12 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 - Rejected: refusing every empty section. A block with all its children commented out is ordinary YAML and loses nothing.
 - Rejected: leaving it out. It is the worst case of the Goal by another route.
 
+## OD-381-3 (decided, orchestrator, 2026-12-28): an empty list of tools that need approval
+Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the code review (f-sqfz): the list is in a file, and an unset variable passed through as `DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS=` empties it, so no call needs approval and nothing says so.
+- **Chosen:** refuse, where a tool is named in any source. Cost: a file for a test environment can no longer empty the list of a base file; the list then belongs in the file of the environments that need it.
+- Rejected: refusing every empty list. Empty is the default, and a file may say so.
+- Rejected: leaving it. It switches a control off in silence, and a later release could not start refusing it.
+
 ## Contract
 | Key, present and empty | Code (existing) |
 |---|---|
@@ -55,7 +61,13 @@ Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the c
 
 The text names the property and says that it is set but empty: give it a value or remove it. For `dataprism.hazelcast.identity-cache-ttl` it says only to remove it, because any value refuses as well (375). An empty value from any property source counts, in any form relaxed binding accepts. A property that is absent keeps its default.
 
-A section under `dataprism` that is set but empty refuses with `INVALID_CONFIG_SHAPE` when any property source sets a value below it (OD-381-2). The text names the section and says that it hides the settings below it: remove it, or write them under it. It names no value. An empty section with nothing below it in any source starts as if it were absent, where it starts today. Where it fails today (`oversight.caller-rate-limit`, `audit.checkpoint`, `hazelcast.member`, `hazelcast.security`, with Spring's own error) it keeps failing, now with this code: nothing that refuses today may start silently.
+An empty section (OD-381-2) refuses with `INVALID_CONFIG_SHAPE` in two cases, and the text names the section and no value:
+- The binder drops something below it. That is so where the section's own value is exactly empty and any property source sets a bound setting, or a map or list entry, below it. A variable that only shares the prefix and is no setting (`DATAPRISM_LINKS_KEY`, `DATAPRISM_OPERATOR_SERVICE_HOST`) does not count, and a section of spaces or of a placeholder that resolves to nothing, below which the binder still binds, is not refused for this.
+- It fails today with nothing below it, because it has no setter (`oversight.caller-rate-limit`, `audit.checkpoint` and the others): it keeps failing, now with this code. Nothing that refuses today may start silently.
+
+Any other empty section starts as today.
+
+An empty `dataprism.oversight.approval-required-tools` refuses with `INVALID_CONFIG_SHAPE` where any property source also names a tool in it (OD-381-3). With no tool named anywhere, empty is the default and starts.
 
 ## Acceptance
 - [ ] AC1 Each key of the table, set to an empty value, refuses startup with its code and the text above. Each has a row in one parameterised test, and one row uses the environment-variable form.
@@ -69,6 +81,7 @@ A section under `dataprism` that is set but empty refuses with `INVALID_CONFIG_S
 - [ ] AC9 `./mvnw -B verify` passes.
 
 - [ ] AC10 (OD-381-2) An empty section refuses with `INVALID_CONFIG_SHAPE` where a real environment variable, a system property or another file sets a value below it: at least `oversight` with the rate limit, `oversight` with `approval-required-tools`, `limits`, and a section with no key in the table. The same section with nothing below it starts, with the defaults. An empty `dataprism.oversight.caller-rate-limit` with a request limit set below it gets the code as well.
+- [ ] AC12 (OD-381-3) The empty list refuses over a list in a lower source, from a real environment variable, and beside an indexed entry in one source; it starts where no source names a tool.
 - [ ] AC11 A started application prints, for a key of the table and for a section, the name of the property and that it is set but empty.
 
 ## Checks
