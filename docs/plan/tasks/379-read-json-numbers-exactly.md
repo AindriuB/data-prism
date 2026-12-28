@@ -21,6 +21,7 @@
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/RawValueLeakValidatorTest.java
 - docs/tools.md
 - docs/protect-your-own-api.md
+- docs/architecture.md *(the two paragraphs on who may build or name a JSON mapper)*
 
 ## Goal
 A JSON number with a decimal point or an exponent is read as a double before anything looks at it, so 378 can report different numbers as agreeing and equal ones as differing. Compare two JSON numbers by the value the source sent, however many digits it has. A number with a huge exponent costs no memory.
@@ -67,6 +68,8 @@ Line numbers are at d8b9e9da. Tasks 378 and OD-378-2 state the limit this task r
 - Two numbers that are equal in value are equal to the subject rules of 378, whatever form each was sent in.
 - The raw-value leak check refuses every response it refuses today, apart from a match on the text `Infinity`.
   So `RawValueLeakValidator` also checks a decimal in the response by the text a double gave it (added to Owns by the orchestrator, 2026-12-28): one engine alone cannot see a sensitive value of another source.
+  A decimal in the response is also checked by value against every prohibited text that is itself written as a decimal number, with a point or an exponent: a link key sealed as `10000000.0` is the number a source shows as 10000000.
+- No number reaches the engine inexact. A body that arrives with a double or a float in it was not read exactly, and that source fails (OD-379-7).
 - No step writes out the digits of an exponent. A number whose plain form is longer than 64 characters keeps its short form.
 - No message, log line or audit entry carries a number that could not be read.
 
@@ -125,6 +128,12 @@ A record's number id is matched against the requested id by its plain form only,
 - **(a), chosen by the owner:** exempt the two classes by full name. The review confirms, before the merge, that neither can write JSON: the read-only rule stops both from calling a mapper's write methods or making a generator, and AC15 covers the write methods the converter inherits. The rule is unchanged for every other class.
 - (b), rejected: read the body with Data Prism's own settings. No exemption, but the settings of an adopter's own client no longer apply, which gives up part of AC7.
 
+## OD-379-7 (decided, orchestrator, 2026-12-28): a client whose JSON converter is the adopter's own class
+Decided, orchestrator, 2026-12-28; the owner may still change it. Found by the code review (f-z4mn, f-zxeq, f-0xxj): a subclass of Spring's JSON converter was bypassed, and any other converter gave doubles without a sign.
+- **Chosen:** only Spring's own converter class gets the exact reader ahead of it. An adopter's subclass or own converter is left to read the body as its author wrote it. If the body then holds a double or a float, the source fails, and one log line names the source and says to switch on `USE_BIG_DECIMAL_FOR_FLOATS` in that converter's mapper. It keeps the contract, and can be relaxed later without breaking anyone.
+- Rejected: a warning only. Two different amounts could still agree falsely.
+- Rejected: replacing the adopter's converter. Its own reading code would no longer run.
+
 ## Acceptance
 - [ ] AC1 Over HTTP, for configured JSON sources: 1234567890123456.78 beside 1234567890123456.80, 1E1000000000 beside 1E999999999, and 1E-1000000000 beside 0 each give `INCONSISTENT`. A Java-first `BigDecimal` 12345678901234567.89 beside the same JSON number gives `CONSISTENT`.
 - [ ] AC2 JSON 1200, 1200.0, 1200.00 and 1.2E3 give `CONSISTENT` with each other, and every other number case of 378 still holds.
@@ -141,6 +150,9 @@ A record's number id is matched against the requested id by its plain form only,
 - [ ] AC12 In a scratch copy each mutation fails a named test: the body read with doubles; the prohibited values without today's text; the subject compared as text.
 - [ ] AC13 `./mvnw -B verify` passes, and no characterisation file is in the diff.
 - [ ] AC14 Each row of OD-379-5 holds in `ComparableValuesTest`: in a record whose own id is another one, a nested object and a field with `subject=` are compared as the record's own where their number id matches the requested id, and left out where it does not.
+
+- [ ] AC16 (OD-379-7) A client with a subclass of Spring's JSON converter, one with a converter of another kind, and one whose converter configuration swaps the reader's mapper: each reads a body without decimals as before, and a body with one is either exact or fails that source. The subclass's own `read` runs. The log line holds no value from the body.
+- [ ] AC17 A `follow` whose target shows the chained key as a number in another form is refused, as today: key 10000000.0 beside 10000000.0, and 1200.00 beside 1200.00.
 
 ## Checks
 - `text` test — AC3, AC4, AC14
