@@ -64,14 +64,4 @@ class NumberTextTest {
         assertThat(held(decimal("0.0"))).contains("0", "0.0", "-0.0");
         assertThat(held(DoubleNode.valueOf(4200.0))).containsExactlyInAnyOrder("4200.0", "4200");
     }
-
-    @Test
-    void aTextADoubleWasWrittenAsHasAPlainFormAndAnyOtherTextHasNone() {
-        assertThat(NumberText.ofDoubleText("4200.0")).isEqualTo("4200");
-        assertThat(NumberText.ofDoubleText("1.00000005E7")).isEqualTo("10000000.5");
-        assertThat(NumberText.ofDoubleText("4200.00")).isNull();
-        assertThat(NumberText.ofDoubleText("1d")).isNull();
-        assertThat(NumberText.ofDoubleText("-none")).isNull();
-        assertThat(NumberText.ofDoubleText("Aoife")).isNull();
-    }
 }

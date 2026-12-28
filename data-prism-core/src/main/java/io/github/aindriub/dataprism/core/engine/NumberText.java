@@ -21,9 +21,6 @@ public final class NumberText {
     /** Any integer with more bits than this has more than {@link #MAX_PLAIN} digits. */
     private static final int MAX_PLAIN_BITS = 213;
 
-    /** Longer than any text {@link Double#toString(double)} writes. */
-    private static final int MAX_DOUBLE_TEXT = 26;
-
     private NumberText() {
     }
 
@@ -56,19 +53,6 @@ public final class NumberText {
      */
     public static String asDouble(BigDecimal value) {
         return Double.toString(Double.parseDouble(value.toString()));
-    }
-
-    /** The plain form of a text a double was written as, such as {@code 4200.0}; null for any other text. */
-    static String ofDoubleText(String text) {
-        if (text.length() > MAX_DOUBLE_TEXT || !(text.startsWith("-") || Character.isDigit(text.charAt(0)))) {
-            return null;
-        }
-        try {
-            double number = Double.parseDouble(text);
-            return Double.isFinite(number) && Double.toString(number).equals(text) ? of(new BigDecimal(text)) : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     /**

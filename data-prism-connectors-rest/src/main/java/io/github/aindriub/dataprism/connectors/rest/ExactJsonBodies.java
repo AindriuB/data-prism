@@ -2,12 +2,16 @@ package io.github.aindriub.dataprism.connectors.rest;
 
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpOutputMessage;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -19,8 +23,9 @@ import java.util.Map;
  * Makes a client read an {@link ObjectNode} body with every number exact.
  *
  * <p>Read as a double, two numbers a source sent as different can arrive equal. The client passed in is not
- * changed. Its copy gets, ahead of each of its JSON converters, one that reads only {@code ObjectNode}, with that
- * converter's own mapper settings. Every other converter and type is as before.
+ * changed. Its copy gets, ahead of each {@code JacksonJsonHttpMessageConverter}, one that reads only
+ * {@code ObjectNode}, with that converter's own mapper settings. Every other converter and type is as before,
+ * subclasses of that converter included: what they read is checked by {@link ConfiguredJsonDataSourceAdapter}.
  */
 final class ExactJsonBodies {
 
@@ -47,30 +52,22 @@ final class ExactJsonBodies {
 
     private static void add(List<HttpMessageConverter<?>> converters) {
         for (int i = 0; i < converters.size(); i++) {
-            if (converters.get(i) instanceof JacksonJsonHttpMessageConverter json && !(json instanceof Reader)) {
-                converters.add(i, reader(json));
+            // Spring's own class only: a subclass may read in its own way, which a copy of its mapper would skip.
+            if (converters.get(i).getClass() == JacksonJsonHttpMessageConverter.class) {
+                converters.add(i, reader((JacksonJsonHttpMessageConverter) converters.get(i)));
                 i++;
             }
         }
     }
 
     private static Reader reader(JacksonJsonHttpMessageConverter json) {
-        Reader reader = new Reader(exactly(json.getMapper()));
+        Reader reader = new Reader(json.getMapper());
         reader.setSupportedMediaTypes(json.getSupportedMediaTypes());
         Map<MediaType, JsonMapper> registered = json.getMappersForType(ObjectNode.class);
         if (registered != null && !registered.isEmpty()) {
-            reader.registerMappersForType(ObjectNode.class,
-                    mappers -> registered.forEach((type, mapper) -> mappers.put(type, exactly(mapper))));
+            reader.registerMappersForType(ObjectNode.class, mappers -> mappers.putAll(registered));
         }
         return reader;
-    }
-
-    private static JsonMapper exactly(JsonMapper mapper) {
-        return mapper.rebuild()
-                .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                // A link key is sealed from the number as it was sent.
-                .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
-                .build();
     }
 
     private static final class Reader extends JacksonJsonHttpMessageConverter {
@@ -87,6 +84,21 @@ final class ExactJsonBodies {
         @Override
         public boolean canWrite(ResolvableType type, Class<?> valueClass, MediaType mediaType) {
             return false;
+        }
+
+        /** Both inherited {@code write} methods end here, and neither asks {@code canWrite}. */
+        @Override
+        protected void writeInternal(Object value, ResolvableType type, HttpOutputMessage message,
+                                     Map<String, Object> hints) {
+            throw new HttpMessageNotWritableException("the exact reader writes nothing");
+        }
+
+        /** Set on the reader, so that they hold for whichever mapper the client's configuration selects. */
+        @Override
+        protected ObjectReader customizeReader(ObjectReader reader, JavaType type) {
+            return reader.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    // A link key is sealed from the number as it was sent.
+                    .without(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES);
         }
 
         @Override

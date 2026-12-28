@@ -7,7 +7,6 @@ import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -43,9 +42,6 @@ public final class SourceValues {
         if (tree != null && tree.isObject()) {
             collect((ObjectNode) tree, source.getClass(), resolver, out, 0);
         }
-        // A response may hold the number a sensitive text was written from, and that is shown in its plain form.
-        List<String> plain = out.stream().map(NumberText::ofDoubleText).filter(Objects::nonNull).toList();
-        out.addAll(plain);
         return out;
     }
 

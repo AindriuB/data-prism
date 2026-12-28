@@ -44,6 +44,7 @@ import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
 import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
+import io.github.aindriub.dataprism.orchestration.FollowRequest;
 import io.github.aindriub.dataprism.orchestration.NamespaceCorrelationService;
 import io.github.aindriub.dataprism.orchestration.OrchestrationOptions;
 import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
@@ -68,17 +69,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ResolvableType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpOutputMessage;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.AbstractHttpMessageConverter;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.SmartHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.core.json.JsonReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
@@ -96,6 +105,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -153,6 +164,7 @@ class ExactJsonNumbersTest {
     }
 
     private final Map<String, String> bodies = new HashMap<>();
+    private final List<String> requested = new CopyOnWriteArrayList<>();
     private final List<Object> auditEvents = new ArrayList<>();
     private HttpServer server;
 
@@ -160,6 +172,7 @@ class ExactJsonNumbersTest {
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
+            requested.add(exchange.getRequestURI().getPath());
             byte[] body = bodies.get(exchange.getRequestURI().getPath().split("/")[1])
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -328,7 +341,7 @@ class ExactJsonNumbersTest {
     }
 
     @Test
-    void theExactReaderWritesNothing() {
+    void theExactReaderWritesNothing() throws IOException {
         List<HttpMessageConverter<?>> converters = new ArrayList<>();
         ExactJsonBodies.exact(RestClient.create()).mutate()
                 .configureMessageConverters(builder -> builder.configureMessageConvertersList(converters::addAll))
@@ -345,7 +358,248 @@ class ExactJsonNumbersTest {
                             .canWrite(ResolvableType.forClass(written), written, type)).isFalse();
                 }
             }
+            // Both inherited write methods are final and never ask canWrite.
+            @SuppressWarnings("unchecked")
+            SmartHttpMessageConverter<Object> converter = (SmartHttpMessageConverter<Object>) reader;
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            HttpOutputMessage out = output(body);
+            Map<String, String> value = Map.of("secret", "S-1");
+            assertThatThrownBy(() -> converter.write(value, MediaType.APPLICATION_JSON, out))
+                    .isInstanceOf(HttpMessageNotWritableException.class)
+                    .hasMessageNotContaining("S-1");
+            assertThatThrownBy(() -> converter.write(value, ResolvableType.forClass(Map.class),
+                    MediaType.APPLICATION_JSON, out, null))
+                    .isInstanceOf(HttpMessageNotWritableException.class)
+                    .hasMessageNotContaining("S-1");
+            assertThat(body.size()).isZero();
         });
+    }
+
+    @Test
+    void followingAChainedNumberRefusesATargetThatShowsItInAnotherForm() {
+        for (String key : new String[] {"10000000.0", "1200.00"}) {
+            requested.clear();
+
+            assertThatThrownBy(() -> follow(key, key)).as(key)
+                    .isInstanceOfSatisfying(PrivacyRefusedException.class,
+                            e -> assertThat(e.getMessage()).contains("RAW_SOURCE_VALUE", "$.shown"));
+            // Sealed as sent, its trailing zeros included.
+            assertThat(requested).as(key).contains("/hub-service/" + key);
+        }
+    }
+
+    @Test
+    void aSensitiveTextRefusesNoIntegerOfTheSameValue() {
+        List<ConfiguredJsonSource> sources = List.of(source("source-a", AMOUNT, "shown: {" + SHOWN + "}"));
+
+        for (String[] row : new String[][] {{"\"1.0\"", "1"}, {"\"0.0\"", "0"}}) {
+            JsonNode tree = scrub(sources, "{\"id\":\"CUST-1\",\"amount\":" + row[0] + ",\"shown\":" + row[1] + "}");
+
+            assertThat(tree.get("shown").asString()).isEqualTo(row[1]);
+        }
+    }
+
+    @Test
+    void aPassedThroughArrayOfNumbersIsShownPlain() {
+        List<ConfiguredJsonSource> sources = List.of(source("source-a", "shown: {" + SHOWN + "}"));
+
+        JsonNode shown = scrub(sources, "{\"id\":\"CUST-1\",\"shown\":[1200.00,[5.0]]}").get("shown");
+
+        assertThat(JsonMapper.shared().writeValueAsString(shown)).isEqualTo("[1200,[5]]");
+    }
+
+    @Test
+    void aMapperTheClientRegisteredForObjectNodeKeepsItsSettings() {
+        // Registered on the converter itself, before the client is built.
+        JacksonJsonHttpMessageConverter own = new JacksonJsonHttpMessageConverter(JsonMapper.builder().build());
+        own.registerMappersForType(ObjectNode.class, mappers -> mappers.put(MediaType.APPLICATION_JSON,
+                JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS).build()));
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(builder -> builder.withJsonConverter(own))
+                .build();
+
+        ObjectNode read = read(adopter, "/* kept */ {\"id\":\"CUST-1\",\"amount\":1234567890123456.78}");
+
+        assertThat(read.get("amount").asString()).isEqualTo("1234567890123456.78");
+    }
+
+    @Test
+    void aMapperSwappedInByTheClientsConverterConfigurationStillReadsExactly() {
+        RestClient adopter = converters(converter -> converter.registerMappersForType(ObjectNode.class,
+                mappers -> mappers.put(MediaType.APPLICATION_JSON, JsonMapper.builder().build())));
+
+        assertThat(read(adopter, "{\"id\":\"CUST-1\"}").get("id").asString()).isEqualTo("CUST-1");
+        assertThat(read(adopter, "{\"id\":\"CUST-1\",\"amount\":1234567890123456.78}").get("amount").asString())
+                .isEqualTo("1234567890123456.78");
+    }
+
+    @Test
+    void aSubclassOfSpringsConverterReadsItselfAndFailsItsSourceOnADouble() {
+        Unprefixing own = new Unprefixing(JsonMapper.builder().build());
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(builder -> builder.withJsonConverter(own))
+                .build();
+
+        assertThat(read(adopter, ")]}'{\"id\":\"CUST-1\"}").get("id").asString()).isEqualTo("CUST-1");
+        assertThat(own.reads).isEqualTo(1);
+        assertRefusedAsInexact(adopter, ")]}'{\"id\":\"CUST-1\",\"deep\":[{\"amount\":1234567890123456.78}]}");
+        assertThat(own.reads).isEqualTo(2);
+    }
+
+    @Test
+    void aSubclassWhoseMapperReadsExactlyIsAccepted() {
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(builder -> builder.withJsonConverter(new Unprefixing(JsonMapper.builder()
+                        .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build())))
+                .build();
+
+        assertThat(read(adopter, "{\"id\":\"CUST-1\",\"amount\":1234567890123456.78}").get("amount").asString())
+                .isEqualTo("1234567890123456.78");
+    }
+
+    @Test
+    void aConverterOfAnotherKindFailsItsSourceOnADouble() {
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(builder -> builder.registerDefaults().addCustomConverter(new Other()))
+                .build();
+
+        assertThat(read(adopter, "{\"id\":\"CUST-1\"}").get("id").asString()).isEqualTo("CUST-1");
+        assertRefusedAsInexact(adopter, "{\"id\":\"CUST-1\",\"amount\":1234567890123456.78}");
+    }
+
+    private static RestClient converters(Consumer<JacksonJsonHttpMessageConverter> configure) {
+        return RestClient.builder()
+                .configureMessageConverters(builder -> builder.registerDefaults()
+                        .configureMessageConverters(converter -> {
+                            if (converter instanceof JacksonJsonHttpMessageConverter json) {
+                                configure.accept(json);
+                            }
+                        }))
+                .build();
+    }
+
+    private ObjectNode read(RestClient client, String body) {
+        bodies.put("source-a", body);
+        return new ConfiguredJsonDataSourceAdapter(source("source-a", AMOUNT), client)
+                .fetch(DataRequest.of("CUSTOMER", "CUST-1"))
+                .body();
+    }
+
+    private void assertRefusedAsInexact(RestClient client, String body) {
+        Logger logger = (Logger) LoggerFactory.getLogger(ConfiguredJsonDataSourceAdapter.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> read(client, body))
+                    .isInstanceOf(RestClientException.class)
+                    .hasNoCause()
+                    .hasMessageNotContaining("1234567890123456");
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getFormattedMessage()).contains("source-a", "USE_BIG_DECIMAL_FOR_FLOATS")
+                    .doesNotContain("1234567890123456", "1.2345678901234", "CUST-1");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    /** An adopter's own converter: it drops a prefix before the body is parsed. */
+    private static final class Unprefixing extends JacksonJsonHttpMessageConverter {
+
+        private int reads;
+
+        private Unprefixing(JsonMapper mapper) {
+            super(mapper);
+        }
+
+        @Override
+        public Object read(ResolvableType type, HttpInputMessage message, Map<String, Object> hints)
+                throws IOException {
+            reads++;
+            String body = new String(message.getBody().readAllBytes(), StandardCharsets.UTF_8);
+            return getMapper().readValue(body.replace(")]}'", ""), type.resolve());
+        }
+    }
+
+    private static final class Other extends AbstractHttpMessageConverter<ObjectNode> {
+
+        private Other() {
+            super(MediaType.APPLICATION_JSON);
+        }
+
+        @Override
+        protected boolean supports(Class<?> type) {
+            return type == ObjectNode.class;
+        }
+
+        @Override
+        protected ObjectNode readInternal(Class<? extends ObjectNode> type, HttpInputMessage message)
+                throws IOException {
+            return (ObjectNode) JsonMapper.shared().readTree(message.getBody().readAllBytes());
+        }
+
+        @Override
+        protected void writeInternal(ObjectNode body, HttpOutputMessage message) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static HttpOutputMessage output(ByteArrayOutputStream body) {
+        return new HttpOutputMessage() {
+            private final HttpHeaders headers = new HttpHeaders();
+
+            @Override
+            public OutputStream getBody() {
+                return body;
+            }
+
+            @Override
+            public HttpHeaders getHeaders() {
+                return headers;
+            }
+        };
+    }
+
+    private void follow(String key, String shown) {
+        List<ConfiguredJsonSource> sources = linked();
+        bodies.put("parcel-service", "{\"parcel\":" + key + "}");
+        bodies.put("hub-service", "{\"hub\":\"H-1\",\"shown\":" + shown + "}");
+        DefaultContextOrchestrator orchestrator = orchestrator(sources, RestClient.create(), linking(), List.of());
+        ContextResponse response = orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"), context(),
+                caller());
+        String link = response.sources().values().stream().flatMap(s -> s.links().stream()).findFirst()
+                .orElseThrow().link();
+        orchestrator.follow(FollowRequest.of(link), context(), caller());
+    }
+
+    private List<ConfiguredJsonSource> linked() {
+        return sources("""
+                parcel-service:
+                  base-url: %1$s
+                  path: /parcel-service/{subject}
+                  timeout: PT2S
+                  model-version: v1
+                  subject-json-path: parcel
+                  fields:
+                    parcel: {identifier: true, chainable: true, keyNamespace: parcel-ref}
+                hub-service:
+                  base-url: %1$s
+                  path: /hub-service/{subject}
+                  timeout: PT2S
+                  model-version: v1
+                  subject-json-path: hub
+                  description:
+                    entity-types: [CUSTOMER]
+                    input-keys: [depot-ref, parcel-ref]
+                    namespace-types:
+                      parcel-ref: CUSTOMER
+                      depot-ref: CUSTOMER
+                  fields:
+                    hub: {identifier: true}
+                    shown: {%2$s}
+                """.formatted(baseUrl(), SHOWN));
     }
 
     @Test
@@ -543,6 +797,15 @@ class ExactJsonNumbersTest {
 
     private ContextResponse build(List<ConfiguredJsonSource> sources, RestClient client, OrchestrationOptions options,
                                   List<DataSourceAdapter<?>> others, ContextRequest request) {
+        return orchestrator(sources, client, options, others).buildContext(request, context(), caller());
+    }
+
+    private static InvestigationContext caller() {
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
+    }
+
+    private DefaultContextOrchestrator orchestrator(List<ConfiguredJsonSource> sources, RestClient client,
+                                                    OrchestrationOptions options, List<DataSourceAdapter<?>> others) {
         FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
         List<DataSourceAdapter<?>> adapters = new ArrayList<>(others);
         sources.forEach(s -> adapters.add(new ConfiguredJsonDataSourceAdapter(s, client)));
@@ -553,9 +816,7 @@ class ExactJsonNumbersTest {
                 new AuditRecorder(auditEvents::add, CLOCK, "test-379"), new PassThroughIdentityResolver(),
                 new SourceFanOut(SourceCircuitBreaker.disabled(), CLOCK, SourceFanOutOptions.defaults()),
                 new InMemoryScopeBudget(), RequestLimits.DEFAULT, new NamespaceCorrelationService(resolver),
-                new SourceAliasing(new HmacValueTokenSource(KEYS)), PrivacyMetrics.none(), options)
-                .buildContext(request, context(), new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
-                                SourceGrant.of(Set.of("*"))));
+                new SourceAliasing(new HmacValueTokenSource(KEYS)), PrivacyMetrics.none(), options);
     }
 
     private static PrivacyContext context() {

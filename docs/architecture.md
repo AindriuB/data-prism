@@ -159,7 +159,8 @@ the boundary is crossed; catching a violation depends on review.
    `SourceTree` and `RestSources` (the one YAML mapper) from constructing a mapper, calling
    a static `builder(..)`, calling `build()` on a mapper builder, or calling
    `ObjectMapper#rebuild()`. `ArchitectureTest.designatedYamlReadersDoNotWrite`
-   keeps the two YAML readers, `RestSources` and `core.model.StrictYaml`,
+   keeps the two YAML readers, `RestSources` and `core.model.StrictYaml`, and the
+   exact reader of configured JSON bodies, `ExactJsonBodies` and its converter,
    read-only: they may not call `write*` or `writer*`, create a generator, or
    construct one (a negative fixture proves it catches a parse-only class that
    starts writing). `SecurityPolicy`, `PrivacyProfiles`, `ModelDescriptors` and
@@ -172,7 +173,12 @@ the boundary is crossed; catching a violation depends on review.
    depends on `org.springframework..` (taken to mean Spring-managed, annotated
    or not) from depending on any `ObjectMapper` subtype, including as a type
    argument such as `ObjectProvider<JsonMapper>`, so Spring Boot's
-   auto-configured mapper cannot be injected or looked up. `ArchitectureTest
+   auto-configured mapper cannot be injected or looked up. The rule exempts two
+   classes by full name, `ExactJsonBodies` and `ExactJsonBodies$Reader` (OD-379-6):
+   they read a configured body with the client's own mapper settings, set on the
+   reader, and the converter refuses to write. Only Spring's own JSON converter
+   gets this reader; a body that another converter read with a `double` or
+   `float` in it fails its source (OD-379-7). `ArchitectureTest
    .noPublicApiExposesAnObjectMapper` forbids a public or protected member of a
    public data-prism class from exposing an `ObjectMapper`, a mapper builder, an
    `ObjectWriter` or the MCP SDK's `McpJsonMapper`. `ArchitectureTest

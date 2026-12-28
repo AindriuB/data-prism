@@ -1,14 +1,17 @@
 package io.github.aindriub.dataprism.validation;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.DecimalNode;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.engine.NumberText;
 import io.github.aindriub.dataprism.core.engine.Text;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Refuses a response that still contains a raw value from the source.
@@ -35,6 +38,13 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
 
     private static final String KEY_SEGMENT = "<undeclared>";
 
+    /** A number written with a point or an exponent. */
+    private static final Pattern DECIMAL_TEXT =
+            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
+
+    /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
+    private static final int MAX_NUMBER_TEXT = 1_100;
+
     /** Only asked which names it flags, so a name the pattern scan would flag is redacted here too. */
     private final SensitiveDataScanner nameScanner = new SensitiveDataScanner();
 
@@ -50,12 +60,30 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
                 .map(Text::canonical)
                 .collect(java.util.stream.Collectors.toSet());
 
+        Set<String> decimals = canonical.stream()
+                .map(RawValueLeakValidator::plainForm)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
         List<Violation> violations = new ArrayList<>();
-        walk(response, "$", canonical, violations);
+        walk(response, "$", canonical, decimals, violations);
         return violations.isEmpty() ? ValidationResult.ok() : ValidationResult.failed(violations);
     }
 
-    private void walk(JsonNode node, String path, Set<String> prohibited, List<Violation> out) {
+    /** The plain form of a text that is a decimal number; null for any other text. */
+    private static String plainForm(String text) {
+        if (text.length() > MAX_NUMBER_TEXT || !DECIMAL_TEXT.matcher(text).matches()) {
+            return null;
+        }
+        try {
+            return NumberText.of(DecimalNode.valueOf(new BigDecimal(text)));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private void walk(JsonNode node, String path, Set<String> prohibited, Set<String> decimals,
+                      List<Violation> out) {
         if (node == null || node.isNull()) {
             return;
         }
@@ -69,17 +97,19 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
                     out.add(new Violation(path + "." + KEY_SEGMENT, "RAW_SOURCE_VALUE", "exact-match"));
                 }
                 boolean redact = leaked || nameScanner.flagsPropertyName(key);
-                walk(e.getValue(), path + "." + (redact ? KEY_SEGMENT : key), prohibited, out);
+                walk(e.getValue(), path + "." + (redact ? KEY_SEGMENT : key), prohibited, decimals, out);
             }
             return;
         }
         if (node.isArray()) {
             for (int i = 0; i < node.size(); i++) {
-                walk(node.get(i), path + "[" + i + "]", prohibited, out);
+                walk(node.get(i), path + "[" + i + "]", prohibited, decimals, out);
             }
             return;
         }
-        if (holds(prohibited, node.asString()) || node.isBigDecimal() && heldAsDouble(prohibited, node)) {
+        // By value only for a decimal: an integer 1 is not the text "1.0".
+        if (holds(prohibited, node.asString()) || node.isBigDecimal() && heldAsDouble(prohibited, node)
+                || node.isFloatingPointNumber() && decimals.contains(NumberText.of(node))) {
             out.add(new Violation(path, "RAW_SOURCE_VALUE", "exact-match"));
         }
     }

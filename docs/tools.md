@@ -488,7 +488,11 @@ whose plain form would be longer than 64 characters keeps its short form. A
 boolean is `true` or `false`.
 
 A configured JSON source is read with every number exact, also over your own
-`RestClient`, whose mapper settings still apply. That plain form is also the text
+`RestClient`, whose mapper settings still apply, where Spring's own
+`JacksonJsonHttpMessageConverter` reads the body. A converter of your own, a
+subclass of Spring's included, reads it as you wrote it. If that leaves a
+`double` or `float` in the body, the source fails and a log line names it:
+switch on `USE_BIG_DECIMAL_FOR_FLOATS` in that converter's mapper. The plain form is also the text
 a number is tokenised and hashed as, the subject it names, and the way a
 passed-through JSON number is shown: 1200.0 is `1200`. An upgrade therefore
 changes some tokens, those of Java-first numbers with trailing zeros included.
@@ -508,6 +512,10 @@ What is left:
   an exponent can match a detector, as a long integer can, and the whole response
   is refused: 4111111111111111.0 looks like a payment card. Declare such an
   amount with an action that hides or generalises it.
+- A sensitive number also prohibits its plain form, so a sensitive 0.0 refuses a
+  source that passes through a 0, with `RAW_SOURCE_VALUE`. A passed-through
+  number with a fraction or an exponent is refused in the same way where it
+  equals a sensitive value written as one, a text included.
 
 ### `ConsistencyFinding.Kind` — all seven
 

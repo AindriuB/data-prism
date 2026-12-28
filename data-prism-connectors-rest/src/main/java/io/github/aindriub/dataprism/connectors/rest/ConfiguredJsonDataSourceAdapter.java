@@ -1,10 +1,14 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.util.Objects;
 
@@ -18,7 +22,8 @@ import java.util.Objects;
  * name that {@link ConfiguredJsonScrubbingEngine} needs to pick the right
  * catalogue, and it asks for the response as an {@link ObjectNode} rather than
  * an annotated Java type, since a configured source has no compiled model. The body
- * is read with every number exact ({@link ExactJsonBodies}), whoever built the client.
+ * is read with every number exact ({@link ExactJsonBodies}), whoever built the client. A client whose own JSON
+ * converter read a double fails the source.
  *
  * <p>A response that is not a JSON object — an array, a bare scalar, {@code
  * null} — is a schema mismatch. Requesting the body as {@code ObjectNode.class}
@@ -28,6 +33,8 @@ import java.util.Objects;
  * a malformed body of unknown shape ever reaching the scrubbing engine.
  */
 public final class ConfiguredJsonDataSourceAdapter implements DataSourceAdapter<ConfiguredJsonPayload> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ConfiguredJsonDataSourceAdapter.class);
 
     private final String sourceName;
     private final SourceDescription description;
@@ -59,6 +66,27 @@ public final class ConfiguredJsonDataSourceAdapter implements DataSourceAdapter<
     @Override
     public ConfiguredJsonPayload fetch(DataRequest request) {
         ObjectNode body = delegate.fetch(request);
-        return body == null ? null : new ConfiguredJsonPayload(sourceName, body);
+        if (body == null) {
+            return null;
+        }
+        if (inexact(body)) {
+            // Fixed text: nothing from the body.
+            LOG.warn("source {}: a number was read as a double, so the response is not used; switch on "
+                    + "USE_BIG_DECIMAL_FOR_FLOATS in the mapper of the client's JSON converter", sourceName);
+            throw new RestClientException("source " + sourceName + ": the response body could not be read");
+        }
+        return new ConfiguredJsonPayload(sourceName, body);
+    }
+
+    private static boolean inexact(JsonNode node) {
+        if (node.isDouble() || node.isFloat()) {
+            return true;
+        }
+        for (JsonNode child : node) {
+            if (inexact(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
