@@ -144,10 +144,10 @@ class RoleSourcesConfigurationTest {
 
     @Test
     void a_lazy_start_refuses_an_unregistered_name_too() {
-        context.withPropertyValues("dataprism.security-policy.role-sources.investigator[0]=absent")
+        refused(context.withPropertyValues("dataprism.security-policy.role-sources.investigator[0]=absent")
                 .withInitializer(c -> c.addBeanFactoryPostProcessor(
-                        new org.springframework.boot.LazyInitializationBeanFactoryPostProcessor()))
-                .run(result -> assertThat(result).hasFailed());
+                        new org.springframework.boot.LazyInitializationBeanFactoryPostProcessor())),
+                "UNKNOWN_SOURCE_PATTERN", "absent");
     }
 
     @Test

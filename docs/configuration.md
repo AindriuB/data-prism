@@ -388,9 +388,9 @@ pattern matches it.
   tool's capability and a pattern that matches the source. A tool from one role and a source from another do
   not combine. So two tools can show one caller different sources: what `list_sources` shows is what the
   `LIST_SOURCES` roles grant, and `get_entity_context` asks what the `GET_ENTITY_CONTEXT` roles grant.
-- **Links** are sealed with the grant of the tool that issues them, and `follow` checks the target again under
-  its own grant. A link whose target `follow` may not use, or that was issued before the policy narrowed, is
-  refused as `LINK_INVALID`.
+- **Links** are issued only to sources the issuing tool may use, and `follow` checks the target again under
+  its own grant. A link whose target `follow` may not use, also because the policy narrowed after the link was
+  issued, is refused as `LINK_INVALID`. So is a `list_sources` page link once the list it pages has changed.
 - **Real names.** `EXPOSE_SOURCE_NAMES` is not a tool: it can come from any role, and names only sources the
   caller may already use. A caller with it from one role sees real names for sources another role grants.
 - **A refused call.** A source the caller may not use is `SOURCE_NOT_AVAILABLE`, and so is a call that names
@@ -403,7 +403,8 @@ The Spring auto-configuration also checks the patterns against the registered so
 not registered is refused with `UNKNOWN_SOURCE_PATTERN`. A prefix that matches no source starts with one
 `WARN`, and so does a registered source that no pattern matches, listing the names.
 
-A policy written for 0.8 has no `role-sources` and is refused. `"*"` on every role keeps the 0.8 behaviour.
+A policy written for 0.8 has no `role-sources` and is refused. `"*"` for every role with a capability other
+than `EXPOSE_SOURCE_NAMES` keeps the 0.8 behaviour.
 
 ### `dataprism.identity.resolver`
 
