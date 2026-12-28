@@ -16,6 +16,7 @@ Four Dependabot pull requests are open: #322 (Maven, 15 updates), #307 (Actions)
 ## Context
 Line numbers are at 1ca392c2.
 - #322 is red on both build legs (2026-12-27). It mixes patches (Tomcat 11.0.30, nimbus-jose-jwt 10.11.1) with minor steps: Spring Boot 4.1.1 to 4.2.1, the MCP SDK 2.1.0 to 2.2.1 and Jackson 3.1.8 to 3.3.1.
+- 401 took Spring Boot 4.1.4 forward for GHSA-qrf8-rpgm-gx6r (2026-12-28), and with it removes the Jackson and Tomcat overrides that 4.1.4 overtakes. Read those versions from `main`, not from this brief.
 - The code leans on SDK behaviour that a minor step can change: the inbound parsing guard (237-4), stdio handling and the served schemas. `pom.xml` explains the Jackson override and the Tomcat floor. The Tomcat comment is out of date (`:84-88` says 11.0.25).
 - `upgrade-checks.yml` has the Hazelcast spikes for an upgrade.
 - 320 is the pattern for the advisory check: the resolved runtime tree, coordinate by coordinate.

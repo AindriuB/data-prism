@@ -63,6 +63,7 @@ class PatternValidatorWiringTest {
                     "dataprism.security-policy.client-allowlist=unrestricted",
                     "dataprism.security-policy.purposes[0]=investigation",
                     "dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                    "dataprism.security-policy.role-sources.investigator[0]=*",
                     "dataprism.privacy.profile=DEFAULT", "dataprism.privacy.scope-lifetime=8h",
                     "dataprism.privacy.hmac-key.key-id=v1",
                     "dataprism.privacy.hmac-key.environment-variable=DATAPRISM_HMAC_KEY_REF",
@@ -79,7 +80,8 @@ class PatternValidatorWiringTest {
             ContextOrchestrator orchestrator = result.getBean(ContextOrchestrator.class);
 
             assertThatThrownBy(() -> orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"),
-                    privacyContext(), new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of())))
+                    privacyContext(), new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                            io.github.aindriub.dataprism.core.model.SourceGrant.of(Set.of("*")))))
                     .isInstanceOfSatisfying(PrivacyRefusedException.class, e -> {
                         assertThat(e.code()).isEqualTo("VALIDATION_FAILED");
                         assertThat(e.getMessage()).contains(", first SENSITIVE_PATTERN by ");
@@ -124,7 +126,8 @@ class PatternValidatorWiringTest {
 
     private static void buildContext(ContextOrchestrator orchestrator) {
         orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"), privacyContext(),
-                new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of()));
+                new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                        io.github.aindriub.dataprism.core.model.SourceGrant.of(Set.of("*"))));
     }
 
     private static PrivacyContext privacyContext() {

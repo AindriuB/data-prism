@@ -238,6 +238,16 @@ class ServerSecurityBoundaryTest {
     }
 
     @Test
+    void healthAndActuatorPathsWithATrailingSlashAreNotPublic() throws Exception {
+        for (String path : List.of("/health/", "/actuator/health/", "/actuator/health/liveness/",
+                "/actuator/health/readiness/")) {
+            HttpResponse<String> response = send(HttpRequest.newBuilder(applicationUri(path)).GET().build());
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+        }
+    }
+
+    @Test
     void customMcpPathRequiresAuthenticationAndDefaultPathIsDenied() throws Exception {
         assertThat(post(CUSTOM_MCP_PATH, null).statusCode()).isEqualTo(401);
         assertThat(post("/mcp", validToken()).statusCode()).isEqualTo(403);
@@ -423,6 +433,7 @@ class ServerSecurityBoundaryTest {
                 "--dataprism.security-policy.client-allowlist=unrestricted",
                 "--dataprism.security-policy.purposes[0]=investigation",
                 "--dataprism.security-policy.roles.investigator[0]=GET_ENTITY_CONTEXT",
+                "--dataprism.security-policy.role-sources.investigator[0]=*",
                 "--dataprism.privacy.profile=DEFAULT", "--dataprism.privacy.scope-lifetime=8h",
                 "--dataprism.privacy.hmac-key.key-id=v1",
                 "--dataprism.privacy.hmac-key.environment-variable=test-key",

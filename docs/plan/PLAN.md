@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 353, 355 (landed 2026-12-28); 352, 372 |
+| 2 | 351, 352, 353, 355, 401 (landed 2026-12-28); 400 (in flight), 372 (waits for 400) |
 | 3 | 354, alone |
 | 3a | 379, alone |
 | 3b | 380, alone |
@@ -86,6 +86,14 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 - 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
+
+##### Added to wave 2: 400 and 401 (2026-12-28)
+
+- 401, landed 2026-12-28: Spring Boot 4.1.4. The scheduled supply-chain run of 2026-12-28 (52230771380) failed on GHSA-qrf8-rpgm-gx6r; `main` has the fix, and the next scheduled run shows it.
+- Open question to the owner: whether to release 0.8.1 for that advisory. If so, it is cut from `v0.8.0`, not from `main`, because the examples on `main` show `role-sources`, which 0.8.0 does not know.
+- 401 f-czbq (NOTE): `docs/extending.md:896` compiles a 0.8.0 adapter against a newer `spring-web` than the 0.8.0 server runs, and does not say so; the next release removes the gap.
+- 400, in flight: four races in the card-write tests, one of which failed in CI. Blocker: none.
+- 372 waits for 400, which must land first because 372 may not change a test body (OD-400-2).
 
 ##### Test review: briefed as 360 to 372 (2026-12-26)
 
@@ -131,7 +139,6 @@ Follow-ups:
 - 376, kept difference: `follow` audits `<unregistered>` with a caller and empty without one.
 - 376, kept difference: with no caller and no argument, the entity tools audit `<unregistered>` and the others empty.
 - 376, existing gap: a runtime exception from `authorize` or `resolve` leaves no audit event.
-- `pom.xml:84-88`: the Tomcat comment still says 11.0.25 or later; GHSA-hjgg-fgrg-v37h needs 11.0.29. 390.
 
 Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 
@@ -638,7 +645,6 @@ Follow-ups from the 0.7.0 release (none scheduled):
 - Sign and attest the per-arch platform manifests, or document the flattening. `imagetools create` flattens the signed per-arch indexes, so the per-arch digests discoverable from the tag carry no cosign signature or attestation. Today only the manifest list is verifiable from the tag; the per-arch index digests are recorded in the publish-image run.
 - Pin GitHub Actions by full version or SHA, and add a CI check that every `uses:` resolves. `sigstore/cosign-installer@v4` did not exist and was caught only by the real tag push.
 - Add a periodic dependency-tree advisory scan (the 234 follow-up below stands).
-- Consumers need `jackson-bom` until Spring Boot manages Jackson 3.1.7 or later.
 - The release SBOMs and the Central SBOMs differ because they come from two builds; consider building once.
 
 Follow-ups from the re-capture (not release-blocking): the other fail-closed blocks on `docs/protect-your-own-api.md` (the `MISSING` and `UNSUPPORTED_IDENTITY_RESOLVER` refusals and the rest) were not re-captured against the real stack.
@@ -660,7 +666,6 @@ Follow-ups from 234 (none scheduled):
 
 - Dependabot cannot see BOM-managed versions. Add a CI check or a periodic `dependency:tree` audit for runtime advisories, for example OWASP dependency-check or osv-scanner on the resolved tree.
 - Add a pip ecosystem entry and a load-test entry to `dependabot.yml`.
-- Remove the `jackson-bom` override in the root `pom.xml` once Spring Boot manages Jackson 3.1.7 or later.
 - Dependabot PR #133 is superseded by 234; the owner can close it.
 - The stale Pillow alerts #1 to #36 should clear on rescan, or the owner can dismiss them as fixed (Pillow is 12.3.0 on `main`).
 

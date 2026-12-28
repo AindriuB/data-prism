@@ -73,6 +73,7 @@ class DefaultedSettingsConfigurationTest {
         p.put("dataprism.security-policy.client-allowlist", "unrestricted");
         p.put("dataprism.security-policy.purposes[0]", "investigation");
         p.put("dataprism.security-policy.roles.investigator[0]", "GET_ENTITY_CONTEXT");
+        p.put("dataprism.security-policy.role-sources.investigator[0]", "*");
         p.put("dataprism.privacy.hmac-key.key-id", "v1");
         p.put("dataprism.privacy.hmac-key.environment-variable", "DATAPRISM_HMAC_KEY_REF");
         p.put("dataprism.audit.sink", "approved-sink");

@@ -149,6 +149,7 @@ class FixtureDevelopmentRefusalTest {
         properties.getSecurity().getCallerClaims().setInvestigation("case_id");
         properties.getSecurityPolicy().setPurposes(List.of("investigation"));
         properties.getSecurityPolicy().setRoles(Map.of("investigator", List.of("GET_ENTITY_CONTEXT")));
+        properties.getSecurityPolicy().setRoleSources(Map.of("investigator", List.of("*")));
         properties.getPrivacy().setProfile("DEFAULT");
         properties.getPrivacy().setScopeLifetime(Duration.ofHours(8));
         properties.getPrivacy().getHmacKey().setKeyId("v1");

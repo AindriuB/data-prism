@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-28 — 401: Spring Boot is 4.1.4
+Brief and Outcome: `docs/plan/tasks/retired/401-take-spring-boot-4-1-4.md`; verified at `11ab9006`. `main` builds on Spring Boot 4.1.4, which fixes the critical advisory GHSA-qrf8-rpgm-gx6r that failed the supply-chain run and GHSA-jvvm-h938-83p5, and tests hold that health and actuator paths with a trailing slash need a token. An application on an older Boot BOM must raise it, and no release carries this yet.
+**Cost:** One fix round, for a comment that said an override won by standing before the BOM import; an explicit managed entry wins wherever it stands. A Boot patch can overtake our own overrides: Jackson and Tomcat would have been lowered had they stayed, so compare each override with the new BOM at every Boot step. The 4.1.4 consumer pom in `docs/extending.md` was not built.
+
+## 2026-12-28 — 352: the auto-configuration and server tests grant their sources
+Brief and Outcome: `docs/plan/tasks/retired/352-grants-in-spring-and-server-tests.md`; verified at `b3931a93`. Every tool role in the tests of the two modules has a source pattern, so 354 can enforce without moving fixtures. Test sources only, and nothing refuses a role without a pattern yet.
+**Cost:** No fix round. Two test classes written after the brief fell outside Owns. A scratch copy that refuses in `SecurityPolicy` found one; the other never builds a policy and was found by reading, so that kind of copy does not prove every fixture is ready for 354's validator check. Three tests of `RoleSourcesConfigurationTest` still assert that a role without patterns starts; 354 changes them.
+
 ## 2026-12-28 — 353: the example application, starter examples, server image and load test name their role sources
 Brief and Outcome: `docs/plan/tasks/retired/353-role-sources-in-examples-and-harness.md`; verified at `c7e0627f`. Every configuration here with a tool role now grants a source: the three starter examples name their one source, and the server image grants `"*"` with a comment that a real deployment names its sources. Nothing refuses a role without a pattern yet; 354 turns that on.
 **Cost:** One fix round, for a comment and three indents. The image cannot name its sources, because a full source name that is not registered refuses startup for anyone who mounts other adapters. `compose.soak.yaml` needs no grant of its own, since it overrides `roles` entries only.
