@@ -26,6 +26,7 @@ import io.github.aindriub.dataprism.core.spi.SecretKeyProvider;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
 import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
@@ -248,7 +249,7 @@ class CatalogQueriesTest {
 
     static InvestigationContext caller(String principal, boolean exposeNames) {
         return new InvestigationContext(principal, "client-1", "CASE-1",
-                exposeNames ? Set.of(Capability.EXPOSE_SOURCE_NAMES) : Set.of());
+                exposeNames ? Set.of(Capability.EXPOSE_SOURCE_NAMES) : Set.of(), SourceGrant.of(Set.of("*")));
     }
 
     static List<String> names(int count) {

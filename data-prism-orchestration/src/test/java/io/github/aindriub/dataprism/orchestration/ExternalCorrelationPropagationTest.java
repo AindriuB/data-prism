@@ -21,6 +21,7 @@ import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
 import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.pseudonymisation.HmacValueTokenSource;
 import io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
@@ -111,7 +112,7 @@ class ExternalCorrelationPropagationTest {
     }
 
     private static InvestigationContext caller() {
-        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of());
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(), SourceGrant.of(Set.of("*")));
     }
 
     private static ContextRequest requestWith(ExternalCorrelationId id) {

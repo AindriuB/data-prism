@@ -314,7 +314,7 @@ class FollowToolTest {
                 audited.add(event);
             }, ListSourcesToolTest.FIXED, "test-mcp");
             SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                    Map.of("investigator", capabilities));
+                    Map.of("investigator", capabilities), Map.of("investigator", Set.of("*")));
             AuthorizationService authz = new AuthorizationService(security, "DEFAULT",
                     PrivacyScopeType.INVESTIGATION, ClientAllowlist.unrestricted());
             ScopeResolver scopes = new ScopeResolver(

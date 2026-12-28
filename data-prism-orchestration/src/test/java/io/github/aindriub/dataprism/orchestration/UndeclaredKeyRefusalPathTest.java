@@ -20,6 +20,7 @@ import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfile;
 import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
 import io.github.aindriub.dataprism.pseudonymisation.HmacValueTokenSource;
@@ -147,7 +148,8 @@ class UndeclaredKeyRefusalPathTest {
         var request = ContextRequest.of("THING", "subject-1");
         Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() ->
                 orchestrator.buildContext(request, context(),
-                        new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of())));
+                        new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                                SourceGrant.of(Set.of("*")))));
         assertThat(thrown).isInstanceOf(AuditedRefusalException.class);
         return (AuditedRefusalException) thrown;
     }

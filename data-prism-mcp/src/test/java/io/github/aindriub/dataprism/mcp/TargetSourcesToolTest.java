@@ -12,6 +12,7 @@ import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
@@ -140,7 +141,8 @@ class TargetSourcesToolTest {
 
     private List<McpServerFeatures.SyncToolSpecification> specs(ContextOrchestrator orchestrator) {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION,
                 ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(
@@ -316,7 +318,8 @@ class TargetSourcesToolTest {
                 new OversightPolicy(Set.of(TOOLS[0], TOOLS[1]), OptionalInt.empty(), Duration.ofMinutes(1),
                         Duration.ofHours(1)), FIXED);
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES")),
+                Map.of("investigator", Set.of("*")));
         AuthorizationService authz = new AuthorizationService(security, "DEFAULT", PrivacyScopeType.INVESTIGATION,
                 ClientAllowlist.unrestricted());
         ScopeResolver scopes = new ScopeResolver(
@@ -402,6 +405,6 @@ class TargetSourcesToolTest {
     }
 
     private static InvestigationContext caller() {
-        return new InvestigationContext("principal-1", "client-1", "case-1", Set.of());
+        return new InvestigationContext("principal-1", "client-1", "case-1", Set.of(), SourceGrant.of(Set.of("*")));
     }
 }

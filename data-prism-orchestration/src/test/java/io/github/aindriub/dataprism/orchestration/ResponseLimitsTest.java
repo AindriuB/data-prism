@@ -7,6 +7,7 @@ import io.github.aindriub.dataprism.core.limits.InMemoryScopeBudget;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.*;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.spi.*;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.pseudonymisation.HmacValueTokenSource;
@@ -28,7 +29,8 @@ class ResponseLimitsTest {
     private static final StaticSecretKeyProvider KEYS = StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
     private static final PrivacyContext CONTEXT = new PrivacyContext("scope-1", PrivacyScopeType.CASE,
             "DEFAULT", "test", Instant.parse("2030-01-01T00:00:00Z"), PseudonymisationVersion.HMAC_SHA256_V1);
-    private static final InvestigationContext CALLER = new InvestigationContext("principal-1", "client-1", "case-1", Set.of());
+    private static final InvestigationContext CALLER = new InvestigationContext(
+            "principal-1", "client-1", "case-1", Set.of(), SourceGrant.of(Set.of("*")));
     private record Parcel(String marker, List<Parcel> children) { }
 
     static ObjectNode tree(int children) {

@@ -64,7 +64,7 @@ class GetEntityContextToolTest {
 
     private static SecurityPolicy policyGrantingGetEntityContext() {
         return new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT")));
+                Map.of("investigator", Set.of("GET_ENTITY_CONTEXT")), Map.of("investigator", Set.of("*")));
     }
 
     private static AuthorizationService authorizationService(SecurityPolicy policy) {
@@ -112,7 +112,7 @@ class GetEntityContextToolTest {
     void unauthorisedCallerIsDeniedBeforeOrchestrator() {
         RecordingOrchestrator orchestrator = new RecordingOrchestrator();
         SecurityPolicy policyMissingCapability = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("COMPARE_ENTITY_SOURCES")), Map.of("investigator", Set.of("*")));
         GetEntityContextTool tool = new GetEntityContextTool(orchestrator,
                 authorizationService(policyMissingCapability), scopeResolver(Set.of("demonstration")),
                 metrics, audit, FIXED, null, ToolOptions.defaults().noAdmission().build());
@@ -251,7 +251,7 @@ class GetEntityContextToolTest {
         AuditRecorder throwingAudit = new AuditRecorder(throwingSink, FIXED, "test-mcp");
         RecordingOrchestrator orchestrator = new RecordingOrchestrator();
         SecurityPolicy policyMissingCapability = new SecurityPolicy(Set.of("demonstration"),
-                Map.of("investigator", Set.of("COMPARE_ENTITY_SOURCES")));
+                Map.of("investigator", Set.of("COMPARE_ENTITY_SOURCES")), Map.of("investigator", Set.of("*")));
         GetEntityContextTool tool = new GetEntityContextTool(orchestrator,
                 authorizationService(policyMissingCapability), scopeResolver(Set.of("demonstration")),
                 metrics, throwingAudit, FIXED, null, ToolOptions.defaults().noAdmission().build());
