@@ -911,7 +911,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 // Charged to the key's own subject counter and to the scope total, before the read.
                 fetched = fetchPlanned(fanOut.plan(List.of(adapter), Map.of(name, read), limits), context,
-                        keys.get(i), entityType, direct ? null : deadline);
+                        SourceValues.chargedSubject(keys.get(i)), entityType, direct ? null : deadline);
             } catch (PrivacyRefusedException refused) {
                 if (i > 0 && "SCOPE_READ_BUDGET".equals(refused.code())) {
                     truncated = true;
@@ -1044,8 +1044,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     /** Charges one resolver call to the chained key's own counter and the scope total; refuses if unaffordable. */
     private void chargeResolver(PrivacyContext context, String key, String path) {
         int cost = options.follow().orElseThrow().budgetCost();
-        ReadReservation reservation = budget.reserve(context.scopeId(), key, cost, limits.scopeReadBudget(),
-                limits.scopeTotalReadBudget());
+        ReadReservation reservation = budget.reserve(context.scopeId(), SourceValues.chargedSubject(key), cost,
+                limits.scopeReadBudget(), limits.scopeTotalReadBudget());
         if (!reservation.granted()) {
             throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
                     reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL

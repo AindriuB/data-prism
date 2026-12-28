@@ -57,6 +57,7 @@ import io.github.aindriub.dataprism.orchestration.SourceAliasing;
 import io.github.aindriub.dataprism.orchestration.SourceCircuitBreaker;
 import io.github.aindriub.dataprism.orchestration.SourceFanOut;
 import io.github.aindriub.dataprism.orchestration.SourceFanOutOptions;
+import io.github.aindriub.dataprism.orchestration.links.IssuedLink;
 import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
 import io.github.aindriub.dataprism.orchestration.links.ResolverInvoker;
 import io.github.aindriub.dataprism.pseudonymisation.HmacSyntheticGenerator;
@@ -72,6 +73,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
@@ -111,6 +113,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -431,6 +434,54 @@ class ExactJsonNumbersTest {
         assertRefusedAtShown(() -> follow("7", "\"77.5\"", new KeyResolvers(List.of(toDepot)), "[depot-ref]",
                 Clock.systemUTC()));
         assertThat(requested).contains("/hub-service/77.50");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void everySpellingOfAChainedDecimalIsChargedAsOneSubject(boolean translated) {
+        AtomicInteger resolved = new AtomicInteger();
+        KeyResolvers resolvers = new KeyResolvers(!translated ? List.of() : List.of(new KeyResolver() {
+            @Override public String name() { return "to-depot"; }
+            @Override public KeyNamespace from() { return new KeyNamespace("parcel-ref"); }
+            @Override public KeyNamespace to() { return new KeyNamespace("depot-ref"); }
+            @Override public Resolution resolve(String key, ResolutionContext context, int maxResults) {
+                // A new key each time, so only the chained key's own counter can run out.
+                return new Resolution(List.of("D-" + resolved.incrementAndGet()), false);
+            }
+        }));
+        List<ConfiguredJsonSource> linked = linked(translated ? "[depot-ref]" : "[depot-ref, parcel-ref]");
+        List<ConfiguredJsonSource> sources = new ArrayList<>(linked.stream()
+                .filter(s -> s.transport().name().equals("hub-service")).toList());
+        String[] spellings = {"1200.5", "1200.50", "12005E-1"};
+        for (int i = 0; i < spellings.length; i++) {
+            sources.add(parcel("parcel-" + i));
+            bodies.put("parcel-" + i, "{\"parcel\":" + spellings[i] + "}");
+        }
+        bodies.put("hub-service", "{\"hub\":\"H-1\",\"shown\":\"x\"}");
+        // Four reads a subject: the first call takes four for CUST-1, then each follow takes one for the key.
+        DefaultContextOrchestrator orchestrator = orchestrator(sources, RestClient.create(),
+                linking(resolvers, translated ? Clock.systemUTC() : CLOCK), List.of(),
+                new RequestLimits(8, 500, 512 * 1024, Duration.ofSeconds(3), 4, 4, Duration.ofSeconds(10), 50_000));
+        List<String> links = orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"), context(), caller())
+                .sources().values().stream().flatMap(s -> s.links().stream()).map(IssuedLink::link).toList();
+        assertThat(links).hasSize(3);
+
+        for (int i = 0; i < 4; i++) {
+            orchestrator.follow(FollowRequest.of(links.get(i % 3)), context(), caller());
+        }
+        for (String link : links) {
+            assertThatThrownBy(() -> orchestrator.follow(FollowRequest.of(link), context(), caller()))
+                    .isInstanceOfSatisfying(PrivacyRefusedException.class,
+                            e -> assertThat(e.code()).isEqualTo("SCOPE_READ_BUDGET"));
+        }
+        if (!translated) {
+            // The key is sent as the source spelled it.
+            assertThat(requested).contains("/hub-service/1200.50", "/hub-service/1200.5");
+        }
+    }
+
+    private ConfiguredJsonSource parcel(String name) {
+        return custom(name, "parcel", "parcel: {identifier: true, chainable: true, keyNamespace: parcel-ref}");
     }
 
     @Test
@@ -891,6 +942,12 @@ class ExactJsonNumbersTest {
 
     private DefaultContextOrchestrator orchestrator(List<ConfiguredJsonSource> sources, RestClient client,
                                                     OrchestrationOptions options, List<DataSourceAdapter<?>> others) {
+        return orchestrator(sources, client, options, others, RequestLimits.DEFAULT);
+    }
+
+    private DefaultContextOrchestrator orchestrator(List<ConfiguredJsonSource> sources, RestClient client,
+                                                    OrchestrationOptions options, List<DataSourceAdapter<?>> others,
+                                                    RequestLimits limits) {
         FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
         List<DataSourceAdapter<?>> adapters = new ArrayList<>(others);
         sources.forEach(s -> adapters.add(new ConfiguredJsonDataSourceAdapter(s, client)));
@@ -900,7 +957,7 @@ class ExactJsonNumbersTest {
                 new HmacSyntheticGenerator(KEYS, VOCABULARY), new ParameterFingerprinter(KEYS),
                 new AuditRecorder(auditEvents::add, CLOCK, "test-379"), new PassThroughIdentityResolver(),
                 new SourceFanOut(SourceCircuitBreaker.disabled(), CLOCK, SourceFanOutOptions.defaults()),
-                new InMemoryScopeBudget(), RequestLimits.DEFAULT, new NamespaceCorrelationService(resolver),
+                new InMemoryScopeBudget(), limits, new NamespaceCorrelationService(resolver),
                 new SourceAliasing(new HmacValueTokenSource(KEYS)), PrivacyMetrics.none(), options);
     }
 

@@ -163,13 +163,30 @@ public final class SourceValues {
      */
     public static void addForms(String raw, Set<String> out) {
         out.add(raw);
+        DecimalNode number = writtenAsDecimal(raw);
+        if (number != null) {
+            addValue(number, out);
+        }
+    }
+
+    /**
+     * What a read of a key held as text is charged to: the plain form of one written as a decimal number, so
+     * that every spelling of it is one subject; any other key as it is.
+     */
+    public static String chargedSubject(String key) {
+        DecimalNode number = writtenAsDecimal(key);
+        return number == null ? key : NumberText.of(number);
+    }
+
+    /** Null for a text that is not a decimal number, or whose exponent is too large to hold. */
+    private static DecimalNode writtenAsDecimal(String raw) {
         if (raw.length() > MAX_NUMBER_TEXT || !DECIMAL_TEXT.matcher(raw).matches()) {
-            return;
+            return null;
         }
         try {
-            addValue(DecimalNode.valueOf(new BigDecimal(raw)), out);
+            return DecimalNode.valueOf(new BigDecimal(raw));
         } catch (NumberFormatException e) {
-            // An exponent too large to hold: the text as sent is all there is.
+            return null;
         }
     }
 
