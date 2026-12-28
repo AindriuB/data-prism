@@ -171,9 +171,9 @@ its own server, counted while the run goes, or `unknown` when the log could not 
 ## Member heap
 
 The overlay adds `-Xlog:gc` to each member's `JAVA_TOOL_OPTIONS`. `load-test/soak/heap-after-gc.sh` reads each
-member's log and prints, for each member and hour, the number of collections and the least, greatest and last
+member's log and prints, for each member and hour, the number of young and full collections and the least, greatest and last
 heap after collection in MiB. A member, or a member's hour, with no collection read is `unknown` and the script
-exits 1. Give it the length of the run in hours (`heap-after-gc.sh 4`): without that it can only count to the
+exits 1. A remark or cleanup pause is not counted: it collects nothing. Give it the length of the run in hours (`heap-after-gc.sh 4`): without that it can only count to the
 last collection it read. Run it before anything recreates a member, which starts a new log. The least figure of an hour is the one to read for a
 trend: a young collection leaves old garbage in the others.
 
