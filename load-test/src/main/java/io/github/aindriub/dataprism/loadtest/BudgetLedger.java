@@ -14,8 +14,8 @@ import java.util.TreeSet;
  * <p>How the server charges (DefaultContextOrchestrator), each charge all or nothing against the subject and the
  * scope total, refused with SCOPE_READ_BUDGET when either would be passed:
  * <ul>
- * <li>a context call: one read for each source it will call (none behind an open circuit), before any is called;
- * never started reads are given back, and a later refusal (no data, a limit) keeps the rest;
+ * <li>a context call: one read for each source it will call (none behind an open circuit, or already at its
+ * limit of calls, which is reported TIMED_OUT), before any is called; never started reads are given back, and a later refusal (no data, a limit) keeps the rest;
  * <li>a direct follow: one read;
  * <li>a translated follow: the resolver ({@code budget-cost}, assumed to be its default 1) on the link's subject,
  * then one read on the translated key; a refused read leaves the resolver charged.
@@ -25,8 +25,10 @@ import java.util.TreeSet;
  * moment it is sent, cut to what its answer shows once it has one; nothing for a budget refusal but the resolver
  * of a translated follow. The least: what answered calls and the synthetic sources show. A refusal is too early
  * when the most charged when it arrived still left room for it, justified when the least charged when it was sent
- * already did not, and otherwise not judged. A subject is too late when the reads seen pass the budget, and not
- * judged when what was not seen (an unanswered call, a read two scopes could have made) could take it past.
+ * already did not, and otherwise not judged. The least a call can charge leaves out as many sources as have ever
+ * missed an answer. A subject is too late when the reads seen pass the budget, a scope when they pass the total,
+ * and either is not judged when what was not seen (an unanswered call, a read two scopes could have made) could
+ * take it past.
  * A target's follow draws on keys the driver cannot know: its charge may be any subject's, its refusal is not
  * judged. A target's scope must be used by this run alone.
  */
@@ -59,12 +61,14 @@ final class BudgetLedger {
     record Subjects(long count, List<String> subjects) { }
 
     /**
-     * The result's {@code budget} block. The three lists are null when the budget is not known. A count of 0 in
-     * either of the first two lists holds only for what the two "not judged" figures leave out.
+     * The result's {@code budget} block. The lists are null when the budget is not known. A count of 0 in a list
+     * of refusals too early or too late holds only for what the "not judged" figures leave out. The lists named
+     * {@code scopes...} are of the scope total and name scopes; {@code refused...} of the subject budget.
      */
     record Report(String readsFrom, Integer scopeReadBudget, int scopeTotalReadBudget,
-                  long mostReadsOneSubjectInOneScope, Subjects refusedTooEarly, Subjects refusedTooLate,
-                  long budgetRefusals, long budgetRefusalsNotJudged, Subjects tooLateNotJudged) { }
+                  long mostReadsOneSubjectInOneScope, long mostReadsOneScope, Subjects refusedTooEarly,
+                  Subjects refusedTooLate, Subjects scopesRefusedTooLate, long budgetRefusals,
+                  long budgetRefusalsNotJudged, Subjects tooLateNotJudged, Subjects scopesTooLateNotJudged) { }
 
     private record Key(int scope, String subject) { }
 
@@ -132,7 +136,8 @@ final class BudgetLedger {
     private long refusalsNotJudged;
     private int latestScope = 1;
     private int mostSourcesSeen;
-    private boolean circuitSeen;
+    /** Every source, by scope and name, that ever missed an answer: any may be left out of a later charge. */
+    private final Set<String> missed = new HashSet<>();
 
     private BudgetLedger(boolean fromSources, Integer budget, int scopeTotal, int sources) {
         this.fromSources = fromSources;
@@ -260,19 +265,33 @@ final class BudgetLedger {
         long needed = 0;
         for (int i = 0; i < call.charges.size(); i++) {
             Charge charge = call.charges.get(i);
-            // Behind an open circuit nothing is charged, so only the resolver is sure to have been asked for.
-            if (circuitSeen && call.operation.equals(TRANSLATED) && !charge.resolver()) {
+            // A source that misses may not be charged, so only the resolver is sure to have been asked for.
+            if (!missed.isEmpty() && call.operation.equals(TRANSLATED) && !charge.resolver()) {
                 continue;
             }
-            long cost = charge.most() == 1 ? 1 : circuitSeen ? 1
-                    : charge.most() != FULL ? charge.most()
-                    : fromSources ? sources : Math.max(1, tally(charge.key()).fewestSources);
+            long cost = leastCost(charge);
             needed += cost;
             if (call.leastThen[i] + cost > budget) {
                 return true;
             }
         }
         return call.scopeLeastThen + needed > scopeTotal;
+    }
+
+    /** The fewest reads a refused charge can have asked for: at least one, or there was nothing to refuse. */
+    private long leastCost(Charge charge) {
+        if (charge.most() == 1) {
+            return 1;
+        }
+        long able;
+        if (charge.most() != FULL) {
+            able = charge.most() - missed.size();
+        } else if (fromSources) {
+            able = sources - missed.size();
+        } else {
+            able = Math.min(tally(charge.key()).fewestSources, mostSourcesSeen - missed.size());
+        }
+        return Math.max(1, able);
     }
 
     private void answered(Dispatched call, CallOutcome outcome) {
@@ -282,7 +301,11 @@ final class BudgetLedger {
         boolean translated = call.operation.equals(TRANSLATED);
         int read = count(outcome, status -> status.equals("ANSWERED") || status.equals("REFUSED")
                 || status.equals("NO_DATA") && !translated);
-        circuitSeen |= outcome.sourceStatuses().containsValue("CIRCUIT_OPEN");
+        outcome.sourceStatuses().forEach((source, status) -> {
+            if (status.equals("TIMED_OUT") || status.equals("FAILED") || status.equals("CIRCUIT_OPEN")) {
+                missed.add(call.scope + "/" + source);
+            }
+        });
         for (Charge charge : call.charges) {
             add(charge.key(), charge.most(), -1);
             if (charge.resolver()) {
@@ -362,18 +385,28 @@ final class BudgetLedger {
         return "scope-" + key.scope() + "/" + key.subject();
     }
 
+    /** A whole scope's reads: those seen, and the most it may have been charged. */
+    private static final class ScopeReads {
+        private long seen;
+        private long mayBe;
+    }
+
     synchronized Report report() {
         long most = 0;
         TreeSet<String> late = new TreeSet<>();
         TreeSet<String> lateNotJudged = new TreeSet<>();
+        Map<Integer, ScopeReads> byScope = new HashMap<>();
         for (Map.Entry<Key, Tally> entry : tallies.entrySet()) {
             Key key = entry.getKey();
+            Tally tally = entry.getValue();
+            long reads = fromSources ? tally.served : tally.answered;
+            ScopeReads scope = byScope.computeIfAbsent(key.scope(), ignored -> new ScopeReads());
+            scope.seen += reads;
+            scope.mayBe += tally.served + tally.ambiguous + tally.resolverMost;
             if (key.subject().equals(UNKNOWN_SUBJECT)) {
                 continue;
             }
-            Tally tally = entry.getValue();
             Tally unknown = tallies.get(new Key(key.scope(), UNKNOWN_SUBJECT));
-            long reads = fromSources ? tally.served : tally.answered;
             most = Math.max(most, reads);
             if (budget == null) {
                 continue;
@@ -386,8 +419,22 @@ final class BudgetLedger {
                 lateNotJudged.add(name(key));
             }
         }
-        return new Report(fromSources ? "synthetic sources" : "answered calls", budget, scopeTotal, most,
-                listed(early), listed(late), refusals, refusalsNotJudged, listed(lateNotJudged));
+        long mostInScope = 0;
+        TreeSet<String> lateScopes = new TreeSet<>();
+        TreeSet<String> lateScopesNotJudged = new TreeSet<>();
+        for (Map.Entry<Integer, ScopeReads> entry : byScope.entrySet()) {
+            Tally tally = scopeTally(entry.getKey());
+            mostInScope = Math.max(mostInScope, entry.getValue().seen);
+            long mayBe = fromSources ? entry.getValue().mayBe : upper(tally);
+            if (tally.least > scopeTotal) {
+                lateScopes.add("scope-" + entry.getKey());
+            } else if (mayBe > scopeTotal) {
+                lateScopesNotJudged.add("scope-" + entry.getKey());
+            }
+        }
+        return new Report(fromSources ? "synthetic sources" : "answered calls", budget, scopeTotal, most, mostInScope,
+                listed(early), listed(late), listed(lateScopes), refusals, refusalsNotJudged, listed(lateNotJudged),
+                listed(lateScopesNotJudged));
     }
 
     private Subjects listed(TreeSet<String> names) {

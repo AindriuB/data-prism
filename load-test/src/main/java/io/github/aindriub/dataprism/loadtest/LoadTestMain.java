@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * {@code java -jar data-prism-load-test.jar <scenario.json> [--repo-root <dir>] [--results-dir <dir>]}.
@@ -50,6 +51,36 @@ public final class LoadTestMain {
         return new Arguments(scenarioFile, repoRoot, resultsDir);
     }
 
+    /**
+     * The harness's sources and the driver of its server, sharing one budget ledger: what the sources served and
+     * what the driver sent are judged together.
+     */
+    static final class Harness implements AutoCloseable {
+        private final Scenario scenario;
+        private final BudgetLedger ledger;
+        private final SyntheticSources sources;
+
+        Harness(Scenario scenario, List<SourceDefinition> definitions, TokenIssuer issuer) throws Exception {
+            this.scenario = scenario;
+            this.ledger = BudgetLedger.forScenario(scenario);
+            this.sources = new SyntheticSources(definitions, scenario.seed(), issuer.tls(), ledger::served);
+        }
+
+        SyntheticSources sources() {
+            return sources;
+        }
+
+        LoadDriver driver(String mcpBaseUrl, CredentialRotation credentials, Supplier<Integer> serverExit,
+                          Supplier<ServerJvmProbe.Reading> probe) {
+            return new LoadDriver(mcpBaseUrl, credentials, scenario, serverExit, probe, ledger);
+        }
+
+        @Override
+        public void close() {
+            sources.close();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Arguments parsed;
         try {
@@ -76,10 +107,9 @@ public final class LoadTestMain {
         RunCleanup cleanup = new RunCleanup(workDir);
         Thread hook = new Thread(cleanup, "load-test-cleanup");
         Runtime.getRuntime().addShutdownHook(hook);
-        BudgetLedger ledger = BudgetLedger.forScenario(scenario);
         try (TokenIssuer issuer = new TokenIssuer(workDir);
-                SyntheticSources fixtures =
-                        new SyntheticSources(sources, scenario.seed(), issuer.tls(), ledger::served)) {
+                Harness harness = new Harness(scenario, sources, issuer)) {
+            SyntheticSources fixtures = harness.sources();
             Path catalogue = workDir.resolve("json-sources.yaml");
             Files.writeString(catalogue, SourceGenerator.catalogueYaml(sources, fixtures.baseUrl(),
                     scenario.mix() != null && scenario.mix().needsLinks(),
@@ -91,8 +121,8 @@ public final class LoadTestMain {
                 System.out.println("server healthy; driving " + scenario.load());
                 CredentialRotation credentials = new CredentialRotation(issuer::mintToken,
                         TokenIssuer.TOKEN_LIFETIME, ServerProcess.SCOPE_LIFETIME, System::nanoTime);
-                LoadDriver.Run run = new LoadDriver(server.mcpBaseUrl(), credentials, scenario,
-                        server::exitCode, ServerJvmProbe.forProcess(server.pid()), ledger).run();
+                LoadDriver.Run run = harness.driver(server.mcpBaseUrl(), credentials, server::exitCode,
+                        ServerJvmProbe.forProcess(server.pid())).run();
                 Path file = ResultWriter.write(resultsDir, scenario, startedAt, git(repoRoot, "rev-parse", "HEAD"),
                         !git(repoRoot, "status", "--porcelain").isBlank(), run, null, refusals.finish());
                 System.out.println("wrote " + file);

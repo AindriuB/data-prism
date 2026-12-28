@@ -21,8 +21,13 @@ class BudgetLedgerTest {
     }
 
     private static Scenario target(Integer budget) {
+        return target(budget, null);
+    }
+
+    private static Scenario target(Integer budget, Integer total) {
         return new Scenario("t", 0, null, new Scenario.Load(1, 1, 0, 0, 0, 30, 0), null, 1, 0, null, null,
-                new Scenario.Target("http://127.0.0.1:1", "http://127.0.0.1:2/token", null, null, 0, 0, budget, null));
+                new Scenario.Target("http://127.0.0.1:1", "http://127.0.0.1:2/token", null, null, 0, 0, budget,
+                        total));
     }
 
     private static CallOutcome answered(int sources) {
@@ -155,7 +160,120 @@ class BudgetLedgerTest {
         assertThat(report.refusedTooEarly()).isNull();
         assertThat(report.refusedTooLate()).isNull();
         assertThat(report.tooLateNotJudged()).isNull();
+        assertThat(report.scopesRefusedTooLate()).isNull();
+        assertThat(report.scopesTooLateNotJudged()).isNull();
         assertThat(report.budgetRefusalsNotJudged()).isEqualTo(1);
+    }
+
+    @Test
+    void readsPastTheScopeTotalAreLateEvenWhenEverySubjectHasRoom() {
+        BudgetLedger ledger = of(100, 8);
+        for (String subject : List.of("a", "b", "c", "d", "e")) {
+            read(ledger, 1, subject, 4);
+        }
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.mostReadsOneScope()).isEqualTo(20);
+        assertThat(report.scopesRefusedTooLate().subjects()).containsExactly("scope-1");
+        assertThat(report.scopesTooLateNotJudged().subjects()).isEmpty();
+        assertThat(report.refusedTooLate().subjects()).isEmpty();
+    }
+
+    @Test
+    void eachScopeHasItsOwnTotalAndReachingItIsNotLate() {
+        BudgetLedger ledger = of(100, 8);
+        read(ledger, 1, "a", 4);
+        read(ledger, 1, "b", 4);
+        read(ledger, 2, "a", 4);
+        refused(ledger, 1, "c");
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.mostReadsOneScope()).isEqualTo(8);
+        assertThat(report.scopesRefusedTooLate().subjects()).isEmpty();
+        assertThat(report.scopesTooLateNotJudged().subjects()).isEmpty();
+        assertThat(report.refusedTooEarly().subjects()).isEmpty();
+        assertThat(report.budgetRefusalsNotJudged()).isZero();
+    }
+
+    @Test
+    void aTotalThatReadsOfAnotherScopeCouldHavePassedIsNotJudged() {
+        BudgetLedger ledger = of(100, 4);
+        read(ledger, 1, "a", 4);
+        BudgetLedger.Call old = start(ledger, 1, "entityContext", "b");
+        BudgetLedger.Call fresh = start(ledger, 2, "entityContext", "b");
+        served(ledger, "b", 4);
+        old.finished(CallOutcome.refused(1, "OVERSIGHT_UNAVAILABLE"));
+        fresh.finished(answered(4));
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.scopesRefusedTooLate().subjects()).isEmpty();
+        assertThat(report.scopesTooLateNotJudged().subjects()).containsExactly("scope-1");
+    }
+
+    @Test
+    void aTargetsScopeTotalCountsTheFollowsWhoseSubjectIsUnknown() {
+        BudgetLedger ledger = BudgetLedger.forScenario(target(100, 3));
+        targetRead(ledger, 3);
+        start(ledger, 1, "follow", "1001").finished(answered(1));
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.mostReadsOneScope()).isEqualTo(4);
+        assertThat(report.scopesRefusedTooLate().subjects()).containsExactly("scope-1");
+    }
+
+    @Test
+    void aTargetsUnansweredCallMayHavePassedTheScopeTotal() {
+        BudgetLedger ledger = BudgetLedger.forScenario(target(100, 2));
+        targetRead(ledger, 1);
+        targetRead(ledger, 1);
+        start(ledger, 1, "entityContext", "1002").finished(CallOutcome.timeout("t", 1));
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.scopesRefusedTooLate().subjects()).isEmpty();
+        assertThat(report.scopesTooLateNotJudged().subjects()).containsExactly("scope-1");
+    }
+
+    @Test
+    void aSourceThatMayHaveBeenBusyIsNotCountedOnToCharge() {
+        BudgetLedger ledger = of(6);
+        BudgetLedger.Call call = start(ledger, 1, "entityContext", "a");
+        served(ledger, "a", 4);
+        call.finished(CallOutcome.completed(1, Map.of("s0", "ANSWERED", "s1", "ANSWERED",
+                "s2", "TIMED_OUT", "s3", "TIMED_OUT")));
+        refused(ledger, 1, "a");
+
+        BudgetLedger.Report report = ledger.report();
+
+        assertThat(report.refusedTooEarly().subjects()).isEmpty();
+        assertThat(report.budgetRefusalsNotJudged()).isEqualTo(1);
+    }
+
+    @Test
+    void theSourcesNeverSeenToMissAreStillCountedOnAfterACircuitOpened() {
+        BudgetLedger ledger = of(5);
+        BudgetLedger.Call call = start(ledger, 1, "entityContext", "a");
+        served(ledger, "a", 3);
+        call.finished(CallOutcome.completed(1, Map.of("s0", "ANSWERED", "s1", "ANSWERED",
+                "s2", "ANSWERED", "s3", "CIRCUIT_OPEN")));
+        refused(ledger, 1, "a");
+
+        assertThat(ledger.report().budgetRefusalsNotJudged()).isZero();
+    }
+
+    @Test
+    void aTargetsBusySourceIsNotCountedOnEither() {
+        BudgetLedger ledger = BudgetLedger.forScenario(target(6));
+        targetRead(ledger, 4);
+        start(ledger, 1, "entityContext", "1002").finished(CallOutcome.completed(1,
+                Map.of("s0", "ANSWERED", "s1", "ANSWERED", "s2", "TIMED_OUT", "s3", "FAILED")));
+        refused(ledger, 1, "1001");
+
+        assertThat(ledger.report().budgetRefusalsNotJudged()).isEqualTo(1);
     }
 
     /** One row of the table: what happens to a ledger, and the verdicts that must come out. */

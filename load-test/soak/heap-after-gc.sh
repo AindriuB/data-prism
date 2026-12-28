@@ -27,7 +27,7 @@ for m in "${members[@]}"; do
   cid="${cid%%$'\n'*}"
   if [ -n "$cid" ] && log="$(docker logs --timestamps "$cid" 2>/dev/null)"; then
     lines="$(printf '%s\n' "$log" | awk -v member="$m" '
-      /\[gc *\] GC\([0-9]+\) Pause / && match($0, /->[0-9]+[KMG]\(/) {
+      /\[gc *\] GC\([0-9]+\) Pause (Young|Full) / && match($0, /->[0-9]+[KMG]\(/) {
         after = substr($0, RSTART + 2, RLENGTH - 3)
         unit = substr(after, length(after))
         kib = (after + 0) * (unit == "G" ? 1048576 : unit == "M" ? 1024 : 1)
