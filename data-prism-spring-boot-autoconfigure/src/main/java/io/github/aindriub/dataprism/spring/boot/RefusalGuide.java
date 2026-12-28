@@ -75,8 +75,7 @@ final class RefusalGuide {
                 "dataprism.transport.mode and dataprism.transport.fixture-development",
                 "dataprism.transport: {mode: http, fixture-development: false}");
         spring(hints, "MCP_TRANSPORT_UNAVAILABLE",
-                "spring.main.web-application-type, with a servlet web starter on the classpath; or a "
-                    + "dataprism.transport.mode that is set but empty, which must be http",
+                "spring.main.web-application-type, with a servlet web starter on the classpath",
                 "spring.main.web-application-type: servlet");
         property(hints, "INVALID_HTTP_PATH", "dataprism.transport.http.path", "dataprism.transport.http.path: /mcp");
         bean(hints, "MISSING_CALLER_CONTEXT_EXTRACTOR",

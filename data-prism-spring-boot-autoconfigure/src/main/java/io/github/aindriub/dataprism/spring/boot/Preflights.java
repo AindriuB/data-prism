@@ -209,6 +209,8 @@ class Preflights {
     @Bean
     static BeanFactoryPostProcessor dataPrismMcpTransportPreflight(Environment environment) {
         return factory -> {
+            // Here and not with the other empty settings: an empty mode registers no transport, refused below.
+            EmptySettings.refuse(environment, EmptySettings.TRANSPORT_MODE);
             String mode = environment.getProperty("dataprism.transport.mode");
             boolean stdio = mode != null
                     && TransportProperties.Mode.STDIO.name().equalsIgnoreCase(mode.trim());

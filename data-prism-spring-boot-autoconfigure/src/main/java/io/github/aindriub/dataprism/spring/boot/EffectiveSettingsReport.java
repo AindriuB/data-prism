@@ -4,7 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanClassLoaderAware;
-import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.config.InstantiationAwareBeanPostProcessor;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
@@ -130,7 +130,8 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
      * Fills the values that come from Spring's properties into the bound {@link DataPrismProperties}, before its
      * {@code @PostConstruct} validation runs: after binding, before initialisation.
      */
-    static final class Derivation implements BeanPostProcessor, PriorityOrdered, BeanClassLoaderAware {
+    static final class Derivation
+            implements InstantiationAwareBeanPostProcessor, PriorityOrdered, BeanClassLoaderAware {
         private static final String METER_REGISTRY = "io.micrometer.core.instrument.MeterRegistry";
         private final Environment environment;
         private ClassLoader classLoader;
@@ -147,6 +148,16 @@ final class EffectiveSettingsReport implements ApplicationListener<ContextRefres
         @Override
         public int getOrder() {
             return Ordered.LOWEST_PRECEDENCE - 10;
+        }
+
+        // Before the object exists, so before binding: binding refuses an empty value from some sources with
+        // no code, and silently keeps the default for one from an environment variable or system property.
+        @Override
+        public Object postProcessBeforeInstantiation(Class<?> beanClass, String beanName) throws BeansException {
+            if (DataPrismProperties.class.isAssignableFrom(beanClass)) {
+                EmptySettings.refuse(environment);
+            }
+            return null;
         }
 
         @Override
