@@ -72,9 +72,9 @@ public final class ConfiguredJsonDataSourceAdapter implements DataSourceAdapter<
         }
         if (inexact(body)) {
             // Fixed text, the source and the setting: nothing from the body.
-            LOG.warn("source {}: numbers must be read exactly and one was not, so the response is not used; a "
-                    + "YAML body with a decimal, NaN and infinity are never exact; a converter of your own needs "
-                    + "{} to read a JSON decimal", sourceName,
+            LOG.warn("source {}: numbers must be read exactly and one was not, so the response is not used; "
+                    + "NaN and infinity are never exact; by default a YAML decimal is not either; a converter of your "
+                    + "own, JSON or YAML, needs {} on its mapper to read a decimal", sourceName,
                     DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
             throw new RestClientException("source " + sourceName + ": the response body could not be read");
         }

@@ -480,6 +480,61 @@ class ExactJsonNumbersTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"1200.0, 1200.0, true", "1200.50, 12005E-1, true", "1.10, 1.10, true", "12E3, 12E3, true",
+            "007, 007, true", "CUST-7, CUST-7, true", "7, 007, false"})
+    void anIdReadDirectlyAndAKeyThenFollowedAreOneSubjectWhenTheyAreOneNumber(String id, String key,
+                                                                             boolean oneSubject) {
+        for (boolean translated : new boolean[] {false, true}) {
+            DefaultContextOrchestrator orchestrator = twoReadsASubject(translated);
+            String link = chainedLink(orchestrator, key);
+            // The direct call reads both sources, which is all this subject has.
+            orchestrator.buildContext(ContextRequest.of("CUSTOMER", id), context(), caller());
+
+            if (oneSubject) {
+                assertOverBudget(() -> orchestrator.follow(FollowRequest.of(link), context(), caller()));
+            } else {
+                orchestrator.follow(FollowRequest.of(link), context(), caller());
+            }
+        }
+    }
+
+    @Test
+    void anIdFollowedAndThenReadDirectlyIsOneSubject() {
+        DefaultContextOrchestrator orchestrator = twoReadsASubject(false);
+        orchestrator.follow(FollowRequest.of(chainedLink(orchestrator, "1200.50")), context(), caller());
+
+        assertOverBudget(() -> orchestrator.buildContext(ContextRequest.of("CUSTOMER", "1200.50"), context(),
+                caller()));
+    }
+
+    private DefaultContextOrchestrator twoReadsASubject(boolean translated) {
+        KeyResolvers resolvers = new KeyResolvers(!translated ? List.of() : List.of(new KeyResolver() {
+            @Override public String name() { return "to-depot"; }
+            @Override public KeyNamespace from() { return new KeyNamespace("parcel-ref"); }
+            @Override public KeyNamespace to() { return new KeyNamespace("depot-ref"); }
+            @Override public Resolution resolve(String key, ResolutionContext context, int maxResults) {
+                return new Resolution(List.of("D-1"), false);
+            }
+        }));
+        return orchestrator(linked(translated ? "[depot-ref]" : "[depot-ref, parcel-ref]"), RestClient.create(),
+                linking(resolvers, translated ? Clock.systemUTC() : CLOCK), List.of(),
+                new RequestLimits(8, 500, 512 * 1024, Duration.ofSeconds(3), 4, 2, Duration.ofSeconds(10), 50_000));
+    }
+
+    /** A link chained from {@code key}, taken from a first call on another subject. */
+    private String chainedLink(DefaultContextOrchestrator orchestrator, String key) {
+        bodies.put("parcel-service", "{\"parcel\":\"" + key + "\"}");
+        bodies.put("hub-service", "{\"hub\":\"H-1\",\"shown\":\"x\"}");
+        return orchestrator.buildContext(ContextRequest.of("CUSTOMER", "CUST-1"), context(), caller())
+                .sources().values().stream().flatMap(s -> s.links().stream()).findFirst().orElseThrow().link();
+    }
+
+    private static void assertOverBudget(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(PrivacyRefusedException.class,
+                e -> assertThat(e.code()).isEqualTo("SCOPE_READ_BUDGET"));
+    }
+
     private ConfiguredJsonSource parcel(String name) {
         return custom(name, "parcel", "parcel: {identifier: true, chainable: true, keyNamespace: parcel-ref}");
     }

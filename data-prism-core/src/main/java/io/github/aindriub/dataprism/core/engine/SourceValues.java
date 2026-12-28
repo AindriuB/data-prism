@@ -170,8 +170,8 @@ public final class SourceValues {
     }
 
     /**
-     * What a read of a key held as text is charged to: the plain form of one written as a decimal number, so
-     * that every spelling of it is one subject; any other key as it is.
+     * What a read of an id or key held as text is charged to: the plain form of one written as a decimal number, so
+     * that every spelling of it is one subject; any other as it is.
      */
     public static String chargedSubject(String key) {
         DecimalNode number = writtenAsDecimal(key);

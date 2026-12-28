@@ -292,8 +292,9 @@ What is left:
 - A passed-through 5.0 is shown as `5`, so it is refused, with
   `RAW_SOURCE_VALUE`, where 5 or the text "5" is sensitive. A sensitive number
   also prohibits its plain form: a sensitive 0.0 refuses a passed-through 0.
-- A YAML body with a decimal, and a `NaN` or an infinity, are not read exactly,
-  so the source fails.
+- A `NaN` or an infinity is not read exactly, so the source fails. By default
+  the same is true of a decimal in a YAML body; a YAML converter whose mapper
+  has `USE_BIG_DECIMAL_FOR_FLOATS` reads it exactly.
 
 ## Load the connector — no Java, no `META-INF`
 
