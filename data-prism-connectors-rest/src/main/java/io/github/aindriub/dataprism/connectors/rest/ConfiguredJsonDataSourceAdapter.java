@@ -17,7 +17,8 @@ import java.util.Objects;
  * adds nothing to that transport; it only tags the fetched tree with the source
  * name that {@link ConfiguredJsonScrubbingEngine} needs to pick the right
  * catalogue, and it asks for the response as an {@link ObjectNode} rather than
- * an annotated Java type, since a configured source has no compiled model.
+ * an annotated Java type, since a configured source has no compiled model. The body
+ * is read with every number exact ({@link ExactJsonBodies}), whoever built the client.
  *
  * <p>A response that is not a JSON object — an array, a bare scalar, {@code
  * null} — is a schema mismatch. Requesting the body as {@code ObjectNode.class}
@@ -36,7 +37,8 @@ public final class ConfiguredJsonDataSourceAdapter implements DataSourceAdapter<
         Objects.requireNonNull(source, "source");
         this.sourceName = source.transport().name();
         this.description = source.description();
-        this.delegate = new RestDataSourceAdapter<>(source.transport(), client, ObjectNode.class);
+        this.delegate = new RestDataSourceAdapter<>(source.transport(),
+                ExactJsonBodies.exact(client), ObjectNode.class);
     }
 
     @Override

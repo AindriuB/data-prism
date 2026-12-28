@@ -1,0 +1,518 @@
+package io.github.aindriub.dataprism.connectors.rest;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
+import com.sun.net.httpserver.HttpServer;
+import io.github.aindriub.dataprism.annotations.DataClassification;
+import io.github.aindriub.dataprism.annotations.InternalIdentifier;
+import io.github.aindriub.dataprism.annotations.LlmExposedModel;
+import io.github.aindriub.dataprism.annotations.PrivacyAction;
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.annotations.SensitiveData;
+import io.github.aindriub.dataprism.audit.AuditRecorder;
+import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
+import io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine;
+import io.github.aindriub.dataprism.core.limits.InMemoryScopeBudget;
+import io.github.aindriub.dataprism.core.limits.RequestLimits;
+import io.github.aindriub.dataprism.core.link.InMemoryLinkAttemptLimiter;
+import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
+import io.github.aindriub.dataprism.core.link.LinkCodec;
+import io.github.aindriub.dataprism.core.link.LinkKeys;
+import io.github.aindriub.dataprism.core.link.LinkSettings;
+import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
+import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
+import io.github.aindriub.dataprism.core.model.ConsistencyFinding.Kind;
+import io.github.aindriub.dataprism.core.model.InvestigationContext;
+import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
+import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.model.SourceGrant;
+import io.github.aindriub.dataprism.core.policy.PrivacyPolicyResolver;
+import io.github.aindriub.dataprism.core.policy.PrivacyProfiles;
+import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
+import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
+import io.github.aindriub.dataprism.core.spi.DataRequest;
+import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
+import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
+import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
+import io.github.aindriub.dataprism.orchestration.ContextRequest;
+import io.github.aindriub.dataprism.orchestration.ContextResponse;
+import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
+import io.github.aindriub.dataprism.orchestration.NamespaceCorrelationService;
+import io.github.aindriub.dataprism.orchestration.OrchestrationOptions;
+import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
+import io.github.aindriub.dataprism.orchestration.SourceAliasing;
+import io.github.aindriub.dataprism.orchestration.SourceCircuitBreaker;
+import io.github.aindriub.dataprism.orchestration.SourceFanOut;
+import io.github.aindriub.dataprism.orchestration.SourceFanOutOptions;
+import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
+import io.github.aindriub.dataprism.orchestration.links.ResolverInvoker;
+import io.github.aindriub.dataprism.pseudonymisation.HmacSyntheticGenerator;
+import io.github.aindriub.dataprism.pseudonymisation.HmacValueTokenSource;
+import io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider;
+import io.github.aindriub.dataprism.pseudonymisation.vocabulary.Vocabulary;
+import io.github.aindriub.dataprism.pseudonymisation.vocabulary.VocabularyRegistry;
+import io.github.aindriub.dataprism.validation.LlmResponseValidator;
+import io.github.aindriub.dataprism.validation.RawValueLeakValidator;
+import io.github.aindriub.dataprism.validation.SensitivePatternValidator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.web.client.RestClient;
+import tools.jackson.core.json.JsonReadFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** A JSON number is read, compared, tokenised and checked by the value the source sent. */
+class ExactJsonNumbersTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private static final StaticSecretKeyProvider KEYS =
+            StaticSecretKeyProvider.of("task-379-numbers-test-key-not-for-any-real-data");
+    private static final Vocabulary VOCABULARY = VocabularyRegistry.withBuiltIns().resolve("und");
+
+    private static final String PROFILE = """
+            profiles:
+              DEFAULT:
+                unclassified: FAIL_REQUEST
+                classifications:
+                  PII: { action: SYNTHESIZE }
+                  CONFIDENTIAL: { action: REDACT }
+                  CONTACT: { action: TOKENIZE }
+                  BANKING: { action: HASH }
+                  FINANCIAL: { action: GENERALIZE }
+                  CREDENTIAL: { action: REMOVE }
+                generalization:
+                  FINANCIAL_VALUE:
+                    type: NUMERIC_BAND
+                    bounds: [0, 1000]
+            """;
+
+    private static final String AMOUNT = "amount: {classifications: [CONFIDENTIAL], "
+            + "namespace: FINANCIAL_VALUE, action: REDACT}";
+    private static final String TOKEN = "classifications: [CONTACT], namespace: FINANCIAL_VALUE, action: TOKENIZE";
+    private static final String HASH = "classifications: [BANKING], namespace: FINANCIAL_VALUE, action: HASH";
+    private static final String BAND = "classifications: [FINANCIAL], namespace: FINANCIAL_VALUE, action: GENERALIZE";
+    private static final String NAME = "classifications: [PII], namespace: PERSON_NAME, action: SYNTHESIZE";
+    private static final String SHOWN = "nonSensitive: \"reviewed\"";
+
+    @LlmExposedModel
+    private record DecimalDto(
+            @InternalIdentifier String id,
+            @SensitiveData(classifications = DataClassification.CONFIDENTIAL,
+                    namespace = PrivacyNamespace.FINANCIAL_VALUE, suggestedAction = PrivacyAction.REDACT)
+            BigDecimal amount) {
+    }
+
+    private record Reading(String id, double amount) {
+    }
+
+    private final Map<String, String> bodies = new HashMap<>();
+    private final List<Object> auditEvents = new ArrayList<>();
+    private HttpServer server;
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] body = bodies.get(exchange.getRequestURI().getPath().split("/")[1])
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop(0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1234567890123456.78, 1234567890123456.80", "1E1000000000, 1E999999999", "1E-1000000000, 0"})
+    void numbersThatShareADoubleAreInconsistent(String first, String second) {
+        assertThat(amounts(first, second)).isEqualTo(Kind.INCONSISTENT);
+    }
+
+    @Test
+    void aJavaFirstBigDecimalEqualsTheSameNumberInAJsonSource() {
+        bodies.put("source-b", "{\"id\":\"CUST-1\",\"amount\":12345678901234567.89}");
+
+        ContextResponse response = build(List.of(source("source-b", AMOUNT)), RestClient.create(),
+                javaFirst("source-a", new DecimalDto("CUST-1", new BigDecimal("12345678901234567.89"))));
+
+        assertThat(onlyFinding(response).kind()).isEqualTo(Kind.CONSISTENT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1200, 1200.0", "1200.0, 1200.00", "1200.00, 1.2E3", "1.2E3, 1200"})
+    void formsOfOneNumberAreConsistent(String first, String second) {
+        assertThat(amounts(first, second)).isEqualTo(Kind.CONSISTENT);
+    }
+
+    @Test
+    void anExponentOfABillionGoesThroughEveryStepWithoutItsDigits() {
+        String huge = "1E1000000000";
+        List<ConfiguredJsonSource> sources = sources("""
+                parcel-service:
+                  base-url: %1$s
+                  path: /parcel-service/{subject}
+                  timeout: PT2S
+                  model-version: v1
+                  subject-json-path: parcel
+                  fields:
+                    parcel: {identifier: true, chainable: true, keyNamespace: parcel-ref}
+                    redacted: {classifications: [CONFIDENTIAL], namespace: FINANCIAL_VALUE, action: REDACT}
+                    hashed: {%2$s}
+                    tokened: {%3$s}
+                    banded: {%4$s}
+                    named: {%5$s}
+                    dropped: {classifications: [CREDENTIAL], action: REMOVE}
+                    shown: {%6$s}
+                hub-service:
+                  base-url: %1$s
+                  path: /hub-service/{subject}
+                  timeout: PT2S
+                  model-version: v1
+                  subject-json-path: hub
+                  description:
+                    entity-types: [CUSTOMER]
+                    input-keys: [depot-ref, parcel-ref]
+                    namespace-types:
+                      parcel-ref: CUSTOMER
+                      depot-ref: CUSTOMER
+                  fields:
+                    hub: {identifier: true}
+                """.formatted(baseUrl(), HASH, TOKEN, BAND, NAME, SHOWN));
+        bodies.put("parcel-service", ("{\"parcel\":%1$s,\"redacted\":%1$s,\"hashed\":%1$s,\"tokened\":%1$s,"
+                + "\"banded\":%1$s,\"named\":%1$s,\"dropped\":%1$s,\"shown\":1E-1000000000}").formatted(huge));
+        bodies.put("hub-service", "{\"hub\":\"H-1\"}");
+
+        ContextResponse response = build(sources, RestClient.create());
+        // A comparison carries no links, so the link code is sealed by a plain read.
+        ContextResponse linked = build(sources, RestClient.create(), linking(), List.of(),
+                ContextRequest.of("CUSTOMER", "CUST-1"));
+
+        assertThat(response.sources().values()).allSatisfy(s -> assertThat(s.entity()).isNotNull());
+        assertThat(linked.sources().values().stream().flatMap(s -> s.links().stream())).hasSize(1);
+        String written = JsonMapper.shared().writeValueAsString(response);
+        assertThat(written).contains(">= 1000", "1E-1000000000").hasSizeLessThan(5_000);
+    }
+
+    @Test
+    void everyRowOfTheDecidedTextIsTokenisedHashedAndShown() {
+        List<ConfiguredJsonSource> hidden = List.of(source("source-a",
+                "tokened: {" + TOKEN + "}", "hashed: {" + HASH + "}"));
+        List<ConfiguredJsonSource> open = List.of(source("source-b", "shown: {" + SHOWN + "}"));
+        for (String[] row : new String[][] {{"1200.0", "1200"}, {"10000000.5", "10000000.5"},
+                {"1234567890123456.80", "1234567890123456.8"}, {"5.0", "5"}}) {
+            JsonNode sent = scrub(hidden, secrets(row[0]));
+            JsonNode written = scrub(hidden, secrets("\"" + row[1] + "\""));
+            JsonNode shown = scrub(open, "{\"id\":\"CUST-1\",\"shown\":" + row[0] + "}").get("shown");
+
+            assertThat(sent.get("tokened")).as(row[0]).isEqualTo(written.get("tokened"));
+            assertThat(sent.get("hashed")).as(row[0]).isEqualTo(written.get("hashed"));
+            assertThat(shown.isNumber()).as(row[0]).isTrue();
+            assertThat(JsonMapper.shared().writeValueAsString(shown)).as(row[0]).isEqualTo(row[1]);
+        }
+    }
+
+    @Test
+    void twoNumbersThatShareADoubleHaveDifferentTokens() {
+        List<ConfiguredJsonSource> hidden = List.of(source("source-a",
+                "tokened: {" + TOKEN + "}", "hashed: {" + HASH + "}"));
+
+        assertThat(scrub(hidden, secrets("1234567890123456.78")).get("tokened"))
+                .isNotEqualTo(scrub(hidden, secrets("1234567890123456.80")).get("tokened"));
+    }
+
+    @Test
+    void aNumberSubjectIsOneSubjectInEveryForm() {
+        List<ConfiguredJsonSource> sources = List.of(custom("source-a", "ref",
+                "ref: {identifier: true}", "name: {" + NAME + "}"));
+
+        JsonNode first = scrub(sources, "{\"ref\":1200.0,\"name\":\"Aoife Quillfeather\"}");
+        JsonNode second = scrub(sources, "{\"ref\":1200.00,\"name\":\"Aoife Quillfeather\"}");
+        JsonNode third = scrub(sources, "{\"ref\":\"1200\",\"name\":\"Aoife Quillfeather\"}");
+
+        assertThat(first.get("name")).isEqualTo(second.get("name")).isEqualTo(third.get("name"));
+        assertThat(engine(sources, policy()).recordView("source-a",
+                        payload("source-a", "{\"ref\":1200.00,\"name\":\"x\"}")).orElseThrow().subject())
+                .isEqualTo(Optional.of("1200"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "4200.0 | \"4200.0\"",
+            "4200.0 | \"4200\"",
+            "4200.00 | \"4200.0\"",
+            "\"4200.0\" | 4200.00",
+            "\"4200\" | 4200.0",
+            "4200 | 4200.0",
+            "1.2E3 | \"1.2E+3\"",
+            "10000000.5 | \"1.00000005E7\"",
+            "\"1.2345678901234568E15\" | 1234567890123456.78",
+            "1234567890123456.78 | 1234567890123456.80",
+            "-0.0 | \"-0.0\"",
+    })
+    void aSensitiveNumberElsewhereInTheResponseIsRefused(String secret, String shown) {
+        List<ConfiguredJsonSource> sources = List.of(source("source-a", AMOUNT, "shown: {" + SHOWN + "}"));
+
+        assertThatThrownBy(() -> scrub(sources, "{\"id\":\"CUST-1\",\"amount\":" + secret + ",\"shown\":"
+                + shown + "}"))
+                .isInstanceOfSatisfying(PrivacyRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("RAW_SOURCE_VALUE"));
+    }
+
+    @Test
+    void aBandIsChosenByTheExactValue() {
+        List<ConfiguredJsonSource> sources = List.of(source("source-a", "banded: {" + BAND + "}"));
+
+        assertThat(scrub(sources, "{\"id\":\"CUST-1\",\"banded\":999.99999999999999999}").get("banded").asString())
+                .isEqualTo("0–1000");
+        assertThat(scrub(sources, "{\"id\":\"CUST-1\",\"banded\":1E1000000000}").get("banded").asString())
+                .isEqualTo(">= 1000");
+    }
+
+    @Test
+    void anAdoptersClientIsReadExactlyWithItsOwnMapperSettingsAndIsNotChanged() {
+        RestClient adopter = RestClient.builder()
+                .configureMessageConverters(converters -> converters.withJsonConverter(
+                        new JacksonJsonHttpMessageConverter(JsonMapper.builder()
+                                .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS).build())))
+                .build();
+        bodies.put("source-a", "/* kept */ {\"id\":\"CUST-1\",\"amount\":1234567890123456.78}");
+        bodies.put("source-b", "/* kept */ {\"id\":\"CUST-1\",\"amount\":1234567890123456.80}");
+
+        ContextResponse response = build(List.of(source("source-a", AMOUNT), source("source-b", AMOUNT)), adopter);
+
+        assertThat(onlyFinding(response).kind()).isEqualTo(Kind.INCONSISTENT);
+        assertThat(adopter.get().uri(baseUrl() + "/source-a/CUST-1").retrieve().body(ObjectNode.class)
+                .get("amount").isDouble()).isTrue();
+    }
+
+    @Test
+    void aDoubleComponentOfAJavaFirstRecordIsReadAsBefore() {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"amount\":1234567890123456.78}");
+        RestSource transport = new RestSource("source-a", URI.create(baseUrl()), "/source-a/{subject}",
+                Duration.ofSeconds(2));
+
+        Reading read = new RestDataSourceAdapter<>(transport, RestClient.create(), Reading.class)
+                .fetch(DataRequest.of("CUSTOMER", "CUST-1"));
+
+        assertThat(read.amount()).isEqualTo(1234567890123456.8);
+    }
+
+    @Test
+    void anUnreadableExponentFailsItsSourceAndIsNotRepeatedAnywhere() {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"amount\":1E2147483648}");
+        bodies.put("source-b", "{\"id\":\"CUST-1\",\"amount\":7}");
+        Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        Map<Logger, Level> previous = new LinkedHashMap<>();
+        root.getLoggerContext().getLoggerList().stream()
+                .filter(l -> l == root || l.getLevel() != null)
+                .forEach(l -> {
+                    previous.put(l, l.getLevel());
+                    l.setLevel(Level.TRACE);
+                });
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        root.addAppender(appender);
+        ContextResponse response;
+        Throwable thrown;
+        try {
+            response = build(List.of(source("source-a", AMOUNT), source("source-b", AMOUNT)), RestClient.create());
+            thrown = org.assertj.core.api.Assertions.catchThrowable(() ->
+                    new ConfiguredJsonDataSourceAdapter(source("source-a", AMOUNT), RestClient.create())
+                            .fetch(DataRequest.of("CUSTOMER", "CUST-1")));
+        } finally {
+            root.detachAppender(appender);
+            previous.forEach(Logger::setLevel);
+        }
+
+        assertThat(response.sources().values()).extracting(s -> s.entity() == null)
+                .containsExactlyInAnyOrder(true, false);
+        StringBuilder logged = new StringBuilder();
+        appender.list.forEach(event -> logged.append(event.getFormattedMessage())
+                .append(event.getThrowableProxy() == null ? "" : ThrowableProxyUtil.asString(event.getThrowableProxy()))
+                .append('\n'));
+        assertThat(thrown).isNotNull();
+        java.io.StringWriter trace = new java.io.StringWriter();
+        thrown.printStackTrace(new java.io.PrintWriter(trace));
+        assertThat(trace.toString() + logged + auditEvents + JsonMapper.shared().writeValueAsString(response))
+                .doesNotContain("2147483648");
+    }
+
+    @Test
+    void aPassedThroughCardNumberWithAPointIsRefused() {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"shown\":4111111111111111.0}");
+
+        assertThatThrownBy(() -> build(List.of(source("source-a", "shown: {" + SHOWN + "}")), RestClient.create()))
+                .hasMessageContaining("SENSITIVE_PATTERN")
+                .hasMessageNotContaining("4111111111111111");
+        assertThat(auditEvents.toString()).doesNotContain("4111111111111111");
+    }
+
+    private static String secrets(String number) {
+        return "{\"id\":\"CUST-1\",\"tokened\":%1$s,\"hashed\":%1$s}".formatted(number);
+    }
+
+    private String baseUrl() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    private static List<ConfiguredJsonSource> sources(String yaml) {
+        return List.copyOf(ConfiguredJsonSources.fromYaml(new ByteArrayInputStream(
+                ("json-sources:\n" + yaml.indent(2)).getBytes(StandardCharsets.UTF_8)), true).sources().values());
+    }
+
+    private ConfiguredJsonSource custom(String name, String subject, String... fields) {
+        return sources("""
+                %1$s:
+                  base-url: %2$s
+                  path: /%1$s/{subject}
+                  timeout: PT2S
+                  model-version: v1
+                  subject-json-path: %3$s
+                  fields:
+                %4$s""".formatted(name, baseUrl(), subject, String.join("\n", fields).indent(4))).get(0);
+    }
+
+    private ConfiguredJsonSource source(String name, String... fields) {
+        List<String> all = new ArrayList<>(List.of("id: {identifier: true}"));
+        all.addAll(List.of(fields));
+        return custom(name, "id", all.toArray(String[]::new));
+    }
+
+    private Kind amounts(String first, String second) {
+        bodies.put("source-a", "{\"id\":\"CUST-1\",\"amount\":" + first + "}");
+        bodies.put("source-b", "{\"id\":\"CUST-1\",\"amount\":" + second + "}");
+        return onlyFinding(build(List.of(source("source-a", AMOUNT), source("source-b", AMOUNT)),
+                RestClient.create())).kind();
+    }
+
+    private static ConsistencyFinding onlyFinding(ContextResponse response) {
+        assertThat(response.findings()).hasSize(1);
+        return response.findings().get(0);
+    }
+
+    /** Reads the body as the adapter reads it, then scrubs it. */
+    private JsonNode scrub(List<ConfiguredJsonSource> sources, String body) {
+        ConfiguredJsonSource source = sources.get(0);
+        bodies.put(source.transport().name(), body);
+        ConfiguredJsonPayload read = new ConfiguredJsonDataSourceAdapter(source, RestClient.create())
+                .fetch(DataRequest.of("CUSTOMER", "CUST-1"));
+        ScrubResult result = engine(sources, policy()).scrub(read, context());
+        return result.tree();
+    }
+
+    private static ConfiguredJsonPayload payload(String sourceName, String body) {
+        return new ConfiguredJsonPayload(sourceName, (ObjectNode) JsonMapper.shared().readTree(body));
+    }
+
+    private static <T> DataSourceAdapter<T> javaFirst(String name, T record) {
+        @SuppressWarnings("unchecked")
+        Class<T> type = (Class<T>) record.getClass();
+        return new DataSourceAdapter<>() {
+            @Override public String sourceName() { return name; }
+            @Override public Class<T> responseType() { return type; }
+            @Override public T fetch(DataRequest request) { return record; }
+        };
+    }
+
+    private static PrivacyPolicyResolver policy() {
+        return new ProfilePrivacyPolicyResolver(PrivacyProfiles.fromYaml(
+                new ByteArrayInputStream(PROFILE.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private static ConfiguredJsonScrubbingEngine engine(List<ConfiguredJsonSource> sources,
+                                                        PrivacyPolicyResolver policy) {
+        SyntheticValueSource synthetics = new HmacSyntheticGenerator(KEYS, VOCABULARY);
+        ValueTokenSource tokens = new HmacValueTokenSource(KEYS);
+        Map<String, ConfiguredJsonSource> byName = new LinkedHashMap<>();
+        sources.forEach(s -> byName.put(s.transport().name(), s));
+        return new ConfiguredJsonScrubbingEngine(
+                new JsonTreeScrubbingEngine(new DefaultFieldMetadataResolver(), policy, synthetics, tokens),
+                byName, policy, synthetics, tokens);
+    }
+
+    private static OrchestrationOptions linking() {
+        LinkKeys keys = new LinkKeys(id -> (id.equals("link-key")
+                ? "link-key-material-0123456789abcdef0123456789"
+                : "pseudo-key-material-0123456789abcdef012345").getBytes(StandardCharsets.UTF_8),
+                "link-key", "pseudo-key");
+        LinkCodec codec = new LinkCodec(new LinkSettings("link-key", Optional.of(Duration.ofMinutes(30)), 1024,
+                true, Duration.ofSeconds(5)), keys, CLOCK);
+        KeyResolvers resolvers = new KeyResolvers(List.of());
+        return OrchestrationOptions.defaults()
+                .withLinks(new OrchestrationOptions.LinkIssuing(codec, 50, resolvers, Map.of(), CLOCK))
+                .withFollow(OrchestrationOptions.FollowSettings.of(
+                        new LinkAttemptGate(codec, new InMemoryLinkAttemptLimiter(3, Duration.ofMinutes(10), CLOCK)),
+                        keys, resolvers, new ResolverInvoker(PrivacyMetrics.none())));
+    }
+
+    private ContextResponse build(List<ConfiguredJsonSource> sources, RestClient client,
+                                  DataSourceAdapter<?>... others) {
+        return build(sources, client, OrchestrationOptions.defaults(), List.of(others),
+                ContextRequest.comparison("CUSTOMER", "CUST-1", Set.of(), "compare_entity_sources"));
+    }
+
+    private ContextResponse build(List<ConfiguredJsonSource> sources, RestClient client, OrchestrationOptions options,
+                                  List<DataSourceAdapter<?>> others, ContextRequest request) {
+        FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
+        List<DataSourceAdapter<?>> adapters = new ArrayList<>(others);
+        sources.forEach(s -> adapters.add(new ConfiguredJsonDataSourceAdapter(s, client)));
+        List<LlmResponseValidator> validators = List.of(new RawValueLeakValidator(), new SensitivePatternValidator());
+        PrivacyPolicyResolver policy = policy();
+        return new DefaultContextOrchestrator(adapters, engine(sources, policy), resolver, validators,
+                new HmacSyntheticGenerator(KEYS, VOCABULARY), new ParameterFingerprinter(KEYS),
+                new AuditRecorder(auditEvents::add, CLOCK, "test-379"), new PassThroughIdentityResolver(),
+                new SourceFanOut(SourceCircuitBreaker.disabled(), CLOCK, SourceFanOutOptions.defaults()),
+                new InMemoryScopeBudget(), RequestLimits.DEFAULT, new NamespaceCorrelationService(resolver),
+                new SourceAliasing(new HmacValueTokenSource(KEYS)), PrivacyMetrics.none(), options)
+                .buildContext(request, context(), new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+                                SourceGrant.of(Set.of("*"))));
+    }
+
+    private static PrivacyContext context() {
+        return new PrivacyContext("SCOPE-1", PrivacyScopeType.INVESTIGATION, "DEFAULT", "investigation",
+                Instant.parse("2030-01-01T00:00:00Z"),
+                PseudonymisationVersion.HMAC_SHA256_V1.withKey("v1").withVocabulary(VOCABULARY.id()));
+    }
+}
