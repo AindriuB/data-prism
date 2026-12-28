@@ -1576,7 +1576,8 @@ class MemberCardTest {
         long sequenceBefore = cardOf(pair.a()).cardSequence();
 
         declarations.report(cardDoc(1, "a").digest());
-        assertThat(Fixture.await(30, cards::writeOutstanding)).isTrue();
+        // The write is counted after the flag is taken, on the wrapper's executor: wait for both.
+        assertThat(Fixture.await(30, () -> cards.writeOutstanding() && cards.writesStarted() - before == 1)).isTrue();
         PauseDocument.Digest latest = cardDoc(3, "a", "b", "c").digest();
         declarations.report(cardDoc(2, "a", "b").digest());
         declarations.report(latest);
@@ -2539,7 +2540,7 @@ class MemberCardTest {
 
     @Test
     @Timeout(240)
-    void aChangeLandingBeforeOrAfterTheDigestReadIsPublishedBeforeTheHalfLeaseRefresh() {
+    void aChangeLandingBeforeOrAfterTheDigestReadIsPublishedBeforeTheHalfLeaseRefresh() throws Exception {
         for (String when : List.of("before", "after")) {
             Pair pair = pair();
             MemberCards cards = pair.a().memberCards().orElseThrow();
@@ -2561,6 +2562,8 @@ class MemberCardTest {
             cards.tick();
             assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
             assertThat(cardOf(pair.a()).pauseDigest()).as(when).isEqualTo(d2);
+            // The pass report(d2) woke may not have counted its write yet.
+            cards.drainExecutorForTest();
             int writes = cards.writesStarted();
             cards.tick();
             assertThat(cards.writesStarted()).as("nothing more before the half-lease refresh, " + when)
@@ -2598,7 +2601,10 @@ class MemberCardTest {
         String keyA = holdAWriteOfA(pair);
         heldTick.join(); // the caller's wait has timed out
         PauseDocument.Digest moved = cardDoc(4, "x", "y", "z").digest();
-        declarations.report(moved);
+        // Not report(): it also sets the mark and wakes a pass, which can write the digest before the mark is read
+        // below. Only X1 may set the mark here.
+        assertThat(declarations.marked()).as("W1 cleared the mark").isFalse();
+        declarations.reportedDigest = moved;
         Fixture.cardMap(pair.b()).unlock(keyA);
         assertThat(Fixture.await(30, () -> !cards.writeOutstanding())).isTrue();
         assertThat(declarations.marked()).as("X1's atomic step saw the digest move").isTrue();

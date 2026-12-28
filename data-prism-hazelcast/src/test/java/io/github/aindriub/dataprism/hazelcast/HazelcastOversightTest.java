@@ -1486,11 +1486,13 @@ class HazelcastOversightTest {
     }
 
     @Test
-    void afterClosingAWrapperOfALapsedMemberTheOtherWrapperStillSeesTheTrackedPeerAsUncovered() {
+    void afterClosingAWrapperOfALapsedMemberTheOtherWrapperStillSeesTheTrackedPeerAsUncovered() throws Exception {
         try (Mesh m = startedMesh(3, 2)) {
             m.state(1).pauseTool("y");
             m.run(1);
             assertThat(m.tools(0)).contains("y");
+            // A pass the pause woke on the peer may still be queued, and would write the card again after the delete.
+            m.wrappers.get(1).memberCards().orElseThrow().drainExecutorForTest();
             m.cardMap(0).delete(m.cardKey(0, 1));
             var second = m.wrapperOn(m.instances.get(0), m.clocks.get(0));
             m.wrappers.get(0).close();
