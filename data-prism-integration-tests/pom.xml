@@ -102,8 +102,8 @@
           </environmentVariables>
         </configuration>
         <executions>
-          <!-- The link scans run in forks of their own, one per class, for the TRACE loggers set below; the default
-               execution leaves them out. -->
+          <!-- The link scans run in one fork of their own, for the TRACE loggers set below and so that they share
+               one HTTP run; the default execution leaves them out. -->
           <execution>
             <id>default-test</id>
             <configuration>
@@ -127,7 +127,7 @@
                 <include>**/AuditFieldDispositionTest.java</include>
               </includes>
               <forkCount>1</forkCount>
-              <reuseForks>false</reuseForks>
+              <reuseForks>true</reuseForks>
               <!-- The scans read everything the data-prism loggers emit, so they run with those loggers at their most
                    verbose: a leak at DEBUG or TRACE fails the scan, not only one at INFO. -->
               <systemPropertyVariables>

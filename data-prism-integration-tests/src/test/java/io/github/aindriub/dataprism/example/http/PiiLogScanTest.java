@@ -1550,8 +1550,7 @@ class PiiLogScanTest {
         private static LinkHttpRun shared;
 
         /**
-         * The one run of this JVM. The JDK caches its default TLS context the first time the JWKS endpoint is
-         * contacted, so a second boot with its own trust store would be refused: the three scans share this run.
+         * The one run of this JVM. The link-scans fork holds all three scan classes, so they share this run.
          */
         static synchronized LinkHttpRun shared() throws IOException {
             if (shared == null) {
