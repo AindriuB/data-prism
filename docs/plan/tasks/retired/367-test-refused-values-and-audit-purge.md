@@ -56,3 +56,80 @@ Line numbers are at 8427d32d. The mutants are from the report of 2026-12-21; its
 ## Out of scope
 - Other survivors: response size with links (`ResponseSize.java:124`, `:135`, `:239`), page-link expiry (`CatalogQueries.java:335`), the served-schema gate (`CatalogQueries.java:551-598`) and `toNamespace` in the validated tree (`DefaultContextOrchestrator.java:465`). 338 to 340 change that code first.
 - The verifier's removed `println` survivors: harmless.
+
+## Outcome
+
+Landed 2026-12-29, verified at `d12243f5`. Two fix rounds, both for tests, then a clean review; acceptance is approved. The whole verify ran 7,070 tests with 0 failed and 42 skipped at `b7e5f95d`. After it only three test classes changed, and the narrow run passed at the head. 367 and 369 were not run together, nor with 337 and 356, before their merge; CI does that on the record pull request.
+
+The change is in tests only, and no main source file changed. Every new test passed on the unchanged main code. There are no changelog or migration lines.
+
+Mutants (AC6). Lines are given as brief line / head line. SVT is `SourceRecordProhibitedValuesTest`, ART is `AuditRetentionHashedAnchorsTest`. Rows marked (*) take the result from review probes on `9264b67f` and were not rerun.
+
+`SourceRecordWalker` (SVT):
+
+| Line | Change | Failing test |
+|---|---|---|
+| 437/453 | depth+1 to depth-1 | `theValueUnderARefusedKeyKeepsItsDepth` |
+| 437/453 | drop the `collectAll` call | `theValueUnderARefusedKeyIsCollected` |
+| 787/880 | invert the copy's null check | `aRefusedJsonNodeIsCollected` |
+| 797-808/890-901 | invert `isPresent`, drop `addText` | `refusedOptionalsAreCollected` |
+| 813/908 | drop the enum name | `refusedLeavesAreCollected` |
+| 837/933 | invert the length test; invert the stopped test (*) | `refusedElementsAreCollected` |
+| 838/934 | drop the call | `refusedElementsAreCollected` |
+| 838/934 | depth+1 to depth-1 | `refusedArraysStopAtTheDepthLimit` |
+| 841/937 | depth+1 to depth-1 | `refusedListsStopAtTheDepthLimit` |
+| 841/937 | drop the call | `refusedElementsAreCollected` |
+| 842/938 | invert the platform check (*) | `refusedMapKeysAndValuesAreCollected`, `aRefusedMapStopsAtTheNodeCap` |
+| 843/939 | drop the call | `refusedMapKeysAndValuesAreCollected` |
+| 843/939 | depth+1 to depth-1 | `refusedMapsStopAtTheDepthLimit` |
+| 848/950 | invert the `byte[]` test (*) | `refusedElementsAreCollected`, `refusedLeavesAreCollected` |
+| 852-853/957-958 | invert the `POJONode` check, drop the leaf add | `refusedLeavesAreCollected` |
+| 879/984 | invert the map loop (the stopped one is (*)) | `refusedMapKeysAndValuesAreCollected` |
+| 880-882/985-987 | drop `beforeRead`, drop the count | `aRefusedMapStopsAtTheNodeCap` |
+| 885-887/994-996 | invert `key==null` (*), invert the text null check, drop the key add | `refusedMapKeysAndValuesAreCollected` |
+| 894/1003 | drop the map value | `refusedMapKeysAndValuesAreCollected` |
+
+`SourceFanOut` (`SourceFanOutAbortChargeTest`):
+
+| Line | Change | Failing test |
+|---|---|---|
+| 475/476 | drop `launched.set` | `anAbortedRequestChargesOnlyTheCallThatStarted` |
+| 885/893 | invert the CAS, invert `==CANCELLED` | the same |
+| 887/895 | invert `==SKIPPED`, invert the gate CAS | the same |
+| 891/899 | drop the interrupt | the same |
+| 513-514/514-515 | invert the CAS, drop the interrupt | `anInterruptedCallerChargesOnlyTheCallThatStarted` |
+
+`AuditChainVerifier` (ART):
+
+| Line | Change | Failing test |
+|---|---|---|
+| 280 | `unhashed<0` to `<=0` | `aSkippedRecordAtOffsetZeroOutranksALaterEditedOne` |
+| 280 | invert `writerUnhashed<unhashed` | `aSkippedRecordBeforeAnotherWritersEditedOneKeepsBothDays` |
+| 280 | `writerUnhashed>=0` to `>0` (found by review) | `anEditedRecordAtOffsetZeroIsTheLowestUnhashedOne` |
+| 1300 | `lowest[0]<0` to `<=0` | `aSkippedRecordAtOffsetZeroOutranksALaterSkippedOne` |
+| 1300 | invert `offset<lowest[0]` | `skippedRecordsOfTwoWritersOnTwoDaysKeepBothDays` |
+| 1468 | `unhashedComplete<0` to `<=0` | `anEditedRecordAtOffsetZeroIsTheLowestUnhashedOne` |
+| 1468 | invert `offset<unhashedComplete` | `twoUnverifiedRecordsOfOneWriterOnTwoDaysKeepBothDays` |
+
+`AuditChainVerifierCli`, each return changed to 0:
+
+| Line | Failing test |
+|---|---|
+| 172 | `twoKeyFilesWithOneKeyIdExitUnreadableAndChangeNeitherFile` |
+| 284 | `acceptWithAMissingArgument...` |
+| 292 | `acceptWithAnUnreadableOrRepeatedKeyFile...` |
+| 303 | `acceptOverADirectoryThatCannotBeRead...` |
+| 319 | `acceptThatCannotAppendToTheStore...` |
+
+Lines that no test can reach, because the mutant behaves as the original does:
+
+- 837/933 `i<length` to `i<=length`: the extra `Array.get` throws after every element is collected, and the method's catch swallows it with nothing left to do.
+- 280 `writerUnhashed<unhashed` to `<=`, 1300 `offset<lowest[0]` to `<=` and 1468 `offset<unhashedComplete` to `<=`: on equality each assigns the value the variable already has.
+
+In the refused-source catch of `DefaultContextOrchestrator.scrubAndValidate`, two further mutants that put a refused record into a throwable's message each fail `RefusedSourceValueTest.aRefusedSourcesNumberCannotLeaveThroughAnotherSource`.
+
+Limits:
+
+- The mutants at 1468 and at 280 `>=0` cannot change what a purge deletes, because a break already refuses at an offset no later. Their tests assert `firstUnhashedCompleteOffset` of `verifySegmentsHashed`.
+- The test for the verifier exit at 319 uses POSIX permissions and is skipped as root or without POSIX.
+- AC2 needs a third answering source: with only two sources, both refused, the whole request is refused.

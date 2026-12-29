@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 369 | `## 2026-12-29 — 369: shorter real waits in the core, orchestration and connector tests` |
+| 2026-12-29 | 367 | `## 2026-12-29 — 367: tests for refused values, the read budget and the audit purge` |
 | 2026-12-29 | 356 | `## 2026-12-29 — 356: an audit entry over the cap refuses the call and leaves a reduced entry` |
 | 2026-12-29 | 337 | `## 2026-12-29 — 337: the caller rate limit takes several permits in one step` |
 | 2026-12-29 | 382 | `## 2026-12-29 — 382: compare_entity_sources says how each source answered` |
