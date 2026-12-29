@@ -6,6 +6,7 @@ import io.github.aindriub.dataprism.core.spi.ChainableField;
 import io.github.aindriub.dataprism.core.spi.ChainableView;
 import io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine;
 import io.github.aindriub.dataprism.core.engine.NumberText;
+import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.connectors.rest.jsonpath.JsonPathCoverage;
 import io.github.aindriub.dataprism.core.model.FieldProtection;
@@ -14,6 +15,7 @@ import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.policy.EffectivePrivacyPolicy;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.DecimalNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -32,6 +34,7 @@ import io.github.aindriub.dataprism.validation.Violation;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,17 +59,10 @@ import java.util.regex.Pattern;
  * wired up once: this class only chooses which catalogue applies, never what a
  * classified field's value becomes.
  *
- * <p>A configured JSON result also gets its own raw-value leak check, run here
- * rather than left to the orchestrator's. {@link
- * io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator} builds
- * its prohibited-value set by resolving the fetched record's own {@code Class}
- * against one shared {@link io.github.aindriub.dataprism.core.spi.FieldMetadataResolver}
- * — correct for a Java-first model, but a {@link ConfiguredJsonPayload} is one
- * compiled wrapper shared by every configured source, so that resolution cannot
- * recover a specific source's catalogue from the wrapper's class the way it can
- * from an annotated model's. Computing the prohibited set here instead, against
- * the correct per-source resolver and the actual response body rather than the
- * wrapper, closes that gap before it ever reaches the orchestrator's own check.
+ * <p>The class of a {@link ConfiguredJsonPayload} is one wrapper shared by every configured source, so it
+ * cannot say which values are sensitive. {@link #prohibitedValues} says it from the source's own catalogue, and
+ * the orchestrator keeps those values out of every answer of the call, this source's included. A configured
+ * result also gets its own raw-value leak check in {@link #scrub}, for a caller that runs no other.
  */
 public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
 
@@ -397,6 +393,46 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 return false;
             }
         });
+    }
+
+    /**
+     * What no answer of the call may show of a configured response: every value its catalogue classifies, and
+     * every scalar at a position whose shape differs from the declared one, a removed root field included. A key
+     * no path declares is left out, unless it is below such a position. A payload with no catalogue gives every
+     * scalar. A response over the engine's caps has no complete set, so it is refused with the engine's code.
+     * Any other record is the delegate's to answer for.
+     */
+    @Override
+    public Optional<Set<String>> prohibitedValues(String sourceName, Object record) {
+        if (!(record instanceof ConfiguredJsonPayload payload)) {
+            return javaFirst.prohibitedValues(sourceName, record);
+        }
+        // The engine's caps first: nothing below is bounded on its own.
+        JsonNode body = SourceTree.of(payload.body());
+        Set<String> out = new HashSet<>();
+        // The catalogue scrub uses, the one the payload names, whatever the adapter is called.
+        ConfiguredJsonFieldMetadataResolver resolver = resolvers.get(payload.sourceName());
+        if (resolver == null) {
+            SourceValues.addScalars(body, out);
+            return Optional.of(out);
+        }
+        out.addAll(SourceValues.prohibited(body, resolver));
+        JsonPathCoverage.walk(body, resolver.compiled().set(), new JsonPathCoverage.Visitor() {
+            @Override
+            public boolean mismatch(CharSequence location, JsonPathCoverage.Shape shape, JsonNode node) {
+                SourceValues.addScalars(node, out);
+                return false;
+            }
+
+            @Override
+            public boolean uncovered(CharSequence location, boolean underUndeclaredKey, JsonNode node) {
+                if (!underUndeclaredKey) {
+                    SourceValues.addScalars(node, out);
+                }
+                return false;
+            }
+        });
+        return Optional.of(out);
     }
 
     /**
