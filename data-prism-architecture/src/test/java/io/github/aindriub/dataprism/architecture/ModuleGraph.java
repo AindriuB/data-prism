@@ -1,5 +1,8 @@
 package io.github.aindriub.dataprism.architecture;
 
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -28,11 +31,24 @@ import java.util.List;
  * dependency on each module already causes the reactor to build before this
  * module's tests run.
  */
-final class ModuleGraph {
+public final class ModuleGraph {
 
     private static final String INTERNAL_GROUP_ID = "io.github.aindriub";
 
+    private static JavaClasses mainClasses;
+
     private ModuleGraph() {
+    }
+
+    /** Every module's main classes, imported once per JVM and shared: {@link JavaClasses} is read-only. */
+    public static synchronized JavaClasses importedMainClasses() throws IOException {
+        if (mainClasses == null) {
+            Path root = repositoryRoot();
+            mainClasses = new ClassFileImporter()
+                    .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                    .importPaths(mainClassesDirectories(root, declaredModules(root.resolve("pom.xml"))));
+        }
+        return mainClasses;
     }
 
     /**

@@ -11,6 +11,7 @@
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/links/CollectionPages.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/CollectionTruncationTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/ResponseLimitsTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/AuditEntryLimitTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/CollectionPageFollowTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/CollectionPageLeakTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/FollowSizeTest.java
@@ -51,7 +52,7 @@ The criteria below follow (a).
 | Every source that answered is refused | the call is refused with the first code, as today |
 | The response is still over a whole-call cap | `TOO_MANY_RECORDS` or `RESPONSE_TOO_LARGE` for the call, as today |
 
-The boundary fingerprint is over the raw record at `offset - 1`, serialised with sorted keys and length prefixes. At offset 0 of a nested array it is over the enclosing record's own part, so that a reordered parent is noticed. At offset 0 of a top-level array there is none, because nothing can have moved ahead of it. The design does not cover offset 0; this rule is this brief's.
+The boundary fingerprint is over the raw tree cut at the boundary, serialised with sorted keys, counts and length prefixes. For each array on the path, outermost first, it covers every record ahead of the path's index, whole, and then the record at that index without the array through which the path leaves it (removed by its steps, not by its name: it may sit inside plain objects). For the paged array it covers every record ahead of `offset`, whole. The root's own fields and its other arrays are not in it, and at offset 0 of a top-level array there is none, because nothing is ahead of it. One running pass per read, not one pass per link.
 
 ## Acceptance
 - [ ] AC1 Order: scrub, validate, cut, then links, then the final check over trees, markers and links. A record the validator refuses makes the source `REFUSED` even when it lies past the cut.
@@ -69,6 +70,10 @@ The boundary fingerprint is over the raw record at `offset - 1`, serialised with
 
 ## Amendments
 - 2026-12-26, owner decision 1a on 338: a page returns a first record that does not fit whole alone, with its nested arrays cut and marked. AC4 follows the nested `next` links too, and `last` is about the paged array only.
+- 2026-12-29, orchestrator: `AuditEntryLimitTest` joins `Owns` for the size in its `denyOnSize()` only. The test needs a refusal of the whole call by size. With a cap of 1 byte each source is now refused alone (OD-B18, AC8), so the cap becomes 60: each source passes it alone, and the response does not. No assertion and no criterion changes.
+- 2026-12-29, orchestrator, on the first review. (1) f-dk81: the fingerprint of a nested array covers its enclosing records at every offset, not only at 0. Without it a page could show the records of another parent, which AC6 forbids. It adds a refusal: a page of a nested array is also refused when its parent record changed. (2) f-xcxb: a page link in a marker is a sealed link, so `dataprism.links.issued` counts it, as the register says. (3) f-28t4: only an `ANSWERED` page result carries `_page`; the design is corrected, not the code.
+- 2026-12-29, orchestrator, on the second review and a design pass (f-4qng): the fingerprint covers everything ahead of the boundary, not the record next to it. AC6 asks that a collection that changed at or ahead of the boundary is refused, and the old Contract line did not do that: a change at record 3 of a page at offset 60 passed, and so did parents without own fields that changed places. It replaces point (1) of the line above and adds refusals only. The cost: a page is also refused when an earlier record, an earlier parent or a sibling array of the parent changed, so a source whose earlier records change all the time may have to be read again from the start. A change behind the boundary or of the root's own fields still passes. What cannot be noticed: two parents that changed places while everything ahead of the boundary is equal.
+- AC11 gains the mutations that leave out: an earlier record of the paged array; the records of an outer array ahead of the path's index; the siblings in the enclosing record.
 
 ## Checks
 - `truncate` test — AC1, AC2, AC3, AC8

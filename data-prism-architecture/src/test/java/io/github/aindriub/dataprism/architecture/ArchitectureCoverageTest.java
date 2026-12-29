@@ -2,8 +2,6 @@ package io.github.aindriub.dataprism.architecture;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -54,9 +52,8 @@ class ArchitectureCoverageTest {
                     .contains(ModuleGraph.artifactId(repositoryRoot.resolve(module)));
         }
 
-        JavaClasses imported = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(ModuleGraph.mainClassesDirectories(repositoryRoot, modulesWithMainCode));
+        // The object the whole-graph rules check, so what is missing here is missing from them.
+        JavaClasses imported = ModuleGraph.importedMainClasses();
 
         for (String module : modulesWithMainCode) {
             Path moduleClassesDirectory = repositoryRoot.resolve(module).resolve("target").resolve("classes")

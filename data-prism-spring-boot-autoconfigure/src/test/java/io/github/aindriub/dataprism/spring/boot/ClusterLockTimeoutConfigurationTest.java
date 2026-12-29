@@ -240,17 +240,6 @@ class ClusterLockTimeoutConfigurationTest {
                 "dataprism.hazelcast.join.members[0]=10.0.0.1", "dataprism.hazelcast.join.members[1]=10.0.0.1:5701",
                 "dataprism.hazelcast.member.port=5701", "dataprism.hazelcast.approval-minimum-members=2");
     }
-    @Test void accepts_a_minimum_of_two_for_a_range_of_three() {
-        int port = ClusterConfigurationTest.freePort();
-        keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED,
-                "dataprism.hazelcast.join.members[0]=127.0.0.1-3:" + port,
-                "dataprism.hazelcast.approval-minimum-members=2",
-                "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
-                .run(result -> {
-                    assertThat(result).hasNotFailed();
-                    assertThat(minimumOnTheApprovalMap(result)).isEqualTo(2);
-                });
-    }
     @Test void refuses_an_uncountable_entry_when_approvals_are_in_use() {
         refuses("INVALID_APPROVAL_QUORUM", "embedded", join(OPERATOR, TOOL_APPROVALS, new String[] {TCP_IP, IFACE, TRUSTED,
                 "dataprism.hazelcast.cluster-name=quorum-1", "dataprism.hazelcast.join.members[0]=10.0.0.*"}));
@@ -267,16 +256,14 @@ class ClusterLockTimeoutConfigurationTest {
     }
     @Test void hostnames_need_no_quorum_when_approvals_are_not_in_use() {
         int port = ClusterConfigurationTest.freePort();
-        for (String member : new String[] {"localhost:" + (port + 1)}) {
-            keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED,
-                    "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port, "dataprism.hazelcast.join.members[1]=" + member,
-                    "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
-                    .run(result -> {
-                        assertThat(result).hasNotFailed();
-                        assertThat(minimumOnTheApprovalMap(result)).isZero();
-                    });
-            Hazelcast.shutdownAll();
-        }
+        keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED,
+                "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port,
+                "dataprism.hazelcast.join.members[1]=localhost:" + port,
+                "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(minimumOnTheApprovalMap(result)).isZero();
+                });
     }
     /** The cluster validation alone, so no member is started (a wildcard would make one try 256 addresses). */
     private static DataPrismPropertiesValidator clusterValidator(boolean approvalsInUse, Integer minimum, String member) {
@@ -299,6 +286,9 @@ class ClusterLockTimeoutConfigurationTest {
         return new DataPrismPropertiesValidator(props);
     }
 
+    @Test void accepts_a_minimum_of_two_for_a_range_of_three() {
+        clusterValidator(true, 2, "127.0.0.1-3:5701").validateCluster(false, null, null);
+    }
     @Test void a_wildcard_member_raises_no_refusal_when_approvals_are_not_in_use() {
         clusterValidator(false, null, "10.0.0.*").validateCluster(false, null, null);
         clusterValidator(false, 1, "10.0.0.*").validateCluster(false, null, null);
@@ -315,7 +305,7 @@ class ClusterLockTimeoutConfigurationTest {
     @Test void a_hostname_with_an_explicit_minimum_is_accepted() {
         int port = ClusterConfigurationTest.freePort();
         keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED,
-                "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port, "dataprism.hazelcast.join.members[1]=localhost:" + (port + 1),
+                "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port, "dataprism.hazelcast.join.members[1]=localhost:" + port,
                 "dataprism.hazelcast.approval-minimum-members=2",
                 "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
                 .run(result -> assertThat(result).hasNotFailed());
@@ -359,12 +349,19 @@ class ClusterLockTimeoutConfigurationTest {
             assertThat(minimumOnTheApprovalMap(result)).isZero();
         });
     }
+    /**
+     * Three entries that the member count tells apart and that all reach this member, so a majority setting is
+     * built without listing a member that is not running.
+     */
+    private static String[] listedThreeWays(int port) {
+        return new String[] {"dataprism.hazelcast.join.members[0]=127.0.0.1:" + port,
+                "dataprism.hazelcast.join.members[1]=[::ffff:127.0.0.1]:" + port,
+                "dataprism.hazelcast.join.members[2]=[::ffff:7f00:1]:" + port};
+    }
+
     @Test void tcp_ip_defaults_to_a_majority_of_the_listed_members() {
         int port = ClusterConfigurationTest.freePort();
-        keyedRunner("embedded").withPropertyValues(join(OPERATOR, TOOL_APPROVALS)).withPropertyValues(TCP_IP, IFACE, TRUSTED,
-                "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port,
-                "dataprism.hazelcast.join.members[1]=127.0.0.1:" + (port + 1),
-                "dataprism.hazelcast.join.members[2]=127.0.0.1:" + (port + 2),
+        keyedRunner("embedded").withPropertyValues(join(OPERATOR, TOOL_APPROVALS)).withPropertyValues(TCP_IP, IFACE, TRUSTED).withPropertyValues(listedThreeWays(port)).withPropertyValues(
                 "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
                 .run(result -> {
                     assertThat(result).hasNotFailed();
@@ -373,10 +370,7 @@ class ClusterLockTimeoutConfigurationTest {
     }
     @Test void an_explicit_minimum_reaches_the_approval_map() {
         int port = ClusterConfigurationTest.freePort();
-        keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED,
-                "dataprism.hazelcast.join.members[0]=127.0.0.1:" + port,
-                "dataprism.hazelcast.join.members[1]=127.0.0.1:" + (port + 1),
-                "dataprism.hazelcast.join.members[2]=127.0.0.1:" + (port + 2),
+        keyedRunner("embedded").withPropertyValues(TCP_IP, IFACE, TRUSTED).withPropertyValues(listedThreeWays(port)).withPropertyValues(
                 "dataprism.hazelcast.approval-minimum-members=3",
                 "dataprism.hazelcast.member.port=" + port, "dataprism.hazelcast.member.interface=127.0.0.1")
                 .run(result -> {

@@ -66,3 +66,29 @@ Line numbers are at 8427d32d.
 ## Out of scope
 - A unit test class for `DataPrismPropertiesValidator` in place of about 585 context starts. It is the largest effort here for about 10 s of CI; 345, 354 and 357 change that validator first.
 - Parallel JVMs for this module.
+
+## Outcome
+
+Landed 2026-12-29, verified at `07560362`. No fix round; acceptance is approved. The whole verify ran 7,128 tests with 0 failed and 42 skipped at the verified SHA. 370 and 371 share no file and merge without a conflict; they were not run together before their merge, which CI does on the record pull request. There are no changelog or migration lines: tests only.
+
+The eight auto-configuration tests no longer wait for a member that is not running, `McpSdkLogPinTest` restores the logging system, and the module graph is imported once per JVM.
+
+Times, surefire class seconds, one host shared and loaded: the five auto-configuration classes 44.9 before, 25.6 and 39.2 after in two runs; architecture 38.8 before, 20.2 after. Each of the eight tests took about 1.2 s before and 0.00 to 0.17 s after; the auto-detection refusal went from 5.2 to 0.11 s. Test counts are unchanged (245 and 141).
+
+Mutations, each in a scratch copy:
+
+| Mutation | What failed |
+|---|---|
+| a DEBUG line that logs the cluster key, `ClusterKeyConfigurationTest` alone (AC5) | 31 of 131 tests |
+| `data-prism-server` left out of the shared import (AC6) | `ArchitectureCoverageTest.everyModuleWithMainCode` |
+| the quorum wiring in `ClusterBackedState` altered | `tcp_ip_defaults_to_a_majority`, `an_explicit_minimum_reaches`, `hostnames_need_no_quorum` |
+| the auto-detection check removed | `an_application_cluster_with_auto_detection_is_refused` |
+
+`mcpDoesNotReachSources` allows an empty set, so it passes when `data-prism-mcp` drops out of the import; `ArchitectureCoverageTest` is what fails then (run in the review).
+
+Limits:
+
+- The majority and explicit-minimum tests list three spellings of the one running member, which the code counts as three (f-dwd5).
+- The `TrustedNetwork` tests outside the eight that use `10.0.*.*` still start no member on a host without such an address.
+- With no logback configuration the JVM's default root level is DEBUG, so restoring levels leaves other tests at DEBUG.
+- The two-context test waits up to 30 s for membership; the earlier CI failure was not reproduced.

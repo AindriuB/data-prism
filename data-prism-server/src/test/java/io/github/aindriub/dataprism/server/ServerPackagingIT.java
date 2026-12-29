@@ -9,18 +9,16 @@ import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.regex.Pattern;
@@ -223,6 +221,7 @@ class ServerPackagingIT {
     void executableLoadsAReviewedAdapterExtensionFromLoaderPath() throws Exception {
         Path artifact = Path.of("target", "data-prism-server-" + VERSION + ".jar").toAbsolutePath();
         Path extension = Files.createTempFile("data-prism-reviewed-extension-", ".jar");
+        Path log = Files.createTempFile("data-prism-reviewed-extension-", ".log");
         Process process = null;
         try {
             writeExtension(extension, ReviewedExtension.class);
@@ -236,75 +235,55 @@ class ServerPackagingIT {
             builder.environment().put("DATAPRISM_TASK17_TEST_KEY",
                     "packaged-server-test-key-material-longer-than-thirty-two-bytes");
             builder.redirectErrorStream(true);
+            builder.redirectOutput(log.toFile());
             process = builder.start();
 
-            String output = awaitOutputMatching(process,
+            String output = awaitOutput(process, log,
                     captured -> captured.contains(ReviewedExtension.ADAPTER_LOADED_MARKER)
                             && TOMCAT_STARTED.matcher(captured).find(),
-                    Duration.ofSeconds(20));
+                    Duration.ofSeconds(60));
 
             assertThat(output)
                     .as("packaged server never printed %s, so the reviewed extension's DataSourceAdapter bean "
-                            + "was never constructed: %s", ReviewedExtension.ADAPTER_LOADED_MARKER, output)
+                            + "was never constructed: %s", ReviewedExtension.ADAPTER_LOADED_MARKER, tail(output))
                     .contains(ReviewedExtension.ADAPTER_LOADED_MARKER);
             assertThat(TOMCAT_STARTED.matcher(output).find())
                     .as("packaged server never logged a bound Tomcat port, so it never finished starting: %s",
-                            output)
+                            tail(output))
                     .isTrue();
         } finally {
             if (process != null && process.isAlive()) {
                 process.destroyForcibly();
             }
             Files.deleteIfExists(extension);
+            Files.deleteIfExists(log);
         }
     }
 
     private static final Pattern TOMCAT_STARTED = Pattern.compile("Tomcat started on port \\d+");
 
-    /**
-     * Starts a daemon thread that drains {@code process}'s (merged) output into a shared
-     * buffer, then polls that buffer against {@code condition} until it is satisfied,
-     * {@code process} exits, or {@code timeout} elapses — whichever comes first. Unlike
-     * {@code process.waitFor(...)}, this does not require the process to exit on its own:
-     * a successfully started servlet web application keeps running. Returns whatever was
-     * captured, for a diagnosable failure message either way.
-     */
-    private static String awaitOutputMatching(Process process, java.util.function.Predicate<String> condition,
-            Duration timeout) throws InterruptedException {
-        StringBuilder captured = new StringBuilder();
-        Thread pump = new Thread(() -> {
-            try (BufferedReader reader =
-                    new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    synchronized (captured) {
-                        captured.append(line).append('\n');
-                    }
-                }
-            } catch (IOException ignored) {
-                // The process's output stream closed; nothing further to read.
+    /** Returns as soon as {@code condition} holds, the child exits or {@code timeout} passes, with the output so far. */
+    private static String awaitOutput(Process process, Path log, Predicate<String> condition, Duration timeout)
+            throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true) {
+            boolean exited = process.waitFor(50, TimeUnit.MILLISECONDS);
+            String output = read(log);
+            if (exited || condition.test(output) || System.nanoTime() >= deadline) {
+                return output;
             }
-        }, "packaging-it-output-pump");
-        pump.setDaemon(true);
-        pump.start();
+        }
+    }
 
-        Instant deadline = Instant.now().plus(timeout);
-        while (Instant.now().isBefore(deadline)) {
-            synchronized (captured) {
-                if (condition.test(captured.toString())) {
-                    return captured.toString();
-                }
-            }
-            if (!process.isAlive()) {
-                break;
-            }
-            Thread.sleep(50);
-        }
-        // Give the pump a brief moment to flush any trailing output after exit.
-        pump.join(Duration.ofSeconds(2).toMillis());
-        synchronized (captured) {
-            return captured.toString();
-        }
+    /** Not {@code Files.readString}: the child may be halfway through a character, or not write UTF-8. */
+    private static String read(Path log) throws IOException {
+        return new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+    }
+
+    /** The last lines of a child's output, for a failure message. */
+    private static String tail(String output) {
+        List<String> lines = output.lines().toList();
+        return String.join("\n", lines.subList(Math.max(0, lines.size() - 200), lines.size()));
     }
 
     @Test
@@ -318,9 +297,11 @@ class ServerPackagingIT {
                     "--dataprism.sources.second.base-url=https://second.example",
                     "--dataprism.sources.second.timeout=2s");
 
-            assertThat(result.exited()).as("packaged server did not refuse startup: %s", result.output()).isTrue();
-            assertThat(result.exitCode()).isNotZero();
-            assertThat(result.output()).contains("MISSING_IDENTITY_RESOLVER");
+            assertThat(result.exited()).as("packaged server did not refuse startup: %s", tail(result.output()))
+                    .isTrue();
+            assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+            assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
+                    .contains("MISSING_IDENTITY_RESOLVER");
         } finally {
             Files.deleteIfExists(extension);
         }
@@ -338,12 +319,18 @@ class ServerPackagingIT {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.environment().put("DATAPRISM_TASK17_TEST_KEY",
                 "packaged-server-test-key-material-longer-than-thirty-two-bytes");
-        builder.redirectErrorStream(true);
-        Process process = builder.start();
-        boolean exited = process.waitFor(20, TimeUnit.SECONDS);
-        if (!exited) process.destroyForcibly();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        return new ProcessResult(exited, exited ? process.exitValue() : -1, output);
+        Path log = Files.createTempFile("data-prism-refusal-", ".log");
+        try {
+            builder.redirectErrorStream(true);
+            builder.redirectOutput(log.toFile());
+            Process process = builder.start();
+            boolean exited = process.waitFor(20, TimeUnit.SECONDS);
+            if (!exited) process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+            String output = read(log);
+            return new ProcessResult(exited, exited ? process.exitValue() : -1, output);
+        } finally {
+            Files.deleteIfExists(log);
+        }
     }
 
     private static void writeExtension(Path extension, Class<?> configuration) throws IOException {

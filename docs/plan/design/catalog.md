@@ -522,7 +522,7 @@ Only from declarations, by the rule the link builder uses (`key-resolvers.md` se
 1. Take the entity type `E`. The sources are those that serve `E` (or declare none) and that the caller may use.
 2. For each such source `S` and each chainable field `F` of `S` with key namespace `N`: `F` is a producer of `N`.
 3. A source `T` (of any entity type the caller may use; a parcel record can lead to a depot) that declares an input key `N` accepts `N`: a direct relation.
-4. For each resolver `R` with `from() = N`, a source `T` that accepts `R.to() = M` is reached as `M`: a translated relation. Never two resolvers in a row; never a guess (D-RM-5).
+4. For each resolver `R` with `from() = N`, a source `T` that accepts `R.to() = M` is reached as `M`: a translated relation, shown only when step 2 gave `N` a producer (changed 2026-12-29, 339: without one no link can start from `N`, and the translation would be a fact that no link tells). Never two resolvers in a row; never a guess (D-RM-5).
 5. When both 3 and 4 hold for the same `T`, only the direct relation is shown, as for links (OD-R7 of `key-resolvers.md`).
 
 The output is grouped by namespace, not listed as source-to-source pairs. With `n` sources a pair list can grow as `n` squared (a hundred sources that all accept one namespace make ten thousand pairs); a namespace-centric view grows as `n`. The agent joins producer and acceptor through the namespace, which is how the link builder joins them.
@@ -654,7 +654,7 @@ Threat note: an agent steered by injected text that calls `describe_entity_model
 Rules:
 
 1. `keyNamespaces` is ascending by `keyNamespace`; `producedBy` ascending by `source` then `field`; label arrays ascending. Nothing is ordered by registration, so order discloses nothing.
-2. `producedBy` and `reachesAs` are omitted when links are disabled, and a namespace with no producer, no acceptor and no translation is not listed.
+2. `producedBy` and `reachesAs` are omitted when links are disabled, and `reachesAs` is also omitted for a namespace with no `producedBy`. A namespace with no producer and no acceptor is not listed.
 3. `comparableValues` lists a value namespace only when at least two permitted sources serving the entity type have a `SYNTHETIC` or `TOKEN` field in it, and only the fields themselves. It is optional (OD-C15).
 4. Response size is bounded by the number of permitted sources and chainable fields, not by their product. Paging of `producedBy` and `acceptedBy` for very large estates is task 198's to specify if it is needed at the 500-source target.
 

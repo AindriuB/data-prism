@@ -61,3 +61,38 @@ Line numbers are at 8427d32d.
 - Closing clients gracefully in `OperatorHarness`: 362 removes the stall in the product, and hiding it here would hide a regression.
 - Sharing one cluster between the tests of `MultiMemberOperatorTest`.
 - A shared test artifact for the `keytool` helper.
+
+## Outcome
+
+Landed 2026-12-29, verified at `b78ad18a`. One fix round, for one comment line; acceptance is approved. The whole verify ran 7,123 tests with 0 failed and 42 skipped at `0d69cd5f`. After it only a comment was rewrapped, and a narrow run passed at the head. 370 and 371 share no file and merge without a conflict; they were not run together before their merge, which CI does on the record pull request. There are no changelog or migration lines: tests and the test pom only.
+
+Test certificates are made once per JVM, the three link-scan classes share one fork, one packaged cluster refusal is left, both start limits are 60 s with the child's output in a file, the duplicate starter refusals are gone, and `SecurityConfigTest` and `ClusterConfigurationRefusalIT` are deleted.
+
+Times (AC8), Maven reactor module times, one run each before (`a433e6fe`) and after, on a shared host at a load of about 8, in scratch copies with tests skipped in every other module:
+
+| Module | Before | After |
+|---|---|---|
+| server | 2:41 | 2:12 |
+| integration tests | 2:25 | 1:05 |
+| record starter example | 17.3 s | 11.9 s |
+| HTTP interface starter example | 13.7 s | 11.7 s |
+| whole run | 6:04 | 4:19 |
+
+Test counts, before then after: server unit 156 and 156; server integration 16 and 14 (three cluster cases gone, one added); integration default 204 and 203 (`SecurityConfigTest`); link scans 48 and 48; each starter 2 and 1.
+
+Coverage: the packaged cluster case left is `ConfigurationRefusalMessageIT.packagedServerRefusesAnEmbeddedClusterWithNoName`. The other two codes are held in process by `ClusterConfigurationTest.refuses_the_reserved_cluster_name` and `refuses_a_missing_join_mode`. The HMAC key refusal is left in `YamlExampleTest.startupIsRefusedWithoutTheHmacKeyReference`. A probe in a scratch copy showed one set of keytool files per JVM and one link HTTP run.
+
+Mutations, each failing with the end of the child output printed:
+
+| Mutation | Failing test |
+|---|---|
+| the cluster case given a cluster name | `packagedServerRefusesAnEmbeddedClusterWithNoName` |
+| a start line that never matches | `executableLoadsAReviewedAdapterExtensionFromLoaderPath`, after 60.10 s |
+| health expected as 201 | `packagedServerStartsWithAConfiguredJsonSourceExtensionOnTheLoaderPath` |
+
+Limits:
+
+- Other test classes still run keytool themselves (`ConfiguredJsonNestedHttpTest`, `ConfiguredSourceCatalogWiringTest`, `ConfiguredSourceDescribeTest`, `JwksTestServer`, `ServerSecurityBoundaryTest`). The acceptance check read AC1 as the two harnesses the task owns.
+- AC6 (the limit of `OperatorHarness.freePort`) was checked by reading; no test file is in Owns.
+- The refusal wait in `ConfigurationRefusalMessageIT` went from 20 s to 30 s so that the moved cluster case keeps the 30 s it had. The refusal waits of the other two packaged test classes stay 20 s (f-awev).
+- With `SecurityConfigTest` gone, no test runs `SecurityConfig.jwtDecoder` of the unpublished example (f-7pyp). The brief and the implementer's note name `McpHttpEndToEndTest` as covering the decoder, but that test backs the bean off.
