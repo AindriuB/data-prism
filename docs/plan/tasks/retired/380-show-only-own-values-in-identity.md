@@ -106,3 +106,22 @@ Both options fix f-611k and f-7p94.
   - `ConfiguredJsonFindingsTest` and `docs/tools.md`: 379.
   - `docs/tools.md`: 281, 306, 349, 358, 359.
   - 382 runs after this task: it changes the tool, `ResponseSize`, their tests, the two characterisation files and `docs/tools.md` again.
+
+## Outcome
+
+Landed 2026-12-29, verified at `caf3bb11`. One clean code review at high effort and no fix round; acceptance approved. The whole verify at the head ran 7,024 tests with 0 failed and 42 skipped. It was not run together with 383; CI does that on the record pull request.
+
+`ContextResponse.comparedValues()` now decides `identity` from field names held per source key, and both `CompareEntitySourcesTool` and `ResponseSize` call it. `ContextResponse.fieldsByNamespace` is held per source key and `fieldsFor` takes the source key too, a change to a public type made on purpose before the freeze. A caller that passes `Map.of()` compiles and gets an empty `identity`. An instruction finding adds nothing to `identity` (OD-380-1 (a)).
+
+AC10 mutations, run once each in a scratch copy, and the tests each failed:
+
+- A name read from the first source that holds it: `CompareEntitySourcesIdentityTest.aNameIsReadFromTheSourceWhereItIsTheRecordsOwn`, `.aTextIsShownRatherThanAnObjectHoldingAnotherPerson`, `.theByteLimitCountsTheNodeThatIsSent`, and `ConfiguredJsonFindingsTest.aNameThatOneJsonSourceHoldsAsAnObjectIsShownAsTheTextOfTheOther`.
+- The kind of the finding not checked: `.aFlaggedNestedNameBringsNothingIn`, `.aFlaggedRootNameOfAnotherSubjectIsNotShown`, `.anInstructionFindingAddsNothingWhateverItsNamespace`.
+- `finding.field()` looked up again: `.anAdoptersFindingWithNoNamespaceOrAForeignFieldAddsNothing`.
+- `ResponseSize` counting the first source's node: `.theByteLimitCountsTheNodeThatIsSent`.
+
+For 281, CHANGELOG (Fixed): `compare_entity_sources` `identity` shows only the values of the record itself that a comparison finding is about, each from a source where the field belongs to that record's own subject. It no longer shows the pseudonym of another person, a nested value, or a field that is only flagged as a suspected instruction (`note` in the shipped example).
+
+For 281, migration: `ContextResponse.fieldsByNamespace` is now held per source key (`Map<String, Map<PrivacyNamespace, List<String>>>`), `fieldsFor` takes `(sourceKey, namespace)`, and `comparedValues()` is new. A caller passing `Map.of()` compiles unchanged but gets an empty `identity`. A finding from an adopter's own `EntityCorrelationService` adds to `identity` only when its kind is not `SUSPECTED_INSTRUCTION_CONTENT` and its namespace is neither null nor `NONE`; its `field()` is no longer looked up. The flagged text is still returned by `get_entity_context` to a caller who may use it.
+
+Follow-up: f-gfzg (P3), no test holds that a null node is passed over.

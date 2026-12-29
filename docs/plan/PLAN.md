@@ -38,9 +38,7 @@ Owner decisions:
 Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11-11-wave-13b.md` (block 1).
 
 
-### Open work and execution state (updated 2026-12-28)
-
-0.7.0 is released (2026-10-20); see `HISTORY.md`, "0.7.0 released". Every 0.7.0 task has landed on `main`. 0.8.0 is released (tag `v0.8.0` at `78f326f1`, 2026-11-15; Maven Central, the ghcr image and the MCP registry, with both advisories published 2026-11-16); see `HISTORY.md`, "321 and 263: 0.8.0 released". The 0.8 plan below is kept for its follow-ups. 0.7.1 is released (2026-10-22, tag `v0.7.1` at `256d5e16`; Central, ghcr image and MCP registry); see "0.7.0 and 0.7.1: released" below and `HISTORY.md`.
+### Open work and execution state (updated 2026-12-29)
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
@@ -57,13 +55,9 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| F and 1, landed 2026-12-26 | 336, 338, 350, 364, 373 to 378 |
-| 2 | 351, 352, 353, 355, 372, 400, 401 (landed 2026-12-28) |
-| 3 | 354, alone (landed 2026-12-28) |
-| 3a | 379, alone (landed 2026-12-28) |
-| 3a, then | 402, after 381 and before 380 |
-| 3b | 380, alone |
-| 3c | 381 (in review), 382, 383, 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
+| 3a, then | 402, after 381 |
+| 3b | 380, alone (landed 2026-12-29) |
+| 3c | 381 (in review), 382 (free to start), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
@@ -109,6 +103,12 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 - f-c16s (NOTE): a log roll between two checks in `ServerLogCounter.poll` can leave the count `unknown` for good.
 - f-70c0 (NOTE): `LoadDriverRunTest` uses a 1.5 s sleep.
 
+##### 380 and 383 follow-ups (2026-12-29)
+
+- 380 f-gfzg (P3): no test holds that a null node is passed over when `identity` takes a value.
+- 383 f-xf17 (P3): three mutants survive the byte-cap tests; the code is right.
+- 337-1 (P3, before 392; review of PR 337): `heap-after-gc.sh` judges the short hour after the run (rig note on 385).
+
 ##### Outside reviews of PR 335 and PR 336 (2026-12-28)
 
 The three of 336 are proposed to the owner as one small task, 403, and are not approved yet.
@@ -120,7 +120,6 @@ The three of 336 are proposed to the owner as one small task, 403, and are not a
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
-- 401, landed 2026-12-28: Spring Boot 4.1.4. The scheduled supply-chain run of 2026-12-28 (52230771380) failed on GHSA-qrf8-rpgm-gx6r; `main` has the fix, and the next scheduled run shows it.
 - 401 f-czbq (NOTE): `docs/extending.md:896` compiles a 0.8.0 adapter against a newer `spring-web` than the 0.8.0 server runs, and does not say so; the next release removes the gap.
 - `data-prism-mcp` logged the Surefire fork kill at the end of its run twice in whole verifies on 2026-12-28 (branches of 354 and 372); all tests passed, cause not looked for.
 
@@ -146,13 +145,10 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 379 landed 2026-12-28, so 380 and 383 are off hold on it and 402 waits for 381 only.
+- 380 and 383 landed 2026-12-29, so 382 is free to start.
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
 - 379 (for 340): `LinkBuilder` seals a Java-first `BigDecimal` key of 1200 as `1.2E+3`.
-- 380: show in `identity` only the record's own compared values, since it can show another person's pseudonym (f-e58j, f-611k, f-7p94). Must land before 0.9.0; OD-380-1 decided (a) by the coordinator.
-- 351, 379 and 380 overlap in files pairwise, so they run one after another: waves 2, 3, 3a (379) and 3b (380), approved by the owner on 2026-12-27 once pull request 326 is merged. 379 also edits `ArchitectureTest`, as 371 does; 380 overlaps 340, 341, 343, 348 and 356.
-- 378 landed 2026-12-26 and fixes the P2 f-fhzh of 373.
 - 339, 342 and 344 have their gate (376).
 
 Follow-ups:
@@ -178,9 +174,9 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain
 
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
-- New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b)), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- In review: 381.
-- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381, before 380; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
+- New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
+- In review: 381, at its round limit; it waits for the owner's decision on one more round.
+- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
 - A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
@@ -218,8 +214,6 @@ Open after the 0.8.0 release (the met obligations of the cut are in `archive/PLA
 - Not recorded, with no evidence found in the repository (2026-12-15): the step 7 reruns of `tasks/retired/321-cut-0-8-0.md` against the published 0.8.0 images, which are a clean-checkout `docker compose up` (262), the `docs/quickstart.md` walkthrough capture and `SMOKE_IMAGES=published docker/smoke/reidentification-smoke.sh`; and the step 6 checks per `docs/verifying-releases.md`. Run them or record why not.
 - Soak-0.8 successors: 385 closed eight; "not run" is split over 392 and 397.
 
-Owner decisions that change behaviour and belong in `docs/migration-0.8.md`: the cutover is non-rolling and refuses `UNSEALED_CLUSTER_STATE` when no other verified 0.8 member is present (cached state is fetched again, pending approvals must be requested again); every serving 0.8 member fences 0.7 members by keeping key `all` = TRUE in `dataprism.oversight` (residuals: anyone on the network can delete the fence until it is re-asserted, and plain-Java embedders using `ToolAdmission.none()` are not fenced); `dataprism.limits.scope-read-budget` stays 100 but now counts source reads; the new defaults are `request-timeout` `PT10S` and `scope-total-read-budget` 50,000; `SKIPPED_OVER_LIMIT` is removed before the 0.9 freeze (Breaking in `CHANGELOG.md` when built); a missing shared link limiter refuses with `MISSING_SHARED_LINK_LIMITER`, which in 1.0 refuses links and page links on every `tcp-ip` or `kubernetes` member (264 deferred). Per-instance weakening of the link limiter is excluded. Added 2026-10-23 (owner decision (b)): a `tcp-ip` or `kubernetes` member needs `dataprism.hazelcast.trusted-network: true` and a private `member.interface` (284), and a plain-Java joining member needs the same declaration (287).
-
 ##### Follow-ups carried from landed waves
 
 Lows and Nits found in review that no task has absorbed. For waves 5 to 11 and the older review rounds of PR #154 and PR #163, only items that name a task still open (213, 214, 255, 260, 261, 263, 273 to 283, 304) are kept here; the rest are in the archive at the lines named in each group (`archive/PLAN-2026-11-10.md`). Bullets that name another wave's task keep that task's number.
@@ -250,7 +244,6 @@ Follow-ups from wave 6, each belonging to the task named (Lows unless said other
 
 Follow-ups from wave 7, each belonging to the task named (Lows unless said otherwise):
 
-- Audit-sink interrupt bug: done (297); the open question on 208's recognisers is under "Untasked security follow-ups" (archive:308).
 - 213: an operator page on `CLUSTER_LOCK_TIMEOUT` during scale-out. A member that starts or rejoins can refuse tool calls for about one tick interval after a peer's write, and a start-up card write waits up to Hazelcast's 5 s backup timeout.
 - Keep client-echoed `method`, `id` and `protocolVersion` out of the MCP SDK's WARN lines (stdio and HTTP), and the `roots/list_changed` WARN and ERROR lines that log client-returned roots. Residual of 304, found in PR #232's review.
 - 261 and 213: the "Design-doc facts" lines of `tasks/retired/228-signed-leased-pause-document.md` marked "For 213" and "261" are still owed to those tasks, including `ClusterSecurityStatus` gaining two components and `Reason.PAUSE_NOT_FRESH`.
@@ -810,8 +803,6 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 
 - A raw `FactoryBean` (no generic type) with `allowEagerInit=false` escapes both the `RequestLimits` preflight and the `PrivacyPolicyResolver` guard (`Preflights.java:50-56`). Fix both together.
 - Existing Hazelcast defects confirmed by the review of task 192. The first two are decided (D-070-14 to D-070-17) and landed as task 202; the last two remain unscheduled:
-  - approval consumption relies on `IMap.lock`, which is unsafe under split brain (`HazelcastApprovalStore.java:151-165`, `:193`), fixed in task 202;
-  - locks have no timeout (`HazelcastScopeBudget.java:44`, `HazelcastCallerRateLimiter.java:32`, `HazelcastApprovalStore.java:59`, `:90`, `:151`, `:193`), fixed in task 202;
   - Jet and phone-home are not forced off for a supplied `Config` or instance (`PrivacyCluster.java:83-102`, `:131-152` against `ClusterMembership.java:91`);
   - Hazelcast is pinned to 5.7.0 while the docs list 5.7.2 (`pom.xml:74`).
 - 0.8 follow-ups from task 202: writes in `HazelcastOversightState`, `CachingSyntheticValueSource`, `ScopeIdentityIndex` and the `putIfAbsent` in `HazelcastApprovalStore.create` still block unbounded on a lock someone else holds; budget and rate maps still use the default merge policy; once values are sealed the consumed-wins rule must move to a tombstone, because a merge policy cannot read sealed payloads; a crash between `replace` and `setTtl` leaves an entry without expiry until eviction (the stored `expiresAt` refuses it on every use, so not fail-open).
@@ -830,6 +821,8 @@ Finished text cut on 2026-12-26 is in `archive/PLAN-2026-12-26-code-review-brief
 
 The module-merge options and the soak-0.8 filing item, cut on 2026-12-28, are in `archive/PLAN-2026-12-28-0.9-briefs-381-399.md`.
 
+Done follow-ups and the landed wave rows F to 3a, cut on 2026-12-29, are in `archive/PLAN-2026-12-29-done-follow-ups.md`.
+
 Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-for-byte copy of this file at `3dbc3324`. Landed work is in `HISTORY.md` (scan `HISTORY-INDEX.md`). Decisions and accepted residuals that lived only in the cut text are in `DECISIONS.md`. Cut sections, by line in the archive: the 0.7.0 state and design outcomes (618-684); the EU AI Act plan and releases 0.4.0 and 0.4.1 (732-971); release 0.5.0 and its open owner questions and lettered follow-ups (997-1176); the 0.6.0 plan and its owner decisions (1199-1536); tasks 09 to 58 and the 0.2.0 release (1537-2135); the v0.3.0 plan, discoverability, site polish and task 91 (2136-2974).
 
 ### Small open items, unscheduled
@@ -837,7 +830,6 @@ Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-f
 **Risk, unscheduled (2026-10-07):** Spring Boot 4.1 supports Jackson 2 but has
 deprecated it for removal since 4.0.0.
 
-- Byte cap (OD-291-2 (b), `DECISIONS.md:158`): briefed as 383. On landing, add the byte cap to the docs' memory clause; the clause stays, since neither cap is a memory limit.
 - Jackson 3 port (scrubbing module, mcp-json-jackson3, flip the enforcer ban) before a Boot release removes Jackson 2 support. D-139-A keeps 0.5.0 on Jackson 2.
 
 The "Found" lists from v0.3.0 wave 1 and tasks 81, 84, 82, 77 and 69 (2026-09-22 and 2026-09-23) moved verbatim to `archive/PLAN-2026-11-12-wave-14a.md` (block 1). Read them before touching the files they name.
@@ -861,7 +853,6 @@ Found by task 10, not fixed there because neither is that task's work:
   not by repository auto-merge, which was and is off (`allow_auto_merge` is
   `false`). PR #9 was merged while its own Actions run was failing (run
   34385475478). This has two halves, and only one is closed:
-  - Resolved 2026-09-09: `main` is protected and requires the `build` check (`docs/workflow.md`, Phase 4).
   - **Still open.** Branch protection does not stop an agent with owner
     credentials from merging green-but-unreviewed work, including its own
     pull request — agents can do anything the repository owner can, and

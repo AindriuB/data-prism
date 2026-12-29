@@ -53,3 +53,31 @@ The cap is fixed at 67,108,864 units for one source value. A unit is one byte of
 ## Out of scope
 - `dataprism.limits.max-source-response-size` (345), which bounds what is returned and not what is read.
 - The changelog line, and the `SOURCE_TREE_TOO_LARGE` row of `docs/tools.md`, which says that the cap counts nodes and not bytes: put both in the Outcome for 281. 382 owns that page in this wave.
+
+## Outcome
+
+Landed 2026-12-29, verified at `323671be`. One fix round, for missing tests and one wrong comment, then a clean review; all reviews ran at high effort and acceptance is approved. The whole verify ran 7,034 tests with 0 failed and 42 skipped at `0906f224`. After it only tests and one comment changed, and the narrow run passed at the head. It was not run together with 380; CI does that on the record pull request.
+
+One source value is capped at 67,108,864 units: one byte of a binary value or one `char` of text, map keys included. Past it the source is refused with `SOURCE_TREE_TOO_LARGE` at `$`. Counted: `String`, `char[]`, `byte[]`, `ByteBuffer`, enum names, other JDK leaves written as text, map keys (a `byte[]` key by its bytes), `StringNode`, `BinaryNode` and `ObjectNode` keys.
+
+Limits:
+
+- Numbers are not counted, so a huge `BigInteger` or `BigDecimal` is one node. Booleans and record component names are not counted either.
+- The text of a JDK leaf that is not binary, and of a map key that is not a `byte[]`, is counted after it is made.
+- No test sends an oversized value through the orchestrator (AC1, the other sources still answer). The refusal takes the same code and path as the node cap, whose `SourceTreeNodeCapRefusalTest` passes.
+
+Mutations in a scratch copy, and the tests each failed:
+
+- `>=` for `>`: the boundary test for all 12 kinds, `lenientStops` and `lenientCollectionStops`.
+- The check after the copy: `refusedBeforeTheCopy`.
+- Map keys not counted: the boundary test for `MAP_STRING_KEY`, `MAP_ENUM_KEY`, `MAP_BYTE_ARRAY_KEY` and `OBJECT_NODE_KEY`, `lenientKeepsEarlierEntries` and `refusedBeforeTheCopy`.
+
+Fix round, at the head, `SourceTreeByteCapTest` 19 of 19 green unmutated: removing the lenient-collection size check of a `byte[]` map key failed `refusedBeforeTheCopy`; removing that of a `String` key, an enum or a text leaf each failed `lenientCollectionChecksEachSize`, one failure each. The sum is a `long` checked at every addition, covered by `sumCannotOverflow`. No list under `freeze/` is in the diff.
+
+The `SOURCE_TREE_TOO_LARGE` row of `docs/plan/design/contract-register.md` and the adapter paragraph of `docs/extending.md` were brought up to date in the record commit.
+
+For 281, CHANGELOG: "A source value of more than 67,108,864 bytes of binary and characters of text, map keys included, is now refused with `SOURCE_TREE_TOO_LARGE`, including one whose large part would have been redacted or removed and one under a response limit raised above 64 MB."
+
+For 281, `docs/tools.md` wording for the `SOURCE_TREE_TOO_LARGE` row: "The source value has more than 1,000,000 nodes, or more than 67,108,864 units (bytes of binary values and characters of text, map keys included). That source alone is refused. Neither cap is a memory limit."
+
+Follow-up: f-xf17 (P3), three mutants survive; the code is right.
