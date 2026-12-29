@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337 and 356 landed 2026-12-29 (wave 4); waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 3a, then | 402, after 381 |
 | 3b | 380, alone (landed 2026-12-29) |
 | 3c | 381 (in review), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
-| 4 | 337 and 356 (landed 2026-12-29), 367 and 369 (in work), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
+| 4 | 337, 356, 367 and 369 (landed 2026-12-29), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
 | 7 | 342, 343 |
@@ -104,6 +104,14 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 - f-c16s (NOTE): a log roll between two checks in `ServerLogCounter.poll` can leave the count `unknown` for good.
 - f-70c0 (NOTE): `LoadDriverRunTest` uses a 1.5 s sleep.
 
+##### 367 and 369 follow-ups (2026-12-29)
+
+- 367 f-frp0 (P3): a passing run of `SourceFanOutAbortChargeTest` prints an uncaught stack trace from its caller thread.
+- 369 f-g2jm (P3): three real-time bounds in changed tests are tighter than needed; widen `SourceFanOutDeadlineTest:254`, do not drop it (f-nf0e).
+- 369 f-5bzy (P3): `CANCEL_GRACE` can be private again.
+- 369 f-gs9z (P3): a comment in `MutualTlsRestClientsHttpsTest` says the trust stores are made in memory; they are written to files.
+- 369 f-kyp4 (P3): a helper in `SourceFanOutStarvationTest` has no caller left.
+
 ##### 380 and 383 follow-ups (2026-12-29)
 
 - 380 f-gfzg (P3): no test holds that a null node is passed over when `identity` takes a value.
@@ -131,7 +139,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 - Privacy and audit: 367, 368.
 - Flakes: 364, landed 2026-12-26. 322 is split; only its guard rows remain.
 - Speed: 369 to 372 (372 landed 2026-12-28).
-- 369 merges before 341 starts: both edit `SourceFanOut.java`.
+- 369 landed 2026-12-29, so 341 is off hold on it (both edit `SourceFanOut.java`).
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
 - 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).
 - 363: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` should stop the newest member first.

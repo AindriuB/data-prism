@@ -236,7 +236,8 @@ class SourceFanOutDeadlineTest {
     @DisplayName("a call that ignores its interrupt does not hold fetchAll past the cancellation interval")
     void anAdapterThatIgnoresInterruptDoesNotHangTheRequest() throws Exception {
         var clock = new MutableClock();
-        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults());
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults(),
+                new SourceCallSlots(), Duration.ofMillis(10));
         var deaf = new BlockingForever("deaf");
         List<DataSourceAdapter<?>> adapters = List.of(deaf);
         var limits = limits(1, Duration.ofSeconds(3), Duration.ofSeconds(10));
@@ -260,6 +261,61 @@ class SourceFanOutDeadlineTest {
             deaf.stop.countDown();
         }
         await(deaf.finished);
+    }
+
+    @Test
+    @DisplayName("a request does not return within its grace while an interrupted call is still unwinding")
+    void theRequestWaitsForAnUnwindingCall() throws Exception {
+        var clock = new MutableClock();
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults(),
+                new SourceCallSlots(), Duration.ofSeconds(WAIT_SECONDS));
+        var entered = new CountDownLatch(1);
+        var returned = new CountDownLatch(1);
+        var unwound = new CountDownLatch(1);
+        var returnedFirst = new AtomicBoolean();
+        DataSourceAdapter<String> slowToUnwind = new DataSourceAdapter<>() {
+            @Override
+            public String sourceName() {
+                return "unwinding";
+            }
+
+            @Override
+            public Class<String> responseType() {
+                return String.class;
+            }
+
+            @Override
+            public String fetch(DataRequest request) {
+                entered.countDown();
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException cancelled) {
+                    try {
+                        // Longer than the production grace, so an ignored injected grace fails here too.
+                        returnedFirst.set(returned.await(700, TimeUnit.MILLISECONDS));
+                    } catch (InterruptedException again) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                unwound.countDown();
+                return "late";
+            }
+        };
+        List<DataSourceAdapter<?>> adapters = List.of(slowToUnwind);
+        var limits = limits(1, Duration.ofSeconds(3), Duration.ofSeconds(10));
+
+        var running = TestAsync.supply(() -> {
+            var execution = fanOut.execute(fanOut.plan(adapters, askAll(adapters), limits), limits);
+            returned.countDown();
+            return execution;
+        });
+        await(entered);
+        clock.advance(Duration.ofSeconds(10));
+        await(running);
+        await(unwound);
+
+        assertThat(returnedFirst).as("the request returned while the call was still unwinding").isFalse();
+        assertThat(fanOut.leftovers("unwinding")).isZero();
     }
 
     /** Waits on a latch with no regard for interrupts, until the test stops it. */
