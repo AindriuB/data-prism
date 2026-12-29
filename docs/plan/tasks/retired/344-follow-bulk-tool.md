@@ -139,3 +139,52 @@ Amended 2026-12-29 after the first review (f-6ked, f-sydp; orchestrator). The ru
 - Any bulk behaviour: 343 decides it, and a gap found here goes back there. That includes several equal exceptions for the `REFUSED` items of one link (f-7edp, before 389).
 - The `group` input (348), `docs/tools.md` (349), the configuration keys (345).
 - For the Outcome: the changelog and migration lines for 281, with OD-344-1 among them (a custom `ToolAdmission` overrides the five-argument form), and the limits for 349.
+
+## Outcome
+
+Landed 2026-12-29, verified at `9add5275ee2bb73eaf1e3dcca4cc4312c775d7e6`. The whole `./mvnw -B verify` passed at that commit, in parts: 7829 tests, 0 failures, 0 errors, 42 skipped, and all 73 Hazelcast classes ran. The full review at high effort that closed the task was clean after one fix round, and acceptance was approved.
+
+`follow_bulk` is served when links are on, under `FOLLOW_BULK`, one permit per link, and `ToolAdmission` refuses several permits where an override of the short `admit` would be skipped. The changes are in `FollowBulkTool` (new), `ToolCalls`, `DataPrismMcpServer`, `GetEntityContextsTool`, the `follow_bulk` and `get_entity_contexts` schemas, seven test classes and `tools-list.json` in `data-prism-mcp`, and in `ToolAdmission` and its test in `data-prism-security`.
+
+### Rule of OD-344-1 as landed
+Two or more permits are refused when any class between the object and `ToolAdmission` overrides the four-argument `admit` without the five-argument one in the same class. The WARN names that class. The first build refused only where the four-argument form was overridden below the last override of the five-argument one (f-6ked, f-sydp). The pinned test `theLongFormOverriddenBelowTheShortOneMayHandOnToTheBaseClass` now expects the refusal and is renamed `aLongFormHandingOnBelowAShortOnlyParentRefusesSeveralPermits`; no other existing assertion changed.
+
+### Invariants
+- An unreadable link is never opened as anything but what was sent, an empty one as `!`.
+- A broken entry is repaired only to check the rest of the input, and anything else broken refuses the call.
+- The served link length on input and output is the configured one.
+- A call of 2 or more permits never passes a class that would skip its own short override, and is refused before pause, limiter and approvals.
+
+### Mutations (scratch copy, one at a time; each killed)
+
+| Group | What was mutated |
+|---|---|
+| `ToolAdmission` guard | the permit threshold, the guard removed or moved after the pause check, the class walk (where it stops, which classes and methods it looks at), an uninspectable class, a `LinkageError`, the WARN |
+| Rule of round 1 | stop at the first long override, leaf class only, same-class condition ignored, a long override anywhere excuses, bridge methods counted |
+| `FollowBulkTool` | capability, permits, binding of statuses, the repair of broken links and its revalidation, what is passed to the orchestrator, refusal texts and failures, the configured length, blank entity types |
+| Binding, server, schemas, text | count, links, absent marker, sorting, context, source grant; registration, default length, listing; required members of the schemas; the resend words and `(OD-` |
+
+The first run had two survivors, a long form calling `super` below a short-only parent and a zero link length; tests were added and both are killed. Not tested, argued: redaction of `Bulk.toString` (a private record that nothing formats), and removing the second break in the class walk is equivalent.
+
+`ToolAdmissionTest` was seen red before the code. The tool tests were written before the tool but not run against a missing class, so the mutations are what shows that they can fail.
+
+### Frozen lists
+Nothing was added. `codes.txt` and `spi-signatures.txt` are unchanged (141 architecture tests green). No new `PrivacyRefusedException`. In the golden file `tools-list.json`, `follow_bulk` is added and the `items` and `batchSize` descriptions changed (AC15).
+
+### Limits for 349
+1. A `follow_bulk` call takes only links from `_links`; a page `next` link is counted invalid.
+2. The description cannot name the ceiling, only that there is one.
+3. `DEFERRED` and `SCOPE_READ_BUDGET` links have no exception entry, so the client cannot tell which of its links they were.
+4. OD-344-1: a class that overrides both forms and never calls `super` decides for itself, also for a subclass.
+5. A class that overrides both forms itself is asked through the five-argument one, so a refusal it puts only in its four-argument form, with the five-argument one calling `super`, is not asked for 2 or more (AC13 asks such a class for both sizes).
+6. Until 345, approval of `follow_bulk` cannot be configured (startup refuses).
+
+### Lines for 281
+- Changelog, Added: the `follow_bulk` tool (links on, capability `FOLLOW_BULK`, one permit per link).
+- Changelog, Changed: descriptions of `get_entity_contexts` say that each item takes one permit.
+- Changelog, Changed (migration): in a custom `ToolAdmission`, every class that overrides `admit(caller, tool, scopeId, bindingFingerprint)` must also override `admit(caller, tool, scopeId, bindingFingerprint, permits)` in the same class; otherwise any call of 2 or more permits is refused `OVERSIGHT_UNAVAILABLE`, with one WARN that names the class.
+- Upgrade: grant `FOLLOW_BULK` to a role that must use `follow_bulk`.
+
+### Follow-ups
+- f-yndm (P3): in two overloads the paragraph on the link length stands after `@param options`, so Javadoc shows it there.
+- f-pg5m (note): two tests of AC8 do not assert that the tool adds no audit event.

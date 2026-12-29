@@ -677,9 +677,9 @@ Each was decided by the orchestrator; the owner may still change it.
 
 - **OD-402-2 (orchestrator, 2026-12-29).** In a real description, another source's name is excused only where it lies whole inside the source's own name; the adapter class and the host excuse nothing. A find that overlaps the own name in part can be an accident, and a host that equals a source name would tell a caller that the source exists. The owner may still change this. Rejected: counting an own name only where it is written as words of its own, which still lets the host through; documenting both cases, since a later release could not start refusing them.
 
-## Decisions of 2026-12-29 (342)
+## Decisions of 2026-12-29 (342 and 344)
 
-- **342, permits and `ToolAdmission` (orchestrator, 2026-12-29; may still be changed).** `ToolGate` asks the four-argument `ToolAdmission.admit` for one permit, and the form with a number of permits only for two or more. A subclass that overrides only the four-argument form therefore keeps being asked for every other tool, and is not asked for a batch of two or more items; the base checks still run. Rejected: asking the longer form for every call, which silently stops asking such a subclass at all.
+- **342 and OD-344-1, permits and `ToolAdmission` (orchestrator, 2026-12-29; may still be changed): (a), as amended after the first review of 344.** `ToolGate` asks the four-argument `ToolAdmission.admit` for one permit, and the form with a number of permits only for two or more. A call for two or more permits is refused `OVERSIGHT_UNAVAILABLE` when any class between the object and `ToolAdmission` overrides only the four-argument `admit`, before the pause check, the limiter and the approvals. Limit: a class that overrides the five-argument form and never calls `super` decides for itself; one that overrides both, with its refusal only in the short form, is not asked for two or more. Rejected: asking the longer form for every call, which silently stops asking such a subclass at all; refusing the subclass when `ToolOptions` is built; asking the short form once for each permit; saying it in the Javadoc only, which still fails open.
 
 ## Decisions of 2026-12-29 (404)
 

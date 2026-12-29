@@ -42,10 +42,10 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 landed 2026-12-29, so 344 can start. 402, 403, 404 and 405 landed 2026-12-29, so 281 can start. The next wave is 386, 281, 344 and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 344 landed 2026-12-29. 402, 403, 404 and 405 landed 2026-12-29, so 281 can start. The next wave is 386, 281, 344 (landed) and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
-- Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344, 345, 348.
+- Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344 (landed), 345, 348.
 - Truncation and size caps (D-RM-12 (a)): 338, 340, 345.
 - `describe_entity_model`: 339 (landed 2026-12-29).
 - Reference example: 347.
@@ -59,7 +59,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341 (landed 2026-12-29), 386 |
 | 7 | 342 (landed 2026-12-29), 343 (landed 2026-12-29) |
-| 8 | 344, 345, 358 |
+| 8 | 344 (landed 2026-12-29), 345, 358 |
 | 9 | 346, 347, 357 |
 | 10 | 348, 359 |
 | 11 | 349, 388 |
@@ -148,14 +148,14 @@ The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 
 
 ##### 342 follow-ups (2026-12-29)
 
-The limits and the changelog and migration lines that 281 and 349 need are in the Outcome of `tasks/retired/342-get-entity-contexts-tool.md`. The first four are P3. The last two are from the outside review of PR 349. All six are for 344, which changes the same files.
+344 closed all six. The limits and the changelog and migration lines of 342 that 281 and 349 need are in the Outcome of `tasks/retired/342-get-entity-contexts-tool.md`.
 
-- f-qjjs (349-3): the overloads of `DataPrismMcpServer.stdio` and `streamableHttp` without a link length serve a batch output schema of 1024; the Javadoc must say that it equals the links max-length of the orchestrator. A hand-wired server with longer links gets an SDK error after the batch was read.
-- f-8c5t (349-5): the output schema shows clients the text "(OD-B9)". Drop it and update `tools-list.json`, with 344, which changes that golden file as well, and before the freeze.
-- f-zwqd (349-4): the test of the description still passes without the words that say how to send deferred items again.
-- f-08bh: trailing whitespace in `ToolAdmissionEnforcementTest`.
-- 349-1: a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more items; refuse such a subclass, or say so in the Javadoc of `admit`.
-- 349-2: the description and the input schema of the batch tool promise `BATCH_TOO_LARGE` and do not say that each item takes a permit, so `CALLER_RATE_LIMITED` may need a smaller batch.
+##### 344 follow-ups (2026-12-29)
+
+344 landed 2026-12-29. The limits for 349 and the changelog and migration lines for 281 are in the Outcome of `tasks/retired/344-follow-bulk-tool.md`.
+
+- f-yndm (P3): in two overloads the paragraph on the link length stands after `@param options`, so Javadoc shows it there.
+- f-pg5m (NOTE): two tests of AC8 do not assert that the tool adds no audit event.
 
 ##### 343 follow-ups (2026-12-29)
 
@@ -170,7 +170,8 @@ The limits (f-xsqq included) and the changelog and migration lines that 281 and 
 - f-6fsa (P3, cost): the raw-value validator prepares the whole set of sensitive values again for each source and each link name, 34 times in one call with 8 sources. On a loaded machine, 8 sources of 5,000 values each took about 0.2 s without the values and 1.0 s with them. Prepare the set once for each call; a Java-first call with a set this large pays the same.
 - f-763a: a configured source whose root subject field arrives as an object or an array ends the whole call in `REQUEST_FAILED`, where that source alone should be refused. It fails closed.
 - f-vjy5: two rows of `UnknownRawValuesTest` do not check the audit and the log.
-- f-fnds: where a catalogue declares both an object form and an array form of one position, a key declared only in the other form counts as undeclared, so its value is not held in other sources' answers (OD-405-2).
+- f-fnds: where a catalogue declares both an object form and an array form of one position, a key declared only in the other form counts as undeclared, so its value is not held in other sources' answers (OD-405-2). From the outside review of PR 353 (353-1, P3, before 0.9.0): the catalogue does name the key, in the other form, so treat it as the wrong form and hold its value, or state the case in `docs/tools.md`.
+- 353-2 (P3, before 0.9.0; outside review of PR 353): when collecting the raw values refuses the call, the audit event leaves out the source that caused it and every later source, though all were read. Record them, with a refused disposition for the failing one.
 
 ##### 402 follow-ups (2026-12-29)
 
@@ -209,8 +210,6 @@ From a code quality review of the production code; 377 comes from the owner's an
 
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
-- 344 has its gate (376).
-- 337 f-knng (for 344 and 281): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more permits (342; `DECISIONS.md`).
 - 357 has what it needs from 356.
 - 340 f-pwkw (P3): two texts that differ only in unpaired surrogates give one boundary fingerprint (`CollectionPages.java:356`), so a change between them ahead of a boundary is not noticed; hashing the UTF-16 chars closes it.
 - 340 f-qqpz (P3): a classified value that equals a constant text or key of a marker (`page`, `path`, `next`, `reason`, `RECORD_CAP`) refuses the whole call, not the source alone, while links are on (`DefaultContextOrchestrator.java:509`). It holds for configured sources too (f-8dvn, 405).
