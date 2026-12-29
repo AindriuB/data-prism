@@ -783,7 +783,9 @@ A non-positive limit, a limit above `dataprism.limits.max-sources`, or a malform
 scope pattern refuses startup with `INVALID_CATALOG_SETTING`. A description that
 breaks a catalog rule refuses startup with `INVALID_SOURCE_DESCRIPTION`, or with
 `SOURCE_DESCRIPTION_LEAKS_NAME` when an alias description names a source, an adapter
-class or a configured base-url host. A bad chainable declaration refuses with
+class or a configured base-url host, or a real description names another source. A
+role may be granted some sources and not others (task 354), so no description may
+tell its reader of a second one. A bad chainable declaration refuses with
 `INVALID_CHAINABLE_FIELD`. No message carries description text. Startup logs one
 INFO line giving how many sources use the generated fallback description, with their
 real names. A source name outside `[a-z][a-z0-9-]{0,63}` (at most 64 characters)
@@ -1361,15 +1363,24 @@ Each named entry under `json-sources:` states, and only states:
   | `input-keys` | a list of key namespaces (`[a-z][a-z0-9-]{0,31}`) the source accepts as a subject key; at most eight, no duplicates |
   | `namespace-types` | a map from an `input-keys` namespace to one of the `entity-types`. Needed for a link target when there are several entity types and any input key |
   | `alias-description` | the neutral text shown under an alias. Written for the model, so it must not name the system |
-  | `real-description` | the text shown under real names; the alias text is used when absent |
+  | `real-description` | the text shown under real names; the alias text is used when absent. It may name its own source, adapter class and host, but may not contain the name of another source, even as part of its adapter class or host |
   | `cost`, `freshness` | advisory hints: `cost` is `LOW`, `MEDIUM` or `HIGH`; `freshness` is `LIVE`, `NEAR_LIVE`, `HOURLY`, `DAILY` or `PERIODIC` |
 
   Description text must be one line of at most 240 characters made of letters,
   digits, spaces and the punctuation `. , ; : ( ) - _ / ' "`, with no key, URL,
   host name, address, or sensitive-looking value in it. A dotted run such as
   `e.g.` or `i.e.` looks like a host name and is refused, so write "for
-  example". The alias text may not contain the source's name, and may not equal
-  the real text. A text that breaks one of these refuses startup with
+  example". The alias text may not contain the name of any source, the adapter
+  class or the host, and may not equal the real text. The real text may not
+  contain the name of another source: a role may be granted this source and not
+  that one (task 354). Names are compared after lower-casing and dropping every
+  character that is not a letter or a digit, so `hr pay` and `HR_Pay` both name
+  `hr-pay`, and a short source name is also found inside a longer word. In the
+  real text, another source's name is excused only where it lies whole inside the
+  source's own name, as `parcel` does in `parcel-service`. The adapter class and
+  the host excuse nothing: the text may name them only if they hold no other
+  source's name.
+  A text that breaks one of these refuses startup with
   `INVALID_SOURCE_DESCRIPTION`, or `SOURCE_DESCRIPTION_LEAKS_NAME`; the message
   names the source and the rule and never the text. See
   [Describing a source](extending.md#describing-a-source).
@@ -1545,7 +1556,7 @@ value at a position declared as anything but that record.
 | <a id="source_header_not_allowed"></a>`SOURCE_HEADER_NOT_ALLOWED` | A static header off the allowlist or with a credential-shaped value, a `@RequestHeader` subject whose name does not end in `-Id` or names a credential, or a final request header the startup probe refuses. See [extending.md](extending.md) | source code the headers of the `@DataPrismSource` interface: only Accept, Accept-Language, Content-Type, User-Agent, X-Client-Name, X-Client-Version, Api-Version and X-Api-Version, with no credential in them; or the name of its `@RequestHeader` subject, which must end in -Id and name no credential | `headers = "Accept=application/json"` |
 | <a id="invalid_declared_source"></a>`INVALID_DECLARED_SOURCE` | The declaration has a wrong shape, parameter, return type, path or url; its name is declared twice or answered by another adapter; its class cannot be loaded; the request body record refuses the sample subject in its constructor; the subject never reaches the request; a url or `base-url` with a `.` or `..` segment, or a request outside `base-url`; a `String` body that is not `text/plain`; a form that would put the subject in the URL; a record body labelled US-ASCII or with `Content-Type` values that disagree or cannot be read; or the trial call at startup fails, for example on an `accept` or `contentType` that is not a media type, a url variable that nothing fills, or a record that no converter can write. See [extending.md](extending.md) | source code the `@DataPrismSource` type: an `@LlmExposedModel` record with a relative path holding one {subject} segment, or an HTTP interface, with no path, with one exchange method returning such a record and taking the subject id; no host in its url, and each name answered once. After the source name, `Where:` can name a part. url or `base-url`: no . or .. segment, and the url starts with /. `@PathVariable`: the url holds its {name} before any #. `@RequestParam` Content-Type: a form is `application/x-www-form-urlencoded` with no parameter. `@RequestBody` Content-Type: `text/plain` for a String; for a record one value, not in US-ASCII. `@RequestBody` constructor: it accepts any String. startup probe: accept and contentType are media types, the url has no other {variable}, and a converter can write the record as its contentType, such as `application/json` | `@DataPrismSource(name = "customers", path = "/customers/{subject}") on an @LlmExposedModel record` |
 | <a id="invalid_source_description"></a>`INVALID_SOURCE_DESCRIPTION` | The block has a wrong shape, a duplicate, a bad entity type, key namespace, mapping or hint, more than eight input keys; the text is over 240 characters or more than one line, holds characters or a location or a sensitive shape it may not, or the alias equals the real text; or `description()` failed. See [`dataprism.catalog`](#dataprismcatalog) and [`dataprism.json-sources.config-location`](#dataprismjson-sourcesconfig-location) | json-sources key description of a json-sources entry, or description() of your DataSourceAdapter. alias-description and real-description differ; each is one line, not blank, of at most 240 letters, digits and plain punctuation, with no URL, host name or personal data. entity-types: `[A-Za-z][A-Za-z0-9_-]{0,63}`. input-keys: at most 8, `[a-z][a-z0-9-]{0,31}`. namespace-types: input key to entity type. cost: low, medium or high. freshness: live, near_live, hourly, daily or periodic. No duplicates | `alias-description: Reference entries` |
-| <a id="source_description_leaks_name"></a>`SOURCE_DESCRIPTION_LEAKS_NAME` | The alias text names the source, another source, the adapter class or the host | json-sources key description.alias-description of a json-sources entry, or of your adapter's description(): it must not name this or another source, the adapter class or the host | `alias-description: Reference entries` |
+| <a id="source_description_leaks_name"></a>`SOURCE_DESCRIPTION_LEAKS_NAME` | The alias text names the source, another source, the adapter class or the host; or the real text names another source (a role may see one source and not another, task 354) | json-sources key description.alias-description and real-description of a json-sources entry, or of your adapter's description(): neither may name another source; alias-description also not this source, its adapter class or its host | `alias-description: Reference entries` |
 | <a id="invalid_catalog_setting"></a>`INVALID_CATALOG_SETTING` | The limit is not a positive integer or is above `dataprism.limits.max-sources`, or a scope pattern is blank or has a `*` anywhere but once at its end | property `dataprism.catalog.unselected-source-limit` (positive, no more than `dataprism.limits.max-sources`) or `dataprism.catalog.real-names-scopes` (each a scope id, or a prefix ending in one *; a scope that matches can be shown real source names) | `dataprism.catalog.unselected-source-limit: 1 # no more than dataprism.limits.max-sources` |
 | <a id="unknown_source_pattern"></a>`UNKNOWN_SOURCE_PATTERN` | A full source name in `role-sources` is not a registered source | property `dataprism.security-policy.role-sources.<role>`: a full name must be a registered source. Correct it, remove it, or use a prefix ending in one `*` for a source that comes later | `dataprism.security-policy.role-sources.investigator: customer # a registered source name` |
 | <a id="missing_paging_key"></a>`MISSING_PAGING_KEY` | More sources than one page of `dataprism.paging.list-sources.page-size` and no link key | property `dataprism.links.key-id` with `dataprism.links.keys.<key-id>.environment-variable` | `dataprism.links.key-id: link1` |

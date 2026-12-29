@@ -123,14 +123,15 @@ public final class JsonTreeScrubbingEngine implements ScrubbingEngine {
 
         Class<?> type = source.getClass();
         if (!resolver.exposed(type)) {
-            throw new PrivacyRefusedException("MODEL_NOT_EXPOSED", type.getName(),
-                    "type is not annotated @LlmExposedModel");
+            // The path goes to the caller, so it names no class; the message, operator-side, does.
+            throw new PrivacyRefusedException("MODEL_NOT_EXPOSED", "$",
+                    type.getName() + " is not annotated @LlmExposedModel");
         }
 
         JsonNode read = SourceTree.of(source);
         if (!read.isObject()) {
-            throw new PrivacyRefusedException("NOT_AN_OBJECT", type.getName(),
-                    "source did not read as a JSON object");
+            throw new PrivacyRefusedException("NOT_AN_OBJECT", "$",
+                    type.getName() + " did not read as a JSON object");
         }
         Run run = new Run(context, new HashSet<>(), new TreeMap<>());
         ObjectNode tree = scrubObject((ObjectNode) read, type, run, "$", "", 0, null);

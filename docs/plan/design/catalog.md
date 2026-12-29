@@ -151,7 +151,7 @@ Both descriptions are written by the operator and read by a model. An alias desc
 
 ### What is checked
 
-Checks run in this order at startup, on the alias description (all checks) and the real description (structure only, rules 1 to 3). The first failure refuses startup. The message names the source and the rule, never the text.
+Checks run in this order at startup, on the alias description (all checks) and the real description (rules 1 to 3, and rule 5 for the names of other sources). The first failure refuses startup. The message names the source and the rule, never the text.
 
 | # | Check | Applies to | Refusal |
 |---|---|---|---|
@@ -159,7 +159,7 @@ Checks run in this order at startup, on the alias description (all checks) and t
 | 2 | Only printable characters: letters, digits, space and `. , ; : ( ) - _ / ' "`. No control characters, no angle brackets, braces, square brackets, backticks or backslashes, no `@` | both | `INVALID_SOURCE_DESCRIPTION` |
 | 3 | Passes the same key-shape scan that response validation runs (D-070-7), so a description cannot carry an identifier-shaped value, a URL or a host name | both | `INVALID_SOURCE_DESCRIPTION` |
 | 4 | Entity types and input namespaces match their grammars; no duplicates; `inputKeys` has at most 8 entries | the whole description | `INVALID_SOURCE_DESCRIPTION` |
-| 5 | Does not contain, after lower-casing and removing every character that is not a letter or digit: the source's real name, the simple name of its adapter class, the host of its configured `base-url`, or the real name of any other source in the estate | alias description | `SOURCE_DESCRIPTION_LEAKS_NAME` |
+| 5 | Does not contain, after lower-casing and removing every character that is not a letter or digit: the source's real name, the simple name of its adapter class, the host of its configured `base-url`, or the real name of any other source in the estate | alias description; the real description for the names of other sources only, except a find that lies whole inside the source's own name | `SOURCE_DESCRIPTION_LEAKS_NAME` |
 | 6 | The alias description is not identical to the real description | alias description, when both are present | `INVALID_SOURCE_DESCRIPTION` |
 
 Notes on the rules:
@@ -169,7 +169,7 @@ Notes on the rules:
 - Rule 6 catches the accident of copying one text into both fields.
 - Two sources with the same alias description are allowed (a regional estate may have a hundred depots that read alike) and counted in the metric of section 3.
 
-The real description is checked for structure only because it is allowed to name the system. It is shown only under real names (section 3), and the audit already carries the real name.
+The real description is allowed to name its own system: it is shown only under real names (section 3), and the audit already carries the real name. It may not name another source (OD-402-1). The reason is task 354: a role may be allowed some sources and not others, so the real text of a permitted source must not tell its reader that another one exists. A find of another name is excused only where it lies whole inside the source's own name, such as `parcel` inside `parcel-service` (OD-402-2). One that overlaps the own name only in part still refuses, and the adapter class and host excuse nothing: a text may name them only if they hold no other source's name.
 
 ### Generated fallback
 
@@ -761,7 +761,7 @@ Also: fail closed (rule 2) is honoured by one refusal for every unresolvable, un
 Mutation-testable; the privacy modules are mutation-tested from 0.7 and gated in 0.9 (D-070-9).
 
 1. **Compatibility.** An adapter written against the 0.7 SPI, with no `description()`, compiles and is listed with the generated fallback, no entity types and no input keys. Mutant: a null description throws or hides the source.
-2. **Startup checks.** For each rule in section 2: a blank, over-long (241 characters), multi-line, control-character, markup, `@`-bearing, key-shaped, URL-shaped or host-shaped text refuses with `INVALID_SOURCE_DESCRIPTION`; a text containing the real name, the class name, the base-url host or another source's name (in mixed case and with punctuation removed) refuses with `SOURCE_DESCRIPTION_LEAKS_NAME`; identical alias and real descriptions refuse. Boundary values: 240 passes, 241 refuses. Mutants: case-sensitive compare; skip normalisation; check the real description with rule 5.
+2. **Startup checks.** For each rule in section 2: a blank, over-long (241 characters), multi-line, control-character, markup, `@`-bearing, key-shaped, URL-shaped or host-shaped text refuses with `INVALID_SOURCE_DESCRIPTION`; a text containing the real name, the class name, the base-url host or another source's name (in mixed case and with punctuation removed) refuses with `SOURCE_DESCRIPTION_LEAKS_NAME`; identical alias and real descriptions refuse; a real description naming another source refuses, and one naming its own source, class or host does not, unless the class or host holds another source name. Boundary values: 240 passes, 241 refuses. Mutants: case-sensitive compare; skip normalisation; leave the real description out of rule 5.
 3. **Real description never under an alias.** With aliases in effect, no response from any tool contains the real description or the real name, in plaintext or in encoded form. With real names in effect the real description is shown. Mutant: choose the description by capability only.
 4. **Effective setting.** The label kind is REAL only when the scope setting and `EXPOSE_SOURCE_NAMES` both hold. The four combinations are tested. Mutant: `||` for `&&`; ignore the scope setting.
 5. **Description conforms to the scrubber.** For a set of models (annotated, descriptor-tightened, profile-tightened, nested, array), every path that appears in a scrubbed response is described with the protection it was scrubbed under, and no described `VERBATIM` field is ever scrubbed. A descriptor that tightens a field changes the description. Mutant: describe the annotation only.
