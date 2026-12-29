@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 landed 2026-12-29, so 344 can start. 402, 403 and 404 landed 2026-12-29. The next wave is 386, 281, 344 and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 landed 2026-12-29, so 344 can start. 402, 403, 404 and 405 landed 2026-12-29, so 281 can start. The next wave is 386, 281, 344 and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344, 345, 348.
@@ -163,6 +163,15 @@ The limits (f-xsqq included) and the changelog and migration lines that 281 and 
 
 - f-7edp (decide before the freeze, 389): several `REFUSED` items of one link give the same exception more than once, and each takes a place under `max-exception-links`.
 
+##### 405 follow-ups (2026-12-29)
+
+405 landed 2026-12-29, and 281, which waited for it, can start. The limits and the changelog and migration lines that 281 needs are in the Outcome of `tasks/retired/405-protect-values-between-sources.md`.
+
+- f-6fsa (P3, cost): the raw-value validator prepares the whole set of sensitive values again for each source and each link name, 34 times in one call with 8 sources. On a loaded machine, 8 sources of 5,000 values each took about 0.2 s without the values and 1.0 s with them. Prepare the set once for each call; a Java-first call with a set this large pays the same.
+- f-763a: a configured source whose root subject field arrives as an object or an array ends the whole call in `REQUEST_FAILED`, where that source alone should be refused. It fails closed.
+- f-vjy5: two rows of `UnknownRawValuesTest` do not check the audit and the log.
+- f-fnds: where a catalogue declares both an object form and an array form of one position, a key declared only in the other form counts as undeclared, so its value is not held in other sources' answers (OD-405-2).
+
 ##### 402 follow-ups (2026-12-29)
 
 The limits and the changelog and migration lines that 281 and 358 need are in the Outcome of `tasks/retired/402-keep-source-names-from-callers.md`.
@@ -204,7 +213,7 @@ From a code quality review of the production code; 377 comes from the owner's an
 - 337 f-knng (for 344 and 281): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more permits (342; `DECISIONS.md`).
 - 357 has what it needs from 356.
 - 340 f-pwkw (P3): two texts that differ only in unpaired surrogates give one boundary fingerprint (`CollectionPages.java:356`), so a change between them ahead of a boundary is not noticed; hashing the UTF-16 chars closes it.
-- 340 f-qqpz (P3): a classified value that equals a constant text or key of a marker (`page`, `path`, `next`, `reason`, `RECORD_CAP`) refuses the whole call, not the source alone, while links are on (`DefaultContextOrchestrator.java:509`).
+- 340 f-qqpz (P3): a classified value that equals a constant text or key of a marker (`page`, `path`, `next`, `reason`, `RECORD_CAP`) refuses the whole call, not the source alone, while links are on (`DefaultContextOrchestrator.java:509`). It holds for configured sources too (f-8dvn, 405).
 - 340 f-zax6 (P3): the first line of the `follow` tool description (`FollowTool.java:137`) is longer than the lines after it.
 - 340, for 348: group links that reuse `CollectionPages` get the stricter boundary rule (OD-340-2), and 348's AC4 speaks of "a changed boundary record".
 - 340, for 349: `docs/tools.md` says nothing yet of `_truncated` and `_page`; the changelog, migration and limit lines are in the Outcome of 340, for 281 and 349.
@@ -245,7 +254,7 @@ Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed 
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
 - Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
 - Release: 394 (operations and upgrade guides), 395 (the cut). After publication: 396 (a check against the published API), 397 (hostile member, clock, capture; before 1.0.0).
-- Edges: 281 depends on 381 to 384 and 402 to 404; 345 and 357 on 381, and 345 also waited for 404 (landed); 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
+- Edges: 281 depends on 381 to 384 and 402 to 405 (all of 402 to 405 landed); 345 and 357 on 381, and 345 also waited for 404 (landed); 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 

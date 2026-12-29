@@ -695,3 +695,16 @@ Each was decided by the orchestrator; each may still be changed.
 - **343, reads of a bulk call (orchestrator, 2026-12-29).** OD-B22 is kept: every read of a bulk call is reserved in input order whatever the state of its source, and given back only when the dispatch has ended. A concurrent call of the same scope can therefore be refused for the while. Rejected: amending the rule, which relaxes a decided rule, and reserving all links up front, when the keys of a translated link are not known.
 - **343, position of an item (orchestrator, 2026-12-29).** `item` is the position in the items that a follow returns. A `REFUSED` item, and a link that a follow refuses whole, has none. Rejected: the position of the key, which points at another item of the follow response.
 - **343, a link cut short (orchestrator, 2026-12-29).** `TargetCounts.truncatedLinks` counts the one-to-many links that were cut short, because truncation has to be visible.
+
+## Decisions of 2026-12-29 (405)
+
+- **405, how raw values are collected (owner, 2026-12-29): (a).** A default method on `ScrubbingEngine` with which the engine says which raw values are sensitive, fixed in 0.9.0 with no 0.8 patch release. Rejected: reusing `recordView`, which misses changed shapes, and documenting only.
+
+OD-405-1 to OD-405-6 were each decided (a) by the orchestrator on 2026-12-29; each may still be changed. The options are in `tasks/retired/405-protect-values-between-sources.md`.
+
+- **OD-405-1:** an engine that says nothing about a record marked `EngineReadRecord` refuses the whole call (`RAW_VALUES_UNKNOWN`).
+- **OD-405-2:** a value under a key that the catalogue does not declare is not held.
+- **OD-405-3:** a configured response over the engine's caps refuses the whole call, which changes 0.8.
+- **OD-405-4:** a Java-first record over the caps, or one that throws while read, stays as in 0.8 and is documented.
+- **OD-405-5:** a Java-first engine with its own resolver is not covered; `docs/extending.md` says both must use one.
+- **OD-405-6:** short values such as `1`, `true` and `IE` get no exception.
