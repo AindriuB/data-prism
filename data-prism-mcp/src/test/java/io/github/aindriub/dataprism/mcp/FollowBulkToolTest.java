@@ -79,7 +79,6 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockMakers;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -108,12 +107,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 /** {@code follow_bulk} as a tool; what a bulk does is the orchestrator's, and tested there. */
 class FollowBulkToolTest {
@@ -1009,6 +1006,25 @@ class FollowBulkToolTest {
         }
     }
 
+    // The shape a proxy library generates: it overrides both forms, and each calls super, so its two-link call reaches
+    // the base class. Written by hand, because a second Mockito mock maker makes later test classes of the JVM fail.
+    private static final class GeneratedSubclass extends ShortOnly {
+        GeneratedSubclass(List<Integer> charged) {
+            super(charged);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return super.admit(caller, tool, scopeId, binding);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
+        }
+    }
+
     @Test
     @DisplayName("a bulk of two links is refused OVERSIGHT_UNAVAILABLE with one event; a bulk of one asks it")
     void anAdmissionOfOnlyTheShortFormRefusesMoreThanOne() {
@@ -1046,9 +1062,7 @@ class FollowBulkToolTest {
     void aGeneratedSubclassOfAShortOnlyAdmissionRefusesMoreThanOne() {
         captureLogs();
         List<Integer> charged = new ArrayList<>();
-        // Every method of the generated subclass calls super: its two-link call reaches the base class.
-        ShortOnly admission = mock(ShortOnly.class, withSettings().mockMaker(MockMakers.SUBCLASS)
-                .useConstructor(charged).defaultAnswer(CALLS_REAL_METHODS));
+        ShortOnly admission = new GeneratedSubclass(charged);
         Rig rig = new Rig();
         rig.options = ToolOptions.defaults().admission(admission, FINGERPRINTER).build();
         Spy spy = new Spy();
