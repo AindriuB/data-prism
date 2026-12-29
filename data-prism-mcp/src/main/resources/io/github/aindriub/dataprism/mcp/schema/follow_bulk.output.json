@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "follow_bulk output",
+  "type": "object",
+  "properties": {
+    "correlationId": { "type": "string" },
+    "requested": {
+      "description": "The number of links given.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "targets": {
+      "description": "One entry per target source (its label), in ascending byte order of label. Never summed across targets.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/targetCounts" }
+    },
+    "invalidLinks": {
+      "description": "Links that failed verification and were not read. Attributed to no target.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "exceptions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/exception" }
+    },
+    "deferredBy": {
+      "description": "Why some links were not followed. Present exactly when some target counts DEFERRED.",
+      "const": "DEADLINE"
+    }
+  },
+  "required": ["correlationId", "requested", "targets", "exceptions"],
+  "additionalProperties": false,
+  "$defs": {
+    "targetCounts": {
+      "type": "object",
+      "properties": {
+        "counts": {
+          "description": "Statuses and their counts for this target: the per-source status codes of get_entity_context (any code, including REFUSED) plus SCOPE_READ_BUDGET and DEFERRED. A client treats an unknown key as a status it does not know.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        },
+        "truncatedLinks": {
+          "description": "How many followed one-to-many links of this target had more keys than were read.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "exceptionsOmitted": {
+          "description": "How many exceptions of this target had no drill-in link because the cap was reached. A count only.",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["counts"],
+      "additionalProperties": false
+    },
+    "exception": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "description": "The position of the input link.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "item": {
+          "description": "For a one-to-many link: the position in the items that a follow of the link returns. Absent for a REFUSED item and for a link that a follow refuses whole.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "target": { "type": "string" },
+        "link": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[A-Za-z0-9_-]+$" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["index", "status", "target", "link", "expiresAt"],
+      "additionalProperties": false
+    }
+  }
+}

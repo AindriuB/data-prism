@@ -5,7 +5,7 @@
   "properties": {
     "correlationId": { "type": "string" },
     "limits": {
-      "description": "The batch size in force for this scope (OD-B9).",
+      "description": "The batch size in force for this scope.",
       "type": "object",
       "properties": { "batchSize": { "type": "integer", "minimum": 1 } },
       "required": ["batchSize"],
