@@ -4,6 +4,11 @@ import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.annotations.NonSensitive;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
+import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.core.spi.ChainableView;
+import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
+import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Delivery;
@@ -32,6 +37,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.codes;
@@ -320,12 +327,16 @@ class CollectionPageFollowTest {
         assertDrift(rig, link);
     }
 
-    /** The next of the first read's marker for {@code path}, which starts after three records. */
-    private static String linkAfterThreeOf(SourceResult first, String path) {
+    /** The next of the first read's marker for {@code path}, which starts after {@code kept} records. */
+    private static String linkAfter(SourceResult first, String path, int kept) {
         TruncationMarker marker = first.truncated().stream().filter(m -> m.path().equals(path)).findFirst()
                 .orElseThrow();
-        assertThat(marker.kept()).isEqualTo(3);
+        assertThat(marker.kept()).isEqualTo(kept);
         return marker.next().link();
+    }
+
+    private static String linkAfterThreeOf(SourceResult first, String path) {
+        return linkAfter(first, path, 3);
     }
 
     /** Three marks that every record shares, then three of its own. */
@@ -418,6 +429,333 @@ class CollectionPageFollowTest {
         rig.data.put("scan-api", new Delivery("PARCEL-KEY-2", "PARCEL-KEY-1", delivery(12).scans()));
 
         assertThat(refusal(() -> rig.follow(next)).code()).isEqualTo("VALIDATION_FAILED");
+    }
+
+    private static Delivery of(List<Scan> scans) {
+        return new Delivery("PARCEL-KEY-1", "a delivery", List.copyOf(scans));
+    }
+
+    @Test
+    void aChangeOfAnEarlierRecordIsDrift() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+
+        rig.data.put("scan-api", with(delivery(12), 0, "changed"));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void earlierRecordsThatChangedPlacesAreDrift() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        List<Scan> scans = new ArrayList<>(delivery(12).scans());
+
+        Collections.swap(scans, 1, 2);
+        rig.data.put("scan-api", of(scans));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void recordsInsertedInFrontAreDriftThoughTheRecordBeforeTheOffsetLooksTheSame() {
+        Scan ok = scan(1, 0);
+        List<Scan> scans = new ArrayList<>(List.of(scan(0, 0), ok, scan(2, 0), ok));
+        IntStream.range(4, 12).forEach(i -> scans.add(scan(i, 0)));
+        Rig rig = new Rig().source("scan-api", of(scans));
+        String link = linkAfter(only(rig.root()), "scans", 4);
+
+        scans.addAll(0, List.of(scan(98, 0), scan(99, 0)));
+        rig.data.put("scan-api", of(scans));
+
+        assertDrift(rig, link);
+    }
+
+    private static List<Mark> list(String... values) {
+        return java.util.Arrays.stream(values).map(Mark::new).toList();
+    }
+
+    private static Delivery oneScan(List<Mark> marks) {
+        return of(List.of(new Scan("DEPOT-KEY-1000", "code-0", "Courier Secretname0", marks)));
+    }
+
+    /** One scan of six marks, three of which the first read keeps. */
+    private static Rig marked() {
+        Rig rig = new Rig().source("scan-api", oneScan(list("m0", "m1", "m2", "m3", "m4", "m5")));
+        rig.perRecords = 5;
+        return rig;
+    }
+
+    @Test
+    void aChangeOfTheNestedRecordBeforeTheOffsetIsDrift() {
+        Rig rig = marked();
+        String link = linkAfterThreeOf(only(rig.root()), "scans[0].marks");
+
+        rig.data.put("scan-api", oneScan(list("m0", "m1", "changed", "m3", "m4", "m5")));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aChangeOfAnEarlierNestedRecordIsDrift() {
+        Rig rig = marked();
+        String link = linkAfterThreeOf(only(rig.root()), "scans[0].marks");
+
+        rig.data.put("scan-api", oneScan(list("changed", "m1", "m2", "m3", "m4", "m5")));
+
+        assertDrift(rig, link);
+    }
+
+    @LlmExposedModel
+    public record Group(@NonSensitive(reason = "test") List<Mark> items,
+                        @NonSensitive(reason = "test") List<Mark> tags) {
+    }
+
+    @LlmExposedModel
+    public record NamedGroup(@NonSensitive(reason = "test") String name,
+                             @NonSensitive(reason = "test") List<Mark> items,
+                             @NonSensitive(reason = "test") List<Mark> tags) {
+    }
+
+    @LlmExposedModel
+    public record Board(@InternalIdentifier String id, @NonSensitive(reason = "test") String title,
+                        @NonSensitive(reason = "test") List<Group> groups,
+                        @NonSensitive(reason = "test") List<Mark> extras) {
+    }
+
+    @LlmExposedModel
+    public record NamedBoard(@InternalIdentifier String id,
+                             @NonSensitive(reason = "test") List<NamedGroup> groups) {
+    }
+
+    /** Six items: two that every group shares, then four of its own. */
+    private static List<Mark> items(String own) {
+        return list("ok", "ok", own + "-2", own + "-3", own + "-4", own + "-5");
+    }
+
+    private static Group group(String own) {
+        return new Group(items(own), list(own + "-tag"));
+    }
+
+    private static Board board(Group... groups) {
+        return new Board("BOARD-KEY-1", "a board", List.of(groups), list("x0"));
+    }
+
+    private static Rig boardRig(Board board) {
+        Rig rig = new Rig().source("board-api", board);
+        rig.perRecords = 8;
+        return rig;
+    }
+
+    @Test
+    void parentsWithoutAnOwnPartThatChangedPlacesAreDrift() {
+        Rig rig = boardRig(board(group("a"), group("b")));
+        SourceResult first = only(rig.root());
+        String items = linkAfter(first, "groups[0].items", 2);
+        String tags = linkAfter(first, "groups[1].tags", 0);
+
+        rig.data.put("board-api", board(group("b"), group("a")));
+
+        assertDrift(rig, items);
+        assertDrift(rig, tags);
+    }
+
+    private static NamedBoard named(String first, String second) {
+        return new NamedBoard("BOARD-KEY-1", java.util.stream.Stream.of(first, second)
+                .map(own -> new NamedGroup("same", items(own), list(own + "-tag"))).toList());
+    }
+
+    @Test
+    void parentsWithAnEqualOwnPartThatChangedPlacesAreDrift() {
+        Rig rig = new Rig().source("board-api", named("a", "b"));
+        rig.perRecords = 7;
+        SourceResult first = only(rig.root());
+        String items = linkAfter(first, "groups[0].items", 2);
+        String tags = linkAfter(first, "groups[1].tags", 0);
+
+        rig.data.put("board-api", named("b", "a"));
+
+        assertDrift(rig, items);
+        assertDrift(rig, tags);
+    }
+
+    @LlmExposedModel
+    public record Bin(@NonSensitive(reason = "test") List<Mark> items) {
+    }
+
+    @LlmExposedModel
+    public record Bins(@InternalIdentifier String id, @NonSensitive(reason = "test") List<Bin> groups) {
+    }
+
+    @Test
+    void aParentInsertedInFrontIsDriftWhereTheParentsHaveNeitherAnOwnPartNorASibling() {
+        Bin a = new Bin(list("a0", "a1", "a2"));
+        Bin b = new Bin(list("b0", "b1", "b2"));
+        Rig rig = new Rig().source("bin-api", new Bins("BIN-KEY-1", List.of(a, b)));
+        String link = linkAfter(only(rig.root()), "groups[1].items", 0);
+
+        rig.data.put("bin-api", new Bins("BIN-KEY-1", List.of(new Bin(list("new")), a, b)));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aSiblingArrayOfTheEnclosingRecordThatGrewIsDrift() {
+        Rig rig = boardRig(board(group("a")));
+        rig.perRecords = 6;
+        String link = linkAfter(only(rig.root()), "groups[0].items", 2);
+
+        rig.data.put("board-api", board(new Group(items("a"), list("a-tag", "another"))));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aRecordAppendedToThePagedArrayIsNotDrift() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+
+        rig.data.put("scan-api", delivery(13));
+
+        assertThat(codes(only(rig.follow(link)).entity())).containsExactly("code-4", "code-5", "code-6", "code-7");
+    }
+
+    @Test
+    void aRecordAppendedToAPagedNestedArrayIsNotDrift() {
+        Rig rig = marked();
+        String link = linkAfterThreeOf(only(rig.root()), "scans[0].marks");
+
+        rig.data.put("scan-api", oneScan(list("m0", "m1", "m2", "m3", "m4", "m5", "m6")));
+
+        assertThat(only(rig.follow(link)).status()).isEqualTo("ANSWERED");
+    }
+
+    @Test
+    void aChangeOfALaterParentIsNotDrift() {
+        Rig rig = boardRig(board(group("a"), group("b")));
+        String link = linkAfter(only(rig.root()), "groups[0].items", 2);
+
+        rig.data.put("board-api", board(group("a"), group("changed")));
+
+        assertThat(only(rig.follow(link)).status()).isEqualTo("ANSWERED");
+    }
+
+    @Test
+    void aChangeOfTheRootsOwnPartOrAnotherRootArrayIsNotDrift() {
+        Rig rig = boardRig(board(group("a"), group("b")));
+        SourceResult first = only(rig.root());
+        String items = linkAfter(first, "groups[0].items", 2);
+        String tags = linkAfter(first, "groups[1].tags", 0);
+
+        rig.data.put("board-api", new Board("BOARD-KEY-1", "renamed", List.of(group("a"), group("b")),
+                list("changed", "more")));
+
+        assertThat(only(rig.follow(items)).status()).isEqualTo("ANSWERED");
+        assertThat(only(rig.follow(tags)).status()).isEqualTo("ANSWERED");
+    }
+
+    /** The residual: nothing ahead of the boundary tells the two parents apart. */
+    @Test
+    void parentsThatChangedPlacesWithEverythingAheadOfTheBoundaryEqualAnswerWithTheCurrentRecords() {
+        Group a = new Group(items("a"), list("tag"));
+        Group b = new Group(items("b"), list("tag"));
+        Rig rig = boardRig(board(a, b));
+        String link = linkAfter(only(rig.root()), "groups[0].items", 2);
+
+        rig.data.put("board-api", board(b, a));
+
+        SourceResult page = only(rig.follow(link));
+        assertThat(page.entity().get("groups").get(0).get("items").get(0).get("mark").asString()).isEqualTo("b-2");
+    }
+
+    @Test
+    void aRawArrayThatIsNotTheScrubbedOneRecordForRecordRefusesTheSource() {
+        Rig rig = rig(12);
+        rig.engine = delegate -> new ScrubbingEngine() {
+            @Override
+            public ScrubResult scrub(Object source, PrivacyContext context) {
+                return delegate.scrub(source, context);
+            }
+
+            @Override
+            public Optional<ChainableView> chainableView(String sourceName, Object record) {
+                return Optional.of(new ChainableView(List.of(), SourceTree.of(delivery(13))));
+            }
+        };
+
+        assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aPageReadAuditsItsDispositions() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.audit.clear();
+
+        rig.follow(link);
+
+        assertThat(rig.lastAudit().fieldDispositions().entrySet()).anyMatch(e -> e.getKey().startsWith("scan-api:/")
+                && e.getKey().endsWith("courier") && e.getValue().equals("SYNTHESIZE"));
+    }
+
+    @Test
+    void aRefusedPageKeepsItsRefusedEntryInTheAudit() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.validators.add((tree, prohibited, emitted, context) -> tree.toString().contains("code-11")
+                ? ValidationResult.failed(List.of(new Violation("$.scans", "STUB", "TEST"))) : ValidationResult.ok());
+
+        assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("VALIDATION_FAILED");
+
+        assertThat(rig.lastAudit().fieldDispositions())
+                .containsEntry("scan-api:<refused>", "REFUSED:VALIDATION_FAILED");
+    }
+
+    /** The page link of a direct follow by {@code parcel-ref} to scan-api. */
+    private static String chainedPageLink(Rig rig) {
+        String followed = rig.root().sources().get("origin-api").links().stream()
+                .filter(l -> l.target().equals("scan-api")).findFirst().orElseThrow().link();
+        String link = next(only(rig.follow(followed)));
+        rig.requests.clear();
+        return link;
+    }
+
+    private static void assertUndeclared(Rig rig, String link) {
+        assertThat(refused(rig, link).audit()).isEqualTo("REFUSED:LINK_RELATION_UNDECLARED");
+        assertThat(rig.requests).isEmpty();
+    }
+
+    @Test
+    void aRootPageLinkForASourceThatNoLongerServesTheEntityTypeIsRefused() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.requests.clear();
+
+        rig.entityTypes.put("scan-api", Set.of("OTHER"));
+        rig.redeclare("scan-api");
+
+        assertUndeclared(rig, link);
+    }
+
+    @Test
+    void aPageLinkForATargetNowReachedOnlyThroughAResolverIsRefused() {
+        Rig rig = new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1));
+        String link = chainedPageLink(rig);
+
+        rig.redeclare("scan-api", "scan-ref").resolver("parcel-ref", "scan-ref", List.of("OTHER-KEY"));
+
+        assertUndeclared(rig, link);
+    }
+
+    @Test
+    void aPageLinkForATargetThatDeclaresAnotherEntityTypeIsRefused() {
+        Rig rig = new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1));
+        String link = chainedPageLink(rig);
+
+        rig.entityTypes.put("scan-api", Set.of("OTHER"));
+        rig.redeclare("scan-api", "parcel-ref");
+
+        assertUndeclared(rig, link);
     }
 
     private record Refusal(String message, Object audit) {

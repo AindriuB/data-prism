@@ -143,6 +143,8 @@ public class CollectionTruncationTest {
                 StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
         public LinkKeys keys = linkKeys(LINK_KEY_ID);
         public PrivacyMetrics metrics = PrivacyMetrics.none();
+        /** The entity types a source declares from its next (re)declaration on; none means every type. */
+        public final Map<String, Set<String>> entityTypes = new ConcurrentHashMap<>();
         /** Stands for an engine with its own raw tree, as a configured JSON source has. */
         public UnaryOperator<ScrubbingEngine> engine = UnaryOperator.identity();
         public final InMemoryLinkAttemptLimiter limiter = new InMemoryLinkAttemptLimiter(3, Duration.ofMinutes(10),
@@ -193,7 +195,8 @@ public class CollectionTruncationTest {
         public Rig source(String name, Object record, String... inputKeys) {
             data.put(name, record);
             List<KeyNamespace> inputs = java.util.Arrays.stream(inputKeys).map(KeyNamespace::new).toList();
-            SourceDescription description = new SourceDescription(Set.of(), null, null, inputs, null, null, Map.of());
+            SourceDescription description = new SourceDescription(entityTypes.getOrDefault(name, Set.of()), null, null,
+                    inputs, null, null, Map.of());
             Class<?> type = record.getClass();
             adapters.add(new DataSourceAdapter<Object>() {
                 @Override

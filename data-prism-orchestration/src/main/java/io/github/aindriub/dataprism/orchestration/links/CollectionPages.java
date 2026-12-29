@@ -22,11 +22,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -128,7 +131,8 @@ public final class CollectionPages {
         try {
             JsonNode tree = raw.get();
             Set<String> tokens = new LinkedHashSet<>();
-            List<TruncationMarker> markers = seal(truncated.cuts(), tree, reread, binding, caps, null, 0, tokens);
+            List<TruncationMarker> markers = seal(truncated.cuts(), tree, new Digests(), reread, binding, caps,
+                    null, 0, tokens);
             return markers == null ? Shaped.refused(code) : new Shaped(truncated.entity(), markers, null,
                     trimmed(tree, truncated.entity()), tokens, null, false);
         } catch (RuntimeException unreadable) {
@@ -152,8 +156,9 @@ public final class CollectionPages {
         String path = from.collectionPath();
         int offset = from.offset();
         Located boundary = locate(tree, path);
+        Digests digests = new Digests();
         if (boundary == null || offset > boundary.array().size() || !MessageDigest.isEqual(from.boundaryFingerprint(),
-                fingerprint(keys.forScope(binding.scopeId(), keyId), boundary, path, offset))) {
+                fingerprint(keys.forScope(binding.scopeId(), keyId), digests, tree, boundary, path, offset))) {
             return Shaped.drifted();
         }
         SourceTruncation.Slice slice = SourceTruncation.page(entity, path, offset, from.pageRecords(),
@@ -166,7 +171,8 @@ public final class CollectionPages {
         }
         SourceTruncation.Page page = (SourceTruncation.Page) slice;
         Set<String> tokens = new LinkedHashSet<>();
-        List<TruncationMarker> markers = seal(page.cuts(), tree, reread, binding, caps, path, offset, tokens);
+        List<TruncationMarker> markers = seal(page.cuts(), tree, digests, reread, binding, caps, path, offset,
+                tokens);
         if (markers == null) {
             boolean records = page.cuts().stream().anyMatch(cut -> cut.reason() == TruncationReason.RECORD_CAP);
             return Shaped.refused(records ? TOO_MANY_RECORDS : RESPONSE_TOO_LARGE);
@@ -181,9 +187,9 @@ public final class CollectionPages {
     }
 
     /** A marker with its {@code next} for every cut, or null when any one link cannot be sealed. */
-    private List<TruncationMarker> seal(List<SourceTruncation.Cut> cuts, JsonNode tree, Reread reread,
-                                        LinkBinding binding, Caps caps, String pagedPath, int pagedOffset,
-                                        Set<String> tokens) {
+    private List<TruncationMarker> seal(List<SourceTruncation.Cut> cuts, JsonNode tree, Digests digests,
+                                        Reread reread, LinkBinding binding, Caps caps, String pagedPath,
+                                        int pagedOffset, Set<String> tokens) {
         if (cuts.isEmpty()) {
             return List.of();
         }
@@ -204,7 +210,7 @@ public final class CollectionPages {
                 random.nextBytes(linkId);
                 CollectionPagePayload payload = new CollectionPagePayload(linkId, clock.instant(), reread.target(),
                         reread.entityType(), reread.key().getBytes(StandardCharsets.UTF_8), reread.keyNamespace(),
-                        cut.path(), offset, fingerprint(scopeKeys, located, cut.path(), offset),
+                        cut.path(), offset, fingerprint(scopeKeys, digests, tree, located, cut.path(), offset),
                         Math.min(caps.maxRecords(), 0xFFFF));
                 if (!(codec.sealDetailed(payload, binding) instanceof SealResult.Issued issued)) {
                     return null;
@@ -220,66 +226,146 @@ public final class CollectionPages {
     }
 
     /**
-     * Over the own part of every record the path goes through, so that a reordered parent is noticed, and over
-     * the record before the offset; nothing at offset 0 of a top-level array.
+     * Over everything ahead of the boundary. For each array on the path, outermost first: the records ahead of
+     * the path's index, then the record at it without the array the path leaves it through. For the paged array:
+     * the records ahead of the offset. Nothing at offset 0 of a top-level array.
      */
-    private static byte[] fingerprint(LinkKeys.ScopeKeys scopeKeys, Located located, String path, int offset) {
+    private static byte[] fingerprint(LinkKeys.ScopeKeys scopeKeys, Digests digests, JsonNode tree, Located located,
+                                      String path, int offset) {
         if (offset == 0 && path.indexOf('[') < 0) {
             return new byte[FINGERPRINT_BYTES];
         }
+        List<Object> steps = located.steps();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            for (JsonNode parent : located.through()) {
-                canonical(ownPart(parent), out);
+            // A count and fixed-size digests, level by level, so that no level can be read as another.
+            out.writeInt((int) steps.stream().filter(Integer.class::isInstance).count());
+            JsonNode node = tree;
+            for (int i = 0; i < steps.size(); i++) {
+                if (steps.get(i) instanceof Integer index) {
+                    int next = i + 1;
+                    while (next < steps.size() && steps.get(next) instanceof String) {
+                        next++;
+                    }
+                    out.writeInt(index);
+                    out.write(digests.ahead(node, index));
+                    node = node.get(index);
+                    out.write(digests.without(node, steps.subList(i + 1, next)));
+                } else {
+                    node = node.get((String) steps.get(i));
+                }
             }
-            if (offset > 0) {
-                canonical(located.array().get(offset - 1), out);
-            }
+            out.writeInt(offset);
+            out.write(digests.ahead(node, offset));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         return scopeKeys.recordFingerprint(bytes.toByteArray());
     }
 
-    /** Sorted keys and length prefixes, so that only a change of content changes the bytes. */
-    private static void canonical(JsonNode node, DataOutputStream out) throws IOException {
-        if (node.isObject()) {
+    /**
+     * Unkeyed SHA-256 digests of one read's raw tree, for all of its links: each node is hashed once, and each
+     * array keeps a running chain of its elements. Keys are sorted and everything is counted or length-prefixed.
+     */
+    private static final class Digests {
+
+        private final Map<JsonNode, byte[]> nodes = new IdentityHashMap<>();
+        private final Map<JsonNode, List<byte[]>> chains = new IdentityHashMap<>();
+
+        /** Stands for the first {@code count} elements of the array, in order. */
+        byte[] ahead(JsonNode array, int count) throws IOException {
+            List<byte[]> chain = chains.computeIfAbsent(array, a -> new ArrayList<>(List.of(new byte[32])));
+            while (chain.size() <= count) {
+                MessageDigest sha = sha256();
+                sha.update(chain.get(chain.size() - 1));
+                sha.update(of(array.get(chain.size() - 1)));
+                chain.add(sha.digest());
+            }
+            return chain.get(count);
+        }
+
+        /** The object without the field that the steps lead to, whatever its name. */
+        byte[] without(JsonNode object, List<Object> steps) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(bytes)) {
+                object(object, steps, out);
+            }
+            return sha256().digest(bytes.toByteArray());
+        }
+
+        private byte[] of(JsonNode node) throws IOException {
+            byte[] known = nodes.get(node);
+            if (known != null) {
+                return known;
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(bytes)) {
+                if (node.isObject()) {
+                    object(node, List.of(), out);
+                } else if (node.isArray()) {
+                    out.writeByte('a');
+                    out.writeInt(node.size());
+                    out.write(ahead(node, node.size()));
+                } else {
+                    scalar(node, out);
+                }
+            }
+            byte[] digest = sha256().digest(bytes.toByteArray());
+            nodes.put(node, digest);
+            return digest;
+        }
+
+        private void object(JsonNode node, List<Object> omit, DataOutputStream out) throws IOException {
             TreeMap<String, JsonNode> sorted = new TreeMap<>();
             node.properties().forEach(field -> sorted.put(field.getKey(), field.getValue()));
+            JsonNode through = omit.isEmpty() ? null : sorted.remove((String) omit.get(0));
             out.writeByte('o');
-            out.writeInt(sorted.size());
+            out.writeInt(sorted.size() + (omit.size() > 1 ? 1 : 0));
             for (var field : sorted.entrySet()) {
                 text(field.getKey(), out);
-                canonical(field.getValue(), out);
+                out.writeByte('h');
+                out.write(of(field.getValue()));
             }
-        } else if (node.isArray()) {
-            out.writeByte('a');
-            out.writeInt(node.size());
-            for (JsonNode element : node) {
-                canonical(element, out);
+            // The array sits inside plain objects: what else they hold stays in.
+            if (omit.size() > 1) {
+                text((String) omit.get(0), out);
+                out.writeByte('w');
+                out.write(without(through, omit.subList(1, omit.size())));
             }
-        } else if (node.isString()) {
-            out.writeByte('s');
-            text(node.asString(), out);
-        } else if (node.isNumber()) {
-            out.writeByte('n');
-            text(node.asString(), out);
-        } else if (node.isBoolean()) {
-            out.writeByte(node.asBoolean() ? 't' : 'f');
-        } else if (node.isNull()) {
-            out.writeByte('z');
-        } else {
-            byte[] binary = node instanceof POJONode pojo ? (byte[]) pojo.getPojo() : node.binaryValue();
-            out.writeByte('b');
-            out.writeInt(binary.length);
-            out.write(binary);
         }
-    }
 
-    private static void text(String value, DataOutputStream out) throws IOException {
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        out.writeInt(bytes.length);
-        out.write(bytes);
+        private static void scalar(JsonNode node, DataOutputStream out) throws IOException {
+            if (node.isString()) {
+                out.writeByte('s');
+                text(node.asString(), out);
+            } else if (node.isNumber()) {
+                out.writeByte('n');
+                text(node.asString(), out);
+            } else if (node.isBoolean()) {
+                out.writeByte(node.asBoolean() ? 't' : 'f');
+            } else if (node.isNull()) {
+                out.writeByte('z');
+            } else {
+                byte[] binary = node instanceof POJONode pojo ? (byte[]) pojo.getPojo() : node.binaryValue();
+                out.writeByte('b');
+                out.writeInt(binary.length);
+                out.write(binary);
+            }
+        }
+
+        private static void text(String value, DataOutputStream out) throws IOException {
+            byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+            out.writeInt(bytes.length);
+            out.write(bytes);
+        }
+
+        private static MessageDigest sha256() {
+            try {
+                return MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
     }
 
     private static boolean isRecordArray(JsonNode node) {
@@ -294,49 +380,33 @@ public final class CollectionPages {
         return true;
     }
 
-    private static JsonNode ownPart(JsonNode record) {
-        ObjectNode own = NODES.objectNode();
-        for (var field : record.properties()) {
-            JsonNode value = field.getValue();
-            if (value.isObject()) {
-                own.set(field.getKey(), ownPart(value));
-            } else if (!(value.isArray() && (value.isEmpty() || isRecordArray(value)))) {
-                own.set(field.getKey(), value);
-            }
-        }
-        return own;
-    }
-
-    /** An array of records, the field names and indexes leading to it, and the record at each index. */
-    private record Located(List<JsonNode> through, JsonNode array, List<Object> steps) {
+    /** An array of records, and the field names and indexes leading to it. */
+    private record Located(JsonNode array, List<Object> steps) {
     }
 
     /** The one array of records at {@code path}, named as the cutter names it; null when none or several. */
     private static Located locate(JsonNode tree, String path) {
         List<Located> found = new ArrayList<>();
-        find(tree, "", path, new ArrayList<>(), new ArrayList<>(), found);
+        find(tree, "", path, new ArrayList<>(), found);
         return found.size() == 1 ? found.get(0) : null;
     }
 
-    private static void find(JsonNode node, String at, String wanted, List<Object> steps, List<JsonNode> through,
-                             List<Located> found) {
+    private static void find(JsonNode node, String at, String wanted, List<Object> steps, List<Located> found) {
         for (var field : node.properties()) {
             String path = at.isEmpty() ? field.getKey() : at + "." + field.getKey();
             JsonNode value = field.getValue();
             steps.add(field.getKey());
             if (isRecordArray(value)) {
                 if (path.equals(wanted)) {
-                    found.add(new Located(List.copyOf(through), value, List.copyOf(steps)));
+                    found.add(new Located(value, List.copyOf(steps)));
                 }
                 for (int i = 0; i < value.size(); i++) {
                     steps.add(i);
-                    through.add(value.get(i));
-                    find(value.get(i), path + "[" + i + "]", wanted, steps, through, found);
-                    through.remove(through.size() - 1);
+                    find(value.get(i), path + "[" + i + "]", wanted, steps, found);
                     steps.remove(steps.size() - 1);
                 }
             } else if (value.isObject()) {
-                find(value, path, wanted, steps, through, found);
+                find(value, path, wanted, steps, found);
             }
             steps.remove(steps.size() - 1);
         }
