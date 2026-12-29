@@ -20,6 +20,15 @@
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/CatalogWiring.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/CatalogConfigurationTest.java
 - data-prism-architecture/src/test/resources/freeze/codes.txt
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolRefusalTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ListSourcesToolTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolAdmissionEnforcementTest.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/OversightConfigurationTest.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ReidentificationConfigurationTest.java
+- data-prism-server/src/test/java/io/github/aindriub/dataprism/server/operator/OperatorSurfaceTest.java
+- data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/StdioCatalogToolsTest.java
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/validation/DataPrismPropertiesValidator.java *(the tool names of `UNKNOWN_OVERSIGHT_TOOL` only)*
+- data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java *(the hint of `UNKNOWN_OVERSIGHT_TOOL` only)*
 
 ## Goal
 An agent that knows an entity type cannot see which field of one source is the key of another without asking `describe_source` about each. Add the read-only tool that shows it: the sources that serve the type, the key namespaces between them, and the value namespaces that can be compared. It returns declarations only, never data.
@@ -52,6 +61,9 @@ Line numbers are at 8427d32d.
 - [ ] AC11 `tools-list.json` gains this tool only, `codes.txt` its two new codes only (354 added `CATALOG_NO_PERMITTED_SOURCE`), and `EveryToolValidatesInputTest` expects six tools.
 - [ ] AC12 In a scratch copy each mutation fails a named test: visibility applied to `sources` but not to `acceptedBy`; translated preferred; a resolver name in the body.
 - [ ] AC13 `./mvnw -B verify` passes.
+
+## Amendments
+- 2026-12-29, orchestrator: nine files join `Owns`, because a sixth tool now exists. Seven are tests that list the tools exactly or need a row for each tool. Two hold the tool names that `dataprism.oversight.approval-required-tools` accepts: without `describe_entity_model` there, an operator who wants approval for it gets `UNKNOWN_OVERSIGHT_TOOL`. A test in `OversightConfigurationTest` holds that the name is accepted and that the tool then asks for approval. No criterion changes.
 
 ## Checks
 - `relations` test — AC2, AC3
