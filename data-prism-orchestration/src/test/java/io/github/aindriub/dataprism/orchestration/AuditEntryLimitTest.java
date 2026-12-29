@@ -12,6 +12,7 @@ import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.audit.AuditSink;
 import io.github.aindriub.dataprism.audit.sink.FileAuditSink;
 import io.github.aindriub.dataprism.audit.verify.AuditChainVerifier;
+import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
 import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
 import io.github.aindriub.dataprism.core.limits.InMemoryScopeBudget;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
@@ -69,6 +70,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -304,11 +307,17 @@ class AuditEntryLimitTest {
 
     @Test
     void theReducedEntryHoldsTheFixedFieldsSourcesAndOnlyTheWholeCallKeys() {
+        // Every optional field non-empty, so that one the reduced entry drops cannot compare equal.
+        ContextRequest request = new ContextRequest("PARCEL", "fixture-1", Set.of("scope_id"),
+                ContextRequest.DEFAULT_TOOL_NAME, false, "approval-1", "approver-1",
+                CorrelationIdPolicy.opaque(CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN)
+                        .validate("0f8fad5b-d9cb-469f-a165-70867728950e"), "PARCEL");
         Fixture full = new Fixture();
-        full.call(full.orchestrator(full.recorder(NO_CAP)), Call.GET);
+        full.orchestrator(full.recorder(NO_CAP)).buildContext(request, full.rig.context(), full.rig.caller());
         AuditEvent whole = full.events.get(0);
         Fixture fixture = new Fixture();
-        fixture.thrown(Call.GET, CAP);
+        catchThrowable(() -> fixture.orchestrator(fixture.recorder(CAP))
+                .buildContext(request, fixture.rig.context(), fixture.rig.caller()));
 
         AuditEvent reduced = fixture.events.get(0);
         assertThat(reduced.fieldDispositions()).containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -321,6 +330,11 @@ class AuditEntryLimitTest {
                 .ignoringFields("eventId", "correlationId", "instanceId", "eventHash", "policyDecision",
                         "fieldDispositions")
                 .isEqualTo(whole);
+        assertThat(reduced.entityType()).isEqualTo("PARCEL");
+        assertThat(reduced.rejectedArguments()).containsExactly("scope_id");
+        assertThat(reduced.approvalId()).isEqualTo("approval-1");
+        assertThat(reduced.approverId()).isEqualTo("approver-1");
+        assertThat(reduced.externalCorrelationId()).isEqualTo("0f8fad5b-d9cb-469f-a165-70867728950e");
     }
 
     @Test
@@ -370,13 +384,18 @@ class AuditEntryLimitTest {
         if (denied) {
             fixture.denyOnSize();
         }
+        List<AuditEvent> offered = new ArrayList<>();
         AuditRecorder failing = fixture.recorder(event -> {
+            offered.add(event);
             throw new IllegalStateException("sink down");
         }, AuditChainMode.unkeyed(), CAP);
 
         Throwable thrown = catchThrowable(() -> fixture.call(fixture.orchestrator(failing), call));
 
         assertThat(thrown).isInstanceOf(DenialAuditFailedException.class);
+        // The sink saw the reduced entry: the failure is its own, not the cap's.
+        assertThat(offered).singleElement()
+                .satisfies(event -> assertThat(event.fieldDispositions()).containsEntry("entry", MARKER));
         assertThat(fixture.count(Metric.AUDIT_ENTRY_TOO_LARGE)).isZero();
     }
 
@@ -409,6 +428,7 @@ class AuditEntryLimitTest {
 
         AuditEvent first = fixture.events.get(0);
         AuditEvent next = fixture.events.get(1);
+        assertThat(first.fieldDispositions()).containsEntry("entry", MARKER);
         assertThat(next.sequence()).isEqualTo(first.sequence() + 1);
         assertThat(next.previousHash()).isEqualTo(first.eventHash());
         assertThat(next.fieldDispositions()).containsKey("link").doesNotContainKey("entry");
@@ -422,7 +442,8 @@ class AuditEntryLimitTest {
         fixture.rig.limits = new RequestLimits(d.maxSources(), d.maxRecords(), d.maxResponseBytes(),
                 d.perSourceTimeout(), d.maxConcurrency(), 3, d.requestTimeout(), d.scopeTotalReadBudget());
         DefaultContextOrchestrator orchestrator = fixture.orchestrator(fixture.recorder(CAP));
-        catchThrowable(() -> fixture.call(orchestrator, Call.GET));
+        Throwable first = catchThrowable(() -> fixture.call(orchestrator, Call.GET));
+        assertRefused(first, CODE, fixture.events.get(0));
 
         Throwable second = catchThrowable(() -> fixture.call(orchestrator, Call.GET));
 
@@ -476,8 +497,11 @@ class AuditEntryLimitTest {
         List<ILoggingEvent> warnings = appender.list.stream()
                 .filter(line -> line.getLevel().isGreaterOrEqual(Level.WARN)).toList();
         assertThat(warnings).hasSize(1);
-        assertThat(warnings.get(0).getFormattedMessage()).contains(CODE, "cap of " + CAP + " bytes",
-                fixture.events.get(0).correlationId()).containsPattern("\\d{4,} bytes");
+        String warning = warnings.get(0).getFormattedMessage();
+        assertThat(warning).contains(CODE, "cap of " + CAP + " bytes", fixture.events.get(0).correlationId());
+        Matcher size = Pattern.compile("entry is (\\d+) bytes").matcher(warning);
+        assertThat(size.find()).isTrue();
+        assertThat(Long.parseLong(size.group(1))).isGreaterThan(CAP);
         List<String> texts = new ArrayList<>();
         appender.list.forEach(line -> {
             texts.add(line.getFormattedMessage());
@@ -489,6 +513,7 @@ class AuditEntryLimitTest {
             texts.add(t.toString());
         }
         assertThat(texts).allSatisfy(text -> assertThat(text)
-                .doesNotContain("secretfield", "alpha-api", "withheld-api", "SUBJ-1"));
+                .doesNotContain("secretfield", "alpha-api", "withheld-api", "depot-api", "SUBJ-1", "investigator-1",
+                        "client-1", "CASE-1", "SCOPE-1", fixture.events.get(0).parameterFingerprint()));
     }
 }
