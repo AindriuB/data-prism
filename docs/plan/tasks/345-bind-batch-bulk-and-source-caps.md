@@ -53,7 +53,7 @@ With links on, 340 cuts a source at 60 records and seals a link to the next page
 
 "As in 0.8" is about the records, not about the refusal. In 0.8 one source that alone passed a whole-call limit refused the call. Since 340 (OD-B18, its AC8) it is refused alone while links are off, and that is the behaviour here too. It is never cut at the whole-call limits, because that cut would again need a link.
 
-**Not covered, open for the owner:** a caller that holds `FOLLOW` from a role that does not name the source. `follow` checks the source under its own grant, so the page link is `LINK_INVALID` and the records past the cut are lost to this caller too. The orchestrator cannot see it: the context holds only the grant of the called tool. Section 4 of the per-source authorisation spec accepts the refused link. To close it, `AuthorizationDecision` (a frozen signature), `InvestigationContext` and the approval binding need the grant of `follow` as well. Do not build that here.
+**Not covered (decided (a), owner, 2026-12-29: leave it and document it, AC8):** a caller that holds `FOLLOW` from a role that does not name the source. `follow` checks the source under its own grant, so the page link is `LINK_INVALID` and the records past the cut are lost to this caller too. The orchestrator cannot see it: the context holds only the grant of the called tool. Section 4 of the per-source authorisation spec accepts the refused link. Rejected (b), to close it in code: `AuthorizationDecision` (a frozen signature), `InvestigationContext` and the approval binding would need the grant of `follow` as well, and that interface freezes at 0.9.0.
 
 ## Contract
 | Key | Default | Refused |
