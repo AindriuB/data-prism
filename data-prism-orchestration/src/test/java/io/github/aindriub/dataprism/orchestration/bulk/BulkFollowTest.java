@@ -4,7 +4,10 @@ import io.github.aindriub.dataprism.core.link.LinkAttemptLimiter;
 import io.github.aindriub.dataprism.core.link.AttemptSubject;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.KeyResolutionException;
+import io.github.aindriub.dataprism.core.spi.KeyResolver;
 import io.github.aindriub.dataprism.orchestration.AuditedRefusalException;
+import io.github.aindriub.dataprism.orchestration.SourceCircuitBreaker;
+import io.github.aindriub.dataprism.orchestration.SourceOutcome;
 import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowResponse.DrillIn;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -371,6 +374,14 @@ class BulkFollowTest {
         assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
     }
 
+    private static void await(CountDownLatch latch, long millis) {
+        try {
+            latch.await(millis, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             // A bound, not a delay the result depends on: in the correct order the latch is never released.
@@ -487,7 +498,7 @@ class BulkFollowTest {
         BulkFollowResponse response = rig.run(rig.direct("parcel-api", "at"), over);
 
         assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("ANSWERED", 2));
-        assertThat(rig.count(io.github.aindriub.dataprism.core.metrics.Metric.LINKS_ISSUED)).isZero();
+        assertThat(rig.seals).hasValue(0);
     }
 
     @Test
@@ -594,6 +605,7 @@ class BulkFollowTest {
                 DrillIn::target, DrillIn::item).containsExactly(
                 org.assertj.core.groups.Tuple.tuple(0, first, "2090-01-01T00:30:00Z", rig.label("parcel-api"), null),
                 org.assertj.core.groups.Tuple.tuple(1, second, "2090-01-01T00:40:00Z", rig.label("depot-api"), null));
+        assertThat(rig.seals).hasValue(0);
     }
 
     @Test
@@ -669,6 +681,291 @@ class BulkFollowTest {
         BulkFollowResponse response = rig.run(rig.direct(second, "nodata-1"), rig.direct(first, "nodata-2"));
 
         assertThat(response.exceptions()).extracting(DrillIn::target).containsExactly(rig.label(first));
+    }
+
+    // ---- the budget does not depend on timing ----
+
+    /** A breaker that opens at the first failure and stays open. */
+    private static SourceCircuitBreaker opening(BulkRig rig, Duration cooldown) {
+        return new SourceCircuitBreaker(1, cooldown, rig.clock);
+    }
+
+    private static void fail(SourceCircuitBreaker breaker, String source) {
+        breaker.record(new SourceOutcome(source, SourceOutcome.Status.FAILED, Duration.ZERO, null));
+    }
+
+    private static BulkRig threeLinkRig() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1"));
+        rig.breaker = opening(rig, Duration.ofHours(1));
+        rig.scopeTotalBudget = 3;
+        return rig;
+    }
+
+    private static List<String> threeLinks(BulkRig rig) {
+        return List.of(rig.direct("parcel-api", "down-1"), rig.translated("parcel-api", "routes", "O-1"),
+                rig.direct("depot-api", "D-1"));
+    }
+
+    @Test
+    void aBreakerOpenBeforeTheCallDoesNotChangeWhichLinkGetsTheBudgetRefusal() {
+        BulkRig rig = threeLinkRig();
+        fail(rig.breaker, "parcel-api");
+
+        BulkFollowResponse response = rig.run(threeLinks(rig));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("CIRCUIT_OPEN", 2));
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        // What single follows would have charged: the resolver call alone.
+        assertThat(rig.budget.scopeReads(BulkRig.SCOPE)).isEqualTo(1);
+    }
+
+    @Test
+    void aBreakerThatOpensAfterTheNextLinkHasStartedGivesTheSameBudgetRefusal() {
+        BulkRig rig = threeLinkRig();
+        CountDownLatch secondReads = new CountDownLatch(1);
+        rig.onFetch = (source, key) -> {
+            if (key.equals("down-1")) {
+                await(secondReads, 20_000);
+                throw new IllegalStateException("down");
+            }
+            secondReads.countDown();
+        };
+
+        BulkFollowResponse response = rig.run(threeLinks(rig));
+
+        assertThat(rig.counts(response, "parcel-api"))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("FAILED", 1, "ANSWERED", 1));
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertThat(rig.budget.scopeReads(BulkRig.SCOPE)).isEqualTo(3);
+    }
+
+    @Test
+    void aReadTheLinksWindowLeftNoTimeForIsHeldUntilTheCallEnds() {
+        BulkRig rig = new BulkRig();
+        rig.scopeTotalBudget = 1;
+        rig.onPseudonym = key -> {
+            if (key.equals("P-1")) {
+                // The request timeout, well inside the bulk deadline: the next link is still started.
+                rig.clock.advance(Duration.ofSeconds(10));
+            }
+        };
+
+        BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-1"), rig.direct("depot-api", "D-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertThat(rig.reads).isEmpty();
+        assertThat(rig.budget.scopeReads(BulkRig.SCOPE)).isZero();
+    }
+
+    @Test
+    void theKeysADeadlineLeftUnreadAreHeldToo() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2"));
+        rig.scopeTotalBudget = 3;
+        rig.onFetch = (source, key) -> rig.clock.advance(Duration.ofSeconds(10));
+
+        BulkFollowResponse response = rig.run(rig.translated("parcel-api", "routes", "O-1"),
+                rig.direct("depot-api", "D-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertThat(rig.reads).hasSize(1);
+        assertThat(rig.budget.scopeReads(BulkRig.SCOPE)).isEqualTo(2);
+        assertThat(response.targets().get(rig.label("parcel-api")).truncatedLinks()).isEqualTo(1);
+    }
+
+    /** A parcel link whose source is not called, so its read is held, then a depot link. */
+    private static BulkRig heldRig() {
+        BulkRig rig = new BulkRig();
+        rig.breaker = opening(rig, Duration.ofHours(1));
+        fail(rig.breaker, "parcel-api");
+        return rig;
+    }
+
+    @Test
+    void aHeldReadIsGivenBackWhenTheDispatchThrows() {
+        BulkRig rig = heldRig();
+        rig.onPseudonym = key -> {
+            if (key.equals("D-1")) {
+                throw new AssertionError("broken");
+            }
+        };
+
+        assertThatThrownBy(() -> rig.run(rig.direct("parcel-api", "P-1"), rig.direct("depot-api", "D-1")))
+                .isInstanceOf(AssertionError.class);
+
+        assertThat(rig.charged("P-1")).isZero();
+    }
+
+    @Test
+    void aHeldReadIsGivenBackOnAnInterruptAndTheReadThatHappenedStaysCharged() {
+        BulkRig rig = heldRig();
+        Thread caller = Thread.currentThread();
+        CountDownLatch never = new CountDownLatch(1);
+        rig.onFetch = (source, key) -> {
+            caller.interrupt();
+            await(never, 20_000);
+        };
+
+        rig.run(rig.direct("parcel-api", "P-1"), rig.direct("depot-api", "D-1"));
+
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(rig.charged("P-1")).isZero();
+        assertThat(rig.charged("D-1")).isEqualTo(1);
+    }
+
+    @Test
+    void aHeldReadIsGivenBackWhenTheWholeCallIsRefused() {
+        BulkRig rig = heldRig();
+        rig.auditFails = event -> true;
+
+        assertThat(catchThrowable(() -> rig.run(rig.direct("parcel-api", "P-1"), rig.direct("depot-api", "D-1"))))
+                .isNotNull();
+
+        assertThat(rig.charged("P-1")).isZero();
+        assertThat(rig.charged("D-1")).isEqualTo(1);
+    }
+
+    // ---- half-open trials ----
+
+    /** parcel-api is half open: the next admission takes its one trial. */
+    private static BulkRig halfOpenRig() {
+        BulkRig rig = new BulkRig();
+        rig.breaker = opening(rig, Duration.ZERO);
+        fail(rig.breaker, "parcel-api");
+        return rig;
+    }
+
+    private static void assertTrialIsFree(BulkRig rig) {
+        assertThat(rig.breaker.admit("parcel-api").holdsTrial()).isTrue();
+    }
+
+    @Test
+    void aTrialComesBackWhenTheLinkThrowsBeforeItsRead() {
+        BulkRig rig = halfOpenRig();
+        rig.onPseudonym = key -> {
+            throw new IllegalStateException("no pseudonym");
+        };
+
+        BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-1"));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("REFUSED", 1));
+        assertThat(rig.reads).isEmpty();
+        assertTrialIsFree(rig);
+    }
+
+    @Test
+    void aTrialComesBackWhenTheDeadlinePassesBeforeTheRead() {
+        BulkRig rig = halfOpenRig();
+        rig.onPseudonym = key -> rig.clock.advance(Duration.ofSeconds(10));
+
+        BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-1"));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("TIMED_OUT", 1));
+        assertThat(rig.reads).isEmpty();
+        assertTrialIsFree(rig);
+    }
+
+    @Test
+    void aTrialComesBackWhenTheReadDoesNotFitTheBudget() {
+        BulkRig rig = halfOpenRig().resolver("routes", key -> BulkRig.keys("R-1"));
+        rig.scopeTotalBudget = 1;
+
+        BulkFollowResponse response = rig.run(rig.translated("parcel-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertTrialIsFree(rig);
+    }
+
+    @Test
+    void aTrialComesBackWhenALaterKeyDoesNotFitTheBudget() {
+        BulkRig rig = halfOpenRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2"));
+        rig.scopeTotalBudget = 2;
+        // The first read fails, which re-opens the breaker: the second key takes a trial again.
+        rig.onFetch = (source, key) -> {
+            throw new IllegalStateException("down");
+        };
+
+        rig.run(rig.translated("parcel-api", "routes", "O-1"));
+
+        assertThat(rig.reads).hasSize(1);
+        assertTrialIsFree(rig);
+    }
+
+    // ---- items and truncation ----
+
+    @Test
+    void theItemOfAnExceptionIsItsPositionInTheItemsAFollowReturns() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("ok-1", "nodata-1", "scrub-1"));
+        rig.noteFor = key -> key.startsWith("scrub") ? "refuse" : "fine";
+        String link = rig.translated("depot-api", "routes", "O-1");
+        var items = rig.follow(link).sources().get(rig.label("depot-api")).items();
+
+        BulkFollowResponse response = rig.run(new BulkFollowRequest(List.of(link),
+                Set.of("ANSWERED", "NO_DATA", "REFUSED"), "", "", Set.of(), null));
+
+        assertThat(items).hasSize(2);
+        assertThat(response.exceptions()).hasSize(3);
+        for (DrillIn exception : response.exceptions()) {
+            if (exception.status().equals("REFUSED")) {
+                assertThat(exception.item()).isNull();
+            } else {
+                assertThat(items.get(exception.item()).status()).isEqualTo(exception.status());
+            }
+        }
+    }
+
+    private static Integer truncated(BulkRig rig, BulkFollowResponse response) {
+        return response.targets().get(rig.label("depot-api")).truncatedLinks();
+    }
+
+    @Test
+    void aLinkWithRoomForOneOfItsTwoKeysIsCountedTruncated() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2"));
+        rig.scopeTotalBudget = 2;
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(truncated(rig, response)).isEqualTo(1);
+        assertThat(total(response)).isEqualTo(1);
+    }
+
+    @Test
+    void linksWhoseResolverHasMoreKeysAreCountedPerTarget() {
+        BulkRig rig = new BulkRig().resolver("routes",
+                key -> new KeyResolver.Resolution(List.of("R-" + key), key.startsWith("more")));
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "more-1"),
+                rig.translated("depot-api", "routes", "more-2"), rig.translated("depot-api", "routes", "all-1"));
+
+        assertThat(truncated(rig, response)).isEqualTo(2);
+    }
+
+    @Test
+    void aLinkWhoseResolverLeftNoTimeForAnyReadIsCountedTruncated() {
+        BulkRig rig = new BulkRig();
+        rig.resolver("routes", key -> {
+            rig.clock.advance(Duration.ofSeconds(10));
+            return BulkRig.keys("R-1");
+        });
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(truncated(rig, response)).isEqualTo(1);
+    }
+
+    @Test
+    void aLinkReadInFullOrRefusedOrOverTheBudgetIsNotCountedTruncated() {
+        BulkRig rig = new BulkRig().resolver("routes",
+                key -> new KeyResolver.Resolution(List.of("R-" + key), key.startsWith("scrub")));
+        rig.noteFor = key -> key.startsWith("R-scrub") ? "refuse" : "fine";
+        rig.scopeTotalBudget = 6;
+
+        BulkFollowResponse response = rig.run(rig.direct("depot-api", "P-1"),
+                rig.translated("depot-api", "routes", "O-1"), rig.translated("depot-api", "routes", "scrub-1"),
+                rig.translated("depot-api", "routes", "O-2"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyInAnyOrderEntriesOf(
+                Map.of("ANSWERED", 2, "REFUSED", 1, "SCOPE_READ_BUDGET", 1));
+        assertThat(truncated(rig, response)).isNull();
     }
 
     /** A limiter whose lock state is fixed, or that counts the failures it is told of. */

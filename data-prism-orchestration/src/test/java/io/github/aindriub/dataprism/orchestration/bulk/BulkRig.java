@@ -36,6 +36,7 @@ import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
 import io.github.aindriub.dataprism.core.spi.ResolutionContext;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
+import io.github.aindriub.dataprism.orchestration.ContextResponse;
 import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.FollowRequest;
 import io.github.aindriub.dataprism.orchestration.NamespaceCorrelationService;
@@ -72,6 +73,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -124,7 +126,11 @@ final class BulkRig {
     final List<String> pseudonyms = new CopyOnWriteArrayList<>();
     final List<AuditEvent> events = new CopyOnWriteArrayList<>();
     final AtomicInteger validations = new AtomicInteger();
+    /** Links the orchestrator sealed: the sealing key is looked up once for each. */
     final AtomicInteger seals = new AtomicInteger();
+    /** Half-open trials show only with a breaker that opens. */
+    SourceCircuitBreaker breaker = SourceCircuitBreaker.disabled();
+    Consumer<String> onPseudonym = key -> { };
     final Map<Metric, AtomicInteger> metrics = new ConcurrentHashMap<>();
     final InMemoryScopeBudget budget = new InMemoryScopeBudget();
     /** The record each source holds for a key; a key that starts with {@code nodata} has none. */
@@ -189,6 +195,21 @@ final class BulkRig {
     LinkCodec codec() {
         return new LinkCodec(new LinkSettings(LINK_KEY, Optional.of(Duration.ofMinutes(30)), 1024, true,
                 Duration.ofSeconds(5)), keys, clock);
+    }
+
+    /** The codec the orchestrator seals with, over keys of its own so that its seals can be counted. */
+    private LinkCodec issuingCodec() {
+        LinkKeys counted = new LinkKeys(id -> {
+            if (id.equals(LINK_KEY)) {
+                seals.incrementAndGet();
+            }
+            return keys.currentKeyId().equals(id)
+                    ? "link-key-material-0123456789abcdef0123456789".getBytes() : secrets.secret(id);
+        }, LINK_KEY, "pseudo-key");
+        // Building the keys looks the key up too.
+        seals.set(0);
+        return new LinkCodec(new LinkSettings(LINK_KEY, Optional.of(Duration.ofMinutes(30)), 1024, true,
+                Duration.ofSeconds(5)), counted, clock);
     }
 
     PrivacyContext context() {
@@ -325,7 +346,7 @@ final class BulkRig {
                 .withVisibility((caller, source) -> !hidden.contains(source));
         KeyResolvers declared = new KeyResolvers(resolvers);
         if (linksEnabled) {
-            options = options.withLinks(new OrchestrationOptions.LinkIssuing(codec(), 50, declared, Map.of(), clock));
+            options = options.withLinks(new OrchestrationOptions.LinkIssuing(issuingCodec(), 50, declared, Map.of(), clock));
         }
         if (followEnabled) {
             options = options.withFollow(new OrchestrationOptions.FollowSettings(
@@ -343,11 +364,12 @@ final class BulkRig {
         }, clock, "test-1", null, null, AuditChainMode.unkeyed(), maxAuditEntryBytes);
         orchestrator = new DefaultContextOrchestrator(adapters, scrubber, metadata, List.of(counted),
                 (subjectId, namespace, context) -> {
+                    onPseudonym.accept(subjectId);
                     pseudonyms.add(subjectId);
                     return "SUBJ-" + Integer.toHexString(subjectId.hashCode());
                 },
                 new ParameterFingerprinter(secrets), recorder, new PassThroughIdentityResolver(),
-                new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults()
+                new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults()
                         .withMetrics(counting)),
                 budget, limits, new NamespaceCorrelationService(metadata),
                 new SourceAliasing(new HmacValueTokenSource(secrets)), counting, options);
@@ -366,8 +388,8 @@ final class BulkRig {
         return run(List.of(links));
     }
 
-    void follow(String link) {
-        orchestrator().follow(FollowRequest.of(link), context(), caller());
+    ContextResponse follow(String link) {
+        return orchestrator().follow(FollowRequest.of(link), context(), caller());
     }
 
     int charged(String key) {

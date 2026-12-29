@@ -10,6 +10,8 @@ import io.github.aindriub.dataprism.orchestration.bulk.BulkTally;
 import io.github.aindriub.dataprism.orchestration.links.CollectionPages;
 import io.github.aindriub.dataprism.orchestration.truncation.SourceTruncation;
 import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
+import java.util.function.ObjIntConsumer;
+import java.util.HashSet;
 import java.util.Arrays;
 import java.util.Collections;
 import tools.jackson.databind.JsonNode;
@@ -582,7 +584,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             fetchBegun = true;
             try {
-                fetched = executePlanned(plan, reservation, window, permits, queued);
+                fetched = executePlanned(plan, reservation, window, permits, queued,
+                        DefaultContextOrchestrator.this::settle);
             } catch (RuntimeException broken) {
                 lost = broken;
             }
@@ -626,7 +629,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 if (!fetchBegun) {
                     // No source to call: the fan-out only reports why.
                     fetchBegun = true;
-                    fetched = executePlanned(plan, reservation, limits.requestTimeout(), null, () -> { });
+                    fetched = executePlanned(plan, reservation, limits.requestTimeout(), null, () -> { },
+                            DefaultContextOrchestrator.this::settle);
                 }
                 Shaper shaper = shaperFor(request, context, caller, selection.labels(), read);
                 response = answer(request, context, caller, selection.labels(), requests, fetched, shaper, read);
@@ -1355,17 +1359,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      */
     private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
                                                     String idOrKey, String path, Instant deadline) {
-        return fetchPlanned(plan, context, idOrKey, path, deadline, null, () -> { }, () -> { });
+        return fetchReserved(plan, reserveFor(plan, context, idOrKey, path), deadline, null, () -> { }, () -> { },
+                this::settle);
     }
 
     /**
-     * As the shorter form, on shared {@code permits} (see {@link SourceFanOut#execute}). {@code reserved} runs
-     * once the reads are granted and before any source is called.
+     * As {@link #fetchPlanned} once the reads are granted, on shared {@code permits} (see
+     * {@link SourceFanOut#execute}). {@code reserved} runs before any source is called. {@code ending} is told
+     * once, on every exit, how many of the reservation's reads were not made.
      */
-    private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
-                                                    String idOrKey, String path, Instant deadline,
-                                                    Semaphore permits, Runnable queued, Runnable reserved) {
-        ReadReservation reservation = reserveFor(plan, context, idOrKey, path);
+    private List<SourceFanOut.Fetched> fetchReserved(SourceFanOut.Plan plan, ReadReservation reservation,
+                                                     Instant deadline, Semaphore permits, Runnable queued,
+                                                     Runnable reserved, ObjIntConsumer<ReadReservation> ending) {
         boolean executing = false;
         try {
             reserved.run();
@@ -1378,11 +1383,11 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 }
             }
             executing = true;
-            return executePlanned(plan, reservation, window, permits, queued);
+            return executePlanned(plan, reservation, window, permits, queued, ending);
         } finally {
             if (!executing) {
                 fanOut.abandon(plan);
-                settle(reservation, plan.callable().size());
+                ending.accept(reservation, reservation == null ? 0 : reservation.reads());
             }
         }
     }
@@ -1404,29 +1409,37 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
         if (!reservation.granted()) {
             fanOut.abandon(plan);
-            throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
-                    reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
-                            ? "this scope has reached its read total of " + limits.scopeTotalReadBudget()
-                            : "this subject would pass " + limits.scopeReadBudget()
-                                    + " source reads in this scope");
+            throw budgetRefusal(reservation, path);
         }
         return reservation;
     }
 
-    /** Runs a reserved plan and settles the reservation: the reads of sources never called go back. */
+    private PrivacyRefusedException budgetRefusal(ReadReservation refused, String path) {
+        return new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
+                refused.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
+                        ? "this scope has reached its read total of " + limits.scopeTotalReadBudget()
+                        : "this subject would pass " + limits.scopeReadBudget() + " source reads in this scope");
+    }
+
+    /**
+     * Runs a reserved plan and ends the reservation through {@code ending}: the reads of sources never called
+     * are unused. A reservation may hold more reads than the plan calls (a bulk link's does).
+     */
     private List<SourceFanOut.Fetched> executePlanned(SourceFanOut.Plan plan, ReadReservation reservation,
-                                                      Duration window, Semaphore permits, Runnable queued) {
+                                                      Duration window, Semaphore permits, Runnable queued,
+                                                      ObjIntConsumer<ReadReservation> ending) {
+        int uncalled = reservation == null ? 0 : reservation.reads() - plan.callable().size();
         int unused = 0;
         try {
             SourceFanOut.Execution execution = fanOut.execute(plan, limits, window, permits, queued);
-            unused = execution.notStarted();
+            unused = uncalled + execution.notStarted();
             return execution.results();
         } catch (SourceFanOut.ExecutionFailure failure) {
             // Cancelled and its trials handed back by the fan-out; the sources it never called go back too.
-            unused = failure.notStarted();
+            unused = uncalled + failure.notStarted();
             throw failure.failure();
         } finally {
-            settle(reservation, unused);
+            ending.accept(reservation, unused);
         }
     }
 
@@ -1953,11 +1966,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * One link of a bulk call: a whole {@code follow} without its links and markers, the record dropped.
      *
      * <p>Invariants: a link is evaluated alone, against its own raw values only, so its status is what a single
-     * follow reports. Everything that costs or leaves a trace (the breaker trial, the reservation, the pseudonym,
-     * the resolver) happens once dispatch has started the link: a deferred link holds nothing and has nothing to
-     * give back. Dispatch starts a link only once the one before holds its permits, so reads are reserved in
-     * input order, and which link gets {@code SCOPE_READ_BUDGET} does not depend on timing. No record is held
-     * after {@link #fetch} returns. The fields are read only after dispatch has joined the link's thread.
+     * follow reports. A deferred link holds nothing. Dispatch starts a link only once the one before holds its
+     * permits, and a link reserves every read, in key order, before it makes one, whatever the state of its
+     * source; what it does not read is given back only after the dispatch has ended ({@link #giveBack}). So
+     * which link gets {@code SCOPE_READ_BUDGET} depends on the request, the budget and the resolvers' keys, not
+     * on timing. No record is held after {@link #fetch} returns. The fields are read only after dispatch has
+     * joined the link's thread.
      */
     private final class BulkLink implements BatchDispatch.Item {
         final int index;
@@ -1977,6 +1991,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         boolean overBudget;
         /** A translated link's key was read, so it is counted by item. */
         boolean expanded;
+        /** A follow of this link would say {@code itemsTruncated}. */
+        boolean cutShort;
+        /** One read for each key that fits, in key order. */
+        private final List<ReadReservation> reserved = new ArrayList<>();
+        /** Those whose read was made: they stay charged. */
+        private final Set<ReadReservation> made = new HashSet<>();
 
         BulkLink(int index, String link, BulkFollowRequest request, PrivacyContext context,
                  InvestigationContext caller, String correlationId, Map<String, String> callDispositions) {
@@ -2002,6 +2022,29 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         @Override
         public void start() {
             started = true;
+        }
+
+        /** The reservation of the first key that did not fit, if one did not. */
+        private ReadReservation unaffordable;
+
+        /** Reserves one read per key until one does not fit; a first key not fitting refuses the link. */
+        private void reserveKeys(List<String> keys, String path) {
+            for (String key : keys) {
+                ReadReservation reservation = reserve(context, key, 1);
+                if (!reservation.granted()) {
+                    unaffordable = reservation;
+                    if (reserved.isEmpty()) {
+                        throw budgetRefusal(reservation, path);
+                    }
+                    return;
+                }
+                reserved.add(reservation);
+            }
+        }
+
+        /** Ends this link's reservations; called once no link can reserve any more. */
+        void giveBack() {
+            reserved.forEach(reservation -> settle(reservation, made.contains(reservation) ? 0 : 1));
         }
 
         @Override
@@ -2046,12 +2089,22 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 keys = translation.keys();
                 truncated = translation.more();
             }
+            reserveKeys(keys, entityType);
             int last = keys.size() - 1;
             KeyReads reads = readKeys(target, adapter, keys, truncated, deadline, context, externalId,
-                    // Only the last read lets the next link start: every reservation of this one comes first.
+                    // Only the last read lets the next link start, so permits go in input order.
                     (i, key, plan) -> {
-                        List<SourceFanOut.Fetched> fetched = fetchPlanned(plan, context, key, entityType, deadline,
-                                permits, i == last ? queued : () -> { }, derive);
+                        if (i >= reserved.size()) {
+                            fanOut.abandon(plan);
+                            // The refusal of a later key only cuts the link short.
+                            throw budgetRefusal(unaffordable, entityType);
+                        }
+                        List<SourceFanOut.Fetched> fetched = fetchReserved(plan, reserved.get(i), deadline, permits,
+                                i == last ? queued : () -> { }, derive, (reservation, unused) -> {
+                                    if (unused == 0) {
+                                        made.add(reservation);
+                                    }
+                                });
                         expanded |= !direct && fetched != null;
                         return fetched;
                     },
@@ -2062,6 +2115,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                         return direct ? cutUnsealed(label, prohibited, context) : sourceCaps();
                     }, state);
             if (reads.timedOut()) {
+                cutShort = !direct;
                 return;
             }
             ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
@@ -2069,6 +2123,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             finish(new FollowPending(entityType, label,
                     resultOf(direct, label, reads, LinkBuilder.Result.NONE, List.of()), assembled,
                     reads.prohibited(), reads.emitted(), reads.declared()));
+            // Only once it is answered: a follow that is refused says nothing of items.
+            cutShort = !direct && reads.truncated();
         }
 
         /** The single follow's finishing step, for its refusals alone: the response is dropped. */
@@ -2158,8 +2214,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     context.scopeId(), investigationContext.principalId(), scopeExpiry, scopeExpiry);
             admit(request, binding);
             verify(request, context, investigationContext, envelope, binding, links);
-            new BatchDispatch(fanOut::now, options.bulk().deadline(), limits.maxConcurrency())
-                    .run(links.stream().filter(link -> link.invalid == null).toList());
+            try {
+                new BatchDispatch(fanOut::now, options.bulk().deadline(), limits.maxConcurrency())
+                        .run(links.stream().filter(link -> link.invalid == null).toList());
+            } finally {
+                links.forEach(BulkLink::giveBack);
+            }
         } catch (RuntimeException failure) {
             throw refuseWhole(BULK_TOOL, failure, envelope.correlationId, decision -> {
                 for (BulkLink link : links) {
@@ -2256,11 +2316,15 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             link.state.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
                     .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
         }
-        List<String> statuses = link.statuses();
-        for (int i = 0; i < statuses.size(); i++) {
-            metrics.increment(Metric.valueOf("BULK_LINKS_" + statuses.get(i)));
-            tally.add(link.index, link.expanded ? i : null, statuses.get(i), link.target.label(), link.link,
-                    link.target.expiry().toString());
+        // A follow leaves a refused item out of its items, so the positions are those of the others.
+        int position = 0;
+        for (String status : link.statuses()) {
+            metrics.increment(Metric.valueOf("BULK_LINKS_" + status));
+            Integer item = link.expanded && !SourceOutcome.Status.REFUSED.name().equals(status) ? position++ : null;
+            tally.add(link.index, item, status, link.target.label(), link.link, link.target.expiry().toString());
+        }
+        if (link.cutShort) {
+            tally.truncated(link.target.label());
         }
     }
 

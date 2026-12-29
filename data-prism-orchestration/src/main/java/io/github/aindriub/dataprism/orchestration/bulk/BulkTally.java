@@ -28,6 +28,7 @@ public final class BulkTally {
 
     private static final class Target {
         final Map<String, Integer> counts = new TreeMap<>();
+        int truncated;
         final Map<SourceOutcome.Status, Deque<BulkFollowResponse.DrillIn>> wanted =
                 new EnumMap<>(SourceOutcome.Status.class);
 
@@ -58,6 +59,11 @@ public final class BulkTally {
 
     public void invalid() {
         invalid++;
+    }
+
+    /** A link of this target had more keys than were read. */
+    public void truncated(String target) {
+        targets.computeIfAbsent(target, label -> new Target()).truncated++;
     }
 
     public void add(int index, Integer item, String status, String target, String link, String expiresAt) {
@@ -92,7 +98,8 @@ public final class BulkTally {
             int omitted = queues.get(target.getKey()).size();
             deferred |= target.getValue().counts.containsKey(DEFERRED);
             counts.put(target.getKey(), new BulkFollowResponse.TargetCounts(target.getValue().counts,
-                    omitted == 0 ? null : omitted));
+                    omitted == 0 ? null : omitted,
+                    target.getValue().truncated == 0 ? null : target.getValue().truncated));
         }
         return new BulkFollowResponse(correlationId, requested, counts, invalid == 0 ? null : invalid, chosen,
                 deferred ? BulkFollowResponse.DeferredBy.DEADLINE : null);

@@ -28,9 +28,12 @@ public record BulkFollowResponse(String correlationId, int requested, Map<String
     /**
      * @param counts             by status, each at least one
      * @param exceptionsOmitted  exceptions of this target that got no drill-in link; null when there are none
+     * @param truncatedLinks     followed one-to-many links that had more keys than were read, as a follow says with
+     *                           {@code itemsTruncated}; in no sum of the counts; null when there are none
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record TargetCounts(Map<String, Integer> counts, Integer exceptionsOmitted) {
+    public record TargetCounts(Map<String, Integer> counts, Integer exceptionsOmitted,
+                               Integer truncatedLinks) {
         public TargetCounts {
             counts = Collections.unmodifiableMap(new TreeMap<>(counts));
         }
@@ -40,7 +43,8 @@ public record BulkFollowResponse(String correlationId, int requested, Map<String
      * One followed link, or one item of it, that the caller may want to look at.
      *
      * @param index     the position of the input link
-     * @param item      for a one-to-many link, the position of the item's key; otherwise null
+     * @param item      for a one-to-many link, the position in the {@code items} a follow of it returns; null
+     *                  otherwise, and for a {@code REFUSED} item, which a follow leaves out
      * @param link      the input link, unchanged
      * @param expiresAt that link's own expiry
      */
