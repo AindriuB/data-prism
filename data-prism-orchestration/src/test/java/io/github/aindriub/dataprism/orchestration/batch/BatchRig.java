@@ -26,6 +26,8 @@ import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import io.github.aindriub.dataprism.core.spi.IdentityResolver;
+import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
 import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
@@ -53,7 +55,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -127,6 +129,7 @@ final class BatchRig {
         public ReadReservation reserve(String scopeId, String subjectId, int reads, int subjectBudget,
                                        int scopeTotalBudget) {
             journal.add("reserve " + subjectId + " " + reads);
+            onReserve.accept(subjectId);
             return delegate.reserve(scopeId, subjectId, reads, subjectBudget, scopeTotalBudget);
         }
 
@@ -176,6 +179,13 @@ final class BatchRig {
     /** Run on the source call's own thread, with source name and subject id, before it answers. */
     BiConsumer<String, String> onFetch = (source, id) -> { };
     Predicate<AuditEvent> auditFails = event -> false;
+    /** Run when a subject's reads are reserved. */
+    Consumer<String> onReserve = id -> { };
+    /** The person a source's record names, by source and subject id. */
+    BinaryOperator<String> person = (source, id) -> "Invented Person";
+    IdentityResolver identities = new PassThroughIdentityResolver();
+    /** What source aliases are made of; null for the keyed default. */
+    ValueTokenSource aliasTokens;
     /** Run when a subject's pseudonym is derived. */
     Consumer<String> onPseudonym = id -> { };
     List<String> sourceNames = List.of("alpha", "beta");
@@ -231,6 +241,9 @@ final class BatchRig {
             // A synthetic address: it looks like an email, and only its being emitted lets it leave.
             tree.put("value", "synthetic@example.invalid");
             emitted.add("synthetic@example.invalid");
+        } else if (id.startsWith("text-")) {
+            // text-<length>-<any>: one value of that length, so a test knows what a scan reads.
+            tree.put("value", "x".repeat(Integer.parseInt(id.split("-")[1])));
         } else if (id.startsWith("big")) {
             tree.put("value", "x".repeat(2000));
         } else if (id.startsWith("fat")) {
@@ -261,7 +274,7 @@ final class BatchRig {
                 if (id.startsWith("nodata")) {
                     return null;
                 }
-                return new Thing(id, id.startsWith("leaks-") ? "clean" : "ok", "Invented Person");
+                return new Thing(id, id.startsWith("leaks-") ? "clean" : "ok", person.apply(name, id));
             }));
         }
         FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
@@ -297,8 +310,9 @@ final class BatchRig {
                     onPseudonym.accept(subjectId);
                     return "SUBJ-" + subjectId;
                 },
-                new ParameterFingerprinter(keys), recorder, new PassThroughIdentityResolver(), fanOut, budget, limits,
-                new NamespaceCorrelationService(resolver), new SourceAliasing(new HmacValueTokenSource(keys)),
+                new ParameterFingerprinter(keys), recorder, identities, fanOut, budget, limits,
+                new NamespaceCorrelationService(resolver),
+                new SourceAliasing(aliasTokens != null ? aliasTokens : new HmacValueTokenSource(keys)),
                 counting,
                 OrchestrationOptions.defaults().withUnselectedSourceLimit(unselectedLimit).withBatch(batch));
         return orchestrator;
@@ -352,9 +366,5 @@ final class BatchRig {
             case REFUSED -> "REFUSED " + item.code();
             case DEFERRED -> "DEFERRED " + item.deferredBy();
         }).toList();
-    }
-
-    static Map<String, String> copy(Map<String, String> map) {
-        return new HashMap<>(map);
     }
 }

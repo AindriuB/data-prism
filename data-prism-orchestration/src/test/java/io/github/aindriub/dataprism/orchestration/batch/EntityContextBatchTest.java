@@ -14,7 +14,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +22,7 @@ import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -58,6 +58,14 @@ class EntityContextBatchTest {
     private static void await(CountDownLatch latch) {
         try {
             assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void join(Thread thread) {
+        try {
+            assertThat(thread.join(Duration.ofSeconds(20))).isTrue();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -296,16 +304,21 @@ class EntityContextBatchTest {
     @DisplayName("an item in flight at the deadline finishes with its open sources TIMED_OUT")
     void itemInFlightAtTheDeadlineHasItsOpenSourcesTimedOut() {
         var never = new CountDownLatch(1);
-        var rig = rig(r -> {
-            r.fanOutClock = Clock.systemUTC();
-            // Only the batch deadline can end the call that never answers.
-            r.perSourceTimeout = Duration.ofHours(1);
-            r.batch = new BatchSettings(16, 64, List.of(), OptionalInt.empty(), Duration.ofSeconds(2));
-        });
+        var alphaCalling = new CountDownLatch(1);
+        var alpha = new AtomicReference<Thread>();
+        // Only the batch deadline can end the call that never answers.
+        var rig = rig(r -> r.perSourceTimeout = Duration.ofHours(1));
         rig.onFetch = (source, id) -> {
-            if (source.equals("beta")) {
-                await(never);
+            if (source.equals("alpha")) {
+                alpha.set(Thread.currentThread());
+                alphaCalling.countDown();
+                return;
             }
+            // The deadline passes only once alpha's call is over.
+            await(alphaCalling);
+            join(alpha.get());
+            rig.clock.advance(Duration.ofSeconds(31));
+            await(never);
         };
 
         BatchResponse response = rig.run("1");
@@ -510,13 +523,17 @@ class EntityContextBatchTest {
     void concurrencyIsSharedByTheItems() {
         var inFlight = new AtomicInteger();
         var peak = new AtomicInteger();
+        var three = new CountDownLatch(3);
         var fourth = new CountDownLatch(4);
         var rig = rig(r -> r.maxConcurrency = 3);
         rig.onFetch = (source, id) -> {
             peak.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            three.countDown();
             fourth.countDown();
+            // Three are in flight together, however slow the host.
+            await(three);
             try {
-                // Held long enough for a fourth call to arrive, if anything would let one in.
+                // A grace for a fourth call that must not come: a slow host cannot fail the test by it.
                 fourth.await(200, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

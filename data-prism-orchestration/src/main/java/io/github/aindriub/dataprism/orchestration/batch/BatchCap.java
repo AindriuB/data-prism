@@ -10,7 +10,8 @@ import java.util.OptionalInt;
  * <ul>
  * <li>The body measured is the whole one: the envelope, every entry, deferred ones included, and the commas.</li>
  * <li>Items are decided in input order, each with every later item counted as deferred, so the body that
- *     results from a cut was itself checked. Everything from the cut on is deferred.</li>
+ *     results from a cut was itself checked, and so is every shorter prefix: a later cut of the same entries,
+ *     as the final scan makes, stays within the cap. Everything from the cut on is deferred.</li>
  * <li>The first item is never deferred: if it does not fit, it is refused, and if the body with it refused
  *     still does not fit, the call is refused. Every batch that answers has an item that is not deferred.</li>
  * <li>Items that are deferred already (never started) stay as they are; they are a suffix.</li>

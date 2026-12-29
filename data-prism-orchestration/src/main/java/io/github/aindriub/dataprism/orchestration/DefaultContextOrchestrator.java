@@ -113,7 +113,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
     private static final String BATCH_TOOL = "get_entity_contexts";
     private static final String BATCH_DEFERRED = "BATCH_DEFERRED";
-    private static final Pattern TREE_INDEX = Pattern.compile("^\\$\\[(\\d+)].*");
+    /** The start of a path into an assembled array. What follows is payload keys, which may hold a line break. */
+    private static final Pattern TREE_INDEX = Pattern.compile("\\$\\[(\\d+)]");
 
     private final List<DataSourceAdapter<?>> adapters;
     private final int sourceCount;
@@ -480,8 +481,19 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * One item of a batch: a whole single call, its three steps taken apart.
      *
      * <p>Invariants: a plan is executed or abandoned, so a breaker trial never stays held; a reservation is
-     * settled once, by the fetch that used it or by {@link #giveBack}; the outcome is final only when the
-     * item's audit event has been written.
+     * settled once, by the fetch that used it or by {@link #giveBack}. An outcome moves one way only, and which
+     * value is final when is:
+     * <ul>
+     * <li>{@code DEFERRED} by the deadline: at dispatch, and it never changes.</li>
+     * <li>{@code REFUSED}: at preparation, fetch or evaluation; the cap or the final scan may still defer it.</li>
+     * <li>{@code DONE}: not final until the final scan has passed. The cap or the scan may defer it, the scan
+     *     may refuse it, and its audit event, if too large, refuses it.</li>
+     * <li>After the final scan only that last step remains, and it only refuses, which makes the body
+     *     smaller.</li>
+     * </ul>
+     * {@code DEFERRED} is a suffix: dispatch stops at the first item it does not start, and a cut of the cap or
+     * of the scan takes every later item. The events, the summary and the metrics are all read from the outcomes
+     * after the last change.
      */
     private final class Item implements BatchDispatch.Item, BatchCap.Entry {
         final int index;
@@ -517,7 +529,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 plan = fanOut.plan(selection.selected(), requests, limits);
                 reservation = reserveFor(plan, context, request.subjectId(), request.entityType());
             } catch (RuntimeException refused) {
-                failure = refused;
+                refuse(refused);
                 // A refused reservation has already abandoned its plan.
                 plan = null;
             }
@@ -536,7 +548,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 read.fingerprint = fingerprint(request, context);
             } catch (RuntimeException broken) {
                 giveBack();
-                failure = broken;
+                refuse(broken);
             }
         }
 
@@ -553,7 +565,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 fetched = executePlanned(plan, reservation, window, permits, queued);
             } catch (RuntimeException broken) {
-                failure = broken;
+                refuse(broken);
             }
         }
 
@@ -572,12 +584,15 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 return;
             }
             try {
-                Shaper shaper = shaperFor(request, context, caller, selection.labels(), read);
                 if (!fetchBegun) {
                     // No source to call: the fan-out only reports why.
                     fetchBegun = true;
                     fetched = executePlanned(plan, reservation, limits.requestTimeout(), null, () -> { });
                 }
+                // All of them now: a scrub that breaks must not leave a later record out of the final scan.
+                fetched.stream().map(SourceFanOut.Fetched::record).filter(Objects::nonNull)
+                        .forEach(record -> read.prohibited.addAll(SourceValues.prohibited(record, resolver)));
+                Shaper shaper = shaperFor(request, context, caller, selection.labels(), read);
                 response = answer(request, context, caller, selection.labels(), requests, fetched, shaper, read);
             } catch (RuntimeException refused) {
                 refuse(refused);
@@ -689,7 +704,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             items.stream().filter(item -> item.started).forEach(Item::evaluate);
             applyCap(items, envelope.correlationId, batchLimits);
-            requireBatchValid(items, context);
+            scanBatch(items, context);
         } catch (RuntimeException failure) {
             throw refuseBatch(request, rejected, envelope, context, investigationContext, items, failure);
         } finally {
@@ -750,15 +765,30 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         };
         int cut = BatchCap.cut(items, around, cap).orElseThrow(() -> new PrivacyRefusedException(
                 "RESPONSE_TOO_LARGE", "$", "response exceeds the batch response limit " + cap));
-        items.stream().skip(cut).filter(item -> item.started).forEach(item -> item.cappedOff = true);
+        cutFrom(items, cut);
+    }
+
+    /** Defers the item at {@code from} and every later one. One never started stays deferred by the deadline. */
+    private static void cutFrom(List<Item> items, int from) {
+        items.subList(from, items.size()).forEach(item -> item.cappedOff = true);
     }
 
     /**
-     * The validators once more, over the trees of every item that is about to leave, as one tree and in the
-     * single call's shape: a flat array. A violation refuses the item whose tree it names; one that names none
-     * refuses the call. Repeated until clean, because a validator may stop before it has reported everything.
+     * The final scan: the validators once more, over the trees of every item that is still {@code DONE}, as one
+     * flat array in the single call's shape. It returns only when one complete run without a violation covered
+     * them all. Otherwise the first of these applies, and the run is repeated:
+     * <ol>
+     * <li>a violation of no single item, other than an incomplete scan, refuses the call;</li>
+     * <li>a violation in an item refuses that item;</li>
+     * <li>an incomplete scan of two or more items defers the last of them and every item after it;</li>
+     * <li>an incomplete scan of one item refuses it.</li>
+     * </ol>
+     * Each repeat has at least one item fewer, so there are at most one more runs than items, and the items that
+     * stay are the longest prefix that is scanned completely. A cut here keeps the body within the cap: the cap
+     * was checked for every prefix with the later items deferred, and a refusal only makes an entry smaller.
+     * The raw values of every item that was read are prohibited in every run.
      */
-    private void requireBatchValid(List<Item> items, PrivacyContext context) {
+    private void scanBatch(List<Item> items, PrivacyContext context) {
         Set<String> prohibited = new LinkedHashSet<>();
         Set<String> emitted = new LinkedHashSet<>();
         items.forEach(item -> {
@@ -786,20 +816,37 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             if (violations.isEmpty()) {
                 return;
             }
-            violations.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
+            List<Violation> found = violations.stream().filter(v -> !incompleteScan(v)).toList();
+            if (found.isEmpty()) {
+                Item last = owners.get(owners.size() - 1);
+                if (owners.get(0) != last) {
+                    cutFrom(items, last.index);
+                } else {
+                    violations.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
+                    last.refuseTooLarge();
+                }
+                continue;
+            }
             Map<Item, Violation> refused = new LinkedHashMap<>();
-            for (Violation violation : violations) {
+            for (Violation violation : found) {
                 Matcher index = TREE_INDEX.matcher(violation.path() == null ? "" : violation.path());
-                if (!index.matches() || index.group(1).length() > 9
+                if (!index.lookingAt() || index.group(1).length() > 9
                         || Integer.parseInt(index.group(1)) >= owners.size()) {
+                    violations.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
                     throw new PrivacyRefusedException("VALIDATION_FAILED", "$",
                             "a violation of the whole batch, " + violation.code() + "; response withheld");
                 }
                 refused.putIfAbsent(owners.get(Integer.parseInt(index.group(1))), violation);
             }
+            found.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
             refused.forEach((item, violation) -> item.refuse(new PrivacyRefusedException("VALIDATION_FAILED", "$",
                     "violation " + violation.code() + " by " + violation.detectionMethod() + "; item withheld")));
         }
+    }
+
+    /** The validators' report that they stopped before the end, which names no item. */
+    private static boolean incompleteScan(Violation violation) {
+        return SensitivePatternValidator.SCAN_INCOMPLETE.equals(violation.code()) && "$".equals(violation.path());
     }
 
     /**
