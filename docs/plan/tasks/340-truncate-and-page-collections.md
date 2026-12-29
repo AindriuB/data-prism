@@ -11,6 +11,7 @@
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/links/CollectionPages.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/CollectionTruncationTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/ResponseLimitsTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/AuditEntryLimitTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/CollectionPageFollowTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/CollectionPageLeakTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/links/FollowSizeTest.java
@@ -69,6 +70,7 @@ The boundary fingerprint is over the raw record at `offset - 1`, serialised with
 
 ## Amendments
 - 2026-12-26, owner decision 1a on 338: a page returns a first record that does not fit whole alone, with its nested arrays cut and marked. AC4 follows the nested `next` links too, and `last` is about the paged array only.
+- 2026-12-29, orchestrator: `AuditEntryLimitTest` joins `Owns` for the size in its `denyOnSize()` only. The test needs a refusal of the whole call by size. With a cap of 1 byte each source is now refused alone (OD-B18, AC8), so the cap becomes 60: each source passes it alone, and the response does not. No assertion and no criterion changes.
 
 ## Checks
 - `truncate` test — AC1, AC2, AC3, AC8
