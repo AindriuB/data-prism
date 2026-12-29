@@ -65,6 +65,20 @@ class CrossValidatorKeyRedactionTest {
     }
 
     @Test
+    @DisplayName("SensitivePatternValidator redacts a key that is another form of a sensitive number")
+    void patternValidatorRedactsAnotherFormOfASensitiveNumber() throws Exception {
+        for (String key : new String[] {"1200.50", "12005E-1", "1." + "3".repeat(1_100)}) {
+            JsonNode response = mapper.readTree("{\"case\":{\"" + key + "\":{\"mail\":\"ann@example.invalid\"}}}");
+
+            ValidationResult result = new SensitivePatternValidator()
+                    .validate(response, Set.of("1200.5"), Set.of(), context);
+
+            assertThat(result.violations()).singleElement()
+                    .satisfies(v -> assertThat(v.path()).isEqualTo("$.case.<undeclared>.mail"));
+        }
+    }
+
+    @Test
     @DisplayName("a key that neither validator flags is left in the path")
     void unflaggedKeysAreKept() throws Exception {
         JsonNode raw = mapper.readTree("{\"notes\":{\"note\":\"" + RAW_VALUE + "\"}}");

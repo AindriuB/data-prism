@@ -10,7 +10,6 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Extracts the raw values a response must not contain.
@@ -32,13 +31,6 @@ import java.util.regex.Pattern;
 public final class SourceValues {
 
     static final int MAX_DEPTH = 16;
-
-    /** A number written with a point or an exponent. */
-    private static final Pattern DECIMAL_TEXT =
-            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
-
-    /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
-    private static final int MAX_NUMBER_TEXT = 1_100;
 
     private SourceValues() {
     }
@@ -158,14 +150,23 @@ public final class SourceValues {
     }
 
     /**
-     * Adds a raw value that is held as a text, such as a chained key, which is sealed as the source sent it.
-     * One written as a decimal number is also held in every form of that number, as {@link #addValue} holds it.
+     * Adds a raw value that is held as a text, such as a chained key, which is sealed as text. One written as a decimal
+     * number is also held in every form of that number, as {@link #addValue} holds it.
      */
     public static void addForms(String raw, Set<String> out) {
         out.add(raw);
-        DecimalNode number = writtenAsDecimal(raw);
+        BigDecimal number = NumberText.decimal(raw);
         if (number != null) {
-            addValue(number, out);
+            addValue(DecimalNode.valueOf(number), out);
+            return;
+        }
+        // A key sealed without its exponent is still held as the text a double gives it, where that can differ.
+        BigDecimal whole = NumberText.longWhole(raw);
+        if (whole != null) {
+            String read = NumberText.asDouble(whole);
+            if (!read.endsWith("Infinity")) {
+                out.add(read);
+            }
         }
     }
 
@@ -174,20 +175,8 @@ public final class SourceValues {
      * that every spelling of it is one subject; any other as it is.
      */
     public static String chargedSubject(String key) {
-        DecimalNode number = writtenAsDecimal(key);
-        return number == null ? key : NumberText.of(number);
-    }
-
-    /** Null for a text that is not a decimal number, or whose exponent is too large to hold. */
-    private static DecimalNode writtenAsDecimal(String raw) {
-        if (raw.length() > MAX_NUMBER_TEXT || !DECIMAL_TEXT.matcher(raw).matches()) {
-            return null;
-        }
-        try {
-            return DecimalNode.valueOf(new BigDecimal(raw));
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        String form = NumberText.matchForm(key);
+        return form == null ? key : form;
     }
 
     /**

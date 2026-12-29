@@ -277,8 +277,31 @@ included. JSON writes a passed-through number below 0.000001 with an exponent. A
 number id matches the requested id by its plain form only: an id of 1200.0
 matches `1200` and not `1200.0`.
 
+A sensitive number refuses every written form of itself in a response: 1200,
+`1200.00`, `12E2` and a map key `1200.0` where 1200 is sensitive, whether the
+response holds it as a number, a text or a property name. A sensitive text such
+as `1200` refuses each form of the number it spells. A sensitive text written
+with a point or an exponent, such as `1200.00`, refuses the number or text that
+has a point or an exponent and the same value. A decimal text longer than 1,100
+characters is refused, as its value is not read. A sensitive decimal of more
+than 1,100 characters refuses every decimal beside it, in the whole call.
+
+A followed number is asked of its target as the source sent it, `1200.50` as
+`1200.50`, but never with an exponent: 1.0E7 is asked for as `10000000`. A
+Java-first `BigDecimal` is asked for without its trailing zeros, 1200.50 as
+`1200.5`. A number whose plain form would be longer than 64 characters keeps its
+short form. A target or key resolver that expected `1.0E7` now has to take
+`10000000`.
+
 What is left:
 
+- A sensitive text written with a point or an exponent is not matched against a
+  whole number, or a text without either: a sensitive text `1200.00` lets the
+  number 1200 and the text `1200` through. A number inside a longer text, or
+  rounded, or written with a plus sign, a comma or a currency sign, is not
+  matched.
+- A whole number of more than 64 digits is not matched with a sensitive number
+  that is written with an exponent.
 - In a Java-first record only a `BigDecimal` or a whole-number type is exact.
   Declare an amount as `BigDecimal`: a `double` has lost its digits by its own
   type, and a `JsonNode`, `Object` or `Number` component is read as a double.
@@ -290,8 +313,8 @@ What is left:
   is refused: 4111111111111111.0 looks like a payment card. Declare such an
   amount with an action that hides or generalises it.
 - A passed-through 5.0 is shown as `5`, so it is refused, with
-  `RAW_SOURCE_VALUE`, where 5 or the text "5" is sensitive. A sensitive number
-  also prohibits its plain form: a sensitive 0.0 refuses a passed-through 0.
+  `RAW_SOURCE_VALUE`, where 5 or the text "5" is sensitive, and a sensitive 0.0
+  refuses a passed-through 0.
 - A `NaN` or an infinity is not read exactly, so the source fails. By default
   the same is true of a decimal in a YAML body; a YAML converter whose mapper
   has `USE_BIG_DECIMAL_FOR_FLOATS` reads it exactly.

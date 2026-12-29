@@ -6,6 +6,7 @@ import io.github.aindriub.dataprism.core.engine.NumberText;
 import io.github.aindriub.dataprism.core.engine.Text;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,9 @@ import java.util.Set;
  * and an exact byte match would let the second through while reporting the check
  * as passed -- the worst possible outcome for a check whose whole job is to be
  * the last line.
+ *
+ * <p>A decimal number is matched by its value, whatever form either side is written in. A sensitive text written
+ * as a decimal is not matched against a whole number, nor against a text without a point or an exponent.
  *
  * <p>What it does not catch is a sensitive value that was never in a classified
  * field — a national identifier sitting in a free-text note, say. That is
@@ -46,16 +50,12 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
     @Override
     public ValidationResult validate(JsonNode response, Set<String> prohibited, Set<String> emitted,
                                      PrivacyContext context) {
-        Set<String> canonical = prohibited.stream()
-                .map(Text::canonical)
-                .collect(java.util.stream.Collectors.toSet());
-
         List<Violation> violations = new ArrayList<>();
-        walk(response, "$", canonical, violations);
+        walk(response, "$", new Prohibited(prohibited), violations);
         return violations.isEmpty() ? ValidationResult.ok() : ValidationResult.failed(violations);
     }
 
-    private void walk(JsonNode node, String path, Set<String> prohibited, List<Violation> out) {
+    private void walk(JsonNode node, String path, Prohibited prohibited, List<Violation> out) {
         if (node == null || node.isNull()) {
             return;
         }
@@ -64,11 +64,11 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
                 // A property name equal to a prohibited value is a leak too, and the
                 // name must not reach the path.
                 String key = e.getKey();
-                boolean leaked = !key.isBlank() && prohibited.contains(Text.canonical(key));
-                if (leaked) {
-                    out.add(new Violation(path + "." + KEY_SEGMENT, "RAW_SOURCE_VALUE", "exact-match"));
+                String method = prohibited.matches(key);
+                if (method != null) {
+                    out.add(new Violation(path + "." + KEY_SEGMENT, "RAW_SOURCE_VALUE", method));
                 }
-                boolean redact = leaked || nameScanner.flagsPropertyName(key);
+                boolean redact = method != null || nameScanner.flagsPropertyName(key);
                 walk(e.getValue(), path + "." + (redact ? KEY_SEGMENT : key), prohibited, out);
             }
             return;
@@ -79,20 +79,96 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
             }
             return;
         }
-        if (holds(prohibited, node.asString()) || node.isBigDecimal() && heldAsDouble(prohibited, node)) {
-            out.add(new Violation(path, "RAW_SOURCE_VALUE", "exact-match"));
+        String method = prohibited.matches(node);
+        if (method != null) {
+            out.add(new Violation(path, "RAW_SOURCE_VALUE", method));
         }
     }
 
-    private static boolean holds(Set<String> prohibited, String text) {
-        return text != null && !text.isBlank() && prohibited.contains(Text.canonical(text));
-    }
+    /**
+     * The raw values of one call, by their canonical text and by the form of a decimal. Both validators match
+     * property names with it, so that both keep the same names out of their paths.
+     */
+    static final class Prohibited {
 
-    /** Whether an exact number is prohibited in the text a double gave it, as another source may hold it. */
-    private static boolean heldAsDouble(Set<String> prohibited, JsonNode number) {
-        String read = NumberText.asDouble(number.decimalValue());
-        // A BigDecimal holds no sign of zero. A match on "Infinity" is no match on anything a source sent.
-        return number.decimalValue().signum() == 0 && holds(prohibited, "-0.0")
-                || !read.endsWith("Infinity") && holds(prohibited, read);
+        private static final String EXACT = "exact-match";
+
+        /** A decimal that is too long to read cannot be shown to differ from a raw value. */
+        private static final String UNREAD = "number-too-long";
+
+        private final Set<String> texts = new HashSet<>();
+        /** Null until a decimal is met: a form costs a parse, and most checks of a lone name meet none. */
+        private Set<String> forms;
+        /** Whether a raw value is a decimal too long to read; set with {@link #forms}. */
+        private boolean unread;
+
+        Prohibited(Set<String> raw) {
+            for (String value : raw) {
+                texts.add(Text.canonical(value));
+            }
+        }
+
+        boolean formsMade() {
+            return forms != null;
+        }
+
+        /** How a text or a property name matches a raw value, or null where it does not. */
+        String matches(String text) {
+            if (text == null || text.isBlank()) {
+                return null;
+            }
+            String canonical = Text.canonical(text);
+            if (texts.contains(canonical)) {
+                return EXACT;
+            }
+            if (!NumberText.writtenAsDecimal(canonical)) {
+                return null;
+            }
+            String form = NumberText.matchForm(canonical);
+            return form == null ? UNREAD : matchesForm(form);
+        }
+
+        /** As {@link #matches(String)}, for a value node: a decimal number is matched whatever its text. */
+        String matches(JsonNode value) {
+            if (!value.isFloatingPointNumber()) {
+                return matches(value.asString());
+            }
+            if (texts.contains(Text.canonical(value.asString()))
+                    || value.isBigDecimal() && heldAsDouble(value)) {
+                return EXACT;
+            }
+            return matchesForm(NumberText.of(value));
+        }
+
+        private String matchesForm(String form) {
+            if (forms == null) {
+                forms = formsOfTexts();
+            }
+            if (forms.contains(form)) {
+                return EXACT;
+            }
+            return unread ? UNREAD : null;
+        }
+
+        /** An error here leaves {@link #forms} unmade and refuses the response. */
+        private Set<String> formsOfTexts() {
+            Set<String> out = HashSet.newHashSet(texts.size());
+            for (String text : texts) {
+                String form = NumberText.matchForm(text);
+                if (form == null) {
+                    unread = true;
+                } else {
+                    out.add(form);
+                }
+            }
+            return out;
+        }
+
+        /** Whether an exact number is prohibited in the text a double gave it, as another source may hold it. */
+        private boolean heldAsDouble(JsonNode number) {
+            String read = NumberText.asDouble(number.decimalValue());
+            // A match on "Infinity" is no match on anything a source sent.
+            return !read.endsWith("Infinity") && texts.contains(read);
+        }
     }
 }
