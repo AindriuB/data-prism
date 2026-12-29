@@ -52,7 +52,7 @@ The criteria below follow (a).
 | Every source that answered is refused | the call is refused with the first code, as today |
 | The response is still over a whole-call cap | `TOO_MANY_RECORDS` or `RESPONSE_TOO_LARGE` for the call, as today |
 
-The boundary fingerprint is over the raw record at `offset - 1`, serialised with sorted keys and length prefixes. At offset 0 of a nested array it is over the enclosing record's own part, so that a reordered parent is noticed. At offset 0 of a top-level array there is none, because nothing can have moved ahead of it. The design does not cover offset 0; this rule is this brief's.
+The boundary fingerprint is over the raw record at `offset - 1`, serialised with sorted keys and length prefixes. For a nested array it is also, at every offset, over the own part of every record that the path goes through (each `[i]` in it), so that a reordered parent is noticed. The own part of the root is not in it. At offset 0 of a top-level array there is none, because nothing can have moved ahead of it. The design does not cover offset 0; this rule is this brief's.
 
 ## Acceptance
 - [ ] AC1 Order: scrub, validate, cut, then links, then the final check over trees, markers and links. A record the validator refuses makes the source `REFUSED` even when it lies past the cut.
@@ -71,6 +71,7 @@ The boundary fingerprint is over the raw record at `offset - 1`, serialised with
 ## Amendments
 - 2026-12-26, owner decision 1a on 338: a page returns a first record that does not fit whole alone, with its nested arrays cut and marked. AC4 follows the nested `next` links too, and `last` is about the paged array only.
 - 2026-12-29, orchestrator: `AuditEntryLimitTest` joins `Owns` for the size in its `denyOnSize()` only. The test needs a refusal of the whole call by size. With a cap of 1 byte each source is now refused alone (OD-B18, AC8), so the cap becomes 60: each source passes it alone, and the response does not. No assertion and no criterion changes.
+- 2026-12-29, orchestrator, on the first review. (1) f-dk81: the fingerprint of a nested array covers its enclosing records at every offset, not only at 0. Without it a page could show the records of another parent, which AC6 forbids. It adds a refusal: a page of a nested array is also refused when its parent record changed. (2) f-xcxb: a page link in a marker is a sealed link, so `dataprism.links.issued` counts it, as the register says. (3) f-28t4: only an `ANSWERED` page result carries `_page`; the design is corrected, not the code.
 
 ## Checks
 - `truncate` test — AC1, AC2, AC3, AC8

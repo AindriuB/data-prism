@@ -29,6 +29,7 @@
 - data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/StdioCatalogToolsTest.java
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/validation/DataPrismPropertiesValidator.java *(the tool names of `UNKNOWN_OVERSIGHT_TOOL` only)*
 - data-prism-spring-boot-autoconfigure/src/main/java/io/github/aindriub/dataprism/spring/boot/RefusalGuide.java *(the hint of `UNKNOWN_OVERSIGHT_TOOL` only)*
+- docs/configuration.md *(the three rows that list the names `approval-required-tools` accepts)*
 
 ## Goal
 An agent that knows an entity type cannot see which field of one source is the key of another without asking `describe_source` about each. Add the read-only tool that shows it: the sources that serve the type, the key namespaces between them, and the value namespaces that can be compared. It returns declarations only, never data.
@@ -63,7 +64,7 @@ Line numbers are at 8427d32d.
 - [ ] AC13 `./mvnw -B verify` passes.
 
 ## Amendments
-- 2026-12-29, orchestrator: nine files join `Owns`, because a sixth tool now exists. Seven are tests that list the tools exactly or need a row for each tool. Two hold the tool names that `dataprism.oversight.approval-required-tools` accepts: without `describe_entity_model` there, an operator who wants approval for it gets `UNKNOWN_OVERSIGHT_TOOL`. A test in `OversightConfigurationTest` holds that the name is accepted and that the tool then asks for approval. No criterion changes.
+- 2026-12-29, orchestrator: ten files join `Owns`, because a sixth tool now exists. `docs/configuration.md` quotes the hint, and a test compares the two. 381 changes the row below it, so whichever lands second resolves that one place. Seven are tests that list the tools exactly or need a row for each tool. Two hold the tool names that `dataprism.oversight.approval-required-tools` accepts: without `describe_entity_model` there, an operator who wants approval for it gets `UNKNOWN_OVERSIGHT_TOOL`. A test in `OversightConfigurationTest` holds that the name is accepted and that the tool then asks for approval. No criterion changes.
 
 ## Checks
 - `relations` test — AC2, AC3
