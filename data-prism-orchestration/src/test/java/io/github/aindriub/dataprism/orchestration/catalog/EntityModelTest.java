@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.orchestration.catalog;
 
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.model.FieldProtection;
 import io.github.aindriub.dataprism.core.model.FieldProtection.Protection;
@@ -13,6 +14,7 @@ import io.github.aindriub.dataprism.core.spi.KeyNamespace;
 import io.github.aindriub.dataprism.core.spi.KeyResolver;
 import io.github.aindriub.dataprism.core.spi.ResolutionContext;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
+import io.github.aindriub.dataprism.core.spi.ValueTokenSource;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
@@ -89,6 +91,9 @@ class EntityModelTest {
         Set<String> undescribable = Set.of();
         boolean describeThrows;
         boolean links = true;
+        boolean ignoresWithLinks;
+        ValueTokenSource tokens = new HmacValueTokenSource(
+                StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data"));
         final List<Source> sources;
 
         Fixture(List<Source> sources) {
@@ -122,12 +127,14 @@ class EntityModelTest {
                         return Optional.empty();
                     }
                     return sources.stream().filter(s -> s.name().equals(name)).findFirst()
-                            .map(s -> new ModelDescription(s.fields(), ModelDescription.Undeclared.REFUSE));
+                            .map(s -> new ModelDescription(withLinks || ignoresWithLinks ? s.fields()
+                                    : s.fields().stream().map(f -> new FieldProtection(f.path(), f.protection(),
+                                            f.valueNamespace(), null)).toList(),
+                                    ModelDescription.Undeclared.REFUSE));
                 }
             };
             return new CatalogQueries(SourceCatalog.build(adapters, Map.of()), visibility,
-                    new SourceAliasing(new HmacValueTokenSource(
-                            StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data"))),
+                    new SourceAliasing(tokens),
                     new RealNamesPolicy(List.of("scope-*")), orchestrator, validators, PagingSettings.defaults(), null,
                     links, new CatalogQueriesTest.CountingMetrics(),
                     Clock.fixed(Instant.parse("2029-06-01T00:00:00Z"), ZoneOffset.UTC),
@@ -270,15 +277,103 @@ class EntityModelTest {
     @Test
     @DisplayName("with links off the model holds acceptedBy only, and comparable values stay")
     void linksOff() {
+        // The second orchestrator hands out key namespaces although it was not asked for them.
+        for (boolean ignoresWithLinks : new boolean[] {false, true}) {
+            Fixture fx = new Fixture(estate());
+            fx.links = false;
+            fx.ignoresWithLinks = ignoresWithLinks;
+
+            JsonNode body = fx.model("PARCEL", true).body();
+
+            assertThat(body.get("keyNamespaces").size()).isEqualTo(2);
+            body.get("keyNamespaces").forEach(relation -> assertThat(relation.propertyNames())
+                    .containsExactlyInAnyOrder("keyNamespace", "acceptedBy"));
+            assertThat(comparable(body)).containsKey("PERSON_NAME");
+        }
+    }
+
+    @Test
+    @DisplayName("reachesAs is shown only where a permitted source produces the namespace")
+    void reachesAsNeedsAPermittedProducer() {
+        // ledger-src is the one producer of parcel-ref.
+        JsonNode without = new Fixture(estate()).model("PARCEL", true, "scan-src", "route-src").body()
+                .get("keyNamespaces");
+
+        assertThat(without.get(0).get("keyNamespace").asString()).isEqualTo("parcel-ref");
+        assertThat(without.get(0).propertyNames()).containsExactlyInAnyOrder("keyNamespace", "acceptedBy");
+        assertThat(texts(without.get(0).get("acceptedBy"))).containsExactly("scan-src");
+
+        JsonNode with = new Fixture(estate()).model("PARCEL", true, "ledger-src", "route-src").body()
+                .get("keyNamespaces").get(0);
+
+        assertThat(fields(with.get("producedBy"))).containsExactly("ledger-src:parcel");
+        assertThat(texts(with.get("reachesAs").get(0).get("acceptedBy"))).containsExactly("route-src");
+    }
+
+    @Test
+    @DisplayName("a source named only in reachesAs is audited")
+    void aSourceReachedByTranslationIsAudited() {
+        List<Source> estate = List.of(
+                source("aa-src", Set.of("PARCEL"), List.of(), chainable("parcel", "parcel-ref")),
+                source("zz-src", Set.of("DEPOT"), List.of("route-code")));
+
+        CatalogQueries.Outcome outcome = new Fixture(estate).model("PARCEL", true);
+
+        assertThat(texts(outcome.body().get("sources"))).containsExactly("aa-src");
+        assertThat(outcome.sourceSystems()).containsExactlyInAnyOrder("aa-src", "zz-src");
+    }
+
+    @Test
+    @DisplayName("two permitted sources under one label refuse the model, and the audit names both")
+    void aLabelCollisionIsRefused() {
+        Fixture fx = new Fixture(List.of(source("aa-src", Set.of("PARCEL"), List.of()),
+                source("bb-src", Set.of("PARCEL"), List.of())));
+        fx.tokens = new ValueTokenSource() {
+            @Override
+            public String hash(String value, PrivacyNamespace namespace, PrivacyContext context) {
+                return "one-alias";
+            }
+
+            @Override
+            public String token(String value, PrivacyNamespace namespace, PrivacyContext context) {
+                return "one-alias";
+            }
+
+            @Override
+            public boolean available() {
+                return true;
+            }
+        };
+
+        CatalogQueries.Outcome outcome = fx.model("PARCEL", false);
+
+        assertThat(outcome.refusalCode()).isEqualTo("SOURCE_LABEL_COLLISION");
+        assertThat(outcome.body()).isNull();
+        assertThat(outcome.sourceSystems()).containsExactlyInAnyOrder("aa-src", "bb-src");
+    }
+
+    @Test
+    @DisplayName("labels that cannot be made refuse the model")
+    void labelsThatFailAreRefused() {
         Fixture fx = new Fixture(estate());
-        fx.links = false;
+        fx.visibility = (caller, name) -> {
+            throw new IllegalStateException("visibility down");
+        };
 
-        JsonNode body = fx.model("PARCEL", true).body();
+        assertRefused(fx.model("PARCEL", true), "CATALOG_LABELS_FAILED");
+    }
 
-        assertThat(body.get("keyNamespaces").size()).isEqualTo(2);
-        body.get("keyNamespaces").forEach(relation -> assertThat(relation.propertyNames())
-                .containsExactlyInAnyOrder("keyNamespace", "acceptedBy"));
-        assertThat(comparable(body)).containsKey("PERSON_NAME");
+    @Test
+    @DisplayName("a label over 64 code points refuses the model")
+    void theLabelCapIsChecked() {
+        List<Source> one = List.of(source("aa-src", Set.of("PARCEL"), List.of("parcel-ref")));
+        Fixture at = new Fixture(one);
+        at.tokens = new CatalogQueriesTest.ShapedTokens("n".repeat(58));
+        Fixture over = new Fixture(one);
+        over.tokens = new CatalogQueriesTest.ShapedTokens("n".repeat(59));
+
+        assertThat(at.model("PARCEL", false).refused()).isFalse();
+        assertRefused(over.model("PARCEL", false), "CATALOG_DESCRIPTION_REFUSED");
     }
 
     @Test
@@ -481,7 +576,7 @@ class EntityModelTest {
     }
 
     @Test
-    @DisplayName("a generated estate of 500 sources gives one body; its size is printed for the Outcome")
+    @DisplayName("a generated estate of 500 sources gives one body that names every producer")
     void aLargeEstate() {
         List<Source> large = new ArrayList<>();
         for (int i = 0; i < 500; i++) {
@@ -492,6 +587,5 @@ class EntityModelTest {
         JsonNode body = new Fixture(large).model("PARCEL", false).body();
 
         assertThat(body.get("keyNamespaces").get(0).get("producedBy").size()).isEqualTo(500);
-        System.out.println("BODY_BYTES_500=" + body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
     }
 }

@@ -32,7 +32,10 @@ public final class EntityModelRelations {
     public record Reach(String keyNamespace, List<String> acceptedBy) {
     }
 
-    /** {@code producedBy} and {@code reachesAs} are empty while links are off. */
+    /**
+     * {@code producedBy} is empty while links are off. {@code reachesAs} is empty wherever {@code producedBy} is:
+     * no link starts from a namespace that no permitted source produces.
+     */
     public record Relation(String keyNamespace, List<SourceField> producedBy, List<String> acceptedBy,
                            List<Reach> reachesAs) {
     }
@@ -76,7 +79,7 @@ public final class EntityModelRelations {
         producers.forEach((namespace, fields) -> {
             TreeSet<String> direct = new TreeSet<>();
             Map<String, TreeSet<String>> translated = new TreeMap<>();
-            KeyResolvers used = linksEnabled ? resolvers : new KeyResolvers(List.of());
+            KeyResolvers used = fields.isEmpty() ? new KeyResolvers(List.of()) : resolvers;
             for (LinkTargets.Target target : LinkTargets.forNamespace(new KeyNamespace(namespace), NO_ORIGIN,
                     labels, used)) {
                 if (target.relation() == LinkRelation.DIRECT) {

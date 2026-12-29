@@ -214,11 +214,11 @@ class CatalogWiring {
     }
 
     /**
-     * {@code list_sources}, {@code describe_source} and {@code describe_entity_model}. It asks the context's orchestrator (299), which holds the
-     * scrubber that really scrubs a configured source. With a link key configured it pages through sealed page links
-     * and opens them only through the one {@link LinkAttemptGate}; without one, a call returns the whole visible list
-     * (startup refuses an estate larger than one page then). Only {@code dataprism.links.enabled} adds
-     * {@code chainable} to a description.
+     * {@code list_sources}, {@code describe_source} and {@code describe_entity_model}. It asks the context's
+     * orchestrator (299), which holds the scrubber that really scrubs a configured source. With a link key configured
+     * it pages through sealed page links and opens them only through the one {@link LinkAttemptGate}; without one, a
+     * call returns the whole visible list (startup refuses an estate larger than one page then). Only
+     * {@code dataprism.links.enabled} adds {@code chainable} to a description.
      */
     @Bean
     CatalogQueries dataPrismCatalogQueries(SourceCatalog catalog, OrchestrationOptions options,
