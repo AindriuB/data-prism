@@ -252,8 +252,9 @@ the boundary is crossed; catching a violation depends on review.
    adapter's code throws during the read, which the engine calls to look for its
    own refusal. Such a callback can stall a request or exhaust the process's memory
    (an iterator that never ends). The node cap stops a walk growing past 1,000,000
-   nodes, and the size cap stops one past 67,108,864 units; either refuses that
-   source with `SOURCE_TREE_TOO_LARGE`. Neither is a memory limit: a walk can still
+   nodes, and the size cap stops one past 67,108,864 units; either refuses with
+   `SOURCE_TREE_TOO_LARGE`, that source alone for a Java-first record and the
+   whole call for a configured JSON response. Neither is a memory limit: a walk can still
    exhaust a small or busy heap before reaching a cap, concurrent walks add up, the
    adapter has already built its own value, and the read copies binary arrays. A
    callback can still stall a request. It can make

@@ -690,6 +690,7 @@ class SourceRecordProhibitedValuesTest {
         int cap = (SourceRecordWalker.MAX_NODES - 4) / 2;
         assertThat(reads.get()).isBetween(cap - 10, cap);
     }
+
     @Test
     @DisplayName("addScalars adds every scalar under a node in the forms a validator compares, and never a null")
     void addScalarsAddsEveryScalarUnderANode() {
@@ -700,5 +701,4 @@ class SourceRecordProhibitedValuesTest {
 
         assertThat(out).contains("Ada", "1200.5", "true").doesNotContain("", " ", "null", "name", "deep");
     }
-
 }

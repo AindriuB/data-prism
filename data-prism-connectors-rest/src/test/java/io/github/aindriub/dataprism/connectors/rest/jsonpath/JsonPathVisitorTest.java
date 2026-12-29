@@ -126,6 +126,7 @@ class JsonPathVisitorTest {
                 .stream().map(f -> f.getClass().getSimpleName() + " " + f.location()).toList();
         assertThat(found).containsExactly("ShapeMismatch $.tags", "Uncovered $.tags.<undeclared>");
     }
+
     @Test
     void theVisitorIsGivenTheNodeThatIsUncoveredOrWhoseShapeDisagrees() {
         List<String> seen = new ArrayList<>();
@@ -146,5 +147,4 @@ class JsonPathVisitorTest {
         assertThat(seen).containsExactly("OBJECT_WHERE_SCALAR {\"x\":1}", "uncovered 1",
                 "ARRAY_HOLDING_OBJECT [{\"y\":2}]", "uncovered 2", "SCALAR_WHERE_CONTAINER 3", "uncovered []");
     }
-
 }

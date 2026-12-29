@@ -167,6 +167,8 @@ Treat any code you do not recognise as "not answered": later releases may add co
 
 To find the cause, ask the refused source alone with `targetSources`. If it answers, the value is another source's: add the others one at a time. Then declare the field alike in both, sensitive in the refused one, or non-sensitive with a reason in the other.
 
+When the two sources are in different items of a batch, the item that shows the value is `REFUSED` whole, with the answers of its other sources, whichever item comes first. Its audit event still lists the sources that answered as `ANSWERED`, and its only refusal key is `merged:<refused>`, so it does not show which source holds the value. Send the batch again with that item's `targetSources` naming its sources one at a time: a source with which the item is still refused shows it. `dataprism.privacy.source.withheld` does not rise for that item; `dataprism.privacy.validation.failures` does.
+
 The check holds within one call. A source asked alone shows what it declares non-sensitive. A value under a key that a catalogue does not declare is not held, and neither are the names of properties. A Java-first record that is over the engine's caps, or that throws while it is read, adds only what was read, and the other sources still answer. A Java-first engine of your own must use the same field metadata resolver as the orchestrator, or its values are not all held.
 
 ### Worked example
