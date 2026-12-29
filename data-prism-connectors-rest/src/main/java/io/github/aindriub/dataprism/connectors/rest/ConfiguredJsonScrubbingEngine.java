@@ -342,7 +342,8 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
 
     /**
      * Refuses a response whose shape disagrees with the declared paths, before the engine scrubs anything, so
-     * the refusal is the shape code and not core's. A value under an undeclared key is left to core. A null
+     * the refusal is the shape code and not core's. Its path goes to the caller, who may see the source only
+     * under an alias, so it never starts with the source's name. A value under an undeclared key is left to core. A null
      * where a path descends is accepted. A leaf directly under the root whose policy is {@code REMOVE} is
      * dropped whatever it receives, so it is not walked.
      */
@@ -365,16 +366,15 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 }
             }
         }
-        String sourceName = payload.sourceName();
         JsonPathCoverage.walk(walked, plan.set(), new JsonPathCoverage.Visitor() {
             @Override
             public boolean mismatch(CharSequence location, JsonPathCoverage.Shape shape) {
                 switch (shape) {
                     case OBJECT_WHERE_SCALAR, ARRAY_HOLDING_OBJECT -> throw new PrivacyRefusedException(LEAF_CODE,
-                            sourceName + location, "a field declared as a scalar or an array of scalars carries a"
+                            location.toString(), "a field declared as a scalar or an array of scalars carries a"
                             + " structure; the catalogue is stale against the wire shape");
                     case SCALAR_WHERE_CONTAINER -> throw new PrivacyRefusedException(STRUCTURE_CODE,
-                            sourceName + location, "a field declared as an object or an array of objects carries"
+                            location.toString(), "a field declared as an object or an array of objects carries"
                             + " a scalar; the catalogue no longer matches the wire shape");
                     default -> { }
                 }
@@ -388,7 +388,7 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // declared, or the reverse, or an object inside an array of arrays): core would apply the
                 // position's own policy to it, which is not a classification.
                 if (!underUndeclaredKey) {
-                    throw new PrivacyRefusedException(STRUCTURE_CODE, sourceName + location,
+                    throw new PrivacyRefusedException(STRUCTURE_CODE, location.toString(),
                             "a field declared as an object or an array of objects carries a different shape;"
                                     + " the catalogue no longer matches the wire shape");
                 }
@@ -455,14 +455,14 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // catalogue this engine was built from -- never from configuration,
                 // since every configured adapter and this engine are built from the
                 // same parsed sources together.
-                throw new PrivacyRefusedException("UNKNOWN_CONFIGURED_SOURCE", payload.sourceName(),
+                throw new PrivacyRefusedException("UNKNOWN_CONFIGURED_SOURCE", "$",
                         "no reviewed catalogue is registered for this source");
             }
 
             ConfiguredJsonPaths.Compiled plan = resolver.compiled();
             if (plan.hoist() && payload.body().has(ConfiguredJsonPaths.HOIST_KEY)) {
                 // Neither the key nor what it holds is named: the key is reserved, not configured.
-                throw new PrivacyRefusedException("CONFIGURED_JSON_RESERVED_KEY", payload.sourceName(),
+                throw new PrivacyRefusedException("CONFIGURED_JSON_RESERVED_KEY", "$",
                         "the response carries a key this connector reserves");
             }
             checkShape(payload, plan, context);
@@ -476,7 +476,7 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // The validator walked the scrubbed tree, which can hold payload keys the
                 // catalogue never declared; only declared segments may reach the path.
                 throw new PrivacyRefusedException(first.code(),
-                        payload.sourceName() + RefusalPaths.redact(first.path(), scrubbed.dispositions().keySet()),
+                        RefusalPaths.redact(first.path(), scrubbed.dispositions().keySet()),
                         "configured source raw-value leak check failed: " + check.violations().size()
                                 + " violation(s)");
             }
