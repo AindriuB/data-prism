@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 404 | `## 2026-12-29 — 404: a list entry that the binder drops refuses startup` |
 | 2026-12-29 | 342 | `## 2026-12-29 — 342: an agent can ask for many entity contexts in one call` |
 | 2026-12-29 | 402 | `## 2026-12-29 — 402: a caller no longer learns a source name from a description or a refusal path` |
 | 2026-12-29 | 341 | `## 2026-12-29 — 341: a batch of entity contexts runs in the orchestrator` |

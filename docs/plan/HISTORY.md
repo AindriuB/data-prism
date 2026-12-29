@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 404: a list entry that the binder drops refuses startup
+Brief and Outcome: `docs/plan/tasks/retired/404-refuse-dropped-list-entries.md`; verified at `db28c8e1`. A list entry in an environment variable that the binder would not read now refuses startup with `INVALID_CONFIG_SHAPE`, and so does an empty `approval-required-tools` over a tool that a merged property source names, which closes the gap that 381 stated.
+**Cost:** One fix round. The brief defined "not read" with three causes and left out a fourth that its own contract table refused: two spellings of one entry with different values, where one of two tools ran without approval. A dropped entry with an unresolvable placeholder also has to refuse with the code, because the first build broke the rule that no message repeats a value there (f-gmdw). A check that predicts the binder should be compared with the real binder on generated environments, as the closing review did; names that the binder never reads still pass (f-kynn, f-7hnk).
+
 ## 2026-12-29 — 342: an agent can ask for many entity contexts in one call
 Brief and Outcome: `docs/plan/tasks/retired/342-get-entity-contexts-tool.md`; verified at `32e86eb9`. The server serves `get_entity_contexts` under its own capability: a batch takes one permit of the caller's limit per item, and an approval covers exactly the same items and sources in the same order. It cannot be listed in `approval-required-tools` until 345.
 **Cost:** No fix round. Having `ToolGate` always call the form of `ToolAdmission.admit` that takes a number of permits, as the brief implied, broke two test classes outside `Owns` that override or mock the four-argument form; the gate calls the longer form only for two or more permits. A subclass that overrides only the short form is therefore not asked for a batch.
