@@ -58,8 +58,21 @@ public class ToolAdmission {
         return NONE;
     }
 
+    /** As the form with permits, for one. */
     public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId,
                                    String bindingFingerprint) {
+        return admit(caller, tool, scopeId, bindingFingerprint, 1);
+    }
+
+    /**
+     * @param permits how much of the caller's limit this call uses, all or none
+     * @throws IllegalArgumentException if {@code permits} is zero or negative
+     */
+    public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId,
+                                   String bindingFingerprint, int permits) {
+        if (permits <= 0) {
+            throw new IllegalArgumentException("permits must be positive");
+        }
         try {
             if (state.allPaused()) {
                 return AdmissionDecision.refuse("DATAPRISM_PAUSED");
@@ -73,7 +86,7 @@ public class ToolAdmission {
             Instant now = clock.instant();
             if (policy.callerRequestLimit().isPresent()
                     && !limiter.tryAcquire(caller.principalId(), policy.callerRequestLimit().getAsInt(),
-                    policy.callerWindow(), now)) {
+                    policy.callerWindow(), now, permits)) {
                 return AdmissionDecision.refuse("CALLER_RATE_LIMITED");
             }
             if (!policy.approvalRequiredTools().contains(tool)) {
