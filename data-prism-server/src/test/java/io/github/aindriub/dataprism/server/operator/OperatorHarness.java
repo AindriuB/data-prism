@@ -99,7 +99,8 @@ public final class OperatorHarness implements AutoCloseable {
      * One member of an embedded cluster. {@code clusterArguments} replace the default cluster name,
      * join mode and member port (they are not appended, because a repeated command-line option is
      * comma-joined). Every harness of a JVM uses the same identity-server certificate, so the
-     * JVM-wide default trust works for every member; each member still has its own signing key, so a token is only valid on the member that minted it.
+     * JVM-wide default trust works for every member; each member still has its own signing key,
+     * so a token is only valid on the member that minted it.
      */
     public static OperatorHarness startMember(Path tempDir, List<String> clusterArguments,
                                               String... extraArguments) throws Exception {
