@@ -43,11 +43,11 @@ class ScannerWalkTest {
         JsonNode text = StringNode.valueOf(EMAIL);
 
         ScanReport whole = new SensitiveDataScanner(EMAIL.length()).scan(text);
-        ScanReport short_ = new SensitiveDataScanner(EMAIL.length() - 1).scan(text);
+        ScanReport oneShort = new SensitiveDataScanner(EMAIL.length() - 1).scan(text);
 
         assertThat(whole.complete()).isTrue();
         assertThat(whole.matches()).hasSize(1);
-        assertThat(short_.complete()).isFalse();
+        assertThat(oneShort.complete()).isFalse();
     }
 
     private static JsonNode nested(int levels, boolean inArrays) {
