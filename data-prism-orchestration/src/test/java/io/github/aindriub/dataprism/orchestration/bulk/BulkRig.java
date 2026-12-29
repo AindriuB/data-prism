@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.audit.AuditChainMode;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
+import io.github.aindriub.dataprism.core.correlation.CorrelationMdc;
 import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
 import io.github.aindriub.dataprism.core.limits.InMemoryScopeBudget;
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
@@ -131,6 +132,8 @@ final class BulkRig {
     /** Half-open trials show only with a breaker that opens. */
     SourceCircuitBreaker breaker = SourceCircuitBreaker.disabled();
     Consumer<String> onPseudonym = key -> { };
+    /** Opened on each call's thread: one that fails leaves the source uncalled. */
+    CorrelationMdc mdc = CorrelationMdc.off();
     final Map<Metric, AtomicInteger> metrics = new ConcurrentHashMap<>();
     final InMemoryScopeBudget budget = new InMemoryScopeBudget();
     /** The record each source holds for a key; a key that starts with {@code nodata} has none. */
@@ -370,7 +373,7 @@ final class BulkRig {
                 },
                 new ParameterFingerprinter(secrets), recorder, new PassThroughIdentityResolver(),
                 new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults()
-                        .withMetrics(counting)),
+                        .withMetrics(counting).withMdc(mdc)),
                 budget, limits, new NamespaceCorrelationService(metadata),
                 new SourceAliasing(new HmacValueTokenSource(secrets)), counting, options);
         return orchestrator;

@@ -1,6 +1,8 @@
 package io.github.aindriub.dataprism.orchestration.bulk;
 
 import io.github.aindriub.dataprism.core.link.LinkAttemptLimiter;
+import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
+import io.github.aindriub.dataprism.core.correlation.CorrelationMdc;
 import io.github.aindriub.dataprism.core.link.AttemptSubject;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.KeyResolutionException;
@@ -11,8 +13,10 @@ import io.github.aindriub.dataprism.orchestration.SourceOutcome;
 import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowResponse.DrillIn;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.slf4j.spi.MDCAdapter;
 
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.time.Duration;
@@ -772,6 +776,39 @@ class BulkFollowTest {
         assertThat(response.targets().get(rig.label("parcel-api")).truncatedLinks()).isEqualTo(1);
     }
 
+    @Test
+    void theReadOfACallThatNeverStartedIsHeldUntilTheCallEnds() {
+        BulkRig rig = new BulkRig();
+        // The MDC fails as the call's thread opens it, before the source is called.
+        rig.mdc = CorrelationMdc.of("test_id", (MDCAdapter) Proxy.newProxyInstance(MDCAdapter.class.getClassLoader(),
+                new Class<?>[] {MDCAdapter.class}, (proxy, method, args) -> {
+                    throw new IllegalStateException("no context");
+                }));
+        rig.scopeTotalBudget = 1;
+
+        BulkFollowResponse response = rig.run(new BulkFollowRequest(
+                List.of(rig.direct("parcel-api", "P-1"), rig.direct("depot-api", "D-1")), Set.of(), "", "", Set.of(),
+                CorrelationIdPolicy.opaque("[a-z0-9-]+").validate("external-1")));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertThat(rig.reads).isEmpty();
+        assertThat(rig.budget.scopeReads(BulkRig.SCOPE)).isZero();
+    }
+
+    @Test
+    void aFirstReadThatDoesNotFitIsABudgetRefusalEvenWhenNoTimeIsLeft() {
+        BulkRig rig = new BulkRig();
+        rig.resolver("routes", key -> {
+            rig.clock.advance(Duration.ofSeconds(10));
+            return BulkRig.keys("R-1");
+        });
+        rig.scopeTotalBudget = 1;
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+    }
+
     /** A parcel link whose source is not called, so its read is held, then a depot link. */
     private static BulkRig heldRig() {
         BulkRig rig = new BulkRig();
@@ -965,6 +1002,20 @@ class BulkFollowTest {
 
         assertThat(rig.counts(response, "depot-api")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("ANSWERED", 2, "REFUSED", 1, "SCOPE_READ_BUDGET", 1));
+        assertThat(truncated(rig, response)).isNull();
+    }
+
+    @Test
+    void aLinkThatIsRefusedAfterItsReadsIsNotCountedTruncated() {
+        BulkRig rig = new BulkRig().resolver("routes",
+                key -> new KeyResolver.Resolution(List.of("R-1", "R-2"), true));
+        rig.maxRecords = 3;
+        rig.recordsPerSource = 3;
+        rig.noteFor = key -> "list-1";
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 2));
         assertThat(truncated(rig, response)).isNull();
     }
 
