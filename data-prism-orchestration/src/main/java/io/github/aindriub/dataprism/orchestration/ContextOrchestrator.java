@@ -3,6 +3,8 @@ package io.github.aindriub.dataprism.orchestration;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
+import io.github.aindriub.dataprism.orchestration.batch.BatchRequest;
+import io.github.aindriub.dataprism.orchestration.batch.BatchResponse;
 
 import java.util.Optional;
 
@@ -22,6 +24,18 @@ public interface ContextOrchestrator {
     default ContextResponse follow(FollowRequest request,
                                    PrivacyContext privacyContext, InvestigationContext investigationContext) {
         throw new UnsupportedOperationException("this orchestrator does not follow links");
+    }
+
+    /**
+     * Runs each item as a full {@code get_entity_context}, under one deadline, one concurrency limit and one
+     * response cap, and gives each its own outcome. Only a batch over its scope's size, or a failure that
+     * belongs to no item, refuses the call.
+     *
+     * <p>The default refuses: an orchestrator that does not implement batches runs none.
+     */
+    default BatchResponse buildContexts(BatchRequest request, PrivacyContext privacyContext,
+                                        InvestigationContext investigationContext) {
+        throw new UnsupportedOperationException("this orchestrator does not run batches");
     }
 
     /**
