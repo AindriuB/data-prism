@@ -268,6 +268,310 @@ class ToolAdmissionTest {
         assertEquals("CLUSTER_OPERATION_REFUSED", d.code());
     }
 
+    // ---- a subclass that overrides only the form without permits (OD-344-1) ----
+
+    /** Counts what reaches the limiter, so that "nothing was used up" can be seen. */
+    private final java.util.List<Integer> charged = new java.util.ArrayList<>();
+    private final CallerRateLimiter recording = new CallerRateLimiter() {
+        @Override
+        public boolean tryAcquire(String principal, int limit, Duration window, Instant now) {
+            return tryAcquire(principal, limit, window, now, 1);
+        }
+
+        @Override
+        public boolean tryAcquire(String principal, int limit, Duration window, Instant now, int permits) {
+            charged.add(permits);
+            return true;
+        }
+    };
+
+    private static OversightPolicy everyCheck() {
+        return new OversightPolicy(Set.of("risky"), OptionalInt.of(100), Duration.ofMinutes(1), Duration.ofHours(1));
+    }
+
+    /** Overrides the short form only. */
+    static class ShortOnly extends ToolAdmission {
+        final java.util.List<String> asked = new java.util.ArrayList<>();
+
+        ShortOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter, everyCheck(), CLOCK);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            asked.add("short");
+            return AdmissionDecision.refuse("OWN_SHORT");
+        }
+    }
+
+    /** Overrides the long form only. */
+    static class LongOnly extends ToolAdmission {
+        final java.util.List<String> asked = new java.util.ArrayList<>();
+
+        LongOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter, everyCheck(), CLOCK);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            asked.add("long " + permits);
+            return AdmissionDecision.refuse("OWN_LONG");
+        }
+    }
+
+    static class Both extends LongOnly {
+        Both(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            asked.add("short");
+            return AdmissionDecision.refuse("OWN_SHORT");
+        }
+    }
+
+    /** Both forms of its own, the long one handing on to the base class. */
+    static class BothCallingSuper extends ToolAdmission {
+        BothCallingSuper(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter, everyCheck(), CLOCK);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return super.admit(caller, tool, scopeId, binding);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
+        }
+    }
+
+    static class ShortBelowBoth extends BothCallingSuper {
+        ShortBelowBoth(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return AdmissionDecision.refuse("OWN_SHORT");
+        }
+    }
+
+    /** A grandchild that adds nothing inherits the problem. */
+    static final class ChildOfShortOnly extends ShortOnly {
+        ChildOfShortOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+    }
+
+    static final class LongBelowShort extends ShortOnly {
+        LongBelowShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return AdmissionDecision.refuse("OWN_LONG");
+        }
+    }
+
+    // A public class below a hidden one gets a compiler-made bridge for what it inherits: it declares nothing.
+    private static class HiddenLongOnly extends ToolAdmission {
+        HiddenLongOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter, everyCheck(), CLOCK);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
+        }
+    }
+
+    public static final class OpenShortBelowHiddenLong extends HiddenLongOnly {
+        OpenShortBelowHiddenLong(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return AdmissionDecision.refuse("OWN_SHORT");
+        }
+    }
+
+    private static class HiddenShortOnly extends ShortOnly {
+        HiddenShortOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return AdmissionDecision.refuse("OWN_SHORT");
+        }
+    }
+
+    public static final class OpenBelowHiddenShort extends HiddenShortOnly {
+        OpenBelowHiddenShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+    }
+
+    private void assertRefusedUntouched(ToolAdmission admission, String where) {
+        for (int permits : new int[] {2, 100}) {
+            AdmissionDecision decision = admission.admit(CALLER, "risky", "s", "f", permits);
+            assertFalse(decision.admitted(), where);
+            assertEquals("OVERSIGHT_UNAVAILABLE", decision.code(), where);
+            assertNull(decision.approvalId(), where);
+        }
+        assertEquals(java.util.List.of(), charged, where);
+        assertEquals(java.util.List.of(), approvals.pending(CLOCK.instant()), where);
+    }
+
+    @Test
+    void aSubclassOfOnlyTheShortFormRefusesSeveralPermitsAndUsesNothingUp() {
+        ShortOnly admission = new ShortOnly(state, approvals, recording);
+
+        assertRefusedUntouched(admission, "short only");
+
+        assertEquals(java.util.List.of(), admission.asked);
+    }
+
+    @Test
+    void thatRefusalComesBeforeThePauses() {
+        state.pauseAll();
+
+        assertRefusedUntouched(new ShortOnly(state, approvals, recording), "paused");
+    }
+
+    @Test
+    void aCallWithOnePermitIsAsBefore() {
+        ShortOnly admission = new ShortOnly(state, approvals, recording);
+
+        assertEquals("OWN_SHORT", admission.admit(CALLER, "risky", "s", "f").code());
+        assertEquals("APPROVAL_REQUIRED", admission.admit(CALLER, "risky", "s", "f", 1).code());
+        assertEquals(java.util.List.of(1), charged);
+    }
+
+    @Test
+    void aSubclassOfTheLongFormIsAskedForBothSizes() {
+        LongOnly admission = new LongOnly(state, approvals, recording);
+
+        assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f").code());
+        assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f", 2).code());
+        assertEquals(java.util.List.of("long 1", "long 2"), admission.asked);
+    }
+
+    @Test
+    void aSubclassOfBothFormsIsAskedForBothSizes() {
+        Both admission = new Both(state, approvals, recording);
+
+        assertEquals("OWN_SHORT", admission.admit(CALLER, "t", "s", "f").code());
+        assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f", 2).code());
+        assertEquals(java.util.List.of("short", "long 2"), admission.asked);
+    }
+
+    @Test
+    void bothFormsHandingOnToTheBaseClassAreChecked() {
+        BothCallingSuper admission = new BothCallingSuper(state, approvals, recording);
+
+        assertEquals("APPROVAL_REQUIRED", admission.admit(CALLER, "risky", "s", "f", 2).code());
+        assertEquals(java.util.List.of(2), charged);
+    }
+
+    @Test
+    void theShortFormOverriddenBelowTheLongOneRefusesSeveralPermits() {
+        assertRefusedUntouched(new ShortBelowBoth(state, approvals, recording), "below both");
+        assertRefusedUntouched(new OpenShortBelowHiddenLong(state, approvals, recording), "below hidden long");
+    }
+
+    @Test
+    void theShortFormInheritedFromAParentStillRefusesSeveralPermits() {
+        assertRefusedUntouched(new ChildOfShortOnly(state, approvals, recording), "child");
+        assertRefusedUntouched(new OpenBelowHiddenShort(state, approvals, recording), "below hidden short");
+    }
+
+    @Test
+    void theLongFormOverriddenBelowTheShortOneIsAsked() {
+        LongBelowShort admission = new LongBelowShort(state, approvals, recording);
+
+        assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f", 2).code());
+    }
+
+    @Test
+    void theRefusalHoldsWhenTheAdmissionIsReachedThroughAnother() {
+        ShortOnly target = new ShortOnly(state, approvals, recording);
+        ToolAdmission front = new ToolAdmission(state, approvals, recording, everyCheck(), CLOCK) {
+            @Override
+            public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+                return target.admit(caller, tool, scopeId, binding);
+            }
+
+            @Override
+            public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                           int permits) {
+                return target.admit(caller, tool, scopeId, binding, permits);
+            }
+        };
+
+        assertRefusedUntouched(front, "behind another");
+    }
+
+    /** Has a method whose return type its class loader will not give, so its methods cannot be listed. */
+    public static final class Uninspectable extends ToolAdmission {
+        public Uninspectable(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter,
+                             OversightPolicy policy, Clock clock) {
+            super(state, approvals, limiter, policy, clock);
+        }
+
+        public Absent absent() {
+            return null;
+        }
+    }
+
+    public static final class Absent {
+    }
+
+    @Test
+    void anAdmissionWhoseClassCannotBeInspectedRefusesSeveralPermits() throws Exception {
+        String name = Uninspectable.class.getName();
+        ClassLoader loader = new ClassLoader(ToolAdmissionTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String requested, boolean resolve) throws ClassNotFoundException {
+                if (requested.equals(Absent.class.getName())) {
+                    throw new ClassNotFoundException(requested);
+                }
+                if (!requested.equals(name)) {
+                    return super.loadClass(requested, resolve);
+                }
+                Class<?> loaded = findLoadedClass(requested);
+                if (loaded != null) {
+                    return loaded;
+                }
+                try (java.io.InputStream in = getParent().getResourceAsStream(
+                        requested.replace('.', '/') + ".class")) {
+                    byte[] bytes = in.readAllBytes();
+                    return defineClass(requested, bytes, 0, bytes.length);
+                } catch (java.io.IOException e) {
+                    throw new ClassNotFoundException(requested, e);
+                }
+            }
+        };
+        ToolAdmission admission = (ToolAdmission) loader.loadClass(name)
+                .getConstructor(OversightState.class, ApprovalStore.class, CallerRateLimiter.class,
+                        OversightPolicy.class, Clock.class)
+                .newInstance(state, approvals, recording, everyCheck(), CLOCK);
+        // The fixture really is one that cannot be inspected.
+        assertThrows(NoClassDefFoundError.class, () -> admission.getClass().getDeclaredMethods());
+
+        assertRefusedUntouched(admission, "uninspectable");
+        assertEquals("APPROVAL_REQUIRED", admission.admit(CALLER, "risky", "s", "f", 1).code());
+    }
+
     @Test
     void severalPermitsAreChargedTogetherOrNotAtAll() {
         ToolAdmission a = admission(limited(16));
