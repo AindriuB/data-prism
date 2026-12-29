@@ -92,6 +92,16 @@ public final class JsonPathCoverage {
         default boolean mismatch(CharSequence location, Shape shape) {
             return false;
         }
+
+        /** As {@link #uncovered(CharSequence, boolean)}, with the node that is uncovered. */
+        default boolean uncovered(CharSequence location, boolean underUndeclaredKey, JsonNode node) {
+            return uncovered(location, underUndeclaredKey);
+        }
+
+        /** As {@link #mismatch(CharSequence, Shape)}, with the node whose shape disagrees. */
+        default boolean mismatch(CharSequence location, Shape shape, JsonNode node) {
+            return mismatch(location, shape);
+        }
     }
 
     /** Reports every scalar, null and undeclared empty container once, in document order. */
@@ -161,10 +171,10 @@ public final class JsonPathCoverage {
                                 boolean leafChecked, boolean undeclaredKey) {
         if (declared == null && node.isContainer() && node.isEmpty()) {
             // An empty container at an undeclared position is a value the caller must refuse.
-            return visitor.uncovered(location, undeclaredKey);
+            return visitor.uncovered(location, undeclaredKey, node);
         } else if (node.isObject()) {
             if (expectsScalars(declared)) {
-                if (visitor.mismatch(location, Shape.OBJECT_WHERE_SCALAR)) {
+                if (visitor.mismatch(location, Shape.OBJECT_WHERE_SCALAR, node)) {
                     return true;
                 }
                 declared = null;
@@ -191,7 +201,7 @@ public final class JsonPathCoverage {
             boolean checked = leafChecked;
             if (declared != null && declared.leaf != null && !checked) {
                 if (holdsObject(node)) {
-                    if (visitor.mismatch(location, Shape.ARRAY_HOLDING_OBJECT)) {
+                    if (visitor.mismatch(location, Shape.ARRAY_HOLDING_OBJECT, node)) {
                         return true;
                     }
                     declared = null;
@@ -212,12 +222,12 @@ public final class JsonPathCoverage {
             location.setLength(mark);
             return stop;
         } else if (declared == null) {
-            return visitor.uncovered(location, undeclaredKey);
+            return visitor.uncovered(location, undeclaredKey, node);
         } else if (declared.leaf != null) {
             return visitor.covered(location, declared.leaf);
         } else {
             return visitor.mismatch(location,
-                    node.isNull() ? Shape.NULL_WHERE_CONTAINER : Shape.SCALAR_WHERE_CONTAINER);
+                    node.isNull() ? Shape.NULL_WHERE_CONTAINER : Shape.SCALAR_WHERE_CONTAINER, node);
         }
         return false;
     }

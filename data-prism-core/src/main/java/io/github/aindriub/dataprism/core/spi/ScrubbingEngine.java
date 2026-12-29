@@ -7,6 +7,7 @@ import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Turns a source object into a tree that is safe to show a model.
@@ -67,6 +68,18 @@ public interface ScrubbingEngine {
      * one class (a configured source) overrides it.
      */
     default Optional<RecordView> recordView(String sourceName, Object record) {
+        return Optional.empty();
+    }
+
+    /**
+     * The raw values of {@code record} that no answer of the same call may show, as the source named
+     * {@code sourceName} classifies them. The caller unites them with what the record's class says. An answer is
+     * complete, or the method throws; a throw refuses the whole call.
+     *
+     * <p>The default says nothing. That is enough for a record whose class says which values are sensitive. For
+     * an {@link EngineReadRecord} it refuses the whole call, so an engine that wraps another must pass this on.
+     */
+    default Optional<Set<String>> prohibitedValues(String sourceName, Object record) {
         return Optional.empty();
     }
 }
