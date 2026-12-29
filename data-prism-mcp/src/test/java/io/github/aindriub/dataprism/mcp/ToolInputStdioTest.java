@@ -432,6 +432,8 @@ class ToolInputStdioTest {
         assertThat(fx.env.audited).hasSize(5);
         assertThat(String.join("\n", results)).doesNotContain(SENTINEL);
         assertThat(fx.env.audited.toString()).doesNotContain(SENTINEL);
+        LoggerFactory.getLogger(ToolGate.class).info("control-line");
+        assertThat(loggedText()).contains("control-line");
         assertThat(loggedText()).doesNotContain(SENTINEL);
         assertThat(loggedText()).doesNotContain("input validation failed");
     }

@@ -7,6 +7,7 @@ import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.KeyResolutionException;
 import io.github.aindriub.dataprism.core.spi.KeyResolver;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
+import io.github.aindriub.dataprism.orchestration.DefaultContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.links.FollowTest.FollowRig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ class FollowLeakTest {
 
     private ListAppender<ILoggingEvent> appender;
     private Logger root;
+    private ch.qos.logback.classic.Level previousLevel;
 
     @BeforeEach
     void captureLogs() {
@@ -41,11 +43,14 @@ class FollowLeakTest {
         appender = new ListAppender<>();
         appender.start();
         root.addAppender(appender);
+        previousLevel = root.getLevel();
+        root.setLevel(ch.qos.logback.classic.Level.TRACE);
     }
 
     @AfterEach
     void releaseLogs() {
         root.detachAppender(appender);
+        root.setLevel(previousLevel);
     }
 
     private static List<String> forms(String value) {
@@ -82,6 +87,8 @@ class FollowLeakTest {
             secrets.addAll(forms(value));
         }
         secrets.add(token);
+        LoggerFactory.getLogger(DefaultContextOrchestrator.class).trace("control-line");
+        assertThat(logs()).contains("control-line");
         Object[][] places = {{"response", response}, {"audit", rig.audit.toString()},
                 {"metrics", rig.counters.toString()}, {"logs", logs()}, {"exception", chain.toString()}};
         for (Object[] place : places) {
@@ -89,6 +96,11 @@ class FollowLeakTest {
                 assertThat((String) place[1]).as((String) place[0]).doesNotContain(secret);
             }
         }
+    }
+
+    private static void assertRefused(Throwable failure, String code) {
+        assertThat(failure).isInstanceOfSatisfying(PrivacyRefusedException.class,
+                refused -> assertThat(refused.code()).isEqualTo(code));
     }
 
     private static FollowRig translated() {
@@ -138,7 +150,10 @@ class FollowLeakTest {
                 });
         String token = rig.translated("depot-api", "parcel-ref", "parcel-to-depot", CHAINED);
 
-        assertClean(rig, token, rig.follow(token).toString(), null);
+        ContextResponse response = rig.follow(token);
+
+        assertThat(response.sources().get(rig.label("depot-api")).status()).isEqualTo("RESOLVER_FAILED");
+        assertClean(rig, token, response.toString(), null);
     }
 
     @Test
@@ -159,17 +174,19 @@ class FollowLeakTest {
         scrub.scrubFailure = record -> new PrivacyRefusedException("UNCLASSIFIED_FIELD", "$.x", "no");
         String scrubToken = scrub.translated("depot-api", "parcel-ref", "parcel-to-depot", CHAINED);
         Throwable scrubFailure = catchThrowable(() -> scrub.follow(scrubToken));
-        assertThat(scrubFailure).isNotNull();
+        assertRefused(scrubFailure, "UNCLASSIFIED_FIELD");
         assertClean(scrub, scrubToken, "", scrubFailure);
 
         FollowRig invalid = translated();
         String forged = invalid.forged();
         Throwable invalidFailure = catchThrowable(() -> invalid.follow(forged));
+        assertRefused(invalidFailure, "LINK_INVALID");
         assertClean(invalid, forged, "", invalidFailure);
 
         FollowRig denied = translated();
         String deniedToken = denied.translated("no-such-api", "parcel-ref", "parcel-to-depot", CHAINED);
         Throwable deniedFailure = catchThrowable(() -> denied.follow(deniedToken));
+        assertRefused(deniedFailure, "LINK_INVALID");
         assertClean(denied, deniedToken, "", deniedFailure);
     }
 
@@ -195,7 +212,7 @@ class FollowLeakTest {
 
         Throwable failure = catchThrowable(() -> rig.follow(token));
 
-        assertThat(failure).isNotNull();
+        assertRefused(failure, "SCOPE_READ_BUDGET");
         assertClean(rig, token, "", failure);
     }
 

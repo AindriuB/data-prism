@@ -31,6 +31,7 @@ class ToolInputTest {
 
     private ListAppender<ILoggingEvent> logs;
     private Logger root;
+    private Level previousLevel;
 
     @BeforeEach
     void captureLogs() {
@@ -38,11 +39,14 @@ class ToolInputTest {
         logs = new ListAppender<>();
         logs.start();
         root.addAppender(logs);
+        previousLevel = root.getLevel();
+        root.setLevel(Level.TRACE);
     }
 
     @AfterEach
     void releaseLogs() {
         root.detachAppender(logs);
+        root.setLevel(previousLevel);
     }
 
     private static JsonSchemaValidator answering(JsonSchemaValidator.ValidationResponse response) {
@@ -99,6 +103,8 @@ class ToolInputTest {
         new ToolInput(answering(JsonSchemaValidator.ValidationResponse.asInvalid("SENTINEL-message")), SCHEMA)
                 .valid(Map.of("name", 5));
 
+        LoggerFactory.getLogger(ToolInput.class).trace("control-line");
+        assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).contains("control-line");
         for (ILoggingEvent event : logs.list) {
             assertThat(event.getFormattedMessage()).doesNotContain("SENTINEL");
         }

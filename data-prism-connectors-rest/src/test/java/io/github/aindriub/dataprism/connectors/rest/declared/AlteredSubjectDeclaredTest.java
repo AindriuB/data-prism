@@ -711,6 +711,11 @@ class AlteredSubjectDeclaredTest {
                         () -> adapter.fetch(subject("subject-sentinel" + row.suffix())));
                 assertThat(refusal).isExactlyInstanceOf(SourceCallRefusedException.class).hasNoCause();
                 assertThat(refusal.getMessage()).doesNotContain("subject-sentinel");
+                // Controls: one line at each level the check covers, ours at TRACE and the rest at INFO.
+                LoggerFactory.getLogger(adapter.getClass()).trace("control-line");
+                LoggerFactory.getLogger(org.springframework.web.client.RestClient.class).info("control-line-outside");
+                assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
+                        .contains("control-line", "control-line-outside");
                 assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage()
                         + (event.getThrowableProxy() == null ? ""
                                 : ThrowableProxyUtil.asString(event.getThrowableProxy())))

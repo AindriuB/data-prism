@@ -317,6 +317,8 @@ class SourceCatalogTest {
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         root.addAppender(appender);
+        ch.qos.logback.classic.Level before = root.getLevel();
+        root.setLevel(ch.qos.logback.classic.Level.TRACE);
         try {
             for (String bad : new String[] {"SENTINEL <b>", "SENTINEL\nSENTINEL", "SENTINEL " + "x".repeat(300),
                     "SENTINEL alpha", "SENTINEL sk-abcdefghijklmnopqrstuvwx"}) {
@@ -325,9 +327,12 @@ class SourceCatalogTest {
             assertThatThrownBy(() -> build(new DescribedAdapter("alpha", texts("SENTINEL a", "SENTINEL a"))))
                     .hasMessageNotContaining("SENTINEL");
             build(described("SENTINEL fine text."));
+            LoggerFactory.getLogger(SourceCatalog.class).trace("control-line");
         } finally {
             root.detachAppender(appender);
+            root.setLevel(before);
         }
+        assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage).contains("control-line");
         assertThat(appender.list).noneMatch(event -> event.getFormattedMessage().contains("SENTINEL"));
     }
 
