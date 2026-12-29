@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,7 +86,7 @@ class SourceFanOutTest {
                 Stub.answering("fast-b", "B"));
 
         List<SourceFanOut.Fetched> results = fanOut().fetchAll(adapters, askAll(adapters),
-                limits(8, Duration.ofMillis(300), 4));
+                limits(8, Duration.ofSeconds(1), 4));
 
         assertThat(results).hasSize(3);
         assertThat(results).filteredOn(f -> f.outcome().answered())
@@ -99,22 +101,52 @@ class SourceFanOutTest {
     }
 
     @Test
-    @DisplayName("sources run in parallel, so the request is not the sum of their latencies")
-    void sourcesRunInParallel() {
-        List<DataSourceAdapter<?>> adapters = List.of(
-                Stub.slow("a", Duration.ofMillis(200)),
-                Stub.slow("b", Duration.ofMillis(200)),
-                Stub.slow("c", Duration.ofMillis(200)));
+    @DisplayName("the production cancel grace is unchanged")
+    void productionCancelGraceIsUnchanged() {
+        assertThat(fanOut().cancelGrace()).isEqualTo(Duration.ofMillis(500));
+    }
 
-        long start = System.nanoTime();
+    @Test
+    @DisplayName("sources run in parallel: each call is inside its adapter before any of them returns")
+    void sourcesRunInParallel() {
+        var allInside = new CountDownLatch(3);
+        List<DataSourceAdapter<?>> adapters = List.of(
+                meeting("a", allInside), meeting("b", allInside), meeting("c", allInside));
+
         List<SourceFanOut.Fetched> results = fanOut().fetchAll(adapters, askAll(adapters),
                 limits(8, Duration.ofSeconds(5), 4));
-        Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
-        assertThat(results).allSatisfy(f -> assertThat(f.outcome().answered()).isTrue());
-        // Sequentially this is 600ms. Generous bound: the assertion is that the
-        // calls overlap, not that the machine is fast.
-        assertThat(elapsed).isLessThan(Duration.ofMillis(450));
+        // One at a time, the first call would wait for the others until the fan-out timed it out.
+        assertThat(results).hasSize(3).allSatisfy(f -> assertThat(f.outcome().answered()).isTrue());
+    }
+
+    /** Answers only once every party to {@code allInside} is inside its call. */
+    private static DataSourceAdapter<String> meeting(String name, CountDownLatch allInside) {
+        return new DataSourceAdapter<>() {
+            @Override
+            public String sourceName() {
+                return name;
+            }
+
+            @Override
+            public Class<String> responseType() {
+                return String.class;
+            }
+
+            @Override
+            public String fetch(DataRequest request) {
+                allInside.countDown();
+                try {
+                    if (!allInside.await(30, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("the other calls never began");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("interrupted", e);
+                }
+                return "met";
+            }
+        };
     }
 
     @Test

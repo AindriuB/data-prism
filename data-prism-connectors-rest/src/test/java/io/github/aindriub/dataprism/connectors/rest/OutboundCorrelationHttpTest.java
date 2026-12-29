@@ -22,8 +22,10 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +39,8 @@ class OutboundCorrelationHttpTest {
     private final Map<String, String> traceparentByPath = new ConcurrentHashMap<>();
     private final Map<String, String> rawQueryByPath = new ConcurrentHashMap<>();
     private final CountDownLatch bothArrived = new CountDownLatch(2);
+    private final AtomicInteger sawPeer = new AtomicInteger();
+    private final ExecutorService serverThreads = Executors.newVirtualThreadPerTaskExecutor();
     private volatile boolean holdForPeer;
 
     @BeforeEach
@@ -53,7 +57,9 @@ class OutboundCorrelationHttpTest {
             if (holdForPeer) {
                 bothArrived.countDown();
                 try {
-                    bothArrived.await(5, TimeUnit.SECONDS);
+                    if (bothArrived.await(5, TimeUnit.SECONDS)) {
+                        sawPeer.incrementAndGet();
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -65,12 +71,15 @@ class OutboundCorrelationHttpTest {
                 out.write(body);
             }
         });
+        // Without an executor the server handles one exchange at a time, and two calls never overlap.
+        server.setExecutor(serverThreads);
         server.start();
     }
 
     @AfterEach
     void stop() {
         server.stop(0);
+        serverThreads.shutdownNow();
     }
 
     private RestDataSourceAdapter<String> adapter(String header) {
@@ -156,7 +165,7 @@ class OutboundCorrelationHttpTest {
                     () -> adapter.fetch(request("b", opaque("bbbbbbbbbbbbbbbbbbbb"))), executor);
             CompletableFuture.allOf(a, b).get(10, TimeUnit.SECONDS);
         }
-        assertThat(bothArrived.getCount()).isZero();
+        assertThat(sawPeer).as("each request was in the handler while the other was").hasValue(2);
         assertThat(headerByPath.get("/customers/a")).containsExactly("aaaaaaaaaaaaaaaaaaaa");
         assertThat(headerByPath.get("/customers/b")).containsExactly("bbbbbbbbbbbbbbbbbbbb");
     }
