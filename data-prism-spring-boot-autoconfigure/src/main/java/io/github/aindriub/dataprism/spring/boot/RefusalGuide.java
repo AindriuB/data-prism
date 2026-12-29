@@ -415,8 +415,9 @@ final class RefusalGuide {
                     + "or periodic. No duplicates",
                 "alias-description: Reference entries");
         jsonKey(hints, "SOURCE_DESCRIPTION_LEAKS_NAME",
-                "description.alias-description of a json-sources entry, or of your adapter's description(): it must "
-                    + "not name this or another source, the adapter class or the host",
+                "description.alias-description and real-description of a json-sources entry, or of your adapter's "
+                    + "description(): neither may name another source; alias-description also not this source, its "
+                    + "adapter class or its host",
                 "alias-description: Reference entries");
         property(hints, "INVALID_CATALOG_SETTING",
                 "dataprism.catalog.unselected-source-limit (positive, no more than "
