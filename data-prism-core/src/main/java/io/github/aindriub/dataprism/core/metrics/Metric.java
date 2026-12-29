@@ -60,7 +60,10 @@ public enum Metric {
     LINKS_ATTEMPTS_EXHAUSTED("dataprism.links.attempts_exhausted"),
     LINK_KEYS_LOADED("dataprism.links.keys.loaded"),
     PAGING_PAGES("dataprism.paging.pages"),
-    CATALOG_DESCRIPTIONS_GENERATED("dataprism.catalog.descriptions.generated");
+    CATALOG_DESCRIPTIONS_GENERATED("dataprism.catalog.descriptions.generated"),
+    BATCH_ITEMS_DONE("dataprism.batch.items.done"),
+    BATCH_ITEMS_REFUSED("dataprism.batch.items.refused"),
+    BATCH_ITEMS_DEFERRED("dataprism.batch.items.deferred");
 
     private final String metricName;
 
