@@ -12,15 +12,25 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.AbstractList;
+import java.util.AbstractMap;
+import java.util.AbstractSet;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -528,5 +538,112 @@ class SourceRecordProhibitedValuesTest {
     void aByteArrayUnderARefusedPositionIsCollected() {
         assertThat(within(new Any("r", new Blob(new byte[]{1, 2, 3})))).contains("AQID");
         assertThat(within(new Any("r", List.of(new Blob(new byte[]{1, 2, 3}))))).contains("AQID");
+    }
+
+    // ---- every kind of value under a refused position ------------------------------------------
+
+    /** At an Object position this record is refused, so its component is reached only by the collection. */
+    record Refused(Object value) {
+    }
+
+    private static Set<String> refused(Object value) {
+        return within(new Any("r", new Refused(value)));
+    }
+
+    enum Tier {
+        GOLD_TIER;
+
+        @Override
+        public String toString() {
+            return "a label that is not the name";
+        }
+    }
+
+    @Test
+    @DisplayName("numbers, dates and UUIDs under a refused position are prohibited")
+    void refusedLeavesAreCollected() {
+        assertThat(refused(9004123456789L)).contains("9004123456789");
+        assertThat(refused(new BigDecimal("4417.53"))).contains("4417.53");
+        assertThat(refused(LocalDate.of(1984, 2, 29))).contains("1984-02-29");
+        assertThat(refused(UUID.fromString("6f1c2a9e-0b7d-4c35-9e21-5a8d3f4b7c10")))
+                .contains("6f1c2a9e-0b7d-4c35-9e21-5a8d3f4b7c10");
+        assertThat(refused(Tier.GOLD_TIER)).contains("GOLD_TIER");
+    }
+
+    @Test
+    @DisplayName("an OptionalInt, OptionalLong and OptionalDouble under a refused position are prohibited")
+    void refusedOptionalsAreCollected() {
+        assertThat(refused(OptionalInt.of(730041))).contains("730041");
+        assertThat(refused(OptionalLong.of(8800412345L))).contains("8800412345");
+        assertThat(refused(OptionalDouble.of(61.625))).contains("61.625");
+    }
+
+    @Test
+    @DisplayName("the elements of an Object[] and of a list under a refused position are prohibited")
+    void refusedElementsAreCollected() {
+        assertThat(refused(new Object[]{"first-in-array", 5550199L})).contains("first-in-array", "5550199");
+        assertThat(refused(List.of("first-in-list", 5550177L))).contains("first-in-list", "5550177");
+    }
+
+    @Test
+    @DisplayName("a map's keys and values under a refused position are prohibited")
+    void refusedMapKeysAndValuesAreCollected() {
+        assertThat(refused(Map.of("key-of-the-map", "value-of-the-map")))
+                .contains("key-of-the-map", "value-of-the-map");
+    }
+
+    @Test
+    @DisplayName("the value stored under a refused map key is prohibited")
+    void theValueUnderARefusedKeyIsCollected() {
+        Map<Object, Object> map = new LinkedHashMap<>();
+        map.put(null, "stored-under-no-key");
+        assertThat(within(new Any("r", map))).contains("stored-under-no-key");
+    }
+
+    @Test
+    @DisplayName("the scalars of a JSON node under a refused position are prohibited")
+    void aRefusedJsonNodeIsCollected() {
+        tools.jackson.databind.node.ObjectNode node = SourceTree.newObject();
+        node.put("account", 6600412345L);
+        node.putObject("inner").put("name", "name-inside-the-node");
+        assertThat(refused(node)).contains("6600412345", "name-inside-the-node");
+    }
+
+    @Test
+    @DisplayName("a refused map is read no further than the node cap, an entry and its value counting one each")
+    void aRefusedMapStopsAtTheNodeCap() {
+        AtomicInteger reads = new AtomicInteger();
+        Map<String, String> endless = new AbstractMap<>() {
+            @Override
+            public Set<Map.Entry<String, String>> entrySet() {
+                return new AbstractSet<>() {
+                    @Override
+                    public Iterator<Map.Entry<String, String>> iterator() {
+                        return new Iterator<>() {
+                            @Override
+                            public boolean hasNext() {
+                                return reads.get() < SourceRecordWalker.MAX_NODES;
+                            }
+
+                            @Override
+                            public Map.Entry<String, String> next() {
+                                reads.incrementAndGet();
+                                return Map.entry("k", "v");
+                            }
+                        };
+                    }
+
+                    @Override
+                    public int size() {
+                        return SourceRecordWalker.MAX_NODES;
+                    }
+                };
+            }
+        };
+        // The JDK wrapper makes it a platform map, which is the only kind the collection iterates.
+        refused(Collections.unmodifiableMap(endless));
+        // Four positions are counted before the first entry.
+        int cap = (SourceRecordWalker.MAX_NODES - 4) / 2;
+        assertThat(reads.get()).isBetween(cap - 10, cap);
     }
 }
