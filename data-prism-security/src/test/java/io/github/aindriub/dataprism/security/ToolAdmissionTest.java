@@ -380,6 +380,18 @@ class ToolAdmissionTest {
         }
     }
 
+    static final class LongCallingSuperBelowShort extends ShortOnly {
+        LongCallingSuperBelowShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
+        }
+    }
+
     // A public class below a hidden one gets a compiler-made bridge for what it inherits: it declares nothing.
     private static class HiddenLongOnly extends ToolAdmission {
         HiddenLongOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
@@ -500,6 +512,15 @@ class ToolAdmissionTest {
         LongBelowShort admission = new LongBelowShort(state, approvals, recording);
 
         assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f", 2).code());
+    }
+
+    // The class that overrides the long form last answers for it, also when it hands on to the base class.
+    @Test
+    void theLongFormOverriddenBelowTheShortOneMayHandOnToTheBaseClass() {
+        LongCallingSuperBelowShort admission = new LongCallingSuperBelowShort(state, approvals, recording);
+
+        assertEquals("APPROVAL_REQUIRED", admission.admit(CALLER, "risky", "s", "f", 2).code());
+        assertEquals(java.util.List.of(2), charged);
     }
 
     @Test

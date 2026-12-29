@@ -104,6 +104,7 @@ import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -446,6 +447,17 @@ class FollowBulkToolTest {
         assertThat(input.at("/properties/exceptionStatuses/uniqueItems").asBoolean()).isTrue();
         assertThat(output.at("/$defs/exception/properties/link/maxLength").asInt()).isEqualTo(2048);
         assertThat(input.toString() + output).doesNotContain("$comment", "group");
+    }
+
+    @Test
+    @DisplayName("a link length below one is refused when the tool is built")
+    void aLinkLengthBelowOneIsRefused() {
+        Rig rig = new Rig();
+
+        assertThatThrownBy(() -> new FollowBulkTool(new Spy(), 0, rig.authorization(), rig.scopes(),
+                DataPrismObjectMapper.create(), rig.metrics, rig.audit, ListSourcesToolTest.FIXED, rig.caller,
+                rig.options, ToolInput.validatorFor(DataPrismObjectMapper.create())))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxLength");
     }
 
     private static final String EXAMPLE = """
