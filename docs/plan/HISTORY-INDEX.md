@@ -23,6 +23,8 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 383 | `## 2026-12-29 — 383: one source value has a size cap, not only a node cap` |
+| 2026-12-29 | 380 | `## 2026-12-29 — 380: identity shows only the record's own compared values` |
 | 2026-12-28 | 385 | `## 2026-12-28 — 385: the soak harness measures what the 0.8 run could not` |
 | 2026-12-28 | 379 | `## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent` |
 | 2026-12-28 | 384 | `## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup` |

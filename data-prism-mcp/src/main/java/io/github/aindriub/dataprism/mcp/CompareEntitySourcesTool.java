@@ -1,6 +1,5 @@
 package io.github.aindriub.dataprism.mcp;
 
-import tools.jackson.databind.JsonNode;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -17,7 +16,6 @@ import io.github.aindriub.dataprism.orchestration.DenialAuditFailedException;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
-import io.github.aindriub.dataprism.orchestration.SourceResult;
 import io.github.aindriub.dataprism.security.AdmissionDecision;
 import io.github.aindriub.dataprism.security.AuthenticatedCaller;
 import io.github.aindriub.dataprism.security.AuthorizationService;
@@ -32,7 +30,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * {@code compare_entity_sources} — the same correlated read as
@@ -50,11 +47,12 @@ import java.util.Set;
  * <p>Every value in the response is either a constant, the entity type, the
  * pseudonym {@link ContextResponse#subject()}, or a node copied unmodified out
  * of the {@code ContextResponse} the orchestrator returned. {@code identity} is
- * assembled by copying, verbatim, the node named by each finding's
- * {@link ConsistencyFinding#field()} out of the per-source entities of {@link ContextResponse#sources()} —
- * the post-scrub tree — never re-derived, re-formatted or read from anywhere
- * else; a field a finding names that the scrubbed tree does not contain is
- * omitted, never defaulted.
+ * {@link ContextResponse#comparedValues()}, copied verbatim: the root fields, in a
+ * namespace a comparison finding is about, that belong to the record's own subject,
+ * each from the first answered source, in ascending key order, where it is the
+ * record's own and present. Another subject's field, a nested value and an
+ * instruction finding add nothing, and a field no such source holds is omitted,
+ * never defaulted.
  *
  * <p>The argument, authentication, authorisation and fail-closed steps are {@link ToolGate}'s, and the
  * input is {@link GetEntityContextTool}'s.
@@ -194,62 +192,17 @@ public final class CompareEntitySourcesTool {
         return response.findings().stream().map(ComparisonFinding::of).toList();
     }
 
-    /**
-     * For each field a finding names, the node the scrubbed tree holds under
-     * that same name — copied, never re-derived. A field named by a finding but
-     * absent from the tree (redacted, unclassified, dropped) is left out rather
-     * than defaulted.
-     *
-     * <p>A namespace-compared finding's {@link ConsistencyFinding#field()} is
-     * the namespace's own name (e.g. {@code "PERSON_NAME"}), not a serialised
-     * field name — {@code entity} is keyed by whatever field name each source's
-     * model actually used ({@code customerName}, {@code holderName}, ...), which
-     * commonly differs from the namespace and from source to source. Looking up
-     * {@code finding.field()} directly only ever matches a
-     * {@code SUSPECTED_INSTRUCTION_CONTENT} finding, whose field already is a
-     * serialised field name; every other kind needs
-     * {@link ContextResponse#fieldsFor} to translate the namespace to the
-     * field name(s) the tree actually holds it under. Both are tried, in order,
-     * for every finding, and every match found is copied.
-     */
+    /** The nodes {@link ContextResponse#comparedValues()} chose, copied and never re-derived. */
     private ObjectNode identity(ContextResponse response) {
         ObjectNode identity = mapper.createObjectNode();
-        // Each source keeps its own record, so a field name two sources share holds two values. The
-        // identity takes the first ANSWERED source, in ascending emitted-key order, that holds it. A
-        // refused source has no entity and so contributes nothing.
-        List<ObjectNode> entities = response.sources().values().stream()
-                .filter(SourceResult::isAnswered).map(SourceResult::entity).toList();
-        for (ConsistencyFinding finding : response.findings()) {
-            for (String fieldName : fieldNames(response, finding)) {
-                for (ObjectNode entity : entities) {
-                    JsonNode node = entity.get(fieldName);
-                    if (node != null && !node.isNull() && !node.isMissingNode()) {
-                        identity.set(fieldName, node.deepCopy());
-                        break;
-                    }
-                }
-            }
-        }
+        response.comparedValues().forEach((name, node) -> identity.set(name, node.deepCopy()));
         return identity;
     }
 
     /**
-     * Every serialised field name a finding could be about: the namespace's own
-     * field name(s), if any source's model declared one, plus {@code field()}
-     * itself as a direct fallback — the shape a {@code SUSPECTED_INSTRUCTION_CONTENT}
-     * finding already uses. A {@link java.util.LinkedHashSet} so a coincidental
-     * overlap is copied once rather than twice.
-     */
-    private static Set<String> fieldNames(ContextResponse response, ConsistencyFinding finding) {
-        Set<String> names = new java.util.LinkedHashSet<>(response.fieldsFor(finding.namespace()));
-        names.add(finding.field());
-        return names;
-    }
-
-    /**
      * The tool's whole response: entity type, the scope-local pseudonym under
-     * the same name {@code get_entity_context} returns it, the identity nodes
-     * findings named, and the findings themselves.
+     * the same name {@code get_entity_context} returns it, the compared identity
+     * nodes, and the findings themselves.
      */
     public record ComparisonResponse(String entityType, String subject, ObjectNode identity,
                                      List<ComparisonFinding> findings) {

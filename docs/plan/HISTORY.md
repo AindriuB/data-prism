@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 383: one source value has a size cap, not only a node cap
+Brief and Outcome: `docs/plan/tasks/retired/383-cap-the-bytes-of-one-source-value.md`; verified at `323671be`. A source value of more than 67,108,864 bytes of binary and characters of text, map keys included, is now refused with `SOURCE_TREE_TOO_LARGE`, including one whose large part would have been redacted. Numbers are not counted, neither cap is a memory limit, and no release carries this yet.
+**Cost:** One fix round, for size checks of the lenient walk that no test held and for a wrong comment. A cap checked at several sites needs a test for each site, in the lenient walk as well as the strict one. The row of the contract register and a sentence in `docs/extending.md` were outside Owns; search the pages for a limit before writing the brief that changes it.
+
+## 2026-12-29 — 380: identity shows only the record's own compared values
+Brief and Outcome: `docs/plan/tasks/retired/380-show-only-own-values-in-identity.md`; verified at `caf3bb11`. `identity` in `compare_entity_sources` holds only the record's own values that a comparison finding is about, so it no longer shows another person's pseudonym or a flagged instruction. `ContextResponse` now holds its field names per source key, a caller that passes `Map.of()` gets an empty `identity`, and no release carries this yet.
+**Cost:** No fix round. The fault came from joining each source's own field names into one list per namespace, which lost which source a name was about, and from `ResponseSize` repeating the lookup by hand. Keep the one method that both call, and do not look a name up across sources or from `finding.field()` again.
+
 ## 2026-12-28 — 385: the soak harness measures what the 0.8 run could not
 Brief and Outcome: `docs/plan/tasks/retired/385-make-the-soak-harness-measure.md`; verified at `5a1042a4`. A soak result now says whether the read budgets held, which calls were refused and why, what the sources returned and what was in flight at each sample, and a script reads the members' heap. No soak has been run again, and each shipped scenario tests only some of the limits.
 **Cost:** Three fix rounds. All three patched estimates of what the server charges for a resolver call; measuring the call in the harness ended it. When a check needs a third patch to an estimate, look for a way to observe the fact.

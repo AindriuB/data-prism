@@ -32,6 +32,7 @@ import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -86,6 +87,12 @@ final class SourceRecordWalker {
      * walk visits and how often it calls {@code next()}; it is not a memory limit.
      */
     static final int MAX_NODES = 1_000_000;
+
+    /**
+     * The units one walk of one source value reads: a byte of a binary value, or a {@code char} of text, map
+     * keys included. Like {@link #MAX_NODES}, it is not a memory limit.
+     */
+    static final int MAX_UNITS = 67_108_864;
 
     /** A cause chain is followed for at most this many steps. */
     private static final int MAX_CAUSES = 32;
@@ -169,10 +176,12 @@ final class SourceRecordWalker {
     private final Set<String> prohibited = new HashSet<>();
     /** The positions this walk has entered. */
     private int nodes;
+    /** The units this walk has read. A {@code long}, checked at every addition, so it cannot wrap round. */
+    private long units;
     /** Lenient mode only: the cap was reached, so nothing more is read anywhere in the walk. */
     private boolean stopped;
 
-    private SourceRecordWalker(boolean lenient) {
+    SourceRecordWalker(boolean lenient) {
         this.lenient = lenient;
     }
 
@@ -274,7 +283,9 @@ final class SourceRecordWalker {
             return record(v, c, pos);
         }
         if (v instanceof Enum<?> e) {
-            return nodes().stringNode(guarded(pos, e::name));
+            String name = guarded(pos, e::name);
+            charge(name.length());
+            return nodes().stringNode(name);
         }
         if (c == byte[].class || c == char[].class) {
             return leafNode(v, c, pos);
@@ -429,6 +440,11 @@ final class SourceRecordWalker {
             } catch (Skip s) {
                 break;
             }
+            // A binary key is counted before keyText copies it, and then not again as text.
+            boolean binaryKey = key instanceof byte[];
+            if (binaryKey && !fits(((byte[]) key).length)) {
+                break;
+            }
             String text;
             try {
                 text = keyText(key, pos);
@@ -436,6 +452,9 @@ final class SourceRecordWalker {
                 // The key is refused (lenient): its value is still prohibited.
                 collectAll(value, pos.depth() + 1);
                 continue;
+            }
+            if (!binaryKey && !fits(text.length())) {
+                break;
             }
             JsonNode converted = node(value, child);
             if (converted != null) {
@@ -475,6 +494,7 @@ final class SourceRecordWalker {
     private JsonNode leafNode(Object v, Class<?> c, Pos pos) {
         JsonNodeFactory f = nodes();
         if (c == String.class) {
+            charge(((String) v).length());
             return f.stringNode((String) v);
         }
         if (c == Boolean.class) {
@@ -490,9 +510,40 @@ final class SourceRecordWalker {
         if (!leaf) {
             throw refuse(SourceModels.CODE, pos, notARecord(c), v);
         }
+        int size = guarded(pos, () -> sizeBeforeCopy(v));
+        if (size >= 0) {
+            charge(size);
+        }
         // The leaf reader gets a copy of a byte array, never the source's own.
         Object toWrite = c == byte[].class ? ((byte[]) v).clone() : v;
-        return guarded(pos, () -> SourceTree.leaf(toWrite, false));
+        JsonNode written = guarded(pos, () -> SourceTree.leaf(toWrite, false));
+        if (size < 0) {
+            charge(textLength(written));
+        }
+        return written;
+    }
+
+    /** The units of a binary or {@code char[]} leaf, known before it is copied; -1 when only its text tells. */
+    private static int sizeBeforeCopy(Object v) {
+        if (v instanceof byte[] bytes) {
+            return bytes.length;
+        }
+        if (v instanceof char[] chars) {
+            return chars.length;
+        }
+        if (v instanceof ByteBuffer buffer) {
+            // A buffer with an array is written from its position; the leaf reader refuses any other as unreadable.
+            return buffer.hasArray() ? buffer.remaining() : buffer.limit();
+        }
+        return -1;
+    }
+
+    private static int textLength(JsonNode leaf) {
+        return leaf.getClass() == StringNode.class ? length(leaf.stringValue()) : 0;
+    }
+
+    private static int length(String text) {
+        return text == null ? 0 : text.length();
     }
 
     // ------------------------------------------------------------------ JsonNode normalisation
@@ -542,6 +593,9 @@ final class SourceRecordWalker {
                 } catch (Skip s) {
                     break;
                 }
+                if (!fits(length(key))) {
+                    break;
+                }
                 JsonNode child = value instanceof JsonNode jn ? copyNode(jn, pos, depth + 1, foreign)
                         : foreignNode(pos, foreign);
                 if (child != null && key != null) {
@@ -579,7 +633,9 @@ final class SourceRecordWalker {
             return copy;
         }
         if (c == StringNode.class) {
-            return f.stringNode(n.stringValue());
+            String text = n.stringValue();
+            // Null, not a throw, past the cap: the lenient copy keeps the parent it is building.
+            return fits(length(text)) ? f.stringNode(text) : null;
         }
         if (c == IntNode.class) {
             return f.numberNode(n.intValue());
@@ -613,7 +669,8 @@ final class SourceRecordWalker {
             return f.nullNode();
         }
         if (c == BinaryNode.class) {
-            return f.binaryNode(n.binaryValue().clone());
+            byte[] bytes = n.binaryValue();
+            return fits(bytes.length) ? f.binaryNode(bytes.clone()) : null;
         }
         return foreignNode(pos, foreign);
     }
@@ -682,6 +739,33 @@ final class SourceRecordWalker {
         }
         throw new PrivacyRefusedException(SourceTree.SOURCE_TREE_TOO_LARGE, "$",
                 "the source value has more nodes than the engine reads");
+    }
+
+    /**
+     * Counts {@code size} units, before they are copied. Past the cap: strict refuses; lenient stops the whole
+     * walk and answers false. Never called inside {@link #guarded}, which would move the refusal off {@code $}.
+     */
+    boolean fits(int size) {
+        if (stopped) {
+            return false;
+        }
+        units += size;
+        if (units <= MAX_UNITS) {
+            return true;
+        }
+        if (lenient) {
+            stopped = true;
+            return false;
+        }
+        throw new PrivacyRefusedException(SourceTree.SOURCE_TREE_TOO_LARGE, "$",
+                "the source value has more bytes or characters than the engine reads");
+    }
+
+    /** {@link #fits} for a position of the walk: past the cap in lenient mode, the position is dropped. */
+    private void charge(int size) {
+        if (!fits(size)) {
+            throw SKIP;
+        }
     }
 
     private void enter(Pos pos) {
@@ -819,7 +903,10 @@ final class SourceRecordWalker {
             } else if (c.isRecord()) {
                 collectRecord(v, c, depth);
             } else if (v instanceof Enum<?> e) {
-                addText(e.name());
+                String name = e.name();
+                if (fits(name.length())) {
+                    addText(name);
+                }
             } else if (c == AtomicReference.class) {
                 collectAll(((AtomicReference<?>) v).get(), depth + 1);
             } else if (c == AtomicReferenceArray.class) {
@@ -851,10 +938,19 @@ final class SourceRecordWalker {
             } else if (v instanceof Map<?, ?> map && SourceModels.platform(c)) {
                 collectMap(map, depth + 1);
             } else if (c == String.class) {
-                addText((String) v);
+                if (fits(((String) v).length())) {
+                    addText((String) v);
+                }
             } else if (!SourceModels.referenceOrSingleUse(c) && !(v instanceof Collection) && !(v instanceof Map)
                     && LEAF_CLASS.get(c)) {
+                int size = sizeBeforeCopy(v);
+                if (size >= 0 && !fits(size)) {
+                    return;
+                }
                 JsonNode leaf = SourceTree.leaf(c == byte[].class ? ((byte[]) v).clone() : v, false);
+                if (size < 0 && !fits(textLength(leaf))) {
+                    return;
+                }
                 String binary = SourceValues.binaryText(leaf);
                 if (binary != null) {
                     addText(binary);
@@ -890,9 +986,13 @@ final class SourceRecordWalker {
                 Map.Entry<?, ?> entry = iterator.next();
                 count();
                 Object key = entry.getKey();
+                boolean binaryKey = key instanceof byte[];
+                if (binaryKey && !fits(((byte[]) key).length)) {
+                    break;
+                }
                 try {
                     String text = key == null ? null : keyText(key, new Pos("$", null, depth, 0, true));
-                    if (text != null) {
+                    if (text != null && (binaryKey || fits(text.length()))) {
                         addText(text);
                     }
                 } catch (VirtualMachineError e) {
