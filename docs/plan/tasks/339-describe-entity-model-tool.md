@@ -65,6 +65,7 @@ Line numbers are at 8427d32d.
 
 ## Amendments
 - 2026-12-29, orchestrator: ten files join `Owns`, because a sixth tool now exists. `docs/configuration.md` quotes the hint, and a test compares the two. 381 changes the row below it, so whichever lands second resolves that one place. Seven are tests that list the tools exactly or need a row for each tool. Two hold the tool names that `dataprism.oversight.approval-required-tools` accepts: without `describe_entity_model` there, an operator who wants approval for it gets `UNKNOWN_OVERSIGHT_TOOL`. A test in `OversightConfigurationTest` holds that the name is accepted and that the tool then asks for approval. No criterion changes.
+- 2026-12-29, orchestrator, on the second review (f-6a02): `reachesAs` is shown only for a namespace that has a `producedBy` in the same answer. The design bounds the new fact by what a link already tells (section 5, "How it avoids leaking", point 6), and no link starts from a namespace that no permitted source produces. It shows less, and AC2 stands: the relations equal the links that can be issued. The mutation that shows it again joins AC12.
 
 ## Checks
 - `relations` test — AC2, AC3
