@@ -296,10 +296,10 @@ class OversightConfigurationTest {
         });
     }
 
-    @Test void the_tool_list_is_the_five_tools() {
+    @Test void the_tool_list_is_the_six_tools() {
         run(new String[0], context -> assertThat(context.getBean(McpSyncServer.class).listTools())
                 .extracting(McpSchema.Tool::name)
-                .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources", "describe_source",
+                .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "get_entity_contexts", "list_sources", "describe_source",
                         "describe_entity_model"));
     }
 

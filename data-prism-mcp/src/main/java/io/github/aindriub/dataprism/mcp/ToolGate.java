@@ -26,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -58,6 +59,19 @@ final class ToolGate<A> {
         /** The input to go on with when the schema was broken; {@code null} refuses the call. */
         default A onInvalid(Map<String, Object> arguments) {
             return null;
+        }
+
+        /** How many permits of the caller's limit the call takes. */
+        default int permits(A input) {
+            return 1;
+        }
+
+        /**
+         * The reserved argument names inside the arguments' own objects; the gate has the top level. Runs on
+         * unchecked input, so only names of the reserved list may be returned.
+         */
+        default Set<String> nestedRejected(Map<String, Object> arguments) {
+            return Set.of();
         }
 
         /** The audit {@code entityType} of this call; {@code input} is {@code null} when it was refused. */
@@ -144,7 +158,9 @@ final class ToolGate<A> {
         String externalId = externalId(inbound);
         // A call may omit arguments or send null: that is the empty call, for every tool.
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
-        Set<String> rejected = ToolCalls.rejectedArguments(arguments);
+        Set<String> found = new LinkedHashSet<>(ToolCalls.rejectedArguments(arguments));
+        found.addAll(steps.nestedRejected(arguments));
+        Set<String> rejected = Set.copyOf(found);
 
         AuthenticatedCaller caller = callerFrom(exchange);
         if (caller == null) {
@@ -179,7 +195,8 @@ final class ToolGate<A> {
         // Admission runs before anything reaches the tool's work. It is never told an approval id by the
         // caller: the id and approver come only from the approval store's own record.
         String names = steps.names(session);
-        AdmissionDecision admitted = admit(caller, session.privacyContext(), steps.binding(parsed, session));
+        AdmissionDecision admitted = admit(caller, session.privacyContext(), steps.binding(parsed, session),
+                steps.permits(parsed));
         if (!admitted.admitted()) {
             return refuse(caller, admitted.code(), admitted.approvalId(), entityType, names, rejected, externalId);
         }
@@ -190,10 +207,14 @@ final class ToolGate<A> {
     }
 
     /** Any failure to evaluate admission, including one while fingerprinting the binding, refuses the call. */
-    private AdmissionDecision admit(AuthenticatedCaller caller, PrivacyContext context, String bindingValue) {
+    private AdmissionDecision admit(AuthenticatedCaller caller, PrivacyContext context, String bindingValue,
+                                    int permits) {
         try {
             String binding = fingerprinter == null ? "" : fingerprinter.fingerprint(bindingValue, context);
-            AdmissionDecision decision = admission.admit(caller, name, context.scopeId(), binding);
+            // One permit keeps the four-argument form, which an application's ToolAdmission may override.
+            AdmissionDecision decision = permits == 1
+                    ? admission.admit(caller, name, context.scopeId(), binding)
+                    : admission.admit(caller, name, context.scopeId(), binding, permits);
             if (decision == null || (!decision.admitted() && (decision.code() == null || decision.code().isBlank()))) {
                 return AdmissionDecision.refuse(OVERSIGHT_UNAVAILABLE);
             }

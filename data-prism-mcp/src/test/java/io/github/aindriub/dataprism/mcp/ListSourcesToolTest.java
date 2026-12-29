@@ -668,12 +668,12 @@ class ListSourcesToolTest {
         assertThat(mapperOf(wiring.list())).isSameAs(wiring.mapper());
         assertThat(mapperOf(wiring.describe())).isSameAs(wiring.mapper());
         assertThat(wiring.specifications()).extracting(spec -> spec.tool().name())
-                .containsExactly("get_entity_context", "compare_entity_sources", "list_sources", "describe_source",
-                        "describe_entity_model");
+                .containsExactly("get_entity_context", "compare_entity_sources", "get_entity_contexts", "list_sources",
+                        "describe_source", "describe_entity_model");
     }
 
     @Test
-    @DisplayName("without a catalog the server registers only the two entity tools")
+    @DisplayName("without a catalog the server registers only the three entity tools")
     void noCatalogNoCatalogTools() {
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"), Map.of("investigator", LIST_AND_NAMES),
                 Map.of("investigator", Set.of("*")));
@@ -688,7 +688,7 @@ class ListSourcesToolTest {
                 ToolOptions.defaults().noAdmission().build());
 
         assertThat(wiring.specifications()).extracting(spec -> spec.tool().name())
-                .containsExactly("get_entity_context", "compare_entity_sources");
+                .containsExactly("get_entity_context", "compare_entity_sources", "get_entity_contexts");
     }
 
     static Object mapperOf(Object tool) throws Exception {

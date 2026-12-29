@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "get_entity_contexts output",
+  "type": "object",
+  "properties": {
+    "correlationId": { "type": "string" },
+    "limits": {
+      "description": "The batch size in force for this scope (OD-B9).",
+      "type": "object",
+      "properties": { "batchSize": { "type": "integer", "minimum": 1 } },
+      "required": ["batchSize"],
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "done": { "type": "integer", "minimum": 0 },
+        "refused": { "type": "integer", "minimum": 0 },
+        "deferred": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["done", "refused", "deferred"],
+      "additionalProperties": false
+    },
+    "results": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/itemResult" }
+    }
+  },
+  "required": ["correlationId", "limits", "summary", "results"],
+  "additionalProperties": false,
+  "$defs": {
+    "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+    "link": {
+      "type": "object",
+      "properties": {
+        "rel": { "enum": ["direct", "translated", "page"] },
+        "target": { "type": "string" },
+        "field": { "type": "string" },
+        "namespace": { "type": "string" },
+        "toNamespace": { "type": "string" },
+        "link": { "type": "string", "maxLength": 1024 },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rel", "target", "link", "expiresAt"]
+    },
+    "truncation": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kept": { "type": "integer", "minimum": 0 },
+        "omitted": { "type": "integer", "minimum": 1 },
+        "reason": { "enum": ["RECORD_CAP", "SIZE_CAP"] },
+        "next": { "$ref": "#/$defs/link" }
+      },
+      "required": ["path", "kept", "omitted", "reason", "next"],
+      "additionalProperties": false
+    },
+    "sourceResult": {
+      "type": "object",
+      "properties": {
+        "status": { "$ref": "#/$defs/code" },
+        "entity": { "type": "object" },
+        "_links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+        "_linksOmitted": { "type": "integer", "minimum": 1 },
+        "_truncated": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/truncation" } }
+      },
+      "required": ["status"]
+    },
+    "itemResult": {
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "outcome": { "enum": ["DONE", "REFUSED", "DEFERRED"] },
+        "code": { "$ref": "#/$defs/code" },
+        "deferredBy": { "enum": ["DEADLINE", "RESPONSE_CAP"] },
+        "entityType": { "type": "string" },
+        "subject": { "type": "string" },
+        "sources": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/sourceResult" }
+        },
+        "findings": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["index", "outcome"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "DONE" } } },
+          "then": { "required": ["entityType", "subject", "sources", "findings"], "not": { "anyOf": [ { "required": ["code"] }, { "required": ["deferredBy"] } ] } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "REFUSED" } } },
+          "then": { "required": ["code"], "not": { "anyOf": [ { "required": ["sources"] }, { "required": ["deferredBy"] } ] } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "DEFERRED" } } },
+          "then": { "required": ["deferredBy"], "not": { "anyOf": [ { "required": ["sources"] }, { "required": ["code"] } ] } }
+        }
+      ]
+    }
+  }
+}
