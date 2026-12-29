@@ -72,3 +72,27 @@ The reduced entry has every fixed field, `sourceSystems`, the keys without a col
 - An allowed call whose ordinary entry cannot be written answers a generic error today. That is an open owner decision (`docs/plan/PLAN.md`, the 0.7.1 section) and stays.
 - Batch items: 341. The key: 357. `docs/tools.md` and the other pages: 359.
 - An estimate of the size before the reads.
+
+## Outcome
+
+Landed 2026-12-29, verified at `c55b4b2d`. Three code reviews at high effort and two fix rounds, both for tests with no fault found in the production code, then clean; acceptance is approved. The whole verify ran 7,080 tests with 0 failed and 42 skipped at `c056c939`. After it one test class changed, and the narrow run passed at the head. 337 and 356 were not run together before the merge; CI does that on the record pull request.
+
+A call whose audit entry is over the recorder's cap now returns `AUDIT_ENTRY_TOO_LARGE` and no data, and a denied call keeps its own code. A reduced entry is written in place of the full one. Withheld sources and released links are counted after the success audit write. The task also corrected 339-1, a citation in `contract-register.md` from the outside review of PR 339.
+
+Limits:
+
+- For `follow` the refusal is tested at the orchestrator and not through the tool.
+- The cap (4 MiB) cannot be configured until 357.
+- No test guards that the reduced entry drops a colon-free key other than `names` (`link`, `catalog`); no real call reaches it. The order of `LINKS_OMITTED` is not asserted, and no criterion names it.
+
+Mutations (AC12 and the review rounds), each in a scratch copy, and the tests each failed:
+
+- The response returned after the reduced entry: eight tests, including `anAllowedCallOverTheCapReturnsNoDataAndTheFileVerifies`.
+- Some field keys kept: eleven tests, including `theReducedEntryHoldsTheFixedFieldsSourcesAndOnlyTheWholeCallKeys`.
+- The denied call's code replaced: three tests, including `aDeniedCallOverTheCapKeepsItsCodeAndGainsOnlyTheMarker`.
+- The metrics counted before the write: `onlyTheReducedEntryIsCountedAndNoLinkOrWithheldSourceIs` and `aFollowKeepsTheKeyOfARefusedItem`. The `LINKS_ISSUED` loop of `follow` moved before the success audit: `aFollowOverTheCapCountsNoLink`.
+- A fixed field of the reduced entry emptied or `entityType` replaced: the `theReducedEntryHolds...` test. A WARN without the size, with the cap as the size, or naming the principal: `oneWarningNamesTheSizes...`.
+
+`AuditEntryLimitTest` has 27 tests and `AuditEntryLimitToolTest` 5, none skipped.
+
+Changelog lines for 281: under Added, a call whose audit entry is over the cap answers `AUDIT_ENTRY_TOO_LARGE` with no data and writes a reduced entry (`DENY:AUDIT_ENTRY_TOO_LARGE`, `entry=REFUSED:AUDIT_ENTRY_TOO_LARGE`, no per-field keys). Under Changed, withheld-source and link metrics are counted after the success audit write, so a call whose write fails counts none. No migration line.

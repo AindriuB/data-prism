@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), and 354 landed 2026-12-28, so `role-sources` is enforced; waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337 and 356 landed 2026-12-29 (wave 4); waves 2, 3, 3a, 3b and 3c are approved to run one after another once pull request 326 is merged (owner, 2026-12-27; 3c, 381 to 385, after 380), and each wave after them starts only when the owner says so. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 3a, then | 402, after 381 |
 | 3b | 380, alone (landed 2026-12-29) |
 | 3c | 381 (in review), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
-| 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
+| 4 | 337 and 356 (landed 2026-12-29), 367 and 369 (in work), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
 | 7 | 342, 343 |
@@ -150,6 +150,8 @@ From a code quality review of the production code; 377 comes from the owner's an
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
 - 379 (for 340): `LinkBuilder` seals a Java-first `BigDecimal` key of 1200 as `1.2E+3`.
 - 339, 342 and 344 have their gate (376).
+- 337 f-knng (for 342 and 344): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for several permits; say so in the migration line and move the test doubles.
+- 357 has what it needs from 356.
 
 Follow-ups:
 
@@ -184,7 +186,7 @@ Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed 
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
 - Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
 - Release: 394 (operations and upgrade guides), 395 (the cut). After publication: 396 (a check against the published API), 397 (hostile member, clock, capture; before 1.0.0).
-- Edges: 281 depends on 381 to 384; 345 and 357 on 381; 348 and 356 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
+- Edges: 281 depends on 381 to 384; 345 and 357 on 381; 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
