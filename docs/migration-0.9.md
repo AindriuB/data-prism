@@ -19,6 +19,17 @@ security policy is refused until it has `role-sources`.
 
 Stop all members of a cluster, then start the 0.9 ones. A mix of 0.8 and 0.9 members is not supported.
 
+Stopping every member empties the cluster state, which is held only in memory:
+
+- **Pauses are lifted.** Note the active ones before you stop, and issue each one you still need again after the
+  restart, before callers return.
+- **The re-identification index starts empty.** A pseudonym issued before the restart can no longer be re-identified, so
+  finish any re-identification of earlier pseudonyms first.
+- **Pending approvals are lost** and must be requested again.
+- **Read counts start again**, so each scope has its full read budget.
+
+See [Running multiple instances](multiple-instances.md).
+
 ## Breaking: JWT settings are Spring's own
 
 Any key under `dataprism.security.jwt` is refused with `JWT_SETTINGS_MOVED`. `jws-algorithms` and
