@@ -293,10 +293,130 @@ class SourceCatalogTest {
     }
 
     @Test
-    @DisplayName("rule 5 is not applied to the real description")
-    void ruleFiveSkipsReal() {
+    @DisplayName("rule 5: a real description may name its own source, adapter class and host")
+    void ruleFiveRealTextNamesItsOwn() {
         assertThat(build(new DescribedAdapter("alpha", texts("Neutral text.", "This is the alpha system."))).entries())
                 .hasSize(1);
+        assertThat(build(new WidgetLedgerAdapter("alpha", texts("Neutral text.", "Read by WidgetLedgerAdapter."))))
+                .isNotNull();
+        assertThat(SourceCatalog.build(
+                List.of(new DescribedAdapter("alpha", texts("Neutral text.", "Served by thing gateway."))),
+                Map.of("alpha", "thing-gateway")).entries()).hasSize(1);
+    }
+
+    // ---- rule 5 on the real description (task 402, after 354 let a role see only some sources) ----
+
+    private static DataSourceAdapter<?> real(String source, String realText) {
+        return new DescribedAdapter(source, texts("Neutral text.", realText));
+    }
+
+    @Test
+    @DisplayName("rule 5: a real description that names another source refuses, in any case and punctuation")
+    void realTextNamingAnotherSourceRefuses() {
+        DataSourceAdapter<?> other = new OldStyleAdapter("hr-pay");
+        for (String text : new String[] {"A nightly copy of hr-pay.", "A nightly copy of HR-PAY.",
+                "A nightly copy of hr pay.", "A nightly copy of HR_Pay.", "A nightly copy of (hr) pay.",
+                "A nightly copy of \uFF28\uFF32 pay."}) {
+            DataSourceAdapter<?> news = real("public-news", text);
+            assertThatThrownBy(() -> build(news, other)).as(text)
+                    .hasMessage(LEAKS + "source public-news rule 5").hasNoCause();
+        }
+    }
+
+    @Test
+    @DisplayName("rule 5: a real description with no alias beside it is checked too")
+    void realTextWithoutAliasIsChecked() {
+        assertThatThrownBy(() -> build(real("public-news", "A copy of hr-pay."), new OldStyleAdapter("hr-pay")))
+                .hasMessage(LEAKS + "source public-news rule 5");
+        assertThatThrownBy(() -> build(new DescribedAdapter("public-news", texts(null, "A copy of hr-pay.")),
+                new OldStyleAdapter("hr-pay"))).hasMessage(LEAKS + "source public-news rule 5");
+    }
+
+    @Test
+    @DisplayName("rule 5: another source's name that is a part of the own name does not refuse")
+    void ownNameIsTakenOutFirst() {
+        DataSourceAdapter<?> parcel = new OldStyleAdapter("parcel");
+        assertThat(build(real("parcel-service", "The parcel service. The Parcel_Service."), parcel).entries())
+                .hasSize(2);
+        assertRefusedBeside("parcel-service", "The parcel service holds one parcel each.", parcel);
+        // At the end of the own name as well as at its start.
+        assertThat(build(real("parcel-service", "The parcel service."), new OldStyleAdapter("service")).entries())
+                .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("rule 5: the own adapter class and host excuse nothing (OD-402-2)")
+    void ownClassAndHostExcuseNothing() {
+        assertThatThrownBy(() -> build(
+                new WidgetLedgerAdapter("alpha", texts("Neutral text.", "Read by WidgetLedgerAdapter.")),
+                new OldStyleAdapter("ledger"))).hasMessage(LEAKS + "source alpha rule 5");
+        assertThatThrownBy(() -> SourceCatalog.build(
+                List.of(real("public-news", "A nightly copy of hr-pay."), new OldStyleAdapter("hr-pay")),
+                Map.of("public-news", "hr-pay"))).hasMessage(LEAKS + "source public-news rule 5");
+    }
+
+    @Test
+    @DisplayName("rule 5: a text that names its own class or host and no other source starts")
+    void ownClassAndHostWithoutAnotherName() {
+        assertThat(build(new WidgetLedgerAdapter("alpha", texts("Neutral text.", "Read by WidgetLedgerAdapter.")),
+                new OldStyleAdapter("hr-pay")).entries()).hasSize(2);
+        assertThat(SourceCatalog.build(List.of(real("alpha", "Served by thing gateway."),
+                new OldStyleAdapter("hr-pay")), Map.of("alpha", "thing-gateway")).entries()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("rule 5: taking the own name out does not join what is left on either side")
+    void ownNameTakenOutDoesNotJoin() {
+        assertThat(build(real("parcel", "An hr parcel pay ledger."), new OldStyleAdapter("hr-pay")).entries())
+                .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("rule 5: another source's name that holds the own name is still found")
+    void longerNameAroundTheOwnNameRefuses() {
+        assertRefusedBeside("pay", "A nightly copy of hr-pay.", new OldStyleAdapter("hr-pay"));
+        assertRefusedBeside("hr", "A nightly copy of hr-pay.", new OldStyleAdapter("hr-pay"));
+        assertRefusedBeside("parcel", "Fed by the parcel service.", new OldStyleAdapter("parcel-service"));
+    }
+
+    @Test
+    @DisplayName("rule 5: a later mention is found after an excused one")
+    void everyOccurrenceIsLookedAt() {
+        assertRefusedBeside("parcel-service", "The parcel service. Not the parcel depot.",
+                new OldStyleAdapter("parcel"));
+        // The first find of "aa" lies inside the own name; the next one, overlapping it, does not.
+        assertRefusedBeside("xaa", "An xaaa box.", new OldStyleAdapter("aa"));
+    }
+
+    @Test
+    @DisplayName("rule 5: a name that lies only partly inside the own name is still found (OD-402-2)")
+    void partlyInsideTheOwnName() {
+        assertRefusedBeside("parcel-service", "The parcel service desk.", new OldStyleAdapter("service-desk"));
+        assertRefusedBeside("parcel-service", "Takes each parcel; service-desk owns it.",
+                new OldStyleAdapter("service-desk"));
+        assertRefusedBeside("ap", "Invoices, matched to a payroll run.", new OldStyleAdapter("payroll"));
+        assertRefusedBeside("it", "Fed by the wiki tickets export.", new OldStyleAdapter("tickets"));
+    }
+
+    @Test
+    @DisplayName("rule 5: a name that stands right against the own name is not part of it")
+    void nameBesideTheOwnName() {
+        assertRefusedBeside("parcel", "Parcel, hr-pay copy.", new OldStyleAdapter("hr-pay"));
+        assertRefusedBeside("parcel", "Copy of hr-pay parcel.", new OldStyleAdapter("hr-pay"));
+    }
+
+    @Test
+    @DisplayName("rule 5: a find that is all inside the own name is part of it")
+    void findInsideTheOwnName() {
+        // Two names that compare alike: naming itself is allowed.
+        assertThat(build(real("hr-pay", "The hr-pay ledger."), new OldStyleAdapter("hrpay")).entries()).hasSize(2);
+        assertThat(build(real("parcel-box-service", "The parcel box service."),
+                new OldStyleAdapter("box")).entries()).hasSize(2);
+    }
+
+    private static void assertRefusedBeside(String source, String realText, DataSourceAdapter<?> other) {
+        assertThatThrownBy(() -> build(real(source, realText), other)).as(realText)
+                .hasMessage(LEAKS + "source " + source + " rule 5");
     }
 
     // ---- rule 6 ----

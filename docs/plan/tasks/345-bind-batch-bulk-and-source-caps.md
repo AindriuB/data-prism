@@ -16,6 +16,7 @@
 - data-prism-spring-boot-autoconfigure/src/main/resources/META-INF/additional-spring-configuration-metadata.json
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/BatchAndBulkConfigurationTest.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/LimitsConfigurationTest.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/OversightConfigurationTest.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/LinksConfigurationTest.java
 - data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/SharedReadBudgetTest.java
 - data-prism-spring-boot-autoconfigure/src/test/resources/io/github/aindriub/dataprism/spring/boot/frozen-property-names.txt
@@ -31,6 +32,7 @@
 
 ## Context
 Line numbers are at 8427d32d.
+- `OVERSIGHT_TOOLS` in `DataPrismPropertiesValidator` must gain `get_entity_contexts` (342) and `follow_bulk` (344), or neither can be approval-gated and AC5 cannot be tested. The hint and the row of `UNKNOWN_CAPABILITY` must gain `GET_ENTITY_CONTEXTS` and `FOLLOW_BULK`; both are stale since 341.
 - 381 refuses a setting that is present but empty, and `EmptySettingRefusalTest` fails for a bound key that is neither in its table (`EmptySettings`) nor in its list of exceptions with a reason. Place each new key there.
 - docs/plan/design/batch-and-bulk-follow.md: the tables "Batch size, ceiling and the refusal code", "Per-source caps" and "Bulk size and cost". Decided: OD-B8, OD-B11, OD-B13 to OD-B15.
 - `LimitsProperties.toRequestLimits` and `PagingProperties` are the shapes to follow: a bad value names the property, never the value.

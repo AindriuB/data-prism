@@ -421,8 +421,11 @@ the rule number, never the text:
 4. the grammars and counts: entity types `[A-Za-z][A-Za-z0-9_-]{0,63}` without duplicates, at most eight input
    keys without duplicates, `namespaceTypes` keys in `inputKeys` and its values in `entityTypes`. These are enforced
    when the `SourceDescription` is constructed, so a bad one throws there, at construction, before the catalog sees it;
-5. the alias text must not contain a source name, an adapter class name or a configured base-url host, compared
-   after folding case and dropping punctuation. This one is `SOURCE_DESCRIPTION_LEAKS_NAME`;
+5. the alias text must not contain a source name, the adapter class name or the configured base-url host. The real
+   text may name its own source, adapter class and host, but not another source, because a role may be granted this
+   source and not that one. Another source's name is excused only where it lies whole inside the source's own name,
+   as `parcel` does in `parcel-service`; the adapter class and the host excuse nothing. Names are compared after
+   folding case and dropping punctuation. This one is `SOURCE_DESCRIPTION_LEAKS_NAME`;
 6. the alias text must differ from the real text.
 
 A rule failure is `INVALID_SOURCE_DESCRIPTION`. A description that cannot be built at all (the adapter's

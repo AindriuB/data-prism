@@ -71,7 +71,7 @@ class ConfiguredJsonRootLeafShapeTest {
                     .as(behaviour.name())
                     .isInstanceOfSatisfying(PrivacyRefusedException.class, e -> {
                         assertThat(e.code()).isEqualTo("NESTED_LEAF_NOT_SCALAR");
-                        assertThat(e.path()).isEqualTo("customer-api$.status");
+                        assertThat(e.path()).isEqualTo("$.status");
                         assertThat(e.getMessage()).doesNotContain("ACTIVE");
                     });
         }

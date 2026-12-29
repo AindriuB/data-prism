@@ -218,7 +218,7 @@ class ConfiguredJsonPathScrubbingTest {
                     "{\"customer\":{\"id\":\"C-1\"},\"tags\":" + value + "}"}) {
                 PrivacyRefusedException refused = refused(shop(), leaf);
                 assertThat(refused.code()).as(leaf).isEqualTo("NESTED_LEAF_NOT_SCALAR");
-                assertThat(refused.path()).startsWith("shop-api$.").doesNotContain(SENTINEL);
+                assertThat(refused.path()).startsWith("$.").doesNotContain(SENTINEL);
                 assertThat(refused.getMessage()).doesNotContain(SENTINEL);
             }
         }
@@ -314,6 +314,7 @@ class ConfiguredJsonPathScrubbingTest {
                 "{\"customer\":{\"id\":\"C-1\"},\"" + ConfiguredJsonPaths.HOIST_KEY + "\":\"" + SENTINEL + "\"}");
 
         assertThat(refused.code()).isEqualTo("CONFIGURED_JSON_RESERVED_KEY");
+        assertThat(refused.path()).isEqualTo("$");
         assertThat(refused.path()).doesNotContain(ConfiguredJsonPaths.HOIST_KEY, SENTINEL);
         assertThat(refused.getMessage()).doesNotContain(ConfiguredJsonPaths.HOIST_KEY, SENTINEL);
     }

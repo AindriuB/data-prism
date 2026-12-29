@@ -102,7 +102,7 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
     }
 
     @Test
-    @DisplayName("the raw-value leak check renders an undeclared key as the placeholder after the source name")
+    @DisplayName("the raw-value leak check renders an undeclared key as the placeholder, without the source name")
     void leakCheckPath() {
         // Under a pass-through profile the undeclared key survives into the tree, and
         // carries a value the catalogue marks sensitive: the leak check fires on it.
@@ -110,7 +110,7 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
                 "{\"id\":\"C-1\",\"ssn\":\"123-45-6789\",\"" + KEY + "\":\"123-45-6789\"}");
 
         assertThat(refused.code()).isEqualTo("RAW_SOURCE_VALUE");
-        assertThat(refused.path()).isEqualTo("customer-with-address$.<undeclared>");
+        assertThat(refused.path()).isEqualTo("$.<undeclared>");
         assertThat(refused.getMessage()).doesNotContain(TOKEN);
     }
 
@@ -120,14 +120,34 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
         var leaf = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
                 "{\"id\":\"C-1\",\"address\":{\"line1\":{\"x\":1},\"" + KEY + "\":\"v\"},\"" + KEY + "\":\"v\"}");
         assertThat(leaf.code()).isEqualTo(ConfiguredJsonScrubbingEngine.LEAF_CODE);
-        assertThat(leaf.path()).isEqualTo("customer-with-address$.address.line1");
+        assertThat(leaf.path()).isEqualTo("$.address.line1");
         assertThat(leaf.getMessage()).doesNotContain(TOKEN);
+
+        var scalar = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
+                "{\"id\":\"C-1\",\"address\":\"a scalar\",\"" + KEY + "\":\"v\"}");
+        assertThat(scalar.code()).isEqualTo(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE);
+        assertThat(scalar.path()).isEqualTo("$.address");
 
         var structure = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
                 "{\"id\":\"C-1\",\"address\":[\"scalar\"],\"" + KEY + "\":\"v\"}");
         assertThat(structure.code()).isEqualTo(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE);
-        assertThat(structure.path()).isEqualTo("customer-with-address$.address[*]");
+        assertThat(structure.path()).isEqualTo("$.address[*]");
         assertThat(structure.getMessage()).doesNotContain(TOKEN);
+    }
+
+    @Test
+    @DisplayName("a payload of a source with no catalogue is refused without naming it (task 402)")
+    void unknownSourceIsNotNamed() {
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> engine(
+                PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST).scrub(new ConfiguredJsonPayload(
+                        "parcel-ledger-api", JSON.createObjectNode()), context()));
+
+        assertThat(thrown).isInstanceOfSatisfying(PrivacyRefusedException.class, refused -> {
+            assertThat(refused.code()).isEqualTo("UNKNOWN_CONFIGURED_SOURCE");
+            assertThat(refused.path()).isEqualTo("$");
+            // The message is the operator's: it still says which source.
+            assertThat(refused.getMessage()).contains("parcel-ledger-api");
+        });
     }
 
     @Test

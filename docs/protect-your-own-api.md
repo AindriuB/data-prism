@@ -625,13 +625,17 @@ is scrubbed. The same program's second scrub call, against that stale-shaped
 body, prints:
 
 ```
-REFUSED: NESTED_LEAF_NOT_SCALAR at customer-api-with-address$.address.postcode: a field declared as a scalar or an array of scalars carries a structure; the catalogue is stale against the wire shape
+REFUSED: NESTED_LEAF_NOT_SCALAR at $.address.postcode: a field declared as a scalar or an array of scalars carries a structure; the catalogue is stale against the wire shape (source customer-api-with-address)
 ```
 
 No raw value, and nothing from inside the unexpected structure, appears in
 that message — only the declared path `$.address.postcode` does; a key the
 catalogue never declared is shown as `<undeclared>`, since a key can be personal
-data. The mirror-image failure — a scalar arriving where a path descends — is
+data. That line is the exception on the server's side. The MCP caller is sent
+the code and the path only (`refused: NESTED_LEAF_NOT_SCALAR at
+$.address.postcode`), and the path does not name the source: the caller may see
+it only under an alias. The message and the audit entry of the refused call
+name the source. The mirror-image failure — a scalar arriving where a path descends — is
 `NESTED_FIELD_NOT_STRUCTURED`, and a property inside the nested object that no
 path names is refused as `UNKNOWN_FIELD`, the identical code the root
 catalogue's own undeclared fields get. `ConfiguredJsonPathScrubbingTest` and
@@ -650,7 +654,7 @@ Every code fence above was executed, not transcribed:
 | `UNSUPPORTED_IDENTITY_RESOLVER` | the same server command with `--dataprism.identity.resolver=probabilistic-match` |
 | The pseudonymised `get_entity_context` response, SSE frame included | the `initialize` / `notifications/initialized` / `tools/call` sequence in "Get a token and call it", run against a token freshly minted by `curl -sk -X POST https://127.0.0.1:8544/token` |
 | The missing-`timeout` refusal | the same server command, config-location pointed at the `sed`-produced `$DP_WALKTHROUGH_SCRATCH_DIR/customer-api-no-timeout.yaml` |
-| The declared paths, the scrubbed nested response, and the `NESTED_LEAF_NOT_SCALAR` refusal in "A nested response" | one run of `NestedResponseWalkthrough.java`, built against `data-prism-connectors-rest`'s own `target/classes` plus `mvn -q dependency:build-classpath` (after `mvn -q install -DskipTests -pl data-prism-connectors-rest -am`), against `examples/json-sources/customer-api-nested.yaml`; this one run prints all three outputs shown above, in order |
+| The declared paths, the scrubbed nested response, and the `NESTED_LEAF_NOT_SCALAR` refusal in "A nested response" | one run of `NestedResponseWalkthrough.java`, built against `data-prism-connectors-rest`'s own `target/classes` plus `mvn -q dependency:build-classpath` (after `mvn -q install -DskipTests -pl data-prism-connectors-rest -am`), against `examples/json-sources/customer-api-nested.yaml`; this one run prints all three outputs shown above, in order (run again on 2026-12-29 with `javac --release 21`, after the path stopped naming the source) |
 | *(no captured output)* | `mvn -q -DskipTests package` and the three `keytool` commands in "Build the jars, then start the two fixtures" ran, but produce nothing worth capturing — a quiet build and key material respectively, not output that documents behaviour |
 
 `$DP_WALKTHROUGH_CERT_DIR/walkthrough.p12`/`$DP_WALKTHROUGH_CERT_DIR/walkthrough-trust.p12` above are a

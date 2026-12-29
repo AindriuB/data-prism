@@ -208,6 +208,24 @@ class CatalogConfigurationTest {
     }
 
     @Test
+    void a_real_description_that_names_another_source_refuses_startup_without_naming_either_text() {
+        described("real-leak").run(result -> {
+            assertThat(result).hasFailed();
+            DataPrismConfigurationException refusal = refusal(result.getStartupFailure());
+            assertThat(refusal.code()).isEqualTo("SOURCE_DESCRIPTION_LEAKS_NAME");
+            assertThat(refusal.getMessage()).doesNotContain("nightly copy").doesNotContain("Plain")
+                    .doesNotContain("plain");
+            assertThat(new DataPrismConfigurationFailureAnalyzer().analyze(result.getStartupFailure()).getAction())
+                    .contains("real-description");
+        });
+    }
+
+    @Test
+    void a_real_description_that_names_its_own_source_starts() {
+        described("real-own").run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test
     void a_description_that_cannot_be_built_refuses_startup_with_the_invalid_description_code() {
         described("invalid")
                 .run(result -> {
@@ -388,6 +406,10 @@ class CatalogConfigurationTest {
                     return switch (mode) {
                         case "leak" -> new SourceDescription(Set.of("CUSTOMER"), "the leaked text of documented",
                                 null, List.of(), null, null);
+                        case "real-leak" -> new SourceDescription(Set.of("CUSTOMER"), "an alias description",
+                                "a nightly copy of Plain Name", List.of(), null, null);
+                        case "real-own" -> new SourceDescription(Set.of("CUSTOMER"), "an alias description",
+                                "the documented system", List.of(), null, null);
                         case "invalid" -> throw new IllegalArgumentException("the leaked text");
                         default -> new SourceDescription(Set.of("CUSTOMER"), "an alias description",
                                 "a real description", List.of(), null, null);
