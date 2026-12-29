@@ -648,3 +648,11 @@ Each was decided by the orchestrator; the owner may still change it.
 - **OD-339-1 (orchestrator, 2026-12-29).** The names that `dataprism.oversight.approval-required-tools` accepts include `describe_entity_model`, so an operator can require approval for it. It adds a control and relaxes nothing.
 - **OD-339-2 (orchestrator, 2026-12-29).** The model of one entity type is refused whole once its text passes the 262,144 characters of the shape scan (500 sources with 8 fields each refuse, with 7 they pass). This is accepted for 0.9, and paging can be added later without a break.
 - **OD-339-3 (orchestrator, 2026-12-29).** `reachesAs` is shown only for a namespace with a `producedBy` in the same answer, that is, where the caller may see a source that produces the key. It shows less than before, and follows the bound that `design/catalog.md` section 5 states.
+
+## Decisions of 2026-12-29 (340)
+
+Each was decided by the orchestrator; the owner may still change it.
+
+- **OD-340-2 (orchestrator, 2026-12-29).** A page link is refused when anything ahead of its boundary changed: an earlier record of the paged array, an earlier record of an outer array, or a sibling in the enclosing record. A change behind the boundary or of the root's own fields passes. AC6 asks for this, and the check of the record next to the boundary let three classes of change through. It adds refusals and relaxes nothing. The cost is that a source whose earlier records change all the time may have to be read again from the start. The owner was told the options and the cost. Rejected: the fingerprint of the last kept record alone (the old design); the enclosing records only, which misses a change further ahead. The full text is the Contract of `tasks/retired/340-truncate-and-page-collections.md`.
+- **OD-340-3 (orchestrator, 2026-12-29).** Only an `ANSWERED` page result carries `_page`, because `kept` and `last` on any other result would describe a collection nobody read. The design was corrected, not the code.
+- **OD-340-4 (orchestrator, 2026-12-29).** A page link in a marker is a sealed link, so `dataprism.links.issued` counts it.

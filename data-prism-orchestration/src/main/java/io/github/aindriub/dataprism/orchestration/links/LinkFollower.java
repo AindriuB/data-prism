@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.orchestration.links;
 
+import io.github.aindriub.dataprism.core.link.CollectionPagePayload;
 import io.github.aindriub.dataprism.core.link.FollowPayload;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.link.LinkBinding;
@@ -43,7 +44,7 @@ public final class LinkFollower {
     private static final String UNAVAILABLE_TEXT = "The link check is unavailable. Try again later.";
 
     /** The answer to a link: authorised to read, or refused. */
-    public sealed interface Verdict permits Authorised, Refused {
+    public sealed interface Verdict permits Authorised, Paged, Refused {
     }
 
     /**
@@ -64,9 +65,9 @@ public final class LinkFollower {
      *
      * @param target          the permitted target source
      * @param label           the target's label in this call's setting
-     * @param relation        {@code DIRECT} or {@code TRANSLATED}
-     * @param keyNamespace    the namespace of the sealed key
-     * @param targetNamespace the namespace the target reads; equal to {@code keyNamespace} when direct
+     * @param relation        {@code DIRECT}, {@code TRANSLATED} or {@code COLLECTION_PAGE}
+     * @param keyNamespace    the namespace of the sealed key; null for the page of a root read
+     * @param targetNamespace the namespace the target reads; equal to {@code keyNamespace} unless translated
      * @param resolver        the one resolver; null when direct
      * @param key             the sealed key
      * @param labels          the labels of this call
@@ -78,6 +79,18 @@ public final class LinkFollower {
         @Override
         public String toString() {
             return "Authorised[redacted]";
+        }
+    }
+
+    /**
+     * A collection page link that opened and still stands: the read to repeat, and the slice to take from it.
+     * {@code keyId} is the key it was sealed under. For a root read the read has no key namespace: its key is the
+     * caller's subject id, still to be expanded by the identity resolver.
+     */
+    public record Paged(Authorised read, CollectionPagePayload page, String keyId) implements Verdict {
+        @Override
+        public String toString() {
+            return "Paged[redacted]";
         }
     }
 
@@ -113,9 +126,13 @@ public final class LinkFollower {
      */
     public Verdict authorise(String token, LinkBinding binding, Supplier<SourceLabels> labels) {
         LinkAttemptGate.GateDecision decision = gate.open(token, binding,
-                Set.of(LinkRelation.DIRECT, LinkRelation.TRANSLATED));
+                Set.of(LinkRelation.DIRECT, LinkRelation.TRANSLATED, LinkRelation.COLLECTION_PAGE));
         if (decision instanceof LinkAttemptGate.Refusal refusal) {
             return new Refused(refusal.clientCode(), textFor(refusal.clientCode()), refusal.auditValue());
+        }
+        if (decision instanceof LinkAttemptGate.Proceed proceed
+                && proceed.opened().payload() instanceof CollectionPagePayload page) {
+            return authorisePage(page, proceed.opened().keyId(), labels);
         }
         if (!(decision instanceof LinkAttemptGate.Proceed proceed)
                 || !(proceed.opened().payload() instanceof FollowPayload payload)) {
@@ -153,6 +170,33 @@ public final class LinkFollower {
         }
         return new Authorised(entry, payload.target(), LinkRelation.TRANSLATED, keyNamespace, to, resolver.get(),
                 key, live, declared.get().entityType());
+    }
+
+    /** The same live checks as a follow link: the target is still permitted and still declares the read. */
+    private Verdict authorisePage(CollectionPagePayload page, String keyId, Supplier<SourceLabels> labels) {
+        KeyNamespace namespace = null;
+        if (!page.keyNamespace().isEmpty()) {
+            try {
+                namespace = new KeyNamespace(page.keyNamespace());
+            } catch (IllegalArgumentException malformed) {
+                return refused(LinkReason.PAYLOAD_MISMATCH);
+            }
+        }
+        SourceLabels live = Objects.requireNonNull(labels.get(), "labels");
+        if (!(live.resolve(page.target()) instanceof SourceLabels.Found found)) {
+            return refused(LinkReason.TARGET_NOT_PERMITTED);
+        }
+        SourceCatalog.Entry entry = found.entry();
+        boolean declared = namespace == null ? SourceLabels.serves(entry, page.entityType())
+                : LinkTargets.forNamespace(namespace, "", live, resolvers).stream()
+                        .anyMatch(t -> t.eligible() && t.name().equals(entry.name())
+                                && t.relation() == LinkRelation.DIRECT && page.entityType().equals(t.entityType()));
+        if (!declared) {
+            return refused(LinkReason.RELATION_UNDECLARED);
+        }
+        Authorised read = new Authorised(entry, page.target(), LinkRelation.COLLECTION_PAGE, namespace, namespace,
+                null, new String(page.key(), StandardCharsets.UTF_8), live, page.entityType());
+        return new Paged(read, page, keyId);
     }
 
     private static String textFor(String clientCode) {

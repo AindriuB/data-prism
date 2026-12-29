@@ -262,9 +262,12 @@ class AuditEntryLimitTest {
             return counters.getOrDefault(metric, 0);
         }
 
-        /** Makes every call a denial that happens after the dispositions exist. */
+        /**
+         * Makes every call a denial that happens after the dispositions exist. At 60 bytes each source passes
+         * the cap alone and the response as a whole does not; a source over it alone is only refused alone.
+         */
         void denyOnSize() {
-            rig.limits = TestLimits.defaults().maxResponseBytes(1).build();
+            rig.limits = TestLimits.defaults().maxResponseBytes(60).build();
         }
     }
 

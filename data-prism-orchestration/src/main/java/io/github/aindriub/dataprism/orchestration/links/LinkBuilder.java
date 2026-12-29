@@ -47,12 +47,19 @@ public final class LinkBuilder {
     private static final String DIRECT = "direct";
     private static final String TRANSLATED = "translated";
 
-    /** One answered source: its real name, its label, and the raw record it returned. */
-    public record Origin(String name, String label, Object record) {
+    /**
+     * One answered source: its real name, its label, and the raw record it returned. {@code kept}, when not null,
+     * is the raw tree trimmed to the records the response returns, and links are built from it alone.
+     */
+    public record Origin(String name, String label, Object record, JsonNode kept) {
         public Origin {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(label, "label");
             Objects.requireNonNull(record, "record");
+        }
+
+        public Origin(String name, String label, Object record) {
+            this(name, label, record, null);
         }
 
         @Override
@@ -217,6 +224,9 @@ public final class LinkBuilder {
             }
         } catch (RuntimeException unreadable) {
             return; // fail closed: no link from a record the engine cannot read
+        }
+        if (origin.kept() != null) {
+            tree = origin.kept();
         }
         if (fields.isEmpty() || tree == null) {
             return;

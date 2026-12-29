@@ -176,7 +176,7 @@ MAC input labels (review 4). The fingerprint key MACs three kinds of input (the 
 |---|---|---|
 | Chained-value fingerprint (12 bytes) | `dataprism/link/v1/fingerprint` | the value |
 | Catalog tag (16 bytes) | `dataprism/link/v1/catalog-tag` | each label, in order |
-| Record fingerprint (12 bytes, 0.9, task 336) | `dataprism/link/v1/record-fingerprint` | the record, as the last item, with no length prefix |
+| Record fingerprint (12 bytes, 0.9, task 336) | `dataprism/link/v1/record-fingerprint` | a count and SHA-256 digests of the raw tree cut at the boundary (`batch-and-bulk-follow.md` 3.2 step 3; changed by task 340, before it was the record), as the last item, with no length prefix |
 | Attempt subject input (`AttemptSubject.canonical()`; MACed by the limiter under its own key, never under the fingerprint key) | `dataprism/link/v1/attempt` | the scope id, the principal id |
 
 Task 269 removed `LinkKeys.attemptCounterKey`; the label stays as the first item of `AttemptSubject.canonical()`, so a counter input can never equal a fingerprint or catalog-tag input.

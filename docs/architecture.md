@@ -652,7 +652,8 @@ all of these is in `design-review.md` under the section named.
   0.6 returned can now be refused, and surrogate-heavy text may be refused a
   little before its exact size reaches the cap. The owner has decided that 0.9
   replaces the whole-call refusal with a per-source one for a source that cannot
-  be truncated, keeping the whole-call cap as the backstop.
+  be truncated, keeping the whole-call cap as the backstop. Task 340 did this on
+  2026-12-29: with links on, a source over its own cap is cut and paged.
 - **2026-10-09 — The request limits are one `PRIVACY_CRITICAL` bean bound from
   `dataprism.limits.*` (D-070-4).** Six keys, defaults unchanged, positive only
   (`INVALID_REQUEST_LIMITS`), bean `dataPrismRequestLimits`; an application

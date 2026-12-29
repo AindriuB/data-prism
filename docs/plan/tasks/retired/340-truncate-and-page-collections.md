@@ -102,3 +102,45 @@ The boundary fingerprint is over the raw tree cut at the boundary, serialised wi
 - The two configuration keys (345). Until then the caps are the `RequestLimits` defaults.
 - Paging inside an adapter: after 1.0 (OD-B12). Group links: 348.
 - Audit-entry size and per-source authorisation by role: both designed separately. This task writes the existing audit format and asks `SourceVisibility`.
+
+## Outcome
+
+Landed 2026-12-29, verified at `57a5c16a` after three fix rounds and a design pass; the fourth review, at high effort, was clean and acceptance approved (12 of 12). The whole verify ran at `cef07dbd`: 7,198 tests, 0 failed, 42 skipped. After it only two test classes changed, and all orchestration tests with their upstream modules passed at the head (orchestration 699, 1 skipped).
+
+**Changelog line** (281 writes `CHANGELOG.md`; 349 documents the behaviour). With links on, a source over a per-source cap is cut, marked `_truncated` with a `next` that `follow` accepts.
+
+**Migration line.** A source over its caps that cannot be cut is refused alone (`REFUSED:TOO_MANY_RECORDS` or `REFUSED:RESPONSE_TOO_LARGE` in the audit) instead of refusing the whole call; this also applies with links off to one source that alone passes a whole-call cap.
+
+**Limit lines** (281 and 349).
+
+- Markers are sized with the 768-character worst-case link.
+- `next` links are counted in `LINKS_ISSUED` (`dataprism.links.issued`).
+- An array the cutter or the name rule rejects refuses the source with the cutter's code (`RESPONSE_TOO_LARGE`).
+- A page is refused (`LINK_ORIGIN_DRIFT`) when anything ahead of its boundary changed, including an earlier record, an earlier parent or a sibling array of a parent, so a source whose earlier records change all the time may have to be read again from the start. A change behind the boundary, or of the root's own fields or other root arrays, still passes.
+- Two parents that changed places while everything ahead of the boundary is equal answer with the current records. A test pins this.
+
+**Cost measured** on a 3.0 MB raw tree (80 records of 400 nested records), sealing only, median of 20 runs: 1 link 205 ms, 80 links 230 ms.
+
+**Mutations** (scratch copies, one at a time). Each mutation below failed a named test.
+
+| Group | Examples of failing tests |
+|---|---|
+| The five of AC11: cut before validating, a marker without a `next`, links for omitted records, no drift check, the page read not charged | `aRecordTheValidatorRefusesPastTheCutRefusesTheSource`, `aKeyTooLongForAPageLinkRefusesTheSourceAlone`, `linksAreIssuedOnlyForKeptRecordsAndIndexIntoTheEntity`, `aChangeAtTheBoundaryIsDrift...`, `aPageReadIsChargedToTheScopeTotal` |
+| What the fingerprint covers: earlier records, records of outer arrays, siblings in the enclosing record, nulls, types, field names, key order | `aChangeOfAnEarlierRecordIsDrift`, `aParentInsertedInFrontIsDriftWhereTheParentsHaveNeitherAnOwnPartNorASibling`, `anyOtherValueOrFieldNameAheadOfTheBoundaryIsDrift`, `aRawTreeThatOnlyWritesItsKeysInAnotherOrderIsNotDrift` |
+| Caps, refusal codes and unsealable links | `aSizeRefusalAtExactlyTheRecordCap`, `aPageWhoseNextCannotBeSealedIsRefusedWithTheCodeOfItsCap` |
+| Live checks of a page link and of the read behind it | `aRootPageLinkForASourceThatNoLongerServesTheEntityTypeIsRefused`, `aPageLinkForATargetNowReachedOnlyThroughAResolverIsRefused` |
+| Audit, metrics and the inputs of the final check | `aPageReadAuditsItsDispositions`, `theFinalCheckIsGivenEverythingThatLeaves`, `aRefusedCallCountsNoIssuedLink` |
+| Nested arrays, plain objects and aliased source names | `anArrayInsidePlainObjectsIsPagedWithTheLinks`, `pageLinksFollowWhereSourceNamesAreAliased` |
+
+The sweep of the last round ran 163 mutations. These survivors have no test, for these reasons (line numbers in `CollectionPages` at `cef07dbd`):
+
+- `:193`, `:196`, `:206`, `located == null` dropped: the same answer follows, from an empty loop or the catch.
+- `:242`, `:250`, `:258`, count, index or offset left out of the hash: the chain of each array already depends on the count.
+- Tags, counts and length prefixes (`:306` to `:358`): framing only, and no two trees were found that collide.
+- `:372` and `:376`, an empty array or non-object elements: `SourceTruncation.page` answers `NoSuchArray` either way.
+- `:408`, a stale step: nothing else can match after it.
+- `:427`, one of two array tests dropped: it changes only the tree links are read from, where the raw and scrubbed shapes differ.
+- `LinkFollower:192`, the eligibility test dropped: an ineligible target has no entity type or a name too long to seal.
+
+**Left open**, in `PLAN.md`: f-pwkw, f-qqpz and f-zax6 (P3), and f-damw for 345. f-hqzv (old wording in the design) was corrected with this record, as were the `LINK_ORIGIN_DRIFT` row of `docs/audit.md`, `design/sealed-links.md` section 3 and the limit text of `docs/configuration.md`.
+
