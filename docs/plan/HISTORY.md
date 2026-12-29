@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 403: a sensitive decimal is refused when it is written another way
+Brief and Outcome: `docs/plan/tasks/retired/403-match-decimals-by-value.md`; verified at `f0fe2ae2`. The leak check matches a sensitive decimal by its value in a text, a number or a property name, and a followed number is asked for without an exponent. A whole number beside a sensitive decimal text, and the other limits in the Outcome, are still not matched.
+**Cost:** One fix round. The first build wanted digits on both sides of a point, so `.50` and `1200.` got out (f-1by1), and it made the forms of all raw values for every check, which with 200 decimals was slower than before the task. Make the forms only once a decimal is met. The pages first said "every written form", which is wider than the check: a text with a leading zero and a very long whole number are not matched (f-7ne3, f-0nwe). Do not claim that again without the limits.
+
 ## 2026-12-29 — 404: a list entry that the binder drops refuses startup
 Brief and Outcome: `docs/plan/tasks/retired/404-refuse-dropped-list-entries.md`; verified at `db28c8e1`. A list entry in an environment variable that the binder would not read now refuses startup with `INVALID_CONFIG_SHAPE`, and so does an empty `approval-required-tools` over a tool that a merged property source names, which closes the gap that 381 stated.
 **Cost:** One fix round. The brief defined "not read" with three causes and left out a fourth that its own contract table refused: two spellings of one entry with different values, where one of two tools ran without approval. A dropped entry with an unresolvable placeholder also has to refuse with the code, because the first build broke the rule that no message repeats a value there (f-gmdw). A check that predicts the binder should be compared with the real binder on generated environments, as the closing review did; names that the binder never reads still pass (f-kynn, f-7hnk).
