@@ -79,7 +79,12 @@ The code is `INVALID_CONFIG_SHAPE`, which exists and which 381 uses for the empt
 | The same, and a source of higher precedence sets the list | Starts as today: the higher source replaces the whole list |
 | Entries from 0 without a gap, in either spelling or a mix of both | Starts, and the list has them all |
 
-- "Does not read it" means one of three: a lower index is missing in the same source, the same source also sets the list as one value, or the index has a leading zero.
+- "Does not read it" means one of four: a lower index is missing in the same source, the same source also sets the list as one value, the index has a leading zero, or the same source sets the same entry in another spelling and the binder reads that one, with another value. The fourth holds as well for the list as one value, set in two spellings.
+- Two spellings that hold the same value start as today: nothing is lost.
+- A value whose placeholder cannot be resolved is not blank: the entry refuses with the code, and the value is in no message.
+
+**Amended (orchestrator, 2026-12-29, finding f-sne3):** the fourth cause was missing here, while the row of the table above asks for the refusal. With `_APPROVAL_REQUIRED_TOOLS_0` and `_APPROVALREQUIREDTOOLS_0` naming two tools, one of them ran without approval. The last point is finding f-gmdw.
+
 - The text names the property with the index, as `dataprism.audit.entity-types[1]`, and says that the entry is not read: number the entries from 0 without a gap, or write the list as one value. It never repeats a value.
 - A variable that only shares the prefix, such as `..._ENTITY_TYPES_FILE`, is no entry.
 - Variables under `setEnvironmentPrefix` count as they do in 381.
@@ -88,7 +93,7 @@ The code is `INVALID_CONFIG_SHAPE`, which exists and which 381 uses for the empt
 ## Acceptance
 - [ ] AC1 (f-chxh) The empty list refuses over a tool in the same composite: as an empty value, as `${UNSET:}`, and in a composite inside a composite. One test uses a started application with two `@PropertySource` files under one `name`. With no tool in the composite it starts. Five tests.
 - [ ] AC2 (f-d4nj) With the list empty, a source that throws for an unrelated property changes nothing: it starts where no tool is named and refuses with the code where one is. The same two results for a map that cannot be listed. Four tests.
-- [ ] AC3 (f-6303) `_1` alone, with underscores, refuses with the code and the text above for each list in scope. The rows come from a walk of the bound properties, not from a written list, and there are seven today. For the tool list, four more: `_1` over a list in a file, `_0` with `_2`, one value with `_1`, and `_0` with `_01`. Eleven tests.
+- [ ] AC3 (f-6303) `_1` alone, with underscores, refuses with the code and the text above for each list in scope. The rows come from a walk of the bound properties, not from a written list, and there are seven today. For the tool list, four more: `_1` over a list in a file, `_0` with `_2`, one value with `_1`, and `_0` with `_01`. Eleven tests. Two spellings of one entry with two values refuse for each list in scope, and so do two spellings of the list as one value; with the same value they start. A dropped entry with a circular placeholder refuses with the code, and the message does not hold the value.
 - [ ] AC4 It starts with a blank `_1`, with a list from a higher source, and with entries that mix both spellings; the bound list is asserted. A gap in the spelling without underscores still refuses. Four tests.
 - [ ] AC5 `docs/configuration.md` no longer has the sentences on the case that is not noticed ("One case is not noticed: two `@PropertySource` files …" and the advice after it). It states the rule on dropped entries once, under "Empty sections" or beside it. The `INVALID_CONFIG_SHAPE` row and the hint in `RefusalGuide` name the new cause.
 - [ ] AC6 `codes.txt`, `frozen-property-names.txt` and `bean-inventory/` are not in the diff.

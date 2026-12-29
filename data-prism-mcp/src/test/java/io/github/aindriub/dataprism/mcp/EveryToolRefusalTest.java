@@ -77,6 +77,7 @@ class EveryToolRefusalTest {
     private static final Map<String, Expected> EXPECTED = Map.of(
             "get_entity_context", new Expected(VALUE, VALUE, UNREGISTERED, UNREGISTERED, null),
             "compare_entity_sources", new Expected(VALUE, VALUE, UNREGISTERED, UNREGISTERED, null),
+            "get_entity_contexts", new Expected(UNREGISTERED, UNREGISTERED, UNREGISTERED, UNREGISTERED, null),
             "list_sources", new Expected("", "", "", UNREGISTERED, "REAL"),
             "describe_source", new Expected("", "", "", "", "REAL"),
             "describe_entity_model", new Expected(VALUE, "", "", UNREGISTERED, "REAL"),
@@ -115,7 +116,8 @@ class EveryToolRefusalTest {
         }
 
         @Override
-        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
             bindings.add(binding);
             if (throwing) {
                 throw new IllegalStateException("admission store down");
@@ -198,7 +200,8 @@ class EveryToolRefusalTest {
         Map<String, Object> schema = spec.tool().inputSchema();
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (String name : (List<String>) schema.getOrDefault("required", List.of())) {
-            arguments.put(name, VALUE);
+            arguments.put(name, "items".equals(name)
+                    ? List.of(Map.of("entityType", VALUE, "subjectId", VALUE)) : VALUE);
         }
         assertThat(new ToolInput(ToolInput.validatorFor(DataPrismObjectMapper.create()), schema).valid(arguments))
                 .as("the made arguments of %s pass its schema", spec.tool().name()).isTrue();
@@ -206,7 +209,7 @@ class EveryToolRefusalTest {
     }
 
     @Test
-    @DisplayName("the walk reaches all six tools, and the made arguments pass each schema")
+    @DisplayName("the walk reaches all seven tools, and the made arguments pass each schema")
     void allToolsAreWalked() {
         assertThat(toolNames()).containsAll(EXPECTED.keySet());
         for (McpServerFeatures.SyncToolSpecification spec
@@ -340,8 +343,9 @@ class EveryToolRefusalTest {
 
     // ---- AC4: what an approval is bound to ----
 
-    private static final String CAPABILITIES = "6#22:COMPARE_ENTITY_SOURCES\0"
-            + "21:DESCRIBE_ENTITY_MODEL\0" + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "12:LIST_SOURCES\0";
+    private static final String CAPABILITIES = "7#22:COMPARE_ENTITY_SOURCES\0"
+            + "21:DESCRIBE_ENTITY_MODEL\0" + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "19:GET_ENTITY_CONTEXTS\0"
+            + "12:LIST_SOURCES\0";
     private static final String CONTEXT = "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0" + CAPABILITIES
             + "1#1:*\0";
 
@@ -370,6 +374,16 @@ class EveryToolRefusalTest {
                 "21:describe_entity_model\0" + "5:VALUE\0" + CONTEXT));
         bindings.add(new Binding("follow", madeArguments(spec(made, "follow")),
                 "6:follow\0" + "5:VALUE\0" + CONTEXT));
+
+        // A batch binds the context once, then each item in order with its own effective sources, or "-".
+        String batchContext = CONTEXT + "items:";
+        bindings.add(new Binding("get_entity_contexts", madeArguments(spec(made, "get_entity_contexts")),
+                batchContext + "1#" + "5:VALUE\0" + "5:VALUE\0" + "-"));
+        bindings.add(new Binding("get_entity_contexts", Map.of("items", List.of(
+                        Map.of("entityType", VALUE, "subjectId", VALUE, "targetSources", List.of("b", "a")),
+                        Map.of("entityType", "THING", "subjectId", "s-2"))),
+                batchContext + "2#" + "5:VALUE\0" + "5:VALUE\0" + "2#1:a\0" + "1:b\0" + "5:THING\0" + "3:s-2\0"
+                        + "-"));
 
         Map<String, Object> selected = Map.of("entityType", VALUE, "subjectId", VALUE,
                 "targetSources", List.of("b", "a"));

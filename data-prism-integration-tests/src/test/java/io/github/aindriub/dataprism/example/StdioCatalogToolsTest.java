@@ -22,7 +22,7 @@ class StdioCatalogToolsTest {
             McpSyncServer server = ExampleApplication.buildServer(null);
             try {
                 assertThat(server.listTools()).extracting(McpSchema.Tool::name)
-                        .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources",
+                        .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "get_entity_contexts", "list_sources",
                                 "describe_source", "describe_entity_model");
             } finally {
                 server.closeGracefully();
