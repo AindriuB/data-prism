@@ -6,6 +6,7 @@
 **Owns:**
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/GetEntityContextsTool.java
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/ToolCalls.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/ToolGate.java
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/DataPrismMcpServer.java
 - data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/get_entity_contexts.input.json
 - data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/get_entity_contexts.output.json
@@ -13,24 +14,81 @@
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolValidatesInputTest.java
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolsListGoldenTest.java
 - data-prism-mcp/src/test/resources/io/github/aindriub/dataprism/mcp/golden/tools-list.json
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolRefusalTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolAdmissionEnforcementTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/FollowToolTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/DataPrismMcpServerTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ListSourcesToolTest.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/OversightConfigurationTest.java
+- data-prism-spring-boot-autoconfigure/src/test/java/io/github/aindriub/dataprism/spring/boot/ReidentificationConfigurationTest.java
+- data-prism-server/src/test/java/io/github/aindriub/dataprism/server/operator/OperatorSurfaceTest.java
+- data-prism-integration-tests/src/test/java/io/github/aindriub/dataprism/example/StdioCatalogToolsTest.java
+- data-prism-architecture/src/test/resources/freeze/codes.txt
 
 ## Goal
 Expose the batch of 341 as an MCP tool with its own capability, a rate charge of one per item, and an approval that covers exactly the items it was given for.
 
 ## Context
-Line numbers are at 8427d32d.
+Line numbers are at 822f5249, which holds 339, 340, 341, 368 and 381.
 - docs/plan/design/batch-and-bulk-follow.md section 1 has both schemas. Decided: OD-B7, OD-B9, OD-B10 (a).
-- `GetEntityContextTool` is the shape to follow, over `ToolGate` (376), which holds caller, correlation, authorisation, scope, input and admission. Every refusal is audited once.
-- `ToolCalls.binding` length-prefixes each part and sorts the target labels, and `ToolCalls.admit` calls `ToolAdmission.admit`; 337 adds the form with a number of permits.
-- `ListSourcesTool.schema` loads a schema and sets the served link length.
+- `GetEntityContextTool` is the shape to follow, over `ToolGate` (376), which holds caller, correlation, authorisation, scope, input and admission.
+- Permits: `ToolGate.admit` (:193) calls the four-argument `ToolAdmission.admit`, which takes one permit. 337 added the form with a number of permits (`ToolAdmission.java:71`). The gate needs the number from the tool's `Steps`, one by default.
+- `ToolCalls.binding` (:134) length-prefixes each part and sorts the target labels. `ToolAdmission` keys an approval on the tool name as well.
+- `ListSourcesTool.schema` (:199) loads a schema, but sets the configured length only on `page` and on `$defs.page.next`. The output schema of this tool has its link at `$defs.link`, so the tool sets that `maxLength` itself. Leave out the `$comment` lines of the design: they would be served.
+- The SDK (2.1.0, class read) checks a result against the served output schema after the handler returns. On a mismatch the client gets an error with the validator's text instead of the batch, which is by then read, charged and audited as `ALLOW`, and the text is logged at WARN. A link longer than a schema that still says 1024 would do that.
 - Oversized batches: the schema has no `maxItems`, so that `BATCH_TOO_LARGE` is what the agent sees.
 - `DEFERRED` with `RESPONSE_CAP` can also come from the final scan, when the items together hold more text than one scan can read (OD-341-2 in 341).
 - An item can be `REFUSED` with `VALIDATION_FAILED` because it shows a value that is protected in another item of the same batch; a call for that item alone would answer (OD-341-2). The tool description or the reference (349) says so.
+- An item in flight at the batch deadline ends with its open sources `TIMED_OUT`. If none had answered, it is `REFUSED` with `NO_SOURCE_DATA` (`DefaultContextOrchestrator.java:396`), which reads like an entity without a record. The description says: in a batch that also has items deferred by `DEADLINE`, an item refused with `NO_SOURCE_DATA` may only have been cut by the deadline, so ask for it again (finding 347-2 of the review of PR 347). The result cannot say it: `itemResult` is a closed object.
+
+**What 341 gives the tool** (`ContextOrchestrator.buildContexts`, package `orchestration.batch`; the invariants and limits are in the Outcome of `retired/341-run-a-batch-of-entity-contexts.md`)
+
+| Matter | How it travels |
+|---|---|
+| Request | `BatchRequest`: the items as `ContextRequest`s, the names rejected at the envelope, the approval id, the approver id, the external correlation id. An empty list throws |
+| An item | Only its entity type, subject id, audited entity type, target sources and rejected names are used. The orchestrator sets the tool name and the ids of the batch on it, and `includeAgreementFindings` to false, whatever the item says (:715) |
+| Audited entity type | The tool passes each item's type through `AuditedEntityTypes.audited`, as the single tool does. The envelope has `<unregistered>` (:932), so the gate's events for this tool have it too |
+| Rejected names | The gate collects names at the top level only (`ToolGate.java:147`), and `ToolInput` removes them only there. The tool collects the names inside an item with `ToolCalls.rejectedArguments` and puts them on that item. The item event has its own names, and the envelope has all of them (:697) |
+| Blank type or subject | `ContextRequest` throws. The schema allows a blank text, so `parse` refuses it, as `parseEntityArguments` does |
+| Response | `BatchResponse` is the body, `correlationId` included. Absent members are not serialised |
+| `toString` | `BatchRequest` and `ContextRequest` print the subject id: log neither, and put neither in an exception |
+
+**Who writes which audit event.** The tool writes none.
+
+| What happens | Events | The tool answers |
+|---|---|---|
+| Refused by `ToolGate` (caller, correlation, capability, scope, input, admission) | the gate's one; today it has the names of the top level only. AC6 holds here too: `ToolGate` is in `Owns`, so let the tool tell the gate how to find the names inside its items, and only the names of the reserved list, since the input is not yet validated | the gate's answer |
+| `AuditedRefusalException` (`BATCH_TOO_LARGE`, `VALIDATION_FAILED`, `REQUEST_FAILED` and others) | one for each item, none for `BATCH_TOO_LARGE`, then the envelope, all by the orchestrator | the bare code and the id of the exception. `ToolCalls.refused` (:268) writes `refused: <code> at <path>`, so it does not fit AC8; `FollowTool.refused` (:224) shows the other form |
+| `DenialAuditFailedException` | some may be written, one is missing | `ToolCalls.auditUnavailable`, as every tool: there is no id to give |
+| A result | one for each item, then the envelope with `ALLOW` | the body, and the id in `_meta` too |
+| The result cannot be serialised | as for a result | an error with the id of the batch and no second event. `ToolCalls.audited` (:277) takes a `ContextResponse` only |
+| Any other exception, such as a key provider that fails before the first item (:703) | none, as in a single call | `the request could not be completed` |
+
+**Why the added files are in `Owns`.** 339 added its tool only where there is a catalog. This one is always registered, so the lists without a catalog change too.
+
+| File | What fails or is needed |
+|---|---|
+| `ToolGate.java` | takes one permit for every call (AC4) |
+| `EveryToolRefusalTest` | walks every tool. It fills each required property with a text (:197), which is no valid `items`; its capability string (:343) gains one entry; its test double overrides the four-argument `admit` (:118) |
+| `ToolAdmissionEnforcementTest` | lists the tools exactly (:381), makes arguments in the same way (:438), its orchestrator runs no batch (:513), and it overrides `admit` (:250) |
+| `FollowToolTest` | overrides the four-argument `admit` (:460), which is not asked once the gate calls the other form (f-knng of 337) |
+| `DataPrismMcpServerTest` | lists exactly two tools in four places (:105, :302, :337, :346) |
+| `ListSourcesToolTest` | lists the tools exactly, with a catalog (:671) and without (:691) |
+| `OversightConfigurationTest`, `ReidentificationConfigurationTest`, `OperatorSurfaceTest`, `StdioCatalogToolsTest` | list the served tools exactly (:302, :123, :88, :25) |
+| `codes.txt` | `CodeSetFreezeTest` reads the schema files too. The output schema brings `RECORD_CAP`, `RESPONSE_CAP` and `SIZE_CAP`, each `not-a-code`, as `NEAR_LIVE` is |
+
+- 343 runs beside this task and adds other lines to `codes.txt`. Both only insert, in different places, so the second to land merges `main` and keeps both.
+- Left to a later task: `OVERSIGHT_TOOLS`, `LINK_ISSUING_TOOLS`, the hint of `UNKNOWN_OVERSIGHT_TOOL` and its rows in `docs/configuration.md` are 345's. Until then a configuration that asks for approval of this tool refuses to start, which fails closed. AC5 is tested in the module, where `OversightPolicy` takes any name.
+- Nothing to do in `CatalogWiring` (the tool needs the orchestrator only), in `CatalogConfigurationTest` (it asks for `contains`), or in `CatalogToolSchemaTest` (it names its files; `GetEntityContextsToolTest` checks the two of this tool).
+- The tool throws no `PrivacyRefusedException` of its own, so `JsonTreeScrubbingEngineTest.everyRefusalPathIsReviewed` (402) does not change.
+- For the Outcome, for 281: a `ToolAdmission` subclass that overrides only the four-argument `admit` is no longer asked (f-knng).
 
 ## Where the code differs from the design
 - Labels and `targetSources` entries are capped at 64 (331).
 - A tool result carries its correlation id in `_meta`; the catalog tools also carry it in the body. This tool does both, because its schema requires the field.
 - Admission comes before the size check, as for `follow_bulk`. A batch larger than the caller's remaining allowance is therefore `CALLER_RATE_LIMITED`, not `BATCH_TOO_LARGE`.
+
+**Reading of AC8 (orchestrator, 2026-12-29):** `AUDIT_UNAVAILABLE` has no event that an id could point to, and every tool answers it as `refused: AUDIT_UNAVAILABLE`. This tool does the same. Every other whole-call refusal carries the bare code and the id.
 
 ## Acceptance
 - [ ] AC1 The tool is always registered and needs `GET_ENTITY_CONTEXTS`. A caller with only `GET_ENTITY_CONTEXT` gets `TOOL_NOT_PERMITTED`. Every item uses the grant of `GET_ENTITY_CONTEXTS`: a source that only a `GET_ENTITY_CONTEXT` role grants is `SOURCE_NOT_AVAILABLE` for the item (354).

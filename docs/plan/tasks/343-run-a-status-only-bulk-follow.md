@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 336, 341
+**Depends on:** 336, 341, 402
 **Owns:**
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/model/Capability.java
 - data-prism-core/src/main/java/io/github/aindriub/dataprism/core/metrics/Metric.java
@@ -17,17 +17,55 @@
 - data-prism-architecture/src/test/resources/freeze/codes.txt
 - data-prism-architecture/src/test/resources/freeze/enums.txt
 - data-prism-architecture/src/test/resources/freeze/spi-signatures.txt
+- data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/JsonTreeScrubbingEngineTest.java
 
 ## Goal
 "For each of these records, does the other service know it?" needs one status per link, not one record per link. Add the orchestrator operation behind `follow_bulk`: it verifies every link, reads each target through the whole privacy pipeline, throws the record away, and returns counts per target with a drill-in link for the exceptions. The tool is 344; the group form is 348.
 
 ## Context
-Line numbers are at 8427d32d.
+Line numbers are at 822f5249, which holds 339, 340, 341, 368 and 381. A bare `:n` is in `DefaultContextOrchestrator`.
 - docs/plan/design/batch-and-bulk-follow.md sections 5 and 6; section 8 items 22 to 24. Decided: OD-B14 to OD-B16, OD-B20 to OD-B22, OD-B24 (b).
-- `followChecked` (:823) does the reads of one link. Share its read step; the bulk path needs neither links nor markers.
-- `LinkFollower.Refused` does not say whether the gate answered `Exhausted`. The bulk must stop there, whatever the client code: `OPEN_FAILED` is an exhausted cause with the code `LINK_INVALID`.
-- `LinkOpenResult.Opened` holds the link's expiry, which the drill-in repeats.
-- 336 gives the gate a lock-only method. 341 gives the fan-out a shared semaphore and shows the reserve-first order and the late audit.
+- `followChecked` (:1510) verifies one link and does its reads. The bulk verifies every link first and then reads, so the two parts have to come apart. Share the read step; the bulk path needs neither links nor markers.
+- `LinkFollower.authorise` (`LinkFollower.java:127`) opens a link and then checks the live deployment. Three things are missing for the bulk:
+  - `Refused` does not say whether the gate answered `Exhausted`. The bulk must stop there, whatever the client code: `OPEN_FAILED` is an exhausted cause with the code `LINK_INVALID` (`LinkAttemptGate.java:81`).
+  - It accepts page links as well (:129). The bulk accepts `DIRECT` and `TRANSLATED` only, so that the gate itself refuses a page link, uncounted.
+  - `Authorised` does not hold the link's expiry, which the drill-in repeats. `LinkOpenResult.Opened.expiry` has it.
+- The lock check without a link is `LinkAttemptGate.lockRefusal` (:160, from 336). `LinkFollower` holds the gate, so it passes the call on.
+- `follower` is null while links are off (:1512), and a scope without an end refuses every link (:1516).
+
+**What 341 built and this task uses, not copies** (the invariants are in the Outcome of `retired/341-run-a-batch-of-entity-contexts.md`)
+
+| Part | Where | For the bulk |
+|---|---|---|
+| Shared permits, order of starts, deadline, interrupt | `BatchDispatch`, public in `orchestration.batch` | A link is a `BatchDispatch.Item`. The first link not started ends the dispatch, so the deferred links are a suffix. The deadline runs from the first item that reads |
+| Calls on shared permits | `executePlanned` with a semaphore and `queued` (:1374) | `fetchPlanned` (:1331), which `follow` uses, makes a limit of its own for each read. The window is the shorter of the request timeout and what is left of the bulk deadline, as in `Item.fetch` (:565) |
+| Reserve, settle, give back | `reserveFor` (:1351), `settle` (:1395), `Item.giveBack` (:602) | A plan is executed or abandoned, and a reservation is settled once |
+| No trace of a link never started | `Item.start` (:553), `writeBatchEvent` (:916) | The pseudonym is derived at the start and not before. A link never started has the event of an unread one |
+| Late audit, one event each and then the envelope | `buildContexts` (:751), `refuseBatch` (:893), `writeEnvelope` (:929), `unwritten` (:941) | They name the batch tool and take a `BatchRequest`: make them general. An event that cannot be written refuses the call |
+| Entry over the audit cap (356) | `record` (:1940), `reduce` (:1960) | An `ALLOW` event can come back as `DENY:AUDIT_ENTRY_TOO_LARGE`. A single `follow` is then refused, so the link counts as `REFUSED`: count after the events are written |
+
+Where the bulk is not a batch:
+- Evaluate each link alone. Do not unite raw values or run a final scan across links: no record leaves, and a value of another link would give a status that a single `follow` does not report. Keep no record once it is evaluated.
+- A link that is not direct calls its resolver first, and only then knows its keys and reads. `chargeResolver` (:1850) reserves and settles in one step, so a link that may be deferred needs the two apart. Which link gets `SCOPE_READ_BUDGET` depends on the request and the budget only, never on timing (OD-B22).
+- `follow` reads its deadline from `clock` and the dispatch from `fanOut.now()`. A test that moves time moves both.
+- `CollectionPages.cut` (:121 there) seals a page link for a source over its per-source caps, and AC4 allows no sealing. `SourceTruncation.cut` (public) says without a link whether the source can be cut: it can, `ANSWERED`; it cannot, `REFUSED`. A source whose page link could not be sealed, or a response that only its links take over a whole-call cap, is refused by a single `follow` and `ANSWERED` here. State both in the Outcome as limits, for 349.
+
+**Files.**
+- `CodeSetFreezeTest` also finds the capability: `codes.txt` gains `not-a-code FOLLOW_BULK` beside the two codes of AC11, as 341 had to add `not-a-code GET_ENTITY_CONTEXTS`.
+- `JsonTreeScrubbingEngineTest.everyRefusalPathIsReviewed` comes with 402 (read at f8bb393a, :186 and :213). It lists, for each file of the main code, the text of the path argument of every `new PrivacyRefusedException(`, and compares exactly. A `BULK_TOO_LARGE` with the path `"links"` adds that text to the entry of `DefaultContextOrchestrator.java`; a throw in `bulk/**` adds an entry for its file. A path is a fixed word or a position, never a name or a value. Change `REVIEWED_PATHS` only.
+- 402 owns that test file until it lands. Start from a `main` that has 402, or merge `main` before the first edit there: without 402 the test does not exist. If another task adds a path as well, the second to land merges `main` and keeps both; a path that is missing or left over fails the build, so none is lost in silence.
+- 342 runs beside this task and adds three `not-a-code` lines to `codes.txt`. Both only insert, in different places, so the second to land merges `main` and keeps both.
+- `MicrometerPrivacyMetricsTest` and `SecurityPolicyTest` go through all metrics and all capabilities by themselves. No list of tools changes here: 344 adds the tool. The hint of `UNKNOWN_CAPABILITY` and its row in `docs/configuration.md` name each capability by hand; that is 345's, which owns both files.
+- `BatchRig` and `FollowTest.FollowRig` cannot be reached from the package `bulk`. `CollectionTruncationTest.Rig` is public, but 345 owns its file: use it, do not change it.
+
+**Left open by 341, for this task (f-n6h6).** Remove the private `audit` overload that nothing calls (:1905 to :1912), and correct the Javadoc of `FetchOutcome`, which links to `fetchAndScrub` (:1162): the method is `scrubAndValidate` now. No behaviour changes.
+
+**A limit to keep (finding 347-1 of the review of PR 347).** A call that ignores its interrupt keeps its permit until it returns (`SourceFanOut.java:656`). With `max-concurrency` such calls (4 by default), all shared permits are gone, and every later item waits for the deadline and is `DEFERRED`, also where its other source, or its own target, is healthy. Bulk inherits this with the dispatch. Do not try to cure it by asking `busy` again when a link starts:
+- `busy` (`SourceFanOut.java:207`) is private there, and that file is not in `Owns`.
+- Apart from a half-open trial, it says yes only at `max-concurrency` leftover calls of one source. When they all come from this call, no permit is free by then, and the healthy source needs one too.
+- To hand the permit back while the call still runs would put more than `max-concurrency` calls in flight, which AC7 of 341 forbids.
+
+The next call to the same instance gets through while those calls still run: `plan` then finds the source busy, reports it `TIMED_OUT` without a call or a charge, and the healthy ones are read. State the limit in the Outcome, for 349.
 
 ## Where the code differs from the design
 - `SKIPPED_OVER_LIMIT` is no longer a status (0.8). The statuses are the seven of `SourceOutcome.Status`.
@@ -43,6 +81,8 @@ Line numbers are at 8427d32d.
 | Exceptions | statuses other than `ANSWERED`, or the ones asked for; never `SCOPE_READ_BUDGET`, `DEFERRED` or an invalid link. Over the cap: in turn by target label, then by status, then by index. Listed by index, then item |
 
 Settings: `max-links` 100, `max-exception-links` 20, deadline `PT30S`, as a value in `OrchestrationOptions`. A bad value throws a plain `IllegalArgumentException`; the startup code comes in 345.
+
+**Reading of AC4 and the Status row (orchestrator, 2026-12-29):** nothing is sealed, so whether an over-large source is `ANSWERED` is decided with `SourceTruncation.cut`. The two rare cases that then differ from a single `follow` are stated as limits (Context).
 
 ## Acceptance
 - [ ] AC1 Each row of the contract table has a test, at the limit and one over where there is one.
