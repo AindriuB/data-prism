@@ -9,7 +9,12 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyState;
 import org.springframework.boot.context.properties.source.IterableConfigurationPropertySource;
+import org.springframework.boot.env.PropertySourceInfo;
+import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.util.ObjectUtils;
 
 import java.lang.reflect.Method;
@@ -18,6 +23,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,6 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Refuses a setting that is present but empty or blank, a section that is empty above a setting, and an empty
@@ -41,6 +49,8 @@ final class EmptySettings {
     private static final ConfigurationPropertyName ROOT = ConfigurationPropertyName.of("dataprism");
     private static final ConfigurationPropertyName TOOLS =
             ROOT.append("oversight").append("approval-required-tools");
+    /** The index in a property name, however it is written: {@code [1]}, {@code _1}. */
+    private static final Pattern LAST_NUMBER = Pattern.compile("\\d+(?=\\D*$)");
 
     private EmptySettings() {
     }
@@ -64,7 +74,7 @@ final class EmptySettings {
         codes.put("dataprism.hazelcast.member.port", "INVALID_CLUSTER_PORT");
         codes.put(IDENTITY_CACHE_TTL, "INVALID_HAZELCAST_TTL");
         codes.put(TRANSPORT_MODE, "INVALID_TRANSPORT");
-        return java.util.Collections.unmodifiableMap(codes);
+        return Collections.unmodifiableMap(codes);
     }
 
     /** Refuses the first empty section or empty tool list, then the first key of the table that is set but empty. */
@@ -132,10 +142,38 @@ final class EmptySettings {
     }
 
     private static boolean namesATool(ConfigurationPropertySource source, Environment environment) {
-        Binder binder = new Binder(List.of(source), new PropertySourcesPlaceholdersResolver(environment));
-        // The first element is asked for by itself: an empty value beside it in one source would hide it.
-        return binder.bind(TOOLS.append("[0]"), Bindable.of(String.class)).map(tool -> !tool.isBlank()).orElse(false)
-                || binder.bind(TOOLS, Bindable.listOf(String.class)).orElse(List.of()).stream()
+        if (!(source.getUnderlyingSource() instanceof EnumerablePropertySource<?> listed)) {
+            // A source that cannot be listed is read by one spelling only, as a value or its first element.
+            return namesATool(source, TOOLS, environment) || namesATool(source, TOOLS.append("[0]"), environment);
+        }
+        // One name at a time: of two spellings in one source the binder reads one, and the empty one may win.
+        for (String name : listed.getPropertyNames()) {
+            ConfigurationPropertySource alone = alone(listed, name);
+            Matcher index = LAST_NUMBER.matcher(name);
+            if (namesATool(alone, TOOLS, environment)
+                    || index.find() && namesATool(alone, TOOLS.append("[" + index.group() + "]"), environment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code source} with {@code name} as its only property, read by the same rules. */
+    private static ConfigurationPropertySource alone(PropertySource<?> source, String name) {
+        Map<String, Object> only = Collections.singletonMap(name, source.getProperty(name));
+        PropertySource<?> narrowed = source instanceof SystemEnvironmentPropertySource
+                ? new SystemEnvironmentPropertySource(source.getName(), only)
+                : new MapPropertySource(source.getName(), only);
+        ConfigurationPropertySource adapted = ConfigurationPropertySources.from(narrowed).iterator().next();
+        return source instanceof PropertySourceInfo info ? adapted.withPrefix(info.getPrefix()) : adapted;
+    }
+
+    private static boolean namesATool(ConfigurationPropertySource source, ConfigurationPropertyName name,
+            Environment environment) {
+        // Asked first: binding a list from a source that only has a later element of it fails.
+        return source.getConfigurationProperty(name) != null
+                && new Binder(List.of(source), new PropertySourcesPlaceholdersResolver(environment))
+                        .bind(name, Bindable.listOf(String.class)).orElse(List.of()).stream()
                         .anyMatch(tool -> !tool.isBlank());
     }
 

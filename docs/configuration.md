@@ -1062,11 +1062,13 @@ Some sections cannot be empty at all, with the same code. They are
 `paging.list-sources`, `audit.hmac-key`, `audit.output`, `audit.output.routing`,
 `audit.listeners` and `audit.checkpoint`, each under `dataprism`. One of them
 below another empty section is never reached, so it is not refused. Any other
-empty section with nothing below it starts as if absent.
+empty section with nothing below it starts as if absent, except the entries of
+a map, which are checked as entries: an empty `dataprism.sources.<name>:` still
+refuses.
 
 An empty `dataprism.oversight.approval-required-tools` refuses with the same
-code where any property source also names a tool in it, so an unset variable
-cannot switch approval off. A file for one environment therefore cannot empty
+code where any property source also names a tool in it, under any spelling of
+the name, so an unset variable cannot switch approval off. A file for one environment therefore cannot empty
 the list of a base file: put the list in the files of the environments that need
 it. Any other list of plain values is a setting: an empty one replaces the list
 of a source with lower precedence.

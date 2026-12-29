@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.ConfigTreePropertySource;
+import org.springframework.boot.env.PropertySourceInfo;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -445,6 +446,128 @@ class EmptySettingRefusalTest {
         PropertySource<?> file = yaml(TOOLS + ": ['${NOT_SET_ANYWHERE:}']");
         assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
                 context -> context.getEnvironment().getPropertySources().addLast(file)));
+    }
+
+    private static final String PLAIN = TOOLS_VARIABLE;
+    private static final String UNDERSCORED = "DATAPRISM_OVERSIGHT_APPROVAL_REQUIRED_TOOLS";
+    private static final String CAMEL = "dataprism.oversight.approvalRequiredTools";
+    private static final String SNAKE = "dataprism.oversight.approval_required_tools";
+
+    // One source, two spellings: the binder reads one of them, and either may be the empty one.
+    @ParameterizedTest(name = "{0}= beside {1}: refused {2}")
+    @CsvSource({
+            // The binder reads the name without underscores first, whatever the order.
+            PLAIN + ", " + UNDERSCORED + ", true",
+            UNDERSCORED + ", " + PLAIN + ", false",
+            PLAIN + ", " + UNDERSCORED + "_0, true",
+            UNDERSCORED + ", " + PLAIN + "_0, true",
+            PLAIN + ", " + PLAIN + "_1, true",
+            UNDERSCORED + ", " + UNDERSCORED + "_1, true"})
+    void an_empty_environment_variable_never_hides_a_tool_under_another_name(String empty, String named,
+            boolean refused) {
+        for (boolean emptyFirst : new boolean[] {true, false}) {
+            assertNeverOff(fromEnvironment(ordered(empty, named, emptyFirst)), refused);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}= beside {1}, empty one first {2}: refused {3}")
+    @CsvSource({
+            // The dashed name is read first; of the other two, camel case here, however the source orders them.
+            TOOLS + ", " + CAMEL + ", true, true", TOOLS + ", " + CAMEL + ", false, true",
+            CAMEL + ", " + TOOLS + ", true, false", CAMEL + ", " + TOOLS + ", false, false",
+            TOOLS + ", " + SNAKE + ", true, true",
+            CAMEL + ", " + SNAKE + ", true, true", CAMEL + ", " + SNAKE + ", false, true",
+            TOOLS + ", " + TOOLS + "[0], true, true", CAMEL + ", " + TOOLS + "[0], true, true",
+            TOOLS + ", " + CAMEL + "[0], true, true", TOOLS + ", " + TOOLS + "[1], true, true",
+            TOOLS + ", " + CAMEL + "[1], false, true"})
+    void an_empty_property_never_hides_a_tool_under_another_name(String empty, String named, boolean emptyFirst,
+            boolean refused) {
+        PropertySource<?> source = new MapPropertySource("two", ordered(empty, named, emptyFirst));
+        assertNeverOff(with(source), refused);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "dataprism.oversight:\n  approval-required-tools: ''\n  approvalRequiredTools: follow",
+            "dataprism.oversight:\n  approvalRequiredTools: follow\n  approval-required-tools:",
+            "dataprism.oversight:\n  approval-required-tools: []\n  approvalRequiredTools: [follow]",
+            "dataprism.oversight:\n  approval-required-tools: ''\n  approvalRequiredTools: [follow]"})
+    void an_empty_yaml_list_never_hides_a_tool_under_another_name(String text) {
+        assertToolsRefused(with(yaml(text)));
+    }
+
+    // An application with setEnvironmentPrefix reads APP_DATAPRISM_..., under both spellings too.
+    @Test
+    void the_other_spelling_is_found_under_an_environment_prefix() {
+        assertToolsRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(
+                        ordered("APP_" + PLAIN, "APP_" + UNDERSCORED, true)))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PLAIN, UNDERSCORED, CAMEL, SNAKE})
+    void an_empty_list_under_one_spelling_with_no_tool_named_starts(String name) {
+        if (name.startsWith("DATAPRISM_")) {
+            assertStarts(fromEnvironment(Map.of(name, "")));
+            assertStarts(fromEnvironment(ordered(name, "UNRELATED_1", true)));
+        } else {
+            assertStarts(with(new MapPropertySource("one", Map.of(name, ""))));
+        }
+    }
+
+    @Test
+    void an_empty_list_under_two_spellings_with_no_tool_named_starts() {
+        assertStarts(fromEnvironment(Map.of(PLAIN, "", UNDERSCORED, "")));
+        assertStarts(with(new MapPropertySource("two", Map.of(TOOLS, "", CAMEL, ""))));
+    }
+
+    // "An empty value from any source counts" means the value that is read, which is the highest one.
+    @Test
+    void an_empty_key_below_a_value_that_is_set_is_not_refused() {
+        PropertySource<?> file = yaml("dataprism.limits.request-timeout:");
+        fromEnvironment(Map.of("DATAPRISM_LIMITS_REQUESTTIMEOUT", "5s")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file))
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    assertThat(result.getBean(DataPrismProperties.class).getLimits().getRequestTimeout())
+                            .isEqualTo(Duration.ofSeconds(5));
+                });
+    }
+
+    private static final class Prefixed extends SystemEnvironmentPropertySource implements PropertySourceInfo {
+        private Prefixed(Map<String, Object> variables) {
+            super("systemEnvironment", variables);
+        }
+
+        @Override
+        public String getPrefix() {
+            return "app";
+        }
+    }
+
+    private static Map<String, Object> ordered(String empty, String named, boolean emptyFirst) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        if (emptyFirst) {
+            values.put(empty, "");
+        }
+        values.put(named, "follow");
+        values.put(empty, "");
+        return values;
+    }
+
+    private static WebApplicationContextRunner with(PropertySource<?> source) {
+        return runner(required()).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addFirst(source));
+    }
+
+    // Refused here, or the tool is in force, which without an operator surface is the next check's refusal.
+    private static void assertNeverOff(WebApplicationContextRunner runner, boolean refused) {
+        if (refused) {
+            assertToolsRefused(runner);
+        } else {
+            runner.run(result -> assertThat(root(result.getStartupFailure()))
+                    .hasMessageStartingWith("OVERSIGHT_REQUIRES_OPERATOR_SURFACE"));
+        }
     }
 
     @Test
