@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 402: a caller no longer learns a source name from a description or a refusal path
+Brief and Outcome: `docs/plan/tasks/retired/402-keep-source-names-from-callers.md`; verified at `f8bb393a`. A real description that names another source now refuses startup, and a refusal path starts at `$` where it started with the name of a configured JSON source or of a model class. The audit entry still names the source.
+**Cost:** Two fix rounds. The first build excused another source's name wherever it touched the own name, the adapter class or the host, which let a host tell a caller that a source of the same name exists, and let an accidental partial overlap pass. Excuse only a find that lies whole inside the own name, and do not add the class or host back (OD-402-2). A test that reads the source tree must walk the main sources only, or it can flake.
+
 ## 2026-12-29 — 341: a batch of entity contexts runs in the orchestrator
 Brief and Outcome: `docs/plan/tasks/retired/341-run-a-batch-of-entity-contexts.md`; verified at `017b8e08`. `ContextOrchestrator.buildContexts` runs a list of items as full single calls under one deadline, one concurrency limit and one response cap, and gives each its own outcome and audit event. No tool reaches it until 342.
 **Cost:** Four fix rounds. Validating the assembled body as one tree put the whole batch under one scan's 256 KiB budget, so items that each answered alone refused the call on every retry; the scan now cuts the batch (OD-341-2). A failure to collect one record's raw values cannot be a per-item refusal, because the last check would then not know those values: refuse the call, but only after every read item is evaluated, or its audit event is incomplete. An item already refused keeps its own code in that event. Anything that reuses the batch path must keep these three.

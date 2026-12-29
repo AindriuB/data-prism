@@ -89,7 +89,9 @@ large estate, give each source an honest `entity-types` list, so that an agent c
 ## Reviewing source descriptions
 
 The text of a source's description is shown to the model by `list_sources`. Startup applies six rules and refuses
-what it can name: a URL, a host name, an address, a key, a source name in the alias text. That check is a guard rail.
+what it can name: a URL, a host name, an address, a key, the source's own name, adapter class or host in the alias
+text, and another source's name in the alias text or the real description. A real description may name its own source,
+adapter class and host. That check is a guard rail.
 It cannot tell that a sentence reveals a system in words no rule matches, so **the operator is the reviewer**.
 
 Before you ship a description, read it as a person who has never seen your estate and ask:

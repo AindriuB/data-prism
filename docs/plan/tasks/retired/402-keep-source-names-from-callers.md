@@ -84,3 +84,28 @@ Found by the code review (f-r29x, f-znjd). The Contract forbids another source's
 - The minor findings of the same review: an application's own `ContextOrchestrator` or `AuthorizationService` bean, the `"*"` grant in the published image, and re-identification, which source grants do not limit. They are in `PLAN.md`.
 - The changelog and migration lines: put them in the Outcome for 281 and 358. A 0.8 configuration whose real description names another source no longer starts, and a refusal path no longer starts with the source's name.
 - Not beside this task, as they share files: 281, 306, 349, 358, 359, 371.
+
+## Outcome
+
+Landed 2026-12-29, verified at `f8bb393a` after two fix rounds. The whole verify at that head, with 341 merged in, ran 7,551 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved.
+
+**What the rounds changed.** Round 1: another source's name is excused only where it lies whole inside the source's own name, and the adapter class and host excuse nothing (OD-402-2, findings f-r29x and f-znjd); the test of the refusal paths walks only the main sources, since walking more could make it flake (f-e0xw). Round 2: 341 was merged in, and its path `items` of `BATCH_TOO_LARGE` was added to the reviewed list; every other refusal of 341 passes `$` or an expression already listed. f-na8a (`docs/extending.md`, `docs/operations.md`) was corrected in the record commit.
+
+**AC3 search.** Tracked Java, YAML, properties and script files outside `docs` and the tests, the compose files, the examples, the load-test `SourceGenerator` and the integration `application.yaml` were searched for `real-description`, `realDescription` and `new SourceDescription`. Only the two stub adapters declare a real text, and each names itself only. No shipped YAML, compose file or load-test configuration holds one. Nothing was reworded. The compose stacks and the load test were not started.
+
+**Served texts and paths.** Descriptions reach a caller through `list_sources` and `describe_source` only; `describe_entity_model` serves no description text. `everyRefusalPathIsReviewed` reads every main source and compares the path argument of each `PrivacyRefusedException` constructor call, `super` calls included, with a reviewed list by file. It reads the expression, not the value of a variable such as `path`.
+
+**Mutations (AC8).** Each named mutation and the further ones, run in scratch copies, failed a named test, in these groups: rule 5 left out for the real text; the bounds, overlap and normalisation of the own-name excuse; own name not taken out, or taken out with its neighbours joined; the class or host excusing again; the alias rule's own or other names left out; a source name or model class name put back in a path. One was not run: removing the empty-name guard of round 0 would loop without end, and round 1 removed the guard, as a source name is never empty.
+
+**Limits.**
+
+1. An accidental hit of the own name across a word boundary still excuses another name that is a part of the own name.
+2. Names that compare alike (`hr-pay`, `hrpay`) cannot be told apart, so naming the own one is allowed.
+3. A short source name is found inside a longer word and refuses.
+4. Field paths, key namespaces and entity types are not checked for source names.
+5. Some paths still do not start at `$`, none holding a source, model or adapter name: `NO_SOURCE_DATA` and `SCOPE_READ_BUDGET` (caller or entity type), link, `NO_TOKEN_SOURCE` (privacy namespace) and `UNKNOWN_SUBJECT_FIELD` (field name).
+6. Configured JSON refusals now carry the source in the exception message, and `MODEL_NOT_EXPOSED` and `NOT_AN_OBJECT` the class. No tool sends the message; an embedding application that shows exception messages to callers would show it, as before.
+
+**CHANGELOG (281, 358):** A source description may no longer name another source: a configuration whose real-description names one, also inside a longer word, across punctuation or as part of its own adapter class or host, now refuses to start with SOURCE_DESCRIPTION_LEAKS_NAME; only a name lying whole inside the source's own name is allowed. A refusal path no longer starts with the name of a configured JSON source or of a model class; it starts at $.
+
+**MIGRATION (281, 358):** Before upgrading from 0.8, remove other source names from every real-description (compared without case or punctuation), including where the name is the source's host or a part of its adapter class. Anything that parsed the source name out of a refusal path must read it from the audit entry.
