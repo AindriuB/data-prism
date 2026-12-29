@@ -499,7 +499,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * evaluated, so no refusal or failure of one item can leave a value out of the final scan. If that cannot
      * be done, a fetch that broke after reading included, the whole call is refused: after every item is
      * evaluated, so that its event has a single call's fields, and before the cap and the final scan. An item
-     * not already refused at that point has the call's decision, and no item outcome is counted.
+     * refused before or during its evaluation keeps that code in its event, every other started one, a lost
+     * one included, has the call's decision, and no item outcome is counted.
      */
     private final class Item implements BatchDispatch.Item, BatchCap.Entry {
         final int index;
@@ -735,11 +736,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     uncollected = uncollected == null ? broken : uncollected;
                 }
             }
-            List<Item> undecided = items.stream().filter(item -> item.failure == null).toList();
             items.stream().filter(item -> item.started).forEach(Item::evaluate);
             if (uncollected != null) {
-                // Evaluated for the fields of their events only: the call's refusal is their decision.
-                undecided.forEach(item -> item.failure = null);
                 throw uncollected;
             }
             applyCap(items, envelope.correlationId, batchLimits);

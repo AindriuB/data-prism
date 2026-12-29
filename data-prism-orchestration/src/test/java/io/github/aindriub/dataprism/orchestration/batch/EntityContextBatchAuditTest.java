@@ -378,7 +378,7 @@ class EntityContextBatchAuditTest {
         return Stream.of(
                 Arguments.of(List.of("first", "leaks-x", "scrubrefused-3"), 1, broken, "REQUEST_FAILED"),
                 Arguments.of(List.of("leaks-x", "first", "scrubrefused-3"), 3, broken, "REQUEST_FAILED"),
-                // Refused by itself, it still has the call's decision.
+                // Refused by itself, it keeps its own code.
                 Arguments.of(List.of("scrubrefused", "first", "3"), 3, broken, "REQUEST_FAILED"),
                 Arguments.of(List.of("first", "scrubrefused-2", "3"), 5, broken, "REQUEST_FAILED"),
                 Arguments.of(List.of("first", "leaks-x", "scrubrefused-3"), 1,
@@ -410,8 +410,12 @@ class EntityContextBatchAuditTest {
         return single.events.get(0);
     }
 
-    /** Every field of the single call's event, but the decision, which is the refusal of the whole call. */
-    private static void assertReadAsASingleCall(AuditEvent batched, AuditEvent single, String decision) {
+    /**
+     * Every field of the single call's event. So is the decision of an item refused by itself; one that was not
+     * has the refusal of the whole call.
+     */
+    private static void assertReadAsASingleCall(AuditEvent batched, AuditEvent single, String callDecision) {
+        String decision = single.policyDecision().equals("ALLOW") ? callDecision : single.policyDecision();
         assertThat(batched).usingRecursiveComparison()
                 .ignoringFields("eventId", "timestamp", "tool", "correlationId", "instanceId", "sequence",
                         "previousHash", "eventHash", "policyDecision")
@@ -460,6 +464,27 @@ class EntityContextBatchAuditTest {
         assertThat(rig.count(Metric.BATCH_ITEMS_DONE)).isZero();
         assertThat(rig.count(Metric.BATCH_ITEMS_REFUSED)).isZero();
         assertThat(rig.count(Metric.BATCH_ITEMS_DEFERRED)).isZero();
+    }
+
+    @Test
+    @DisplayName("an item its own evaluation refused keeps its own code when the raw values refuse the call")
+    void anItemRefusedByItsEvaluationKeepsItsOwnCode() {
+        var broken = new IllegalStateException("secret detail");
+        var ids = List.of("invalid", "nodata-2", "3");
+        // The second item read nothing, so the third call is for the last item's record.
+        var rig = uncollectable(3, broken);
+
+        assertThatThrownBy(() -> runAnnotated(rig, ids))
+                .satisfies(t -> assertThat(code(t)).isEqualTo("REQUEST_FAILED"));
+
+        for (int i = 0; i < ids.size(); i++) {
+            assertReadAsASingleCall(rig.events.get(i), singleEvent(uncollectable(0, broken), ids.get(i)),
+                    "DENY:REQUEST_FAILED");
+        }
+        assertThat(decisions(rig)).containsExactly("DENY:VALIDATION_FAILED", "DENY:NO_SOURCE_DATA",
+                "DENY:REQUEST_FAILED", "DENY:REQUEST_FAILED");
+        assertNoItemCounted(rig);
+        assertThat(rig.count(Metric.PRIVACY_FAILCLOSED)).isZero();
     }
 
     @Test
