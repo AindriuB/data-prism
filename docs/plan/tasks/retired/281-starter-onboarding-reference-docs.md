@@ -204,3 +204,80 @@ The counts for existing classes are from the last whole verify: 1, 235, 250, 197
 - 394 puts all new startup refusals into one table on the migration page, and checks that no line is lost.
 - The getting-started guide and the `application.yaml` template (282), the rest of `docs/extending.md` (278), and the other rows of the startup refusal index (279).
 - Any code change, apart from the hint text, the test rows and the parser change allowed above.
+
+## Outcome
+
+Landed 2026-12-29, verified at `ea875023841f36a983cae2dc514b8c45211268f7`, after one fix round that fixed all eight findings. All 22 criteria were met. The declared checks ran at the head; no whole verify was run, because only documents, two test classes and one hint changed, so CI runs it. No mutation sweep: the one production change is a hint string.
+
+The changed files are `CHANGELOG.md`, `mkdocs.yml`, `docs/{configuration,migration-0.9,architecture,protect-your-own-api,tools,extending,operations}.md`, `RefusalGuide.java`, `EmptySettingRefusalTest.java` and `DefaultedSettingsConfigurationTest.java`. Sections of the migration page that need action are marked Breaking (listed under Breaking in the changelog) or Action needed (listed elsewhere, so that the word-for-word lines did not move).
+
+The record commit corrected three things found at the head. The resolver rules are no longer called Breaking: 0.8.0 already refused every start with no resolver bean and no explicit `pass-through`, so what is new is the default for exactly one source. The migration page gained 380's line on a custom correlation finding with a null or `NONE` namespace and the detector refusal under "Numbers". It now says that `compare_entity_sources` is left out of the per-source caps.
+
+### Where each line is
+CL is `[Unreleased]` in `CHANGELOG.md`; MP is `docs/migration-0.9.md`.
+
+| Task | CL | MP |
+|---|---|---|
+| 273 | Breaking, Added, Changed, Removed | JWT settings; topology; the identity resolver |
+| 275 | Breaking, Added, Changed, Removed | JSON source fields are paths |
+| 276 | Breaking, Added, Changed | MCP path and security chains |
+| 277, 323 | Added | the starter brings more |
+| 278 | Added | |
+| 279 | Changed | refusal blocks |
+| 280 | Added, Changed | the starter brings more |
+| 325, 327, 328 | Changed, word for word | |
+| 326 | Changed, with `SOURCE_SUBJECT_NOT_ALLOWED` added | |
+| 329 | Added, Changed | refusal types |
+| 330 | Breaking | source declarations |
+| 331 | Breaking, Removed | source names |
+| 332 | Breaking | declarations and YAML |
+| 333 | Changed; two texts in `docs/configuration.md` | base-url path |
+| 334, 335 | Breaking, word for word | yes |
+| 336, 338, 340 | Added, Changed | sources over their caps |
+| 337 | Added | rate limiters; stop every member |
+| 339 | Added, Changed | new tools |
+| 341 to 344 | Added, Changed | new tools and admission |
+| 355, 356 | Added, Changed | |
+| 373, 378, 379, 380 | Fixed, Changed | findings |
+| 379, 403 | Breaking, with the five limits of 403; Changed | numbers |
+| 374, 375 | Breaking | yes |
+| 381, 404 | Breaking | yes |
+| 382 | Added | |
+| 383 | Breaking; row in `docs/tools.md` | yes |
+| 384 | Breaking; hint and index row | yes |
+| 401 | Security, kept | |
+| 402 | Breaking, Changed | yes |
+| 405 | Security, Changed, word for word | yes, word for word |
+
+344's corrected `admit` rule replaces 342's advice and is limited to plain Java and an application with its own `HttpTransport`; `follow_bulk` is said to serve 343; nothing says that its approval can be configured. Left out: 379's read budget in a rolling upgrade, since the page says to stop all members. The `role-sources` lines are 358's, and the page only says that it does not cover them. 376, 385 and the other tasks that the brief lists leave no line. The page does not cover 345, 347 and 348; 349 completes it.
+
+### Claims checked
+| Claim | Source |
+|---|---|
+| JWT issuer and audiences mandatory | `DataPrismPropertiesValidator:663-665` |
+| caller claims | `:674-678` |
+| exactly one HMAC key reference | `:695-699` |
+| audit sink; writer id | `:703`; `:760` |
+| purposes and roles; re-identification controls; approval tool names | `:850-856`; `:798-801`; `:652` |
+| path grammar, codes, limits, coverage | `jsonpath/JsonPath.java`, `ConfiguredJsonPaths.java` (`MAX_STEPS` `:51`), `ConfiguredJsonPathSlots.java:17`, `JsonPathCoverage.java`, `ConfiguredJsonScrubbingEngine.checkShape` |
+| path templates | `SourcePathCheck.java:21`, `ConfiguredJsonSources.checkTransport` |
+| no-data code order; `source.withheld` | `DefaultContextOrchestrator.java:389-410`; `:474` |
+| no breaker | `OrchestrationWiring.java:71`, `ConfiguredJsonSourcesAutoConfiguration.java:241` |
+| topology WARN; audit cap; bare `*` real names | `EffectiveSettingsReport.java:75-79`; `AuditRecorder.java:41`; `RealNamesPolicy.java:29-45` |
+| metric names | `Metric.java:64-77` |
+
+AC19 was checked for the settings and passages touched and by search, not by reading every owned page line by line.
+
+### Mandatory rows and their tests
+`DefaultedSettingsConfigurationTest.a_security_decision_is_still_required` covers issuer, audiences, the three claims, purposes, roles, case authorisation, `key-id`, audit sink and writer id (three rows new, passing on unchanged code, OD-281-1). `RoleSourcesConfigurationTest` covers `role-sources`, `SecurityWiringTest` the client allowlist, `ConfiguredIdentityResolverTest` the resolver, and `DataPrismContractValidatorTest` and `ServerStartupTest` the beans; the last four classes were not rerun. AC20: `an_early_bound_list_with_a_gap_is_refused_by_the_binder` covers three lists, and the underscored spellings were probed and do give the code. AC17 was red first.
+
+### AC13 commands
+`mvn package -DskipTests` of `data-prism-server`, `data-prism-connectors-rest` and `data-prism-processor` with what they need, then the page's "Run it" command with `role-sources.investigator[0]=*` added and another port, once with `--dataprism.identity.resolver=probabilistic-match` and once with `pass-through` and a copy of `customer-api.yaml` without `timeout`.
+
+### False or incomplete claims outside what this task could change
+- `docs/tools.md`, "A refused source is withheld" (about line 164): the call code is given as scrub, validation, then pre-send, without the size-cap refusal between them (349).
+- `docs/protect-your-own-api.md`: the commands have no `role-sources`; the provenance table says both refusals came from the same server command although `role-sources` was added for this run; it names 0.7.0 and 0.8.0 jars (358).
+- The refusal index row and the `RefusalGuide` hint of `JSON_PATH_NULL_KEY` still say an empty key under `fields`, which gives `JSON_PATH_MALFORMED` (f-wr1g). No `json-sources` file raises the code.
+- The contract rows under `docs/plan/design/` were not looked at.
+
+Closed: 335-1, 239-13, 350-1, f-060e, f-ee22, f-n706, f-d4xs, f-wncp, f-sa0k, and 280's note on `MISSING_METRICS_SINK`.

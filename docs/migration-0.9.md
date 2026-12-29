@@ -94,20 +94,22 @@ Hazelcast setting gives discovery another port.
 The environment variables `hazelcast.kubernetes.service-port` and `HAZELCAST_KUBERNETES_SERVICE_PORT` count too.
 Kubernetes sets the latter itself when the namespace has a Service named `hazelcast-kubernetes`.
 
-## Breaking: the identity resolver and more than one source
+## The identity resolver has a default
 
-The resolver defaults to `pass-through` only while exactly one source is served. With two or more sources, a second
-`IdentityResolver` bean, a custom `ContextOrchestrator` or none at all, startup refuses with
-`MISSING_IDENTITY_RESOLVER`.
+0.8.0 refused every start with no `IdentityResolver` bean and no explicit `dataprism.identity.resolver: pass-through`.
+0.9.0 defaults the resolver to `pass-through` while exactly one source is served, so a 0.8 configuration that starts
+needs no change for this. With two or more sources, a second `IdentityResolver` bean, a custom `ContextOrchestrator`
+or none at all, the default is not used: startup still refuses with `MISSING_IDENTITY_RESOLVER` until you supply a bean
+or set `pass-through`.
 
 ```yaml
-# 0.9.0: two sources that key a person the same way
+# 0.8.0: one source, and no bean of your own. Without these lines, MISSING_IDENTITY_RESOLVER
 dataprism:
   identity:
     resolver: pass-through
-```
 
-Otherwise supply an `IdentityResolver` bean.
+# 0.9.0: with exactly one source, the same configuration starts with or without them
+```
 
 ## Breaking: JSON source fields are paths
 
@@ -365,6 +367,8 @@ of a number.
 - The read budget counts one number once: `1200.0` and `1200`, or `1.1` and `1.10`, share one subject counter.
 - A followed number is no longer asked for with an exponent. A target or key resolver that expected `1.0E7` has to take
   `10000000`, and a Java-first `BigDecimal` 1200 is asked for as `1200`, not `1.2E+3`.
+- A passed-through number with a fraction or an exponent whose digits match a detector refuses the response:
+  `4111111111111111.0` has the payment-card shape.
 - A sensitive number refuses every written form of itself, within the limits the
   [CHANGELOG](changelog.md) states.
 - A source whose body was not read exactly fails: a converter of your own that leaves a `double` or `float`, `NaN` or an
@@ -396,6 +400,8 @@ by default), and 0.8.0 refused the whole call for such a source. With links on, 
 records, 64 KiB). A source over them is cut, marked `_truncated` and continued by a `next` link. One that cannot be cut,
 for example one with a single 100 KiB text field, is refused even where 0.8.0 answered it. Return less from that source.
 
+`compare_entity_sources` is left out: it neither cuts nor refuses a single source at these caps.
+
 ## Action needed: findings, comparisons and custom correlation
 
 - Answers with configured JSON sources can now carry findings, so they are larger; the maximum response size applies.
@@ -407,6 +413,8 @@ for example one with a single 100 KiB text field, is refused even where 0.8.0 an
 - `ContextResponse.fieldsByNamespace` is held per source key, and `fieldsFor` takes `(sourceKey, namespace)`. A caller
   passing `Map.of()` compiles but gets an empty `identity`. `identity` of `compare_entity_sources` shows only the
   record's own values that a finding is about.
+- A finding from your own `EntityCorrelationService` with a null or `NONE` namespace no longer adds to `identity`, and
+  its `field()` is no longer looked up. 0.8.0 added that field, so `identity` now loses the value with no error.
 
 ## Action needed: new tools and capabilities
 

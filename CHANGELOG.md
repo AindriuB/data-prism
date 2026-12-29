@@ -30,8 +30,6 @@ Upgraders: [Migrating to 0.9.0](docs/migration-0.9.md) has an example for each o
   `jws-algorithms` and `public-key-location` of Spring's JWT settings refuse with `JWT_SETTINGS_UNSUPPORTED`.
 - A cluster setting, or your own `PrivacyCluster` bean, needs an explicit `dataprism.hazelcast.topology: embedded`;
   otherwise startup refuses with `CLUSTER_SETTINGS_IGNORED`.
-- With the identity resolver defaulted, two or more sources, another `IdentityResolver` bean, or a custom
-  `ContextOrchestrator` refuse startup with `MISSING_IDENTITY_RESOLVER`.
 - `nested:` and `nested-catalogues:` in a `json-sources:` file refuse startup with
   `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`.
 - `dataprism.transport.http.path` of `/`, or one that holds `*`, refuses startup with `INVALID_HTTP_PATH`. A servlet
@@ -132,8 +130,10 @@ Upgraders: [Migrating to 0.9.0](docs/migration-0.9.md) has an example for each o
 ### Changed
 
 - Defaults: `dataprism.privacy.profile` is `DEFAULT`, `privacy.scope-lifetime` `PT8H`, `hazelcast.topology`
-  `single-node`, `transport.mode` `http`; `identity.resolver` unset gives pass-through while exactly one source is
-  served. Replicas with the defaulted topology do not share budgets or limits.
+  `single-node`, `transport.mode` `http`. Replicas with the defaulted topology do not share budgets or limits.
+- `dataprism.identity.resolver` may be left unset while exactly one source is served, and then means `pass-through`.
+  0.8.0 refused every start with no `IdentityResolver` bean and no explicit `pass-through`. With two or more sources, or
+  with another `IdentityResolver` bean beside the default, startup still refuses with `MISSING_IDENTITY_RESOLVER`.
 - With a defaulted resolver, a custom `ContextOrchestrator` refuses startup, and so does a context with no
   `ContextOrchestrator` at all ("no ContextOrchestrator found (usually: no data source is configured)"), until a
   resolver or an explicit `pass-through` is configured.

@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 281: the 0.9 reference pages, migration notes and changelog
+Brief and Outcome: `docs/plan/tasks/retired/281-starter-onboarding-reference-docs.md`; verified at `ea875023`. `docs/configuration.md` now says which settings are mandatory and documents the restricted JSONPath grammar, `docs/migration-0.9.md` exists with an example for each breaking change, and `[Unreleased]` covers 273 to 405 as far as they leave a line.
+**Cost:** One fix round, eight findings: "mandatory with X" statements that gave a refused start when followed, two wrong path codes, and an upgrade page that told readers to grant the new tools without saying that an approval on the old ones does not cover them. Run each example and each configuration claim; the brief's short forms were wrong in places. Compare every "before" example with the 0.8.0 code: several changes called new or Breaking were already refused by 0.8.0.
+
 ## 2026-12-29 — 344: many links can be followed through the `follow_bulk` tool
 Brief and Outcome: `docs/plan/tasks/retired/344-follow-bulk-tool.md`; verified at `9add5275`. With links on, a caller with `FOLLOW_BULK` can follow a list of links in one call and gets counts per target and drill-in links, at one permit per link. `ToolAdmission` now refuses a call for two or more permits where an override of the four-argument `admit` would be skipped, which also covers the batch tool of 342.
 **Cost:** One fix round. The first rule for that refusal looked only for the four-argument form overridden below the last override of the five-argument one, and let through a five-argument override calling `super` below a short-only parent, and a generated subclass overriding both (f-6ked, f-sydp). Do not reason from the most derived override; check every class between the object and `ToolAdmission`. A new permit-counting form of an overridable method silently skips old subclasses, so check this when adding one.
