@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 368 | `## 2026-12-29 — 368: log-leak checks that fail when nothing was captured` |
 | 2026-12-29 | 340 | `## 2026-12-29 — 340: an over-large source is cut and follow reads the next page` |
 | 2026-12-29 | 339 | `## 2026-12-29 — 339: describe_entity_model shows which key namespaces join the sources of an entity type` |
 | 2026-12-29 | 371 | `## 2026-12-29 — 371: shorter auto-configuration and architecture tests` |

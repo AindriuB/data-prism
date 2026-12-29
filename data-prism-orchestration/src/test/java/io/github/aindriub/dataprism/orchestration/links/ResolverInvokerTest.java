@@ -60,17 +60,22 @@ class ResolverInvokerTest {
         }
     };
 
+    private ch.qos.logback.classic.Level previousLevel;
+
     private final ResolverInvoker invoker = new ResolverInvoker(metrics);
 
     @BeforeEach
     void captureLogs() {
         logs.start();
         root.addAppender(logs);
+        previousLevel = root.getLevel();
+        root.setLevel(ch.qos.logback.classic.Level.TRACE);
     }
 
     @AfterEach
     void releaseLogs() {
         root.detachAppender(logs);
+        root.setLevel(previousLevel);
     }
 
     private static KeyResolver resolver(Supplier<KeyResolver.Resolution> body) {
@@ -461,6 +466,8 @@ class ResolverInvokerTest {
             assertThat(outcome.toString()).doesNotContain(SENTINEL);
             assertThat(failed(outcome).reason().toString()).doesNotContain(SENTINEL);
         }
+        LoggerFactory.getLogger(ResolverInvoker.class).trace("control-line");
+        assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).contains("control-line");
         for (ILoggingEvent event : logs.list) {
             assertThat(event.getFormattedMessage()).doesNotContain(SENTINEL);
             assertThat(event.getThrowableProxy()).isNull();

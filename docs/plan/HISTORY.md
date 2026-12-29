@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 368: log-leak checks that fail when nothing was captured
+Brief and Outcome: `docs/plan/tasks/retired/368-make-the-leak-checks-prove-something.md`; verified at `19de17a9`. Eleven checks that nothing leaked into the log now fail when their capture is empty or too coarse, and the follow, withheld-count and validator tests can fail for the fault they are named after. Only test files changed; the record also corrects the rows for `dataprism.links.max-per-response` and `LINK_WRONG_TOOL`.
+**Cost:** No fix round. Several classes under test log nothing, so a control has to be a line that the test logs through the captured logger. The new validator test moved no mutation score (122 of 165 before and after): it kills nothing that no other test kills, so do not judge such a control by the score. Sibling log checks outside the eleven still pass on an empty capture (f-5ew9).
+
 ## 2026-12-29 — 340: an over-large source is cut and follow reads the next page
 Brief and Outcome: `docs/plan/tasks/retired/340-truncate-and-page-collections.md`; verified at `57a5c16a`. With links on, one source with a long history no longer refuses the whole call: it is cut after scrubbing and validation, marked `_truncated`, and its `next` link reads the following records through `follow`. A source that cannot be cut is refused alone and the others still answer, with links off too.
 **Cost:** Three fix rounds and a design pass. A boundary fingerprint of the last kept record, then of that record with its parents, each let a change further ahead pass, so it covers everything ahead of the boundary (OD-340-2); do not narrow it to save refusals. Hashing each node once per read keeps 80 links on a 3 MB tree at 230 ms, and 1,167 ms before the path lookup stopped walking the whole tree per link. The last round was tests only: a sweep of 163 mutations found assertions that the named mutations of AC11 had not asked for.

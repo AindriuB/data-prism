@@ -819,7 +819,7 @@ token that names no real value. Everything below defaults to off or to a conserv
 | `dataprism.links.keys.<key-id>.environment-variable` | none | The environment variable holding that key. Exactly one of this and `provider-reference`. |
 | `dataprism.links.keys.<key-id>.provider-reference` | none | As above, resolved by the `HmacKeyReferenceResolver` (`resolveProviderReference`). |
 | `dataprism.links.lifetime` | `PT30M` | How long a link stays valid: a duration of at least one second, or `scope` (up to the scope's expiry). `INVALID_LINK_LIFETIME` otherwise. |
-| `dataprism.links.max-per-response` | `50` | The most links across one response. 1 to 500. |
+| `dataprism.links.max-per-response` | `50` | The most `_links` across one response. 1 to 500. The `next` page links of `_truncated` are not counted in it and come on top. |
 | `dataprism.links.max-length` | `1024` | The longest link, in characters, accepted or issued. 616 to 4096. It is also the length the `page` and `link` arguments allow. |
 | `dataprism.links.invalid-attempt-limit` | `20` | Counted failed attempts a caller may make within the window before it is locked, valid links included. Positive. |
 | `dataprism.links.invalid-attempt-window` | `PT10M` | The window of that count. A positive duration. |
