@@ -393,7 +393,10 @@ Refusal: DataPrismConfigurationException: UNSUPPORTED_IDENTITY_RESOLVER
 
 Action:
 
-Supply the configuration this refusal names. See the deployment contract in docs/configuration.md for what `UNSUPPORTED_IDENTITY_RESOLVER` requires, and docs/quickstart.md for a runnable, fully-configured demo to compare against.
+Set: property dataprism.identity.resolver, whose only value is pass-through: one key for every source, so set it only if that is right for all of them. For a resolver of your own, remove it and declare an IdentityResolver bean
+Example: remove dataprism.identity.resolver and declare your IdentityResolver @Bean with the return type IdentityResolver
+Read: https://aindriub.github.io/data-prism/configuration/#unsupported_identity_resolver (docs/configuration.md)
+For a runnable, fully configured demo to compare against, see docs/quickstart.md.
 ```
 
 ## Run it
@@ -542,8 +545,23 @@ replaced by
 and nothing else changed:
 
 ```
-java.lang.IllegalArgumentException: json source customer-api has no timeout;
-this mode requires an explicit bounded timeout, it does not default one
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Data Prism refused to start: a required piece of deployment configuration is missing, invalid, or unsafe.
+
+Refusal: StartupRefusalException: JSON_SOURCE_TIMEOUT_INVALID
+Where: customer-api timeout
+
+Action:
+
+Set: json-sources key timeout of the entry
+Example: timeout: PT2S
+Read: https://aindriub.github.io/data-prism/configuration/#json_source_timeout_invalid (docs/configuration.md)
+For a runnable, fully configured demo to compare against, see docs/quickstart.md.
 ```
 
 A response carrying a property the catalogue never named is refused before

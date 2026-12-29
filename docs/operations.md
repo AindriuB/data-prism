@@ -148,7 +148,7 @@ Metrics worth a dashboard and an alert:
 |---|---|
 | `dataprism.mcp.denied`, `dataprism.audit.denial_unavailable` | rising denials, and denials whose audit write failed |
 | `dataprism.source.latency`, `dataprism.source.errors`, `dataprism.source.calls_saturated` | slow and failing sources, and the call slots running out |
-| `dataprism.privacy.source.withheld`, `dataprism.privacy.failclosed` | a source's output refused by the scrubber or a validator |
+| `dataprism.privacy.source.withheld`, `dataprism.privacy.failclosed` | a source's output refused by the scrubber or a validator. `source.withheld` counts each source withheld from a returned response, also one over a size cap and one refused before anything was sent; `failclosed` counts refused calls |
 | `dataprism.links.issued`, `dataprism.links.omitted`, `dataprism.links.keys.loaded` | links in use, links lost to the cap, and how many keys the member holds |
 | `dataprism.resolver.unavailable`, `.timeout`, `.rejected`, `.too_many`, `.invalid_output`, `.latency` | key resolvers failing or slow |
 | `dataprism.paging.pages` | `list_sources` page use |

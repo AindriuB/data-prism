@@ -44,6 +44,13 @@ A 404 is "no data" and does not count against the circuit breaker. If the
 upstream JSON names differ from the component names, map them with
 `@JsonAlias`; `@JsonProperty` and `@JsonNaming` on a source record are refused.
 
+> **The breaker is off.** Every shipped wiring uses
+> `SourceCircuitBreaker.disabled()` and no property turns a breaker on, so
+> `CIRCUIT_OPEN` is seen only where an embedder builds `SourceFanOut` with its own
+> breaker. Such a breaker is shared by all callers and counts timeouts and every
+> upstream error except a 404, so a caller who repeats a subject that the source
+> rejects can open it. A refusal before sending does not count.
+
 ### Route 2: a Spring HTTP interface
 
 ```java

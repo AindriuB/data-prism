@@ -237,7 +237,7 @@ final class RefusalGuide {
         bean(hints, "FORBIDDEN_PRIVACY_OVERRIDE",
                 "an application bean of a framework-owned type: PrivacyPolicyResolver, RequestLimits, "
                     + "SourceCatalog, SourceVisibility, OrchestrationOptions, CatalogQueries, LinkKeys, LinkCodec, "
-                    + "LinkAttemptGate or the link wiring",
+                    + "LinkAttemptGate, ToolAdmission, OversightPolicy or the link wiring",
                 "remove that bean from the application context");
     }
 

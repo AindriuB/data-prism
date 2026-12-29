@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 344 landed 2026-12-29. 402, 403, 404 and 405 landed 2026-12-29, so 281 can start. The next wave is 386, 281, 344 (landed) and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 344 landed 2026-12-29. 402, 403, 404 and 405 landed 2026-12-29, and so did 281, so 345 can start; it corrects the approval warning on the 0.9 migration page and in the changelog. The next wave is 386, 281 (landed), 344 (landed) and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344 (landed), 345, 348.
@@ -55,8 +55,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | after 402 | 403 and 404 landed 2026-12-29 |
-| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 must merge before wave 8 |
-| 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
+| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (landed 2026-12-29) |
+| 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 can start |
 | 6 | 341 (landed 2026-12-29), 386 |
 | 7 | 342 (landed 2026-12-29), 343 (landed 2026-12-29) |
 | 8 | 344 (landed 2026-12-29), 345, 358 |
@@ -74,7 +74,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 18 | 395, the cut |
 | after publication | 283, 396, 397 |
 
-281 is off hold: 354, which edits `docs/configuration.md` too, landed 2026-12-28. 306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
+306 expects `docs/tools.md`, so it needs an edge to 349 when its brief is finalised; 282, 306 and 322 carry a rig note with what each needs, and 214 now has its edges.
 
 - 351 f-bpp1 (P3): a redundant import of `SourceGrant` in `ResponseLimitsTest`.
 - 355 f-y6rd (P3): a stray blank line among the imports of `AuditRecorderTest`.
@@ -156,6 +156,14 @@ The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 
 
 - f-yndm (P3): in two overloads the paragraph on the link length stands after `@param options`, so Javadoc shows it there.
 - f-pg5m (NOTE): two tests of AC8 do not assert that the tool adds no audit event.
+- 354-1 (P3, before the freeze; outside review of PR 354): the served description of `follow_bulk` and the text of `exceptionStatuses` promise that every status but `ANSWERED` can be returned, but `SCOPE_READ_BUDGET` and `DEFERRED` are only in the counts. Say so, and update `tools-list.json`.
+
+##### 281 follow-ups (2026-12-29)
+
+281 landed 2026-12-29 (`tasks/retired/281-starter-onboarding-reference-docs.md`).
+
+- For 349: the introduction of "A refused source is withheld" in `docs/tools.md` leaves the size-cap refusal out of the order of codes.
+- For 358: the provenance table and the commands of `docs/protect-your-own-api.md`.
 
 ##### 343 follow-ups (2026-12-29)
 
@@ -165,7 +173,7 @@ The limits (f-xsqq included) and the changelog and migration lines that 281 and 
 
 ##### 405 follow-ups (2026-12-29)
 
-405 landed 2026-12-29, and 281, which waited for it, can start. The limits and the changelog and migration lines that 281 needs are in the Outcome of `tasks/retired/405-protect-values-between-sources.md`.
+405 landed 2026-12-29, and 281 the same day. The limits and the changelog and migration lines that 281 used are in the Outcome of `tasks/retired/405-protect-values-between-sources.md`.
 
 - f-6fsa (P3, cost): the raw-value validator prepares the whole set of sensitive values again for each source and each link name, 34 times in one call with 8 sources. On a loaded machine, 8 sources of 5,000 values each took about 0.2 s without the values and 1.0 s with them. Prepare the set once for each call; a Java-first call with a set this large pays the same.
 - f-763a: a configured source whose root subject field arrives as an object or an array ends the whole call in `REQUEST_FAILED`, where that source alone should be refused. It fails closed.
@@ -178,10 +186,6 @@ The limits (f-xsqq included) and the changelog and migration lines that 281 and 
 The limits and the changelog and migration lines that 281 and 358 need are in the Outcome of `tasks/retired/402-keep-source-names-from-callers.md`.
 
 - From the closing review of 402 (read, not run): a batch item or single call that ends as `REQUEST_FAILED` after a fault in the fetch or the scrubber has an audit event that does not list the failing source, and with one source it lists none.
-
-##### Outside reviews of PR 335 and PR 336 (2026-12-28)
-
-- 335-1 (P3) is 281's, as planned.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
 
@@ -253,7 +257,7 @@ Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed 
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
 - Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
 - Release: 394 (operations and upgrade guides), 395 (the cut). After publication: 396 (a check against the published API), 397 (hostile member, clock, capture; before 1.0.0).
-- Edges: 281 depends on 381 to 384 and 402 to 405 (all of 402 to 405 landed); 345 and 357 on 381, and 345 also waited for 404 (landed); 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
+- Edges: 281 landed 2026-12-29; 345 and 357 on 381, and 345 also waited for 404 (landed); 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 
@@ -273,8 +277,7 @@ Waves 1 to 20 have landed (`HISTORY-INDEX.md`); 306 is still open from wave 13 (
 
 | Wave | Briefs |
 |---|---|
-| 21 (0.9) | 281 (see the wave order above) |
-| 22 (0.9) | 282 (any time after 281) |
+| 22 (0.9) | 282 (can start: 281 landed) |
 | per OD-283-1 (recommended after 0.9.0) | 283 (external template repository; OD-283-1 is open) |
 | deferred past 1.0 | 224, 226, 229, 230, 231, 264 (`tasks/deferred/`; see "After 1.0: untrusted-network clusters") |
 
@@ -491,7 +494,6 @@ Owner review round 2 of PR #254, "Looks good", nothing Medium or above. Paths ar
 Open follow-ups on security, privacy, audit or fail-closed behaviour that no open task file covers. They were in the cut text and are carried here so the 2026-11-10 cut did not drop them. Each cites its archive line (`archive/PLAN-2026-11-10.md`). The older items (archive:788 to archive:1524) are carried as filed and have not been re-checked against the current code, except archive:794, which was (`PrivacyExtensionPoints.java:130` still lists `dataPrismToolAdmission` as `REPLACEABLE`, `Guard.NONE`).
 
 - 263 Part A review (PR #243, 2026-11-11), Lows: 243-15 `capture-member-port.sh:84` the full-payload pcap is kept indefinitely, mode 0644 after `docker cp` (delete after counting unless `KEEP_PCAP`, else `chmod 600`); 243-19 `Scenario.java:119` plain-http target URLs are accepted for any host (http only for loopback); 243-20 `ResultWriter.java:48` parameters echo target subjects and URLs and results are uploaded as artifacts (record a subject count); 243-21 `TargetTokens.java:41` a non-JSON issuer answer can carry token text in the exception chain (fixed message, no cause); 243-30 `capture-member-port.sh:63` ids are not trimmed or validated and the control plants only the first id (trim, validate, control per id); 243-31 `capture-member-port.sh:66` four-digit fixture ids match unrelated digits (delimited matches or a long distinctive id). Nits: 243-26 `fault-clock-skew.sh:19` `FAKETIME_LIB` and the offset are spliced into YAML (validate); 243-39 `HarnessKeyResolverAutoConfiguration.java:8` auto-configures if the jar is on the loader path (gate on a harness property); 243-40 `ServerJvmProbe.java:34` leaves a local JMX agent running in the harness server (note in the README or use `jcmd`).
-- 239-13 (from 261's review, PR #239): `docs/migration-0.8.md:130`. A bare `*` in `real-names-scopes` is accepted and opts every scope in, with no warning. Warn about it in the migration notes, or file a code follow-up to refuse it. 281.
 - archive:309: `TrustedNetwork.java` should reject `0.0.0.0/8` ranges (no match for it in the current file).
 - archive:314: a caller without `FOLLOW` still sees source relationships (from 251; an authorisation gap).
 - archive:307: `FileAuditCheckpointSink` has the same write pattern as 297's sinks, so an interrupt can close its channel.
@@ -529,7 +531,7 @@ Follow-ups that go with the deferred briefs are in the archive (`archive/PLAN-20
 
 Goal: adopting Data Prism should feel like adopting any Spring Boot starter. Spec: `specs/2026-10-23-starter-onboarding.md` (owner-agreed design). Eleven briefs, 273 to 283, in waves 15 to 22 above. They change the starter's public contract, so they must land before the 0.9.0 freeze. Every 0.8 brief precedes wave 15, and none of these runs alongside wave 4.
 
-- 273 to 280, 323 and 329 to 335 have landed (`HISTORY.md`; detail in `archive/PLAN-2026-12-26-code-review-briefs.md`, block 2). 281 updates the reference docs. 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
+- 273 to 280, 323 and 329 to 335 have landed (`HISTORY.md`; detail in `archive/PLAN-2026-12-26-code-review-briefs.md`, block 2). 281 updated the reference docs (landed 2026-12-29). 282 writes the getting-started guide and the `application.yaml` template. 283 is the public template repository.
 - The order is mostly serial because 273, 275, 276, 278, 279 and 329 all add refusal codes, so each edits 260's `freeze/codes.txt` and the contract register. 273, 276, 279 and 281 all edit `docs/configuration.md`.
 - 279's `RefusalGuide` coverage test is a new shared exhaustiveness guard. Any brief filed after it that adds a startup code must own `RefusalGuide.java` (insertions only). `CodeSetFreezeTest` leaves `RefusalGuide.java` out of its scan.
 - Interactions: 210 (case authorisation and the client allowlist are both required), 249 and 251 (275 keys chainable fields by path), 213 and 261 (281 follows their docs), 288-290 and 271 (PR #161; 275 and 278 build on them), and the module merge (398; 277 and 280 have landed).
@@ -578,7 +580,6 @@ Open findings of 273, none with a brief yet:
 
 - One small follow-up, before the 0.9.0 freeze: f-0b5z (P3, code): an empty `dataprism.privacy.scope-lifetime` silently becomes `PT8H` and is missing from the startup report (it used to refuse `INVALID_SCOPE_LIFETIME`); refuse a blank value or report it as defaulted, with a test. f-3cra (NOTE, `README.md:233-236`): says an extension jar declares "an explicit reviewed `IdentityResolver`" without saying one source needs none; `README.md:139-141` already does.
 - Notes, no action planned: f-gaz6 (a scalar `dataprism.security.jwt=x` fails binding with `ConverterNotFoundException`, not `JWT_SETTINGS_MOVED`; startup still refuses), f-n0vf (the guard fails open under Spring AOT, which is unsupported; consult `getResolvedFactoryMethod()` if AOT is ever supported), f-0zs8 (fixtures `OrgAcme` and `UkCo` declare packages that do not match their directory, on purpose, for sort order), f-g35n (the application-decoder row in `SpringDerivedSettingsTest` sets only `jws-algorithms`; add `public-key-location` when next edited).
-- For 281's migration input: note n-b45k on 273. An extension bean that is `@ConditionalOnBean` on a starter bean must declare `after = DataPrismAutoConfiguration`; excluding the starter takes two classes (`DataPrismAutoConfiguration` and `JwtDecoderSupport$Configuration`); a lazy Object-typed resolver bean is not seen by the guard.
 
 ##### 276 follow-ups (PR #294, 2026-12-18)
 
@@ -606,7 +607,7 @@ Open, none with a brief yet:
 
 ##### 325 follow-ups (merge `4a01ed36`, 2026-12-21)
 
-Open, none with a brief yet (f-d4xs's `docs/tools.md` part is in 281; its register part landed with 329):
+Open, none with a brief yet (f-d4xs's `docs/tools.md` part landed with 281; its register part with 329):
 
 - f-2nny (P3): `SourcePathCheck.hasDotSegment` duplicates `declared/OutboundHeaderGuard.hasDotSegment`; 278's guard could call `SourcePathCheck`.
 - f-mwkn (P3): the AC4 log check never sets the logger level, so a debug-level leak could pass if an earlier test raised the level.
@@ -623,7 +624,7 @@ Open, none with a brief yet:
 
 ##### 331 follow-ups (merge `db21faf3`, 2026-12-23)
 
-Open, none with a brief yet (f-sa0k is in 281):
+Open, none with a brief yet (f-sa0k landed with 281):
 
 - f-7kak (P3): a blank `sourceName()` is refused without naming the adapter, and a null one gives an uncoded `NullPointerException`.
 - f-wfs0 (P3): the `@DataPrismSource` check (`DeclaredSourcesRegistrar.java:220`) does not state the 64 cap, and its cut `where` looks valid.
@@ -644,8 +645,6 @@ Open, none with a brief yet:
 
 ##### 280 follow-ups (verified at `39e148b5`, 2026-12-24)
 
-For 281: the starter now brings the metrics starter (OD-280-1), so `docs/configuration.md:189` and `:1481` (`MISSING_METRICS_SINK`), the changelog and the migration notes need it.
-
 P3, no brief yet:
 
 - f-4e08: `.github/workflows/supply-chain.yml:76` does not scan the `examples/*` SBOMs.
@@ -662,10 +661,6 @@ Not in 335, and no brief yet: other Hazelcast Kubernetes overrides split the clu
 - f-w8zf (P3): no row covers an override of `0`, which the code refuses; Hazelcast treats `0` as unset.
 - f-xfrw (NOTE): `hazelcast.discovery.public.ip.enabled=true` with `service-name` takes the Service's port first (read, not run).
 
-##### 334 follow-ups (PR #314, 2026-12-24)
-
-- f-wncp (NOTE, for 281, whose brief does not name it): `docs/configuration.md:1200` still describes `path` as a template with exactly one `{subject}` segment, while `?id={subject}` and `/Customers('{subject}')` are accepted.
-
 ##### 332 follow-ups (merge `39e34fe8`, 2026-12-23)
 
 - f-z9gj and f-s7h7 (NOTE): nothing pins the parity of `StrictYaml.parser` with `YAMLFactory._createParser`. Compare them again when the Jackson version changes; a consumer may import a later BOM (`docs/migration-0.7.md:367`), and `jackson-dataformat-yaml` 3.2.x is unchecked.
@@ -678,7 +673,7 @@ Open, none with a brief yet:
 
 ##### 326 follow-ups (merge `7688922b`, 2026-12-19)
 
-Open, none with a brief yet (f-n706 is in 281; f-9pe8 landed with 327):
+Open, none with a brief yet (f-n706 landed with 281; f-9pe8 with 327):
 
 - f-4svw (P3): `SourceCallRefusedException` repeats the `RefusalCodes` token pattern, though `core.spi` already imports `core.refusal` and no cycle results. Use `RefusalCodes`.
 - f-wjsb (P3): `aRefusedCallRecordsNoLatencySampleWhereAnAnsweredCallDoes` uses a failed call as its control (rename to `...WhereAFailedCallDoes`), and a `Harness` parameter named `ok` receives a rejecting validator (`PreSendRefusalOrchestratorTest.java:219`).
@@ -790,7 +785,6 @@ All Lows and Nits; none blocked 321. Task ids refer to `tasks/retired/`.
 ##### 279 follow-ups (merges `ca1370e4`, `803a6a24` and `eba90a33`, 2026-12-23)
 
 - f-m4yq (P3, on `main` before 279): `DUPLICATE_CALLER_CLAIM` is never raised, because `Set.of` throws first (`DataPrismPropertiesValidator.java:662`), so the operator sees a raw stack trace.
-- f-060e and f-ee22: in 281's brief.
 - f-cbb8 (P3): a quoted empty key at the root of a `json-sources:` file is not named in `Where:`.
 - f-yk1b (NOTE): a quoted key prints Unicode format characters as they are, and a key path has no length limit of its own.
 - f-f1fv (NOTE): one server IT method starts the server for two codes.

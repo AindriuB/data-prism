@@ -30,6 +30,8 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/CollectionTruncationTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/batch/EntityContextBatchLinksTest.java
 - docs/configuration.md
+- docs/migration-0.9.md
+- CHANGELOG.md
 
 ## Goal
 340, 341 and 343 run on built-in defaults. Give an operator the keys the design names, refuse bad values at startup with a stable code, and document each key in the commit that adds it, because the metadata and refusal-guide tests require that. Also stop cutting a source for a caller that may not call `follow`: it loses records that 0.8 returned.
@@ -54,6 +56,10 @@ Read at 0583141c (`main`, with 342 and 404) and 4d16ee28 (343). Find a place by 
 **Empty and dropped settings (381, 404).**
 - `EmptySettingRefusalTest` fails for a bound key of a type that the binder empties to null (`Duration`, `DataSize`, a boxed number) until it is in `EmptySettings.CODES` or in the test's exceptions with a reason. Put each such key in the table, with its own code, and in the table "Empty settings" of `docs/configuration.md`. A key bound as text or as an `int` refuses an empty value by itself: show it.
 - `EmptySettings.lists()` walks the bound classes, so a gap in `DATAPRISM_BATCH_SCOPE_SIZES_<n>` refuses with `INVALID_CONFIG_SHAPE` with no edit. `dashedLists` in the test counts seven such lists; it becomes eight (OD-345-4).
+
+**The approval warning (281).** `docs/migration-0.9.md`, under the new tools and capabilities, and the two entries for `get_entity_contexts` and `follow_bulk` under Added in `CHANGELOG.md` say that neither tool can be listed in `approval-required-tools` yet, and that a role whose reads need an approval must not get their capability. This task makes both listable, so it corrects those sentences, and only those: an approval on `get_entity_context` or `follow` still does not cover the new tools, so list them too. Change nothing else in the two files.
+
+**Merged since this brief was read.** 405 gave `DefaultContextOrchestrator` one method that collects raw values, `prohibitedBy`: leave it alone. 344 serves `follow_bulk`.
 
 **Documents.** `ConfigurationMetadataDocumentedTest` wants one row per key, `RefusalGuideCoverageTest` a hint and an index row per startup code. 281 rewrites the tables of `docs/configuration.md` first: insert rows in the form it leaves. The paragraph under `dataprism.limits` that says the per-source caps "cannot be configured yet" goes. The row of `dataprism.batch.deadline` says that it does not bound the final scan of the batch (f-cr6r).
 
@@ -110,7 +116,7 @@ What happens to one source while links are on (OD-345-1):
 - [ ] AC5 Both new tools can be listed in `approval-required-tools`. With links on, an approval-gated `get_entity_contexts` without `follow` refuses with `FOLLOW_NOT_APPROVAL_GATED`. So does a gated issuing tool when a role holds `FOLLOW_BULK` and `follow_bulk` is not gated: the bulk would reach the same targets without an approval. It holds for the roles of an application's own `SecurityPolicy` too.
 - [ ] AC6 Two contexts that share a cluster budget cannot together pass the scope total with batches run at the same time.
 - [ ] AC7 The frozen property list gains exactly the ten keys, and the lines of the two sections that hold them. `codes.txt` gains exactly the two startup codes. No bean is added, removed or reclassified.
-- [ ] AC8 `docs/configuration.md` has a row for each key and an index row for each code. It says that the per-source caps cut only while links are on and only for a caller that holds `FOLLOW`, that a role that grants `FOLLOW` must also name the source for its next page to open, that 0.8's whole-call refusal of one over-large source became a refusal of that source alone, and how `scope-sizes` picks its entry.
+- [ ] AC8 `docs/configuration.md` has a row for each key and an index row for each code. It says that the per-source caps cut only while links are on and only for a caller that holds `FOLLOW`, that a role that grants `FOLLOW` must also name the source for its next page to open, that 0.8's whole-call refusal of one over-large source became a refusal of that source alone, and how `scope-sizes` picks its entry. The approval warning on the migration page and in the changelog is true again.
 - [ ] AC9 `./mvnw -B verify` passes.
 - [ ] AC10 With links on, `get_entity_context` returns a source over `max-records-per-source`, and one over `max-source-response-size`, whole to a caller without `FOLLOW`: every record, in the source's order, and no `_truncated`. The same source is cut for a caller with `FOLLOW`. A caller with `FOLLOW_BULK` and not `FOLLOW` gets it whole.
 - [ ] AC11 For a caller without `FOLLOW`, a source at exactly `max-records` or `max-response-size` by itself is not refused by its own size, and one record or one byte more makes it `REFUSED` alone with `TOO_MANY_RECORDS` or `RESPONSE_TOO_LARGE`, while the other sources answer. If it is the only source that answered, the call is refused with that code. Sources that pass a whole-call cap only together refuse the call.
@@ -163,4 +169,4 @@ The counts for existing classes start from their tests at 0583141c: 34, 5, 23 an
 - `dataprism.bulk.max-group-elements`: 348 adds it with the feature, so that no key exists without an effect.
 - `_links` for a caller without `FOLLOW`, and a caller whose `FOLLOW` role does not name the source: both unchanged (OD-345-1).
 - A default role that grants a new capability. Keys for per-source authorisation or audit-entry size: designed separately.
-- `docs/tools.md`, the migration notes and the changelog: 349, from the lines in this Outcome.
+- `docs/tools.md`, and the migration notes and changelog lines of this task's own keys: 349, from the lines in this Outcome. The one exception is the approval warning, below.
