@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- In 0.8.0, a value that a configured JSON source declares sensitive could be shown by another source of the same call that declares it non-sensitive. It is now refused there, in single, batch and follow calls, as it already was for Java-first sources.
 - Spring Boot is 4.1.4, up from 4.1.1, which brings Spring Security 7.1.4. This
   fixes GHSA-qrf8-rpgm-gx6r (CVE-2026-59414, critical) in `spring-boot-security`
   and GHSA-jvvm-h938-83p5 in `spring-security-web`. Data Prism uses none of the
@@ -20,6 +21,199 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An application that embeds `data-prism-spring-boot-starter` and imports its own
   Spring Boot BOM must raise it to 4.1.4 or later itself (`docs/extending.md`,
   "The pom shape").
+
+### Breaking
+
+Upgraders: [Migrating to 0.9.0](docs/migration-0.9.md) has an example for each of these.
+
+- Any key under `dataprism.security.jwt` refuses startup with `JWT_SETTINGS_MOVED`, naming the Spring key and no value.
+  `jws-algorithms` and `public-key-location` of Spring's JWT settings refuse with `JWT_SETTINGS_UNSUPPORTED`.
+- A cluster setting, or your own `PrivacyCluster` bean, needs an explicit `dataprism.hazelcast.topology: embedded`;
+  otherwise startup refuses with `CLUSTER_SETTINGS_IGNORED`.
+- With the identity resolver defaulted, two or more sources, another `IdentityResolver` bean, or a custom
+  `ContextOrchestrator` refuse startup with `MISSING_IDENTITY_RESOLVER`.
+- `nested:` and `nested-catalogues:` in a `json-sources:` file refuse startup with
+  `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`.
+- `dataprism.transport.http.path` of `/`, or one that holds `*`, refuses startup with `INVALID_HTTP_PATH`. A servlet
+  application with the HTTP transport and no MCP security chain refuses with `MISSING_MCP_SECURITY`. Excluding the
+  starter now takes four classes.
+- A configured JSON source whose `path` is not a path under its `base-url` now refuses startup with `JSON_SOURCE_PATH_INVALID`: one that names a scheme or a host, even the host of `base-url`; one with `{subject}` after a `#`, inside other braces or beside a second `{variable}`; and one with no leading `/` that would be glued to the last segment of `base-url`. Before, a full URL replaced `base-url`, so the subject id went to that host, in plain HTTP too. `RestSource` refuses the same paths with an `IllegalArgumentException`, also through `RestSources.fromYaml`. Start `path` with `/`, and put the host in `base-url`.
+- With `dataprism.hazelcast.join.mode: kubernetes`, a member now looks for the others on its own `dataprism.hazelcast.member.port`. Before, `service-dns` always looked on 5701, and `service-name` on a port that the Service names or on 5701, so with another port each pod ran alone, with its own pauses, read budgets and rate limits, and nothing refused. All pods must use the same member port; if you change it, restart them all together. Startup now refuses with `INVALID_CLUSTER_PORT` if a Hazelcast setting gives discovery another port: the system property `hazelcast.kubernetes.service-port`, an environment variable of that name, or the environment variable `HAZELCAST_KUBERNETES_SERVICE_PORT`, which Kubernetes sets itself when the namespace has a Service named `hazelcast-kubernetes`. If you set one to work around this, remove it.
+- Startup now refuses with `INVALID_DECLARED_SOURCE` a declared form source (`application/x-www-form-urlencoded` with a parameter, or `multipart/form-data`), because its subject would go in the URL, a record body labelled `US-ASCII`, and a record body whose `Content-Type` values disagree on the charset or cannot be read; and the refusals of configured JSON sources give the line of a YAML syntax error, say which TLS setting failed and why, and hide more spellings of a remote location.
+- A source name outside `[a-z][a-z0-9-]{0,63}` now refuses startup with `INVALID_SOURCE_NAME` on every route
+  (`@DataPrismSource`, `DataSourceAdapter.sourceName()`, a `json-sources:` key), also on a lazy start, which now raises
+  the other catalog refusals at startup too. Source labels in the tool schemas and `targetSources` entries are capped at
+  64 (was 128). Renaming a source changes its configuration keys (`dataprism.sources.<name>` and the `json-sources:`
+  key), its name in the audit (`sourceSystems` and the `<source>:` disposition keys, so older records no longer match),
+  its alias, and it stops links already issued from resolving. A custom `ValueTokenSource` whose aliases have 65 to 128
+  code points worked in 0.8: `list_sources` now refuses when it is called, not at startup, and `targetSources` rejects
+  such a label, while `get_entity_context` and `compare_entity_sources` put no cap on the label they use as a key.
+- An anchor on a scalar YAML value is now refused with `UNSUPPORTED_CONFIG_YAML` in every YAML file that Data Prism
+  reads itself, as documented; remove the `&name`. `application.yaml` is not concerned.
+- A case id containing `|` or a lone surrogate is now refused with `INVALID_CASE`, and a `PrivacyContext` scope id
+  containing either throws `IllegalArgumentException`; two such scopes could share a pseudonym.
+- `dataprism.hazelcast.identity-cache-ttl`, `dataprism.audit.credential-reference` and
+  `dataprism.metrics.registry-reference` refuse startup if set (`INVALID_HAZELCAST_TTL`, `INVALID_AUDIT_REFERENCE`,
+  `INVALID_METRICS_REFERENCE`). Data Prism does not read them.
+- An empty or blank value for a setting that has a default no longer starts, and neither does a `dataprism` section left
+  empty (blank YAML, `""`, `{}`, `[]` or an empty configtree file) above settings or map or list entries set in any
+  source, nor an emptied `approval-required-tools` while another value names a tool, in any spelling or at any index
+  (`INVALID_CONFIG_SHAPE` and the codes of the settings). This holds also where the value below is itself empty, for a
+  Kubernetes Service named `dataprism-operator` under an empty `dataprism.operator`, and for key material left in
+  `DATAPRISM_LINKS_KEYS_V1` under an empty `dataprism.links`.
+- Startup now refuses with `INVALID_CONFIG_SHAPE` a list entry in an environment variable that would be dropped, and an
+  empty approval tool list that hides a tool inside a merged property source.
+- A source value of more than 67,108,864 bytes of binary and characters of text, map keys included, is now refused
+  with `SOURCE_TREE_TOO_LARGE`, including one whose large part would have been redacted or removed and one under a
+  response limit raised above 64 MB.
+- An application `ToolAdmission` or `OversightPolicy` bean refuses startup with `FORBIDDEN_PRIVACY_OVERRIDE`, and so
+  does a guarded bean in a parent context. A test that mocks `ToolAdmission` with `@MockitoBean` is refused: mock
+  `OversightState`, `ApprovalStore` or `CallerRateLimiter` instead.
+- A source description may no longer name another source: a configuration whose `real-description` names one, also
+  inside a longer word, across punctuation or as part of its own adapter class or host, now refuses to start with
+  `SOURCE_DESCRIPTION_LEAKS_NAME`; only a name lying whole inside the source's own name is allowed.
+- A source that is read as JSON now fails where its body was not read exactly: a converter of your own, or a subclass of
+  Spring's, that leaves a `double` or `float`; `NaN` or an infinity; by default a decimal in a YAML body; and an
+  exponent too large for a `BigDecimal`. A passed-through number with a fraction or an exponent whose digits match a
+  detector refuses the response (`4111111111111111.0` has the payment-card shape).
+- A sensitive number now refuses every written form of itself (a text, a `double` or `float`, a map key, for example
+  `2.0` beside a sensitive `2`), and a decimal text over 1,100 characters is refused. A text such as `.50` or `1200.` is
+  matched too, and a text such as `5.` counts as the number 5. A passed-through exact number is refused where the text a
+  `double` gives it equals a sensitive value of any source, and a `follow` is refused where the target shows any form of
+  the chained key or of a resolver's key. "Every written form" has limits: a sensitive text written with a point or an
+  exponent is not matched against a whole number; a number inside a longer text, rounded, or written with a plus sign, a
+  comma or a currency sign is not matched; an exponent too large for a `BigDecimal` matches as its own text; a whole
+  number of more than 64 digits and the same number written with an exponent or a point are not always matched,
+  whichever is sensitive; and a whole number written as a text with a leading zero or as `-0` is not matched by value.
+
+### Added
+
+- Settings that are no longer needed are defaulted or derived, and each one is printed once at startup at INFO with its
+  origin. `DefaultContextOrchestrator.sourceCount()` (`@since 0.9`).
+- The starter registers the MCP security chain, a catch-all chain, the caller-context extractor and a `PrivacyMetrics`
+  bean, so an application writes none of them.
+- The starter brings `data-prism-connectors-rest`, inert until `dataprism.json-sources.config-location` is set, so
+  configured JSON sources work in an embedded application, from `application.yaml`, as one value or a list.
+- `@DataPrismSource` declares a source on a record or on a Spring HTTP interface, without an adapter class. Upstream
+  names that differ are mapped with `@JsonAlias`. New codes: `INVALID_DECLARED_SOURCE`, `SOURCE_HEADER_NOT_ALLOWED`,
+  `SOURCE_PATH_NOT_ALLOWED` and `UNSUPPORTED_SOURCE_SETTING`.
+- Restricted JSONPath keys in `json-sources:` `fields:`, with `JSON_PATH_TOO_DEEP` and the other `JSON_PATH_*` codes.
+- Three runnable starter examples under `examples/`. They are not published.
+- `JSON_SOURCES_NOT_SERVED`: startup refuses where `config-location` is set and its sources are not served.
+- Every connector startup refusal that configuration can reach now has a code, and its message begins with it. New codes:
+  `JSON_SOURCE_BASE_URL_MISMATCH`, `JSON_SOURCE_PATH_INVALID`, `JSON_SOURCE_TLS_INVALID`, `JSON_SOURCE_TLS_UNUSABLE`
+  and `JSON_SOURCE_FILE_UNREADABLE`. New public type `core.refusal.StartupRefusalException extends
+  IllegalArgumentException`.
+- With links on, a source over a per-source cap (60 records and 64 KiB) is cut, marked `_truncated` with a `next` that
+  `follow` accepts. `RequestLimits` gains `maxRecordsPerSource` and `maxSourceResponseBytes` (the eight-argument
+  constructor stays), `SourceResult` gains `_truncated` and `_page`, absent unless set (the six-argument constructor
+  stays), and `IssuedLink.namespace` may be null for `rel` `page`.
+- `CallerRateLimiter` gains a `default tryAcquire` with a number of permits, and `ToolAdmission.admit` a form with one;
+  both shipped limiters take them all or none.
+- The `describe_entity_model` tool (capability `DESCRIBE_ENTITY_MODEL`), with the code `ENTITY_MODEL_NOT_AVAILABLE` and
+  the audit-only code `CATALOG_UNKNOWN_ENTITY_TYPE`. It can be named in
+  `dataprism.oversight.approval-required-tools`.
+- The `get_entity_contexts` tool (capability `GET_ENTITY_CONTEXTS`, granted by no default): up to `limits.batchSize`
+  `get_entity_context` items in one call, one permit of the caller limit per item. Metrics
+  `dataprism.batch.items.done`, `.refused` and `.deferred`. A batch with more text than one scan reads is cut, not
+  refused. `dataprism.oversight.approval-required-tools` cannot name this tool, and an approval on `get_entity_context`
+  does not cover it: where that tool needs approval, do not grant `GET_ENTITY_CONTEXTS`. An approval policy built in
+  plain Java that names `get_entity_contexts` covers the same items, in order, with the same sources.
+- Bulk follow (`ContextOrchestrator.followBulk`, capability `FOLLOW_BULK`, granted by no default), served by the
+  `follow_bulk` tool when links are on, with one permit per link. Metrics `dataprism.bulk.links.<status>`, audit codes
+  `BULK_TOO_LARGE` and `BULK_DEFERRED`. `dataprism.oversight.approval-required-tools` cannot name `follow_bulk`, and an
+  approval on `follow` does not cover it: where `follow` needs approval, do not grant `FOLLOW_BULK`.
+- `compare_entity_sources` returns `sources`, the status of every source that was asked, so an agreement can be read
+  against the sources that did not answer.
+- A call whose audit entry is over the cap of 4 MiB answers `AUDIT_ENTRY_TOO_LARGE` with no data and writes a reduced
+  entry (`DENY:AUDIT_ENTRY_TOO_LARGE`, `entry=REFUSED:AUDIT_ENTRY_TOO_LARGE`, no per-field keys); a denied call keeps
+  its own code. `AuditRecorder` writes nothing for an entry over the cap and throws `AuditEntryTooLargeException`.
+
+### Changed
+
+- Defaults: `dataprism.privacy.profile` is `DEFAULT`, `privacy.scope-lifetime` `PT8H`, `hazelcast.topology`
+  `single-node`, `transport.mode` `http`; `identity.resolver` unset gives pass-through while exactly one source is
+  served. Replicas with the defaulted topology do not share budgets or limits.
+- With a defaulted resolver, a custom `ContextOrchestrator` refuses startup, and so does a context with no
+  `ContextOrchestrator` at all ("no ContextOrchestrator found (usually: no data source is configured)"), until a
+  resolver or an explicit `pass-through` is configured.
+- The JWT settings are Spring's own `spring.security.oauth2.resourceserver.jwt.issuer-uri`, `audiences` and
+  `jwk-set-uri`, and the audit writer id comes from `spring.application.name`. The starter auto-configures the JWT
+  decoder, which a decoder of your own replaces, and its auto-configuration now loads last, so an extension's
+  `@ConditionalOnMissingBean` bean wins.
+- A host with no `SecurityFilterChain` of its own now needs a valid JWT on every path but health.
+- The starter brings a Micrometer registry and no Actuator.
+- Fields of a `json-sources:` catalogue are keyed by restricted JSONPath; a bare name still works as `$.<name>`.
+- A source adapter's pre-send refusal (`SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED`,
+  `SOURCE_SUBJECT_NOT_ALLOWED`) is now a per-source `REFUSED` with its code, audited, and never counts toward the
+  circuit breaker. No shipped wiring turns a breaker on.
+- A REST source request whose path has a whole `.` or `..` segment, including its `%2E` forms, is now refused before sending with `SOURCE_PATH_NOT_ALLOWED` on the record route and on configured JSON sources, as declared interface sources already were.
+- A declared HTTP-interface source now refuses, before sending, a subject that is not a legal header value (`SOURCE_HEADER_NOT_ALLOWED`) or that its request record rejects (`SOURCE_SUBJECT_NOT_ALLOWED`, new). Neither counts toward the circuit breaker.
+- A subject that would reach a source altered is now refused before anything is sent. On a declared HTTP-interface source, a `@RequestHeader` subject that starts or ends with a space or tab, or holds U+0080 to U+00FF (on HTTP/2 too), is refused with `SOURCE_HEADER_NOT_ALLOWED`. A subject with a lone surrogate is refused with `SOURCE_SUBJECT_NOT_ALLOWED` as a path variable, a query or form parameter, in a record body that is not UTF-8 JSON, on the record route, on a configured JSON source and through `RestDataSourceAdapter` directly. A `String` `@RequestBody` subject is refused with `SOURCE_SUBJECT_NOT_ALLOWED` unless it equals itself after encoding and decoding in the body's charset; with no `contentType` that charset is ISO-8859-1, and `contentType = "text/plain;charset=UTF-8"` serves every well-formed subject. Startup now refuses with `INVALID_DECLARED_SOURCE` a `@PathVariable` that never reaches the request, and a `String` `@RequestBody` whose `Content-Type` is not `text/plain`.
+- A refused startup now prints `Refusal: <exception simple name>: <CODE>`, for a connector refusal also
+  `Where: <source and key, or file location, or property>`, then `Set:`, `Example:` and
+  `Read: https://aindriub.github.io/data-prism/configuration/#<code in lower case> (docs/configuration.md)`. The block
+  never prints the exception's message. The four codes that only an application's own code can raise still print a stack
+  trace. A YAML syntax error in a `json-sources:` file ends `Where:` in `, at or after line N`. For such a file, `Where:`
+  also names the key of a duplicate key, an unknown key, or an alias, anchor or tag; keys are shown as written, so do
+  not put data in a key. When the startup check of a declared source refuses with `INVALID_DECLARED_SOURCE`, `Where:`
+  names the source and the part at fault.
+- `dataprism.sources.<name>` with no `base-url` refuses with `INVALID_SOURCE_URL` instead of a `NullPointerException`.
+- The `UNKNOWN_PRIVACY_PROFILE` message no longer holds the configured value, so the log does not either.
+- Refusals that were `IllegalStateException` (a duplicate source, `tls:` in two files, plaintext beside `tls:`, a
+  base-url mismatch, an unreadable file, request limits, a replaced descriptor resolver, declared-source refusals,
+  `MutualTlsRestClients.build`) or `UncheckedIOException` (`ConfiguredJsonSources.fromYaml` on a file that is unreadable
+  or not YAML) now have the type `StartupRefusalException`. A `json-sources:` name that Spring cannot use as a property
+  name is refused with `INVALID_SOURCE_NAME`, a failure to open a location with `JSON_SOURCE_FILE_UNREADABLE`, and a
+  declared media type that cannot be parsed with `INVALID_DECLARED_SOURCE`. A legacy oversight pause at startup is a
+  `DataPrismConfigurationException` with `LEGACY_OVERSIGHT_STATE`. Messages no longer show an unknown enum value, the
+  TLS environment variable name, the store paths, the URL scheme or a refused `subject-json-path`.
+- The path of base-url is now sent as configured: a percent-encoding is no longer encoded a second time (%20 went out as %2520), and an interface source with such a base-url now starts. A %XX in the path of a record or JSON source is sent as written; a path that relied on it arriving as %25XX must now say %25XX.
+- One source over its caps that cannot be cut is refused alone (`REFUSED:TOO_MANY_RECORDS` or
+  `REFUSED:RESPONSE_TOO_LARGE` in the audit) instead of refusing the whole call, also with links off. With links on, a
+  source that cannot be cut and is over a per-source cap (60 records, 64 KiB) is refused even where 0.8.0 answered it.
+- A configured JSON source is read with every number exact, also over an application's own `RestClient`, where Spring's
+  own JSON converter reads the body, so a comparison can now give `INCONSISTENT` for numbers that agreed as doubles, and
+  the reverse.
+- Tokens, hashes and subjects are made from one plain form of a number. This changes them for JSON numbers with a decimal
+  point or an exponent and for Java-first numbers whose old text had a trailing zero or an exponent; a scope that is open
+  during the upgrade sees both. A passed-through number of a configured source is shown in that form (`1200.0` is
+  `1200`); a number below `0.000001` is written with an exponent, and one whose plain form is longer than 64 characters
+  keeps its short form. `GENERALIZE` bands the exact value. A number id matches the requested id by its plain form only.
+  A followed number is sent without an exponent.
+- The read budget counts one number once, however it is written: `1200.0` and `1200`, or `1.1` and `1.10`, share one
+  subject counter.
+- Descriptions of `get_entity_contexts` say that each item takes one permit.
+- A custom `ToolAdmission` must override the five-argument `admit` in every class that overrides the four-argument one;
+  otherwise any call of 2 or more permits is refused `OVERSIGHT_UNAVAILABLE`, with one WARN that names the class. This
+  concerns plain Java and an application that builds its own `HttpTransport`, since a Spring application may no longer
+  supply a `ToolAdmission` bean.
+- A role that already holds `DESCRIBE_ENTITY_MODEL` can now call `describe_entity_model`.
+- Withheld-source and link metrics are counted after the success audit write, so a call whose write fails counts none.
+- A refusal path no longer starts with the name of a configured JSON source or of a model class; it starts at `$`.
+- `ScrubbingEngine` gains `prohibitedValues`. An engine of your own that wraps `ConfiguredJsonScrubbingEngine` must pass it on, or calls to configured sources are refused with `RAW_VALUES_UNKNOWN`. A configured response over the size caps now refuses the whole call.
+- `EntityCorrelationService.SourceRecord` gains `requestedId`, a raw id that must never be logged, and
+  `ContextResponse.fieldsByNamespace` is held per source key, with `fieldsFor(sourceKey, namespace)` and
+  `comparedValues()`. New finding kind `PARTIAL_OVERLAP`. `LinkFollower.Refused` gains `exhausted`,
+  `LinkFollower.Authorised` gains `expiry`, and `OrchestrationOptions` gains `batch` and `bulk` (the old constructors
+  stay).
+
+### Removed
+
+- The `MISSING_CLUSTER_TOPOLOGY` refusal: the topology defaults to `single-node`.
+- The `nested:` and `nested-catalogues:` keys of configured JSON sources.
+- The gauge `dataprism.catalog.source_names.nonconforming`, its `Metric` constant,
+  `SourceCatalog.nonconformingNameCount()` and the startup WARN for a non-conforming source name.
+
+### Fixed
+
+- The source comparison now reads configured JSON sources, nested objects and lists, numbers and booleans, and compares
+  what each source holds as a set, leaving out the values of other people. It also reads values about the id a source
+  was asked for. A Java-first source beside a JSON one no longer reports a false `MISSING_IN_SOME_SOURCES`, and the text
+  fields of configured JSON sources are checked for instruction content.
+- `compare_entity_sources` `identity` shows only the values of the record itself that a comparison finding is about, each
+  from a source where the field belongs to that record's own subject. It no longer shows the pseudonym of another person,
+  a nested value, or a field that is only flagged as a suspected instruction.
 
 ## [0.8.0] - 2026-11-14
 

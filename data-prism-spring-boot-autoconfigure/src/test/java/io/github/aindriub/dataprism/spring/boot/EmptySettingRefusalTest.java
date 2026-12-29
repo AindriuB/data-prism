@@ -13,6 +13,7 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.UnboundConfigurationPropertiesException;
 import org.springframework.boot.env.ConfigTreePropertySource;
 import org.springframework.boot.env.PropertySourceInfo;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -797,6 +798,19 @@ class EmptySettingRefusalTest {
     @Test
     void a_gap_in_the_spelling_without_underscores_still_refuses() {
         assertDropped(fromEnvironment(Map.of("DATAPRISM_AUDIT_ENTITYTYPES_1", "LOAN")), TYPES + "[1]");
+    }
+
+    // These three lists are bound before the check for dropped entries runs, so Spring's binder refuses them.
+    @ParameterizedTest(name = "{0}_1 alone is refused by the binder, without the code")
+    @ValueSource(strings = {TOOLS_VARIABLE, "DATAPRISM_SECURITYPOLICY_ALLOWEDCLIENTS",
+            "DATAPRISM_JSONSOURCES_CONFIGLOCATION"})
+    void an_early_bound_list_with_a_gap_is_refused_by_the_binder(String variable) {
+        fromEnvironment(Map.of(variable + "_1", "follow")).run(result -> {
+            assertThat(result).hasFailed();
+            assertThat(root(result.getStartupFailure()))
+                    .isInstanceOf(UnboundConfigurationPropertiesException.class);
+            assertThat(stackTrace(result.getStartupFailure())).doesNotContain("INVALID_CONFIG_SHAPE");
+        });
     }
 
     // Both orders: which variable comes first must not decide anything.
