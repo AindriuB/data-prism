@@ -656,11 +656,14 @@ class AuditRetentionHashedAnchorsTest {
         lab.record(w, "2026-03-02T01:00:00Z");
         lab.record(lab.writer("z"), "2026-09-09T01:00:00Z");
         lab.close();
-        // The first record is torn, so the second starts past GENESIS behind it and is not hashed; the third,
-        // on the next day, is edited.
-        String second = AuditRecordFormat.serialize(d1.get(1));
-        lab.write(D1, AuditRecordFormat.serialize(d1.get(0)).substring(0, 60) + "\n" + second + "\n");
+        lab.replaceLastLine(D1, edited(d1.get(1)) + "\n");
         lab.write(D2, lab.read(D2).replaceFirst("ALLOW", "DENY"));
+
+        // The purge also refuses at the break, so the lowest unhashed offset is asked of the verifier itself.
+        AuditChainVerifier.HashedVerification hashed = AuditChainVerifier.verifySegmentsHashed(
+                List.of(lab.file(D1), lab.file(D2)), new ArrayList<>(), lab.keys, false, Map.of());
+        assertThat(hashed.firstUnhashedCompleteOffset())
+                .hasValue(AuditRecordFormat.serialize(d1.get(0)).getBytes(StandardCharsets.UTF_8).length + 1);
 
         assertKeepsBothDays(lab);
     }
