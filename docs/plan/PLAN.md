@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368 landed 2026-12-29. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340 (all landed).
@@ -59,9 +59,9 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | then | 403, waits only for 402 (340 landed); before 281 and 386 |
 | 3b | 380, alone (landed 2026-12-29) |
 | 3c | 381 (waits for the owner), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
-| 4 | 337, 356, 367 and 369 (landed 2026-12-29), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
+| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (after 381 and 402) must merge before wave 8 |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
-| 6 | 341, 386 |
+| 6 | 341 (waits for the owner, AC9), 386 |
 | 7 | 342, 343 |
 | 8 | 344, 345, 358 |
 | 9 | 346, 347, 357 |
@@ -122,6 +122,13 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 - 371 f-dwd5 (NOTE): two quorum tests rely on three spellings of one address counting as three members.
 - 371 f-fbtp (NOTE): `the_environment_variables_reach_the_built_cluster_configuration` still lists an absent member.
 - 341-1 (P3): no test holds which of the four close waits each call site of `AuditEventListeners.close()` uses.
+
+##### 368 and 340 follow-ups (2026-12-29)
+
+- 368 f-5ew9 (P3): sibling log checks still have no control: one in `FollowToolRefusalTest.auditFailureAnswersAuditUnavailable` (run) and, by reading only, in `LinkLeakTest`, `RefusedSourceValueTest` and `ConfiguredJsonFindingsTest`.
+- 368: the `tryRead` override in the budget test of `FollowLeakTest` is never called.
+- 340 344-1 (P3, outside review of PR 344, rig note n-j512; for 345, needs a decision before 0.9.0): with links on, a caller whose role lacks `FOLLOW` gets a source over 60 records cut and cannot read the rest, where 0.8 returned it whole. Options: (a, recommended) such a caller keeps only the whole-call caps; (b) say in the configuration reference and the migration notes that a role needs `FOLLOW` to read past the cap.
+- Tooling: `.claude/scripts/wt-new.sh` fails with `resolve_repo: command not found`; `rig task start` works.
 
 ##### 380 and 383 follow-ups (2026-12-29)
 
@@ -201,10 +208,11 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- Waiting for the owner: 381. The extra fix round fixed its fault, and the closing review at `2eec79a3` found one rarer P2 (f-chxh). The owner was asked on 2026-12-29 whether to merge it with the gap stated and a new task, or to take another round. 402, 368, 403 and 281 wait for it.
+- Waiting for the owner: 381. The extra fix round fixed its fault, and the closing review at `2eec79a3` found one rarer P2 (f-chxh). The owner was asked on 2026-12-29 whether to merge it with the gap stated and a new task, or to take another round. 402, 403 and 281 wait for it.
+- Waiting for the owner: 341. It is built and reviewed at `9851e09c` and the whole verify passed. The owner chooses on AC9 (f-9z1q, P2: a batch over 256 KiB of text is refused whole by the second validation pass). The review also left f-s6fm (P2, AC8) and f-m6zd (STYLE) open.
 - 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. Waits only for 402 (340 and 379 landed). Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
-- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
+- 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line. 368 landed 2026-12-29 and ran before 402, not after it, by the orchestrator's choice: they share only `SourceCatalogTest` and 402 had not started. 402 builds on it.
 - A changed result: 382 (landed 2026-12-29) adds the status of each source to `compare_entity_sources`. It closes the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).

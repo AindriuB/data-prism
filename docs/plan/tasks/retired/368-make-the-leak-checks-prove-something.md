@@ -69,3 +69,31 @@ Line numbers are at 8427d32d; 351 and 354 move some of them.
 ## Out of scope
 - `OutboundCorrelationHttpTest`, which never overlaps its two calls: 369.
 - The leak scans in integration-tests: each one read has a control already.
+
+## Outcome
+
+Landed 2026-12-29, verified at `19de17a9` with no fix round: the code review was clean and acceptance approved. The whole verify at that head ran 7,272 tests, 0 failed, 42 skipped. Only test files changed and no test was removed.
+
+**AC1 and AC2, the eleven log checks.** Each now logs a control line through the captured appender and the logger under check, and asserts that it was captured. Checks that set no level now set TRACE and restore it. Each was run in a scratch copy with two mutations, the appender detached and the level raised (TRACE to DEBUG, or INFO to WARN in the two stdio tests), and failed at its control under both.
+
+| Check | Control |
+|---|---|
+| `AlteredSubjectTest.aRefusalByTheRestAdapterSaysNothingAboutTheSubject` | TRACE on `RestDataSourceAdapter`, INFO on `RestClient` |
+| `AlteredSubjectDeclaredTest.noRefusalOfAnyBindingKindShowsTheSubject` | TRACE on the adapter, INFO on `RestClient` |
+| `SubjectRefusalTest.aRefusalSaysNothingAboutTheSubjectOrTheApplicationException` | TRACE on the adapter, INFO on `RestClient` |
+| `RestDataSourceAdapterDotSegmentTest.refusalLeaksNothing` | TRACE on `RestDataSourceAdapter` |
+| `MalformedRefusalCodeTest`, the five refusal-code tests | TRACE on `ToolGate`, per tool |
+| `ToolInputTest.messageIsNotLogged` | TRACE on `ToolInput` |
+| `ToolInputStdioTest.noClientTextEscapes` | INFO on `ToolGate` |
+| `FollowToolRefusalTest.theLinkEscapesNowhere` | INFO on `ToolGate` |
+| `SourceCatalogTest.sentinelNeverEscapes` | TRACE on `SourceCatalog` |
+| `ResolverInvokerTest.theKeyAppearsInNoOutcomeExceptionLogOrMetric` | TRACE on `ResolverInvoker` |
+| `FollowLeakTest`, `assertClean` in all nine tests | TRACE on `DefaultContextOrchestrator` |
+
+**AC3.** `FollowLeakTest` asserts the refusal code, or the `RESOLVER_FAILED` status, before it looks for leaks. It was made to fail by removing the scrub failure, replacing the forged link with a good one, replacing the denied target with `depot-api`, stopping the resolver from throwing, and removing the budget override.
+
+**AC4.** With the orchestrator changed to count answered sources as withheld, `PerSourceValidationTest.aWithheldSourceIsCounted` and `PreSendRefusalOrchestratorTest.aSourceRefusedBeforeSendingIsWithheldWhileTheOtherSourcesAnswer` (renamed) fail.
+
+**AC5.** The new test `GenericElementTypeCollisionTest.eachValidatorRefusesTheUnprotectedEnvelopeValue` fails when `RawValueLeakValidator` or `SensitivePatternValidator` always answers ok. The mutation score of `data-prism-validation` did not change: 122 of 165 before (at `3d5d61b6`) and after. `GenericElementTypeCollisionTest` killed 0 mutants before and 57 after, none that no other test kills.
+
+**Noticed.** The `tryRead` override in the budget test of `FollowLeakTest` is never called: the refusal comes from the default `ScopeBudget.reserve`. Sibling log checks outside the eleven still have no control (f-5ew9).
