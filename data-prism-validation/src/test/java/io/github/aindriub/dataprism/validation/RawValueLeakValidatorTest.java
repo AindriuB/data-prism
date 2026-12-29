@@ -8,12 +8,16 @@ import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class RawValueLeakValidatorTest {
 
@@ -146,6 +150,102 @@ class RawValueLeakValidatorTest {
         response.put("debt", new BigDecimal("-1E400"));
 
         assertThat(validator.validate(response, Set.of("Infinity", "-Infinity"), NONE, context).valid()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1200.5, 1200.50", "1200.5, 1200.500", "1200.5, 12005E-1", "1200, 1200.00", "10000000, 1E7",
+            "0, 0.00", "1.2E+3, 1200.0", "1200.50, 1200.5", "1200, 1.2E3"})
+    void aTextWrittenAsADecimalIsRefusedByItsValue(String prohibited, String shown) {
+        assertRefused(mapper.createObjectNode().put("amount", shown), prohibited);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1200, 1200", "1200.50, 1200.5", "1.0, 1", "0.0000001, 0.0000001", "1.2E+3, 1200",
+            "12005E-1, 1200.5"})
+    void aDecimalNumberIsRefusedByItsValueWhateverHoldsIt(String prohibited, String shown) {
+        // A Java-first BigDecimal reaches the check stripped, so 1200 is written 1.2E+3.
+        assertRefused(mapper.createObjectNode().put("amount", new BigDecimal(shown).stripTrailingZeros()),
+                prohibited);
+        assertRefused(mapper.createObjectNode().put("amount", Double.parseDouble(shown)), prohibited);
+        assertRefused(mapper.createObjectNode().put("amount", Float.parseFloat(shown)), prohibited);
+    }
+
+    @Test
+    void theTwoZerosOfADoubleRefuseEachOther() {
+        // What a source holding a double of -0.0 or 0.0 prohibits.
+        assertRefused(mapper.createObjectNode().put("amount", 0.0d), "-0.0", "0");
+        assertRefused(mapper.createObjectNode().put("amount", -0.0d), "0.0", "0");
+        assertRefused(mapper.createObjectNode().put("amount", -0.0d), "0.0");
+    }
+
+    @Test
+    void aSensitiveDecimalTextRefusesNoWholeNumberAndNoOtherValue() {
+        ObjectNode response = mapper.createObjectNode().put("count", 1).put("zero", 0).put("text", "1")
+                .put("big", java.math.BigInteger.ZERO).put("near", new BigDecimal("1200.51"))
+                .put("written", "1200.51");
+
+        assertThat(validator.validate(response, Set.of("1.0", "0.00", "1200.5"), NONE, context).violations())
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1200.5, 1200.50", "1200, 1200.0", "1200.50, 12005E-1"})
+    void aPropertyNameIsRefusedByItsValueAndKeptOutOfThePath(String prohibited, String name) {
+        ObjectNode response = mapper.createObjectNode();
+        response.putObject("totals").putObject(name).put("note", "x").put("leak", "Patrick Murphy");
+
+        assertThat(validator.validate(response, Set.of(prohibited, "Patrick Murphy"), NONE, context).violations())
+                .extracting(Violation::path)
+                .containsExactly("$.totals.<undeclared>", "$.totals.<undeclared>.leak");
+    }
+
+    @Test
+    void aDecimalTextTooLongToReadIsRefusedAsAValueAndAsAName() {
+        String longest = "1." + "3".repeat(1_098);
+        String tooLong = longest + "3";
+        assertThat(validator.validate(mapper.createObjectNode().put("amount", longest).put(longest, "x"),
+                Set.of("7"), NONE, context).violations()).isEmpty();
+
+        ValidationResult result = validator.validate(mapper.createObjectNode().put("amount", tooLong)
+                .put(tooLong, "x"), Set.of(), NONE, context);
+
+        assertThat(result.violations()).extracting(Violation::code)
+                .containsExactly("RAW_SOURCE_VALUE", "RAW_SOURCE_VALUE");
+        assertThat(result.violations()).extracting(Violation::path)
+                .containsExactly("$.amount", "$.<undeclared>");
+        assertThat(result.violations().toString()).doesNotContain("3333");
+    }
+
+    @Test
+    void besideASensitiveDecimalTooLongToReadNoDecimalCanBeCleared() {
+        String unread = "1200.5" + "0".repeat(1_100);
+        ObjectNode response = mapper.createObjectNode().put("count", 1200).put("text", "1200")
+                .put("amount", new BigDecimal("77.5")).put("written", "77.5").put("double", 77.5d);
+
+        assertThat(validator.validate(response, Set.of(unread), NONE, context).violations())
+                .extracting(Violation::path)
+                .containsExactly("$.amount", "$.written", "$.double");
+    }
+
+    @Test
+    void anExponentOfABillionIsMatchedWithoutItsDigits() {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            ObjectNode response = mapper.createObjectNode().put("number", new BigDecimal("1E+1000000000"))
+                    .put("text", "10E999999999").put("small", "1E-1000000000").put("other", "2E1000000000");
+
+            assertThat(validator.validate(response, Set.of("1E+1000000000", "1.0E-1000000000"), NONE, context)
+                    .violations()).extracting(Violation::path)
+                    .containsExactly("$.number", "$.text", "$.small");
+        });
+    }
+
+    private void assertRefused(ObjectNode response, String... prohibited) {
+        assertThat(validator.validate(response, Set.of(prohibited), NONE, context).violations())
+                .singleElement()
+                .satisfies(v -> {
+                    assertThat(v.code()).isEqualTo("RAW_SOURCE_VALUE");
+                    assertThat(v.path()).isEqualTo("$.amount");
+                });
     }
 
     private void assertRefusedAtAmount(String sent, String prohibited) {

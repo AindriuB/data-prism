@@ -55,8 +55,19 @@ import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import io.github.aindriub.dataprism.validation.RawValueLeakValidator;
 import io.github.aindriub.dataprism.validation.SensitivePatternValidator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.DecimalNode;
+import tools.jackson.databind.node.DoubleNode;
+import tools.jackson.databind.node.StringNode;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -69,8 +80,10 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** What links are built from, toward whom, and in what order. */
 public class LinkBuilderTest {
@@ -697,5 +710,63 @@ public class LinkBuilderTest {
                 Rig.binding(), name -> true);
 
         assertThat(result.issued()).isEqualTo(1);
+    }
+
+    // The table of OD-403-1: a JSON number is a DecimalNode as parsed, a Java-first one is stripped of its zeros.
+    static Stream<Arguments> numberKeys() {
+        return Stream.of(
+                Arguments.of("JSON 1.0E7", json("1.0E7"), "10000000"),
+                Arguments.of("JSON 10000000.0", json("10000000.0"), "10000000.0"),
+                Arguments.of("JSON 1200.50", json("1200.50"), "1200.50"),
+                Arguments.of("JSON 1200.0", json("1200.0"), "1200.0"),
+                Arguments.of("Java-first BigDecimal 1200",
+                        DecimalNode.valueOf(new BigDecimal("1200").stripTrailingZeros()), "1200"),
+                Arguments.of("Java-first double 1.0E7", DoubleNode.valueOf(1.0E7), "10000000"),
+                Arguments.of("a text is sealed as sent", StringNode.valueOf("1.0E7"), "1.0E7"),
+                Arguments.of("an exponent of a billion", json("1E1000000000"), "1E+1000000000"));
+    }
+
+    private static JsonNode json(String number) {
+        return JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).build().readTree(number);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("numberKeys")
+    void aChainedNumberIsSealedWithoutAnExponent(String kind, JsonNode key, String sealed) {
+        Rig rig = rig().source("a-origin", new Blob("x")).source("parcel-api", new Plain("p"), "parcel-ref");
+
+        LinkBuilder.Result result = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> buildWith(rig, (name, record) -> keys(key), "a-origin"));
+
+        assertThat(sealedKeys(rig, result)).containsExactly(sealed);
+    }
+
+    @Test
+    void twoSpellingsOfOneNumberGiveOneLink() {
+        Rig rig = rig().source("a-origin", new Blob("x")).source("parcel-api", new Plain("p"), "parcel-ref");
+
+        LinkBuilder.Result result = buildWith(rig, (name, record) ->
+                keys(json("1.0E7"), json("1E7"), json("10000000")), "a-origin");
+
+        assertThat(sealedKeys(rig, result)).containsExactly("10000000");
+    }
+
+    private static Optional<ChainableView> keys(JsonNode... values) {
+        var tree = MAPPER.createObjectNode();
+        var array = tree.putArray("parcels");
+        for (JsonNode value : values) {
+            array.add(value);
+        }
+        return Optional.of(new ChainableView(
+                List.of(new ChainableField("parcels[]", new KeyNamespace("parcel-ref"), false)), tree));
+    }
+
+    private static List<String> sealedKeys(Rig rig, LinkBuilder.Result result) {
+        return result.bySource().values().stream().flatMap(l -> l.links().stream()).map(link -> {
+            LinkOpenResult opened = rig.codec().open(link.link(), Rig.binding(), Set.of(LinkRelation.DIRECT));
+            FollowPayload payload = (FollowPayload) ((LinkOpenResult.Opened) opened).payload();
+            return new String(payload.chainedKey(), StandardCharsets.UTF_8);
+        }).toList();
     }
 }

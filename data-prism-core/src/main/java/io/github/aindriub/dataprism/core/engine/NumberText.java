@@ -6,14 +6,24 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * The one text of a number: what it is compared, tokenised, hashed and, for a configured JSON source, shown as.
  *
  * <p>The plain form has no exponent and no trailing zeros after the point, so equal numbers have equal texts.
  * A number whose plain form is longer than 64 characters keeps its short form, so no exponent is written out.
+ *
+ * <p>A text written as a decimal number is matched by that same text of its number.
  */
 public final class NumberText {
+
+    /** A number written with a point or an exponent. */
+    private static final Pattern DECIMAL_TEXT =
+            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
+
+    /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
+    private static final int MAX_NUMBER_TEXT = 1_100;
 
     /** A number whose plain form is longer than this keeps its short form. */
     private static final int MAX_PLAIN = 64;
@@ -41,6 +51,50 @@ public final class NumberText {
             return of(value.decimalValue());
         }
         return plain(value.bigIntegerValue(), 0);
+    }
+
+    /** Whether a text is a number written with a point or an exponent. */
+    public static boolean writtenAsDecimal(String text) {
+        return DECIMAL_TEXT.matcher(text).matches();
+    }
+
+    /**
+     * The form a text is matched by: the plain form of its number for one written as a decimal, else the text itself,
+     * as is one whose exponent is too large to hold. Null for a decimal too long to read, whose value is not known.
+     */
+    public static String matchForm(String text) {
+        if (!writtenAsDecimal(text)) {
+            return text;
+        }
+        if (text.length() > MAX_NUMBER_TEXT) {
+            return null;
+        }
+        BigDecimal number = decimal(text);
+        return number == null ? text : of(number);
+    }
+
+    /** Null for a text that is not a decimal number, too long to read, or whose exponent is too large to hold. */
+    static BigDecimal decimal(String text) {
+        if (text.length() > MAX_NUMBER_TEXT || !writtenAsDecimal(text)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * A whole number written as digits alone, too long for a double to be sure to hold; null for any other text.
+     */
+    static BigDecimal longWhole(String text) {
+        int from = text.startsWith("-") ? 1 : 0;
+        if (text.length() - from <= 15 || text.length() > MAX_NUMBER_TEXT || text.charAt(from) == '0'
+                || !text.chars().skip(from).allMatch(c -> c >= '0' && c <= '9')) {
+            return null;
+        }
+        return new BigDecimal(text);
     }
 
     private static String of(BigDecimal value) {

@@ -161,6 +161,18 @@ class ExactJsonNumbersTest {
             BigDecimal amount) {
     }
 
+    @LlmExposedModel
+    private record ShownDecimal(@InternalIdentifier String id, @NonSensitive(reason = "reviewed") BigDecimal shown) {
+    }
+
+    @LlmExposedModel
+    private record TextDto(
+            @InternalIdentifier String id,
+            @SensitiveData(classifications = DataClassification.CONFIDENTIAL,
+                    namespace = PrivacyNamespace.FINANCIAL_VALUE, suggestedAction = PrivacyAction.REDACT)
+            String amount) {
+    }
+
     private record Reading(String id, double amount) {
     }
 
@@ -537,6 +549,76 @@ class ExactJsonNumbersTest {
 
     private ConfiguredJsonSource parcel(String name) {
         return custom(name, "parcel", "parcel: {identifier: true, chainable: true, keyNamespace: parcel-ref}");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1200.50 | \"1200.50\"",
+            "1200.50 | \"1200.500\"",
+            "1200.50 | \"12005E-1\"",
+            "1200.00 | \"1200.00\"",
+            "1E7 | \"1E7\"",
+            "0.00 | \"0.00\"",
+            "\"1200.50\" | 1200.50",
+            "\"1200\" | 1200.0",
+            "\"0.0000001\" | 0.0000001",
+    })
+    void aSensitiveNumberIsRefusedInEveryWrittenForm(String secret, String shown) {
+        List<ConfiguredJsonSource> sources = List.of(source("source-a", AMOUNT, "shown: {" + SHOWN + "}"));
+
+        assertThatThrownBy(() -> scrub(sources, "{\"id\":\"CUST-1\",\"amount\":" + secret + ",\"shown\":"
+                + shown + "}"))
+                .isInstanceOfSatisfying(PrivacyRefusedException.class,
+                        e -> assertThat(e.code()).isEqualTo("RAW_SOURCE_VALUE"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 1200, 1200", "true, 1200, 1200", "false, 1200.50, 1200.50", "true, 1200.50, 1200.50",
+            "true, 0.0000001, 0.0000001"})
+    void aJavaFirstBigDecimalIsRefusedByItsValue(boolean text, String secret, String shown) {
+        assertJavaFirstRefused(text, secret, new ShownDecimal("CUST-1", new BigDecimal(shown)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 1200, 1200.0", "true, 1200, 1200.0", "true, 0.0000001, 0.0000001"})
+    void aJavaFirstDoubleIsRefusedByItsValue(boolean text, String secret, double shown) {
+        assertJavaFirstRefused(text, secret, new Hub("H-1", shown));
+    }
+
+    private void assertJavaFirstRefused(boolean text, String secret, Object shown) {
+        Object sensitive = text ? new TextDto("CUST-1", secret) : new DecimalDto("CUST-1", new BigDecimal(secret));
+
+        ContextResponse response = build(List.of(), RestClient.create(), javaFirst("source-a", sensitive),
+                javaFirst("source-b", shown));
+
+        // Source B, which shows the number, is withheld; source A has it redacted.
+        assertThat(response.sources().values()).extracting(s -> s.entity() == null)
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(response.sources().values()).filteredOn(s -> s.entity() != null).singleElement()
+                .satisfies(s -> assertThat(s.entity().has("amount")).isTrue());
+    }
+
+    // OD-403-1: the text a chained number is sealed as, and so what the target is asked for.
+    @ParameterizedTest
+    @CsvSource({"1.0E7, 10000000", "1E7, 10000000", "10000000.0, 10000000.0", "1200.50, 1200.50",
+            "1200.0, 1200.0"})
+    void aFollowAsksTheTargetForTheDecidedText(String key, String asked) {
+        follow(key, "\"x\"");
+
+        assertThat(requested).contains("/hub-service/" + asked);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1.0E7 | \"1.0E7\"",
+            "1.0E7 | \"1.0E+7\"",
+            "1.0E7 | 10000000.0",
+            "1.0E7 | \"10000000\"",
+            "123456789012345678900E0 | \"123456789012345678900\"",
+            "1.234567890123456789E20 | \"1.2345678901234568E20\"",
+    })
+    void followingAChainedExponentRefusesATargetThatShowsItInAnyForm(String key, String shown) {
+        assertRefusedAtShown(() -> follow(key, shown));
     }
 
     @Test

@@ -3,6 +3,7 @@ package io.github.aindriub.dataprism.orchestration.links;
 import io.github.aindriub.dataprism.core.descriptor.ModelDescriptor;
 import io.github.aindriub.dataprism.core.spi.ChainableField;
 import io.github.aindriub.dataprism.core.engine.ChainableFields;
+import io.github.aindriub.dataprism.core.engine.NumberText;
 import io.github.aindriub.dataprism.core.spi.ChainableView;
 import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.link.FollowPayload;
@@ -315,7 +316,7 @@ public final class LinkBuilder {
                              List<Found> out) {
         if (last) {
             if (value != null && (value.isString() || value.isNumber())) {
-                String key = value.asString();
+                String key = keyText(value);
                 if (!key.isEmpty()) {
                     out.add(new Found(path, key));
                 }
@@ -323,6 +324,15 @@ public final class LinkBuilder {
         } else {
             walk(value, segments, at + 1, path + ".", out);
         }
+    }
+
+    /**
+     * The text a key is sealed as, and so what the target is asked for: as the source sent it, but a number that
+     * would be written with an exponent is sealed plain. One too long to write plain keeps its short form.
+     */
+    private static String keyText(JsonNode value) {
+        String text = value.asString();
+        return value.isNumber() && text.indexOf('E') >= 0 ? NumberText.of(value) : text;
     }
 
     private Optional<IssuedLink> seal(Candidate candidate, LinkBinding binding, Instant now) {
