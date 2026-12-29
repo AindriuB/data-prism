@@ -419,6 +419,15 @@ public final class SourceFanOut {
         /** Set, before finishedAt, when the source was not called because no thread could be had for it. */
         volatile SourceCallSlots.Start refusal;
         final CountDownLatch workerDone = new CountDownLatch(1);
+        /** Told once, when the call holds its permit or will never ask for one. */
+        Runnable queued = () -> { };
+        private final AtomicBoolean wasQueued = new AtomicBoolean();
+
+        void queued() {
+            if (wasQueued.compareAndSet(false, true)) {
+                queued.run();
+            }
+        }
 
         Call(DataSourceAdapter<?> adapter, DataRequest request, boolean holdsTrial) {
             this.adapter = adapter;
@@ -460,10 +469,20 @@ public final class SourceFanOut {
      * it starts. Each source keeps its own timeout; the window can only cut a read sooner.
      */
     public Execution execute(Plan plan, RequestLimits limits, Duration window) {
+        return execute(plan, limits, window, null, () -> { });
+    }
+
+    /**
+     * As {@link #execute(Plan, RequestLimits, Duration)}, for several plans that share one limit: the calls take
+     * their permits from {@code shared} (null: a limit of this execution's own), and {@code queued} is run once,
+     * when every call holds a permit or has given up waiting for one. A caller that starts its next execution
+     * only after that keeps permits going to executions in the order they were started.
+     */
+    Execution execute(Plan plan, RequestLimits limits, Duration window, Semaphore shared, Runnable queued) {
         List<Call> calls = new ArrayList<>();
         AtomicBoolean launched = new AtomicBoolean();
         try {
-            return run(plan, limits, window, calls, launched);
+            return run(plan, limits, window, calls, launched, shared, queued);
         } catch (RuntimeException failure) {
             throw new ExecutionFailure(failure, abort(plan, calls, launched.get()));
         } catch (Error failure) {
@@ -472,12 +491,17 @@ public final class SourceFanOut {
         }
     }
 
+    /** The clock the deadlines of this fan-out are read against. */
+    Instant now() {
+        return Instant.now(clock);
+    }
+
     private Execution run(Plan plan, RequestLimits limits, Duration window, List<Call> calls,
-                          AtomicBoolean launched) {
+                          AtomicBoolean launched, Semaphore shared, Runnable queued) {
         Instant started = Instant.now(clock);
         Instant deadline = started.plus(window);
         // Fair, so permits go in the order the calls asked for them.
-        Semaphore bulkhead = new Semaphore(limits.maxConcurrency(), true);
+        Semaphore bulkhead = shared != null ? shared : new Semaphore(limits.maxConcurrency(), true);
         bulkheadObserver.accept(bulkhead);
         LinkedBlockingQueue<Call> finished = new LinkedBlockingQueue<>();
         for (DataSourceAdapter<?> adapter : plan.callable()) {
@@ -485,6 +509,15 @@ public final class SourceFanOut {
                     plan.trials().containsKey(adapter.sourceName()));
             call.thread = Thread.ofVirtual().unstarted(() -> callOne(call, bulkhead, deadline, finished));
             calls.add(call);
+        }
+        AtomicInteger unqueued = new AtomicInteger(calls.size());
+        calls.forEach(call -> call.queued = () -> {
+            if (unqueued.decrementAndGet() == 0) {
+                queued.run();
+            }
+        });
+        if (calls.isEmpty()) {
+            queued.run();
         }
         launched.set(true);
         calls.forEach(call -> call.thread.start());
@@ -600,6 +633,7 @@ public final class SourceFanOut {
                 if (!acquire(call, bulkhead, deadline)) {
                     return;
                 }
+                call.queued();
                 try {
                     callStartObserver.accept(call.adapter.sourceName());
                     // The start time is read, and checked against the deadline, before the call may become
@@ -630,6 +664,7 @@ public final class SourceFanOut {
             call.startError = t;
             call.state.compareAndSet(NEW, CANCELLED);
         } finally {
+            call.queued();
             // The thread has really ended: only now is the source free of this call.
             if (call.trialCounted) {
                 remove(call.adapter.sourceName(), ONE_TRIAL);

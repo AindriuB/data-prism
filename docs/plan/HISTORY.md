@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 341: a batch of entity contexts runs in the orchestrator
+Brief and Outcome: `docs/plan/tasks/retired/341-run-a-batch-of-entity-contexts.md`; verified at `017b8e08`. `ContextOrchestrator.buildContexts` runs a list of items as full single calls under one deadline, one concurrency limit and one response cap, and gives each its own outcome and audit event. No tool reaches it until 342.
+**Cost:** Four fix rounds. Validating the assembled body as one tree put the whole batch under one scan's 256 KiB budget, so items that each answered alone refused the call on every retry; the scan now cuts the batch (OD-341-2). A failure to collect one record's raw values cannot be a per-item refusal, because the last check would then not know those values: refuse the call, but only after every read item is evaluated, or its audit event is incomplete. An item already refused keeps its own code in that event. Anything that reuses the batch path must keep these three.
+
 ## 2026-12-29 — 381: a setting that is present but empty refuses startup
 Brief and Outcome: `docs/plan/tasks/retired/381-refuse-empty-settings.md`; verified at `c169de46`. An empty value for a setting that used to take its default in silence now refuses startup with the code of that key, and so do an empty section that hides a setting and an emptied `approval-required-tools` where a tool is named. No release carries this yet, and one case of the tool list is not noticed until 404.
 **Cost:** Four fix rounds. The table was done at once; the sections and the tool list were not, because the check kept answering from a source differently from the binder: `{}` and configtree files, then spellings and indexes within one source, where the empty one hid the named one. Ask the binder one property name at a time, not a source as a whole. Sources that Spring merges under one name still hide the tool (f-chxh), and a check of this kind should be probed against merged files from the start.
