@@ -8,6 +8,8 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * The six startup rules on description text (catalog.md section 2), applied in order; the first
@@ -42,10 +44,11 @@ final class SourceDescriptionChecks {
     private final SensitiveDataScanner scanner = new SensitiveDataScanner();
 
     /**
-     * @param forbiddenNames names rule 5 looks for, already normalised (see {@link #normalise})
+     * @param ownNames   the source's real name, adapter class and host, already normalised (see {@link #normalise})
+     * @param otherNames the real names of the other sources, normalised the same way
      * @throws IllegalArgumentException on the first failing rule
      */
-    void check(String sourceName, SourceDescription description, List<String> forbiddenNames) {
+    void check(String sourceName, SourceDescription description, List<String> ownNames, List<String> otherNames) {
         String alias = description.aliasDescription();
         String real = description.realDescription();
         for (int rule = 1; rule <= 3; rule++) {
@@ -56,14 +59,49 @@ final class SourceDescriptionChecks {
         // constructor, so a description in hand has already passed it.
         if (alias != null) {
             String normalised = normalise(alias);
-            for (String forbidden : forbiddenNames) {
-                if (!forbidden.isEmpty() && normalised.contains(forbidden)) {
-                    throw refuse(LEAKS_NAME, sourceName, 5);
-                }
+            if (Stream.concat(ownNames.stream(), otherNames.stream())
+                    .anyMatch(name -> !name.isEmpty() && normalised.contains(name))) {
+                throw refuse(LEAKS_NAME, sourceName, 5);
             }
-            if (alias.equals(real)) {
-                throw refuse(INVALID, sourceName, 6);
-            }
+        }
+        // A role may see this source and not another (task 354), so the real text may not name another either.
+        if (real != null && namesAnother(normalise(real), ownNames, otherNames)) {
+            throw refuse(LEAKS_NAME, sourceName, 5);
+        }
+        if (alias != null && alias.equals(real)) {
+            throw refuse(INVALID, sourceName, 6);
+        }
+    }
+
+    /**
+     * Whether {@code text} holds another source's name once its own names are taken out. A find inside an own
+     * name is part of that name. One that only overlaps an own name is taken out with it, unless it covers the
+     * whole own name: then it is a longer name, such as {@code hr-pay} around {@code pay}. Nothing is cut and
+     * rejoined, so no name can be read across a gap.
+     */
+    private static boolean namesAnother(String text, List<String> ownNames, List<String> otherNames) {
+        List<Span> own = ownNames.stream().flatMap(name -> finds(text, name)).toList();
+        return otherNames.stream().flatMap(name -> finds(text, name)).anyMatch(other ->
+                own.stream().noneMatch(span -> span.covers(other))
+                        && (own.stream().anyMatch(other::covers) || own.stream().noneMatch(other::overlaps)));
+    }
+
+    /** Every place {@code name} is found, overlapping ones too. */
+    private static Stream<Span> finds(String text, String name) {
+        if (name.isEmpty()) {
+            return Stream.empty();
+        }
+        return IntStream.iterate(text.indexOf(name), at -> at >= 0, at -> text.indexOf(name, at + 1))
+                .mapToObj(at -> new Span(at, at + name.length()));
+    }
+
+    private record Span(int from, int to) {
+        boolean covers(Span other) {
+            return from <= other.from && other.to <= to;
+        }
+
+        boolean overlaps(Span other) {
+            return from < other.to && other.from < to;
         }
     }
 

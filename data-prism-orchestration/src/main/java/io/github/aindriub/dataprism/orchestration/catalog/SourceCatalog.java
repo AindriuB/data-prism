@@ -86,16 +86,16 @@ public final class SourceCatalog {
         for (DataSourceAdapter<?> adapter : ordered) {
             String name = adapter.sourceName();
             SourceDescription description = describe(adapter, name);
-            List<String> forbidden = new ArrayList<>();
-            forbidden.add(SourceDescriptionChecks.normalise(name));
-            userClassName(adapter.getClass()).ifPresent(n -> forbidden.add(SourceDescriptionChecks.normalise(n)));
+            List<String> own = new ArrayList<>();
+            own.add(SourceDescriptionChecks.normalise(name));
+            userClassName(adapter.getClass()).ifPresent(n -> own.add(SourceDescriptionChecks.normalise(n)));
             String host = hosts.get(name);
             if (host != null) {
-                forbidden.add(SourceDescriptionChecks.normalise(host));
+                own.add(SourceDescriptionChecks.normalise(host));
             }
-            names.stream().filter(other -> !other.equals(name))
-                    .forEach(other -> forbidden.add(SourceDescriptionChecks.normalise(other)));
-            checks.check(name, description, forbidden);
+            List<String> others = names.stream().filter(other -> !other.equals(name))
+                    .map(SourceDescriptionChecks::normalise).toList();
+            checks.check(name, description, own, others);
             warnIfUntypedNamespace(name, description);
 
             boolean generated = description.aliasDescription() == null;
