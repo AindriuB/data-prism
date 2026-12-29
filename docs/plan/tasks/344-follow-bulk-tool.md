@@ -5,51 +5,126 @@
 **Depends on:** 342, 343
 **Owns:**
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/FollowBulkTool.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/ToolCalls.java
 - data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/DataPrismMcpServer.java
+- data-prism-mcp/src/main/java/io/github/aindriub/dataprism/mcp/GetEntityContextsTool.java
 - data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/follow_bulk.input.json
 - data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/follow_bulk.output.json
+- data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/get_entity_contexts.input.json
+- data-prism-mcp/src/main/resources/io/github/aindriub/dataprism/mcp/schema/get_entity_contexts.output.json
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/FollowBulkToolTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/GetEntityContextsToolTest.java
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolValidatesInputTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/EveryToolRefusalTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolAdmissionEnforcementTest.java
+- data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/DataPrismMcpServerTest.java
 - data-prism-mcp/src/test/java/io/github/aindriub/dataprism/mcp/ToolsListGoldenTest.java
 - data-prism-mcp/src/test/resources/io/github/aindriub/dataprism/mcp/golden/tools-list.json
+- data-prism-security/src/main/java/io/github/aindriub/dataprism/security/ToolAdmission.java
+- data-prism-security/src/test/java/io/github/aindriub/dataprism/security/ToolAdmissionTest.java
 
 ## Goal
-Expose the bulk follow of 343 as an MCP tool that takes a list of links and returns counts per target and drill-in links, with its own capability and a rate charge of one per link.
+Expose the bulk follow of 343 as an MCP tool that takes a list of links and returns counts per target and drill-in links, with its own capability and a rate charge of one per link. Also close the follow-ups of 342, which are in the same files.
 
 ## Context
-Line numbers are at 8427d32d.
-- Before the start, bring `Owns` in line as was done for 342: every test that lists the served tools breaks with a new one (`EveryToolRefusalTest`, `ToolAdmissionEnforcementTest`, `DataPrismMcpServerTest`, `ListSourcesToolTest`, `OversightConfigurationTest`, `ReidentificationConfigurationTest`, `OperatorSurfaceTest`, `StdioCatalogToolsTest`; check each).
+Read at 0583141c (`main`) and 4d16ee28 (343). Find a place by its name.
 - docs/plan/design/batch-and-bulk-follow.md section 5 has both schemas. Decided: OD-B7, OD-B10 (a), OD-B14 (c). This task builds the `links` form. 348 adds `group`, which waits on an owner decision about its name.
-- 343 added `targetCounts.truncatedLinks` (optional integer, at least 1), and `item` is absent for a `REFUSED` item and for a link that a follow refuses whole. The schema of section 5 says both.
-- `FollowTool` is the shape to follow, over `ToolGate` (376). An unreadable `link` there reaches the gate as a forged one (task 300), so that it cannot be told from one. Here every readable part of the list is still checked.
-- `ToolInput` validates in the handler. `EveryToolValidatesInputTest` accepts `DENY:TOOL_INPUT_INVALID` or `DENY:LINK_INVALID` for a broken property.
-- `mcp` may not depend on `core.link` or on `orchestration.links` (`LinkArchitectureTest`, `KeyResolverArchitectureTest`).
+- `GetEntityContextsTool` is the shape to follow for a tool of many items: `permits`, the bare refusal code, the output schema, the link length. `FollowTool` is the shape for an unreadable link, which goes to the gate as a forged one (task 300). Here every readable link of the list is still followed.
+- `ToolInput` checks the whole input against the schema, so one broken link makes the call invalid and `Steps.onInvalid` decides. Tell the cases of AC3 and AC4 apart there: with each string that breaks the link rules replaced by a valid one, does the input pass? An empty string goes on as `!`, as in `FollowTool`; any other goes on as it is.
+- `ToolCalls` holds the binding helpers. Bind the context once, then the links in order, then `exceptionStatuses` sorted, with absent and present told apart, as `batchBinding` does for sources.
+- The SDK checks a result against the served output schema after the handler returns, when the call is already read and audited. So the `maxLength` of `$defs.exception.properties.link` must be the configured one too.
+- `mcp` may not depend on `core.link` or on `orchestration.links` (`LinkArchitectureTest`, `KeyResolverArchitectureTest`). Only `ToolGate` may call `admit` (`ToolGateArchitectureTest`).
+
+**Where the served schema differs from section 5** (343 amended the design; f-3r6n)
+
+| Place | Here |
+|---|---|
+| `$defs.targetCounts` | gains `truncatedLinks`, an integer of at least 1, not required: followed one-to-many links with more keys than were read. It is in no sum |
+| `$defs.exception.item` | the position in the `items` that a `follow` of the link returns. Absent for a direct link, for a `REFUSED` item, and for a link that a follow refuses |
+| Descriptions | none names a group link or a decision id such as `(OD-B15)`: clients see them |
+
+**What 343 gives the tool** (`ContextOrchestrator.followBulk`, package `orchestration.bulk`)
+
+| Matter | How it travels |
+|---|---|
+| Request | `BulkFollowRequest`: the links as sent, the statuses asked for, the approval id, the approver id, the rejected names, the external correlation id. An empty list throws |
+| Statuses | empty means every status but `ANSWERED`. An unknown one matches nothing and is no error |
+| Repeated link | followed and counted each time. It takes a permit each time |
+| Response | `BulkFollowResponse` is the body, `correlationId` included. Absent members are not serialised. `targets` and `exceptions` are always there, and can be empty |
+| `toString` | the request and a drill-in show no token. The response record is not to be logged |
+
+**Who writes which audit event.** The tool writes none.
+
+| What happens | Events | The tool answers |
+|---|---|---|
+| Refused by `ToolGate` | the gate's one, entity type `<unregistered>` | the gate's answer |
+| `AuditedRefusalException` at the lock check or the size check: `LINK_ATTEMPTS_EXHAUSTED`, `LINK_CHECK_UNAVAILABLE`, `BULK_TOO_LARGE` | the envelope only | the bare code and the id of the exception |
+| The same during verification, and `LINK_INVALID` when the gate cannot open links at all | one for each link looked at, then the envelope | the same; `LINK_INVALID` is a bare code here, not the text of `follow` |
+| The same for `AUDIT_ENTRY_TOO_LARGE` or `REQUEST_FAILED` | by the orchestrator | the same |
+| `DenialAuditFailedException` | one is missing | `ToolCalls.auditUnavailable`, with no id, as every tool |
+| A result | one for each link in input order, then the envelope | the body, and the id in `_meta` too |
+| The result cannot be serialised | as for a result | an error with the id of the call, and no second event |
+| Any other exception | none | `the request could not be completed` |
+
+**Which lists change.** The tool exists only with links on. Every exact list of a server without links stays as it is: `ListSourcesToolTest`, `OversightConfigurationTest`, `ReidentificationConfigurationTest`, `OperatorSurfaceTest`, `StdioCatalogToolsTest` and the lists in `DataPrismMcpServerTest`. (Read, not run.)
+
+| File | What is needed |
+|---|---|
+| `EveryToolValidatesInputTest` | `ALL` gains `FOLLOW_BULK`; the list and the display name say eight |
+| `EveryToolRefusalTest` | `links` needs a list in the made arguments; `EXPECTED`, the capability string and the bindings gain the tool |
+| `ToolAdmissionEnforcementTest` | lists the tools exactly; `links` needs a list; its orchestrator answers no bulk |
+| `DataPrismMcpServerTest` | `transportAndBothToolsShareOneMapper` gains this tool |
+| `codes.txt` | nothing: 343 added its codes and `FOLLOW_BULK`, and the schema words with an underscore are listed. If a text brings a new one, reword the text: 345 owns that file |
+
+- Left to 345: `OVERSIGHT_TOOLS`, the hints and `docs/configuration.md`. Until then a configuration that asks for approval of this tool refuses to start. AC6 is tested in the module.
+- No page under `docs/` changes: 349 has `docs/tools.md`, and 281 has the changelog and `docs/extending.md`.
+
+## OD-344-1 (settled as (a) with this brief, 2026-12-29; the owner may still change it): a `ToolAdmission` subclass that overrides only the four-argument `admit` (349-1, f-knng)
+`ToolGate` asks the four-argument form for one permit and the five-argument form for more. Such a subclass is therefore skipped for a batch or a bulk of two or more: its own refusal is lost, which fails open.
+- **(a), chosen:** the base five-argument `admit` refuses `OVERSIGHT_UNAVAILABLE` when `permits` is 2 or more and the object's class overrides the four-argument form below its last override of the five-argument one. It does so before the pause check, the limiter and the approvals, so nothing is used up. If the class cannot be inspected, it refuses too. One WARN for each instance says which form to override. A call with one permit is as before. The check is in the base class, so it also holds behind a proxy.
+- (b) Refuse such a subclass when `ToolOptions` is built: it stops a server that never sends two items, and the test doubles that override one form.
+- (c) Ask the four-argument form once for each permit: n approvals, and not all or none.
+- (d) Say it in the Javadoc only: it still fails open.
+
+Limit: a class that overrides both forms and never calls `super` decides for itself, also for a subclass of it.
 
 ## Acceptance
 - [ ] AC1 The tool is registered exactly when `follow` is (links on) and needs `FOLLOW_BULK`. A caller with only `FOLLOW` gets `TOOL_NOT_PERMITTED`. Targets are checked under the grant of `FOLLOW_BULK`: a link to a source that only a `FOLLOW` role grants is counted in `invalidLinks` (354).
-- [ ] AC2 Input: `links` (required, at least one) and `exceptionStatuses`, as in section 5 without `group` and the `oneOf`, each link's `maxLength` being the configured one. There is no `maxItems`, so that `BULK_TOO_LARGE` is what the agent sees. Output: the schema of section 5. The design's example, with its links replaced, validates against it.
-- [ ] AC3 A list entry that is a string but breaks the link pattern or length goes to the gate as an unreadable link: it is counted in `invalidLinks` and by the limiter, and the other links are still followed.
-- [ ] AC4 `links` that is absent, empty, not a list, or holds something other than a string, or a malformed `exceptionStatuses`, is `TOOL_INPUT_INVALID` with one audit event and nothing read.
-- [ ] AC5 n links take n permits from the caller's limit, all or none.
+- [ ] AC2 Input: `links` (required, at least one) and `exceptionStatuses`, as in section 5 without `group` and the `oneOf`, each link's `maxLength` being the configured one. There is no `maxItems`, so that `BULK_TOO_LARGE` is what the agent sees. Output: the schema of section 5 with the differences of the table above. The design's example, with its links replaced, validates against it, and so do a result with `truncatedLinks`, one with a `REFUSED` exception without `item`, one in which every link is invalid, and one with a link of the configured length above 1024.
+- [ ] AC3 A list entry that is a string but breaks the link pattern or length goes to the gate as an unreadable link: it is counted in `invalidLinks` and by the limiter, and the other links are still followed, each at its own `index`.
+- [ ] AC4 `links` that is absent, empty, not a list, or holds something other than a string, or a malformed `exceptionStatuses`, also beside an unreadable link, is `TOOL_INPUT_INVALID` with one audit event and nothing read.
+- [ ] AC5 n links take n permits from the caller's limit, all or none. Unreadable and repeated links count.
 - [ ] AC6 An approval covers the same links in the same order with the same `exceptionStatuses`, and nothing else. The binding is fingerprinted with the scope's key; no token reaches the approval record.
 - [ ] AC7 Reserved and approval arguments are ignored and their names audited on the envelope.
-- [ ] AC8 `BULK_TOO_LARGE`, `LINK_ATTEMPTS_EXHAUSTED` and `LINK_CHECK_UNAVAILABLE` reach the client as bare codes with the correlation id. A bulk in which every link failed is a normal result.
+- [ ] AC8 `BULK_TOO_LARGE`, `LINK_ATTEMPTS_EXHAUSTED` and `LINK_CHECK_UNAVAILABLE`, and every other whole-call refusal with an event, reach the client as bare codes with the correlation id. A bulk in which every link failed is a normal result. The other rows of the event table have a test each.
 - [ ] AC9 The description says that the tool returns only statuses and counts, that a returned link goes to `follow`, and that at most a fixed number of links is taken per call.
-- [ ] AC10 `tools-list.json` gains this tool only, and `EveryToolValidatesInputTest` expects eight tools.
+- [ ] AC10 `tools-list.json` gains this tool only, apart from the texts of AC15, and `EveryToolValidatesInputTest` expects eight tools.
 - [ ] AC11 No token appears in a log line, an exception or a refusal text of this tool (every logger at TRACE).
 - [ ] AC12 `./mvnw -B verify` passes.
+- [ ] AC13 (OD-344-1) With an admission that overrides only the four-argument form, a batch of two items and a bulk of two links each answer `OVERSIGHT_UNAVAILABLE` with one `DENY` event; no permit is used and nothing runs. One item and one link still ask it. A subclass that overrides both forms, or only the longer one, is asked for both sizes. The Javadoc of both forms says it. `spi-signatures.txt` does not change.
+- [ ] AC14 (f-qjjs) The Javadoc of every public overload of `stdio` and `streamableHttp` says that the link length bounds the links in results too, and must equal the `links.max-length` of the orchestrator. The overloads without the argument name the value that they use.
+- [ ] AC15 (f-8c5t, 349-2) No served text holds `(OD-`, which a test checks over all tools. The descriptions of both tools, and those of `items` and `links`, say that each item or link takes one permit of the caller's limit, so that `CALLER_RATE_LIMITED` may need a smaller call.
+- [ ] AC16 (f-zwqd, f-08bh) `theDescription` of `GetEntityContextsToolTest` fails when the words on sending `DEFERRED` items again are taken out. `git diff --check` is clean over `ToolAdmissionEnforcementTest`, and its blank line before `buildContexts` has no spaces.
 
 ## Checks
-- `tool` test — AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC11
+- `tool` test — AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC11, AC13, AC15
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-mcp -am test -Dtest=FollowBulkToolTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-mcp/target/surefire-reports/TEST-*FollowBulkToolTest.xml`
-  min-passing: 16  max-skipped: 0
+  min-passing: 20  max-skipped: 0
+- `batch` test — AC13, AC16 (22 tests at 0583141c)
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-mcp -am test -Dtest=GetEntityContextsToolTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-mcp/target/surefire-reports/TEST-*GetEntityContextsToolTest.xml`
+  min-passing: 23  max-skipped: 0
+- `admission` test — AC13 (27 test methods at 0583141c)
+  run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-security -am test -Dtest=ToolAdmissionTest -Dsurefire.failIfNoSpecifiedTests=false`
+  report: `data-prism-security/target/surefire-reports/TEST-*ToolAdmissionTest.xml`
+  min-passing: 30  max-skipped: 0
 - `list` test — AC10
   run: `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 ./mvnw -B -pl data-prism-mcp -am test -Dtest=ToolsListGoldenTest -Dsurefire.failIfNoSpecifiedTests=false`
   report: `data-prism-mcp/target/surefire-reports/TEST-*ToolsListGoldenTest.xml`
   min-passing: 1  max-skipped: 0
-- `text` read — AC9
-  how: the description in the diff says the three things.
+- `text` read — AC9, AC14, AC15, AC16
+  how: the descriptions and the Javadoc in the diff say these things.
 - `verify` command — AC12
   run: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 ./mvnw -B verify`
 
@@ -59,5 +134,6 @@ Line numbers are at 8427d32d.
 - Test data is invented, with `.invalid` or `.example` domains. Mutations run in a scratch copy.
 
 ## Out of scope
-- Any bulk behaviour: 343 decides it, and a gap found here goes back there.
+- Any bulk behaviour: 343 decides it, and a gap found here goes back there. That includes several equal exceptions for the `REFUSED` items of one link (f-7edp, before 389).
 - The `group` input (348), `docs/tools.md` (349), the configuration keys (345).
+- For the Outcome: the changelog and migration lines for 281, with OD-344-1 among them (a custom `ToolAdmission` overrides the five-argument form), and the limits for 349.
