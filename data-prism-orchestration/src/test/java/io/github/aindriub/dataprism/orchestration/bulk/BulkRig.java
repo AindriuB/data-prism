@@ -71,6 +71,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -93,6 +94,12 @@ final class BulkRig {
     /** A clock that moves only when a test moves it. */
     static final class SteppedClock extends Clock {
         private final AtomicReference<Instant> now = new AtomicReference<>(START);
+        private final AtomicBoolean failNext = new AtomicBoolean();
+
+        /** The next read of the time throws. */
+        void failOnce() {
+            failNext.set(true);
+        }
 
         void advance(Duration by) {
             now.updateAndGet(at -> at.plus(by));
@@ -100,6 +107,9 @@ final class BulkRig {
 
         @Override
         public Instant instant() {
+            if (failNext.getAndSet(false)) {
+                throw new IllegalStateException("clock down");
+            }
             return now.get();
         }
 

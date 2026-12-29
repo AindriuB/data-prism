@@ -2316,14 +2316,15 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             link.state.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
                     .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
         }
-        // A follow leaves a refused item out of its items, so the positions are those of the others.
+        // A follow leaves a refused item out of its items, and a refused follow has no items and says nothing of them.
         int position = 0;
         for (String status : link.statuses()) {
             metrics.increment(Metric.valueOf("BULK_LINKS_" + status));
-            Integer item = link.expanded && !SourceOutcome.Status.REFUSED.name().equals(status) ? position++ : null;
+            Integer item = link.expanded && link.failure == null && !SourceOutcome.Status.REFUSED.name().equals(status)
+                    ? position++ : null;
             tally.add(link.index, item, status, link.target.label(), link.link, link.target.expiry().toString());
         }
-        if (link.cutShort) {
+        if (link.cutShort && link.failure == null) {
             tally.truncated(link.target.label());
         }
     }

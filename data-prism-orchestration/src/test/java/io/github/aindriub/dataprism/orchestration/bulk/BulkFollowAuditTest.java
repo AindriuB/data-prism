@@ -12,12 +12,19 @@ import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.orchestration.AuditedRefusalException;
 import io.github.aindriub.dataprism.orchestration.DenialAuditFailedException;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import io.github.aindriub.dataprism.orchestration.SourceCircuitBreaker;
+import io.github.aindriub.dataprism.orchestration.SourceOutcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.stream.IntStream;
+import java.util.stream.Collectors;
+import java.util.regex.Pattern;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -282,12 +289,40 @@ class BulkFollowAuditTest {
         slow.onFetch = (source, key) -> slow.clock.advance(Duration.ofSeconds(5));
         slow.run(slow.direct("parcel-api", "P-0"), slow.direct("parcel-api", "P-1"));
         assertThat(slow.count(Metric.BULK_LINKS_DEFERRED)).isEqualTo(1);
+
+        BulkRig late = new BulkRig();
+        late.resolver("routes", key -> {
+            late.clock.advance(Duration.ofSeconds(5));
+            return BulkRig.keys("R-1");
+        });
+        late.bulk = new BulkSettings(100, 20, Duration.ofSeconds(5));
+        late.run(late.translated("depot-api", "routes", "O-1"));
+        assertThat(late.count(Metric.BULK_LINKS_TIMED_OUT)).isEqualTo(1);
+
+        BulkRig open = new BulkRig();
+        open.breaker = new SourceCircuitBreaker(1, Duration.ofHours(1), open.clock);
+        open.breaker.record(new SourceOutcome("parcel-api", SourceOutcome.Status.FAILED, Duration.ZERO, null));
+        open.run(open.direct("parcel-api", "P-0"));
+        assertThat(open.count(Metric.BULK_LINKS_CIRCUIT_OPEN)).isEqualTo(1);
     }
 
     @Test
     void followBulkIsACapabilityOfItsOwn() {
         assertThat(Capability.KNOWN).contains(Capability.FOLLOW_BULK);
         assertThat(Capability.FOLLOW_BULK).isEqualTo("FOLLOW_BULK");
+    }
+
+    /** Every field but the sequence number and the time, which hold numbers of their own. */
+    private static String fieldsThatCouldHoldACount(AuditEvent event) {
+        return Arrays.stream(AuditEvent.class.getRecordComponents())
+                .filter(c -> !c.getName().equals("sequence") && !c.getName().equals("timestamp"))
+                .map(c -> {
+                    try {
+                        return String.valueOf(c.getAccessor().invoke(event));
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                }).collect(Collectors.joining(" | "));
     }
 
     @Test
@@ -302,9 +337,27 @@ class BulkFollowAuditTest {
             BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("secretkey-R"));
             rig.noteFor = key -> key.startsWith("secretkey-b") ? "broken secretvalue"
                     : key.startsWith("secretkey-s") ? "refuse secretvalue" : "secretvalue";
-            List<String> sent = List.of(rig.direct("parcel-api", "secretkey-a"),
-                    rig.direct("parcel-api", "secretkey-b"), rig.direct("parcel-api", "secretkey-s"),
-                    rig.translated("depot-api", "routes", "secretkey-O"), rig.forged(1));
+            rig.onFetch = (source, key) -> {
+                if (key.startsWith("secretkey-f")) {
+                    throw new IllegalStateException("down");
+                }
+            };
+            // Numbers no other text of the call would hold: a count in any of it is a leak.
+            int answered = 131;
+            int noData = 113;
+            int failed = 151;
+            int refused = 163;
+            int invalid = 127;
+            List<String> sent = new ArrayList<>();
+            IntStream.range(0, answered).forEach(i -> sent.add(rig.direct("parcel-api", "secretkey-a" + i)));
+            IntStream.range(0, noData).forEach(i -> sent.add(rig.direct("parcel-api", "nodata-secretkey" + i)));
+            IntStream.range(0, failed).forEach(i -> sent.add(rig.direct("parcel-api", "secretkey-f" + i)));
+            sent.add(rig.direct("parcel-api", "secretkey-b"));
+            IntStream.range(1, refused).forEach(i -> sent.add(rig.direct("parcel-api", "secretkey-s" + i)));
+            sent.add(rig.translated("depot-api", "routes", "secretkey-O"));
+            IntStream.range(1, invalid).forEach(i -> sent.add(rig.page("parcel-api", "secretkey-p" + i)));
+            sent.add(rig.forged(1));
+            rig.bulk = new BulkSettings(sent.size(), 20, Duration.ofSeconds(30));
             BulkFollowResponse response = rig.run(request(sent));
             rig.bulk = new BulkSettings(1, 1, Duration.ofSeconds(30));
             BulkRig small = new BulkRig();
@@ -322,6 +375,25 @@ class BulkFollowAuditTest {
             seen.add(request(sent).toString());
             seen.add(response.exceptions().toString());
             rig.metrics.keySet().forEach(metric -> seen.add(metric.metricName()));
+
+            assertThat(rig.counts(response, "parcel-api")).containsExactlyInAnyOrderEntriesOf(
+                    Map.of("ANSWERED", answered, "NO_DATA", noData, "FAILED", failed, "REFUSED", refused));
+            assertThat(response.invalidLinks()).isEqualTo(invalid);
+            List<String> said = new ArrayList<>();
+            rig.events.forEach(event -> said.add(fieldsThatCouldHoldACount(event)));
+            small.events.forEach(event -> said.add(fieldsThatCouldHoldACount(event)));
+            appender.list.forEach(event -> said.add(event.getFormattedMessage()));
+            appender.list.forEach(event -> {
+                for (IThrowableProxy cause = event.getThrowableProxy(); cause != null; cause = cause.getCause()) {
+                    said.add(String.valueOf(cause.getMessage()));
+                }
+            });
+            said.add(thrown.getMessage());
+            rig.metrics.keySet().forEach(metric -> said.add(metric.metricName()));
+            Pattern count = Pattern.compile("(?<![0-9A-Za-z])(" + String.join("|", IntStream.of(
+                    sent.size(), answered, noData, failed, refused, invalid).mapToObj(Integer::toString).toList())
+                    + ")(?![0-9A-Za-z])");
+            assertThat(said).allSatisfy(text -> assertThat(text).doesNotContainPattern(count));
 
             assertThat(appender.list).isNotEmpty();
             assertThat(seen).allSatisfy(text -> {

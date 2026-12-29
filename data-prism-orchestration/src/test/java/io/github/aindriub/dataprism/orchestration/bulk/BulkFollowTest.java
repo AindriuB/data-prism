@@ -1019,6 +1019,64 @@ class BulkFollowTest {
         assertThat(truncated(rig, response)).isNull();
     }
 
+    @Test
+    void aLinkWhoseEventIsTooLargeForAFollowIsNotCountedTruncated() {
+        BulkRig rig = new BulkRig().resolver("routes",
+                key -> new KeyResolver.Resolution(List.of("R-1"), true));
+        rig.maxAuditEntryBytes = 3000;
+        rig.noteFor = key -> "fat";
+        String link = rig.translated("depot-api", "routes", "O-1");
+        assertThatThrownBy(() -> rig.follow(link)).isInstanceOfSatisfying(PrivacyRefusedException.class,
+                refused -> assertThat(refused.code()).isEqualTo("AUDIT_ENTRY_TOO_LARGE"));
+
+        BulkFollowResponse response = rig.run(link);
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 1));
+        assertThat(truncated(rig, response)).isNull();
+    }
+
+    @Test
+    void aLinkAFollowRefusesWholeGivesItsExceptionsNoItem() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("nodata-1", "scrub-1"));
+        rig.noteFor = key -> "refuse";
+        String link = rig.translated("depot-api", "routes", "O-1");
+        assertThatThrownBy(() -> rig.follow(link)).isInstanceOf(PrivacyRefusedException.class);
+
+        BulkFollowResponse response = rig.run(new BulkFollowRequest(List.of(link),
+                Set.of("NO_DATA", "REFUSED"), "", "", Set.of(), null));
+
+        assertThat(response.exceptions()).extracting(DrillIn::status, DrillIn::item).containsExactlyInAnyOrder(
+                org.assertj.core.groups.Tuple.tuple("NO_DATA", null),
+                org.assertj.core.groups.Tuple.tuple("REFUSED", null));
+    }
+
+    @Test
+    void aLinkThatFailsToOpenStopsTheCallThoughItsCodeIsLinkInvalid() {
+        BulkRig rig = new BulkRig();
+        AtomicInteger checks = new AtomicInteger();
+        rig.limiter = new LinkAttemptLimiter() {
+            @Override
+            public LockState lockState(AttemptSubject subject) {
+                // The second check is the first link's: the clock then fails inside its open.
+                if (checks.incrementAndGet() == 2) {
+                    rig.clock.failOnce();
+                }
+                return LockState.UNLOCKED;
+            }
+
+            @Override
+            public Admission recordFailure(AttemptSubject subject) {
+                return Admission.WITHIN_LIMIT;
+            }
+        };
+        List<String> links = List.of(rig.direct("parcel-api", "P-0"), rig.direct("parcel-api", "P-1"));
+
+        assertThat(code(catchThrowable(() -> rig.run(links)))).isEqualTo("LINK_INVALID");
+        assertThat(rig.events.get(0).fieldDispositions())
+                .containsEntry("link", "REFUSED:LINK_ATTEMPTS_OPEN_FAILED");
+        assertThat(rig.reads).isEmpty();
+    }
+
     /** A limiter whose lock state is fixed, or that counts the failures it is told of. */
     private static final class BulkRigLimiter implements LinkAttemptLimiter {
         private final LockState state;
