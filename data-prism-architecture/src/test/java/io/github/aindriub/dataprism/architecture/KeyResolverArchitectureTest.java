@@ -4,7 +4,6 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -40,11 +38,7 @@ class KeyResolverArchitectureTest {
 
     @BeforeAll
     static void importWholeGraph() throws IOException {
-        Path repositoryRoot = ModuleGraph.repositoryRoot();
-        List<String> modules = ModuleGraph.declaredModules(repositoryRoot.resolve("pom.xml"));
-        CLASSES = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(ModuleGraph.mainClassesDirectories(repositoryRoot, modules));
+        CLASSES = ModuleGraph.importedMainClasses();
     }
 
     // ---- predicates and rule factories ----

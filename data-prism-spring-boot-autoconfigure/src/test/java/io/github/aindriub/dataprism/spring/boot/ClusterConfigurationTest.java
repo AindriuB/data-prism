@@ -1,5 +1,8 @@
 package io.github.aindriub.dataprism.spring.boot;
 
+import com.hazelcast.cluster.Cluster;
+import com.hazelcast.cluster.MembershipEvent;
+import com.hazelcast.cluster.MembershipListener;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
@@ -28,6 +31,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -327,8 +333,10 @@ class ClusterConfigurationTest {
             config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
             config.setProperty("hazelcast.socket.bind.any", "false");
             config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
-            config.getNetworkConfig().getJoin().getAutoDetectionConfig().setEnabled(true);
+            config.getNetworkConfig().getJoin().getAutoDetectionConfig().setEnabled(false);
             HazelcastInstance instance = Hazelcast.newHazelcastInstance(hardened(config));
+            // Switched on after the start: the refusal reads the configuration, and a start would wait for discovery.
+            instance.getConfig().getNetworkConfig().getJoin().getAutoDetectionConfig().setEnabled(true);
             return PrivacyCluster.using(instance, false);
         }
     }
@@ -377,6 +385,8 @@ class ClusterConfigurationTest {
         runner("embedded", a).run(first -> runner("embedded", b).run(second -> {
             assertThat(first).hasNotFailed();
             assertThat(second).hasNotFailed();
+            awaitMembers(first.getBean(PrivacyCluster.class).instance(), 2);
+            awaitMembers(second.getBean(PrivacyCluster.class).instance(), 2);
             assertThat(first.getBean(PrivacyCluster.class).instance().getCluster().getMembers()).hasSize(2);
             assertThat(second.getBean(PrivacyCluster.class).instance().getCluster().getMembers()).hasSize(2);
             runner("embedded", "dataprism.hazelcast.cluster-name=" + name, NONE,
@@ -385,6 +395,34 @@ class ClusterConfigurationTest {
                 assertThat(third.getBean(PrivacyCluster.class).instance().getCluster().getMembers()).hasSize(1);
             });
         }));
+    }
+
+    /** Returns once the member sees {@code size} members, told by a membership event and not by polling. */
+    private static void awaitMembers(HazelcastInstance instance, int size) {
+        CountDownLatch settled = new CountDownLatch(1);
+        Cluster cluster = instance.getCluster();
+        MembershipListener listener = new MembershipListener() {
+            @Override public void memberAdded(MembershipEvent event) {
+                if (event.getMembers().size() == size) {
+                    settled.countDown();
+                }
+            }
+
+            @Override public void memberRemoved(MembershipEvent event) {
+            }
+        };
+        UUID registration = cluster.addMembershipListener(listener);
+        try {
+            if (cluster.getMembers().size() == size) {
+                settled.countDown();
+            }
+            assertThat(settled.await(30, TimeUnit.SECONDS)).as("a cluster of " + size + " formed").isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        } finally {
+            cluster.removeMembershipListener(registration);
+        }
     }
 
     private static String[] clusterProps(String name, int port, int portA, int portB) {

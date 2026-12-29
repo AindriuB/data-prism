@@ -17,7 +17,6 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
@@ -44,7 +43,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
@@ -72,11 +70,7 @@ class ArchitectureTest {
 
     @BeforeAll
     static void importWholeGraph() throws IOException {
-        Path repositoryRoot = ModuleGraph.repositoryRoot();
-        List<String> modules = ModuleGraph.declaredModules(repositoryRoot.resolve("pom.xml"));
-        CLASSES = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(ModuleGraph.mainClassesDirectories(repositoryRoot, modules));
+        CLASSES = ModuleGraph.importedMainClasses();
     }
 
     /**
