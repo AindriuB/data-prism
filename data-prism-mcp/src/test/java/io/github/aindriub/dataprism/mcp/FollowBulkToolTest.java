@@ -79,6 +79,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -107,10 +108,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 /** {@code follow_bulk} as a tool; what a bulk does is the orchestrator's, and tested there. */
 class FollowBulkToolTest {
@@ -969,7 +972,7 @@ class FollowBulkToolTest {
 
     // ---- AC13: an admission that overrides only the short form ----
 
-    private static final class ShortOnly extends ToolAdmission {
+    private static class ShortOnly extends ToolAdmission {
         final List<String> asked = new ArrayList<>();
         final List<Integer> charged;
 
@@ -978,7 +981,7 @@ class FollowBulkToolTest {
             return new ShortOnly(charged);
         }
 
-        private ShortOnly(List<Integer> charged) {
+        ShortOnly(List<Integer> charged) {
             super(new InMemoryOversightState(), new InMemoryApprovalStore(),
                     new io.github.aindriub.dataprism.oversight.CallerRateLimiter() {
                         @Override
@@ -1033,6 +1036,31 @@ class FollowBulkToolTest {
                     assertThat(event.getFormattedMessage()).contains("ShortOnly",
                             "admit(AuthenticatedCaller, String, String, String, int)");
                 });
+
+        assertThat(call(wiring, links(OK_LINK)).isError()).isNotEqualTo(Boolean.TRUE);
+        assertThat(admission.asked).containsExactly(TOOL);
+    }
+
+    @Test
+    @DisplayName("a generated subclass overriding both forms of a short-only class is refused two links too")
+    void aGeneratedSubclassOfAShortOnlyAdmissionRefusesMoreThanOne() {
+        captureLogs();
+        List<Integer> charged = new ArrayList<>();
+        // Every method of the generated subclass calls super: its two-link call reaches the base class.
+        ShortOnly admission = mock(ShortOnly.class, withSettings().mockMaker(MockMakers.SUBCLASS)
+                .useConstructor(charged).defaultAnswer(CALLS_REAL_METHODS));
+        Rig rig = new Rig();
+        rig.options = ToolOptions.defaults().admission(admission, FINGERPRINTER).build();
+        Spy spy = new Spy();
+        DataPrismMcpServer.Wiring wiring = rig.wiring(spy);
+
+        assertThat(text(call(wiring, links(OK_LINK, OK_LINK)))).isEqualTo("OVERSIGHT_UNAVAILABLE");
+        assertThat(spy.requests).isEmpty();
+        assertThat(charged).isEmpty();
+        // The WARN names the class that has to change, not only the object's own.
+        assertThat(logs.list).filteredOn(event -> event.getLoggerName().equals(ToolAdmission.class.getName()))
+                .singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                        .contains(ShortOnly.class.getName() + " must override"));
 
         assertThat(call(wiring, links(OK_LINK)).isError()).isNotEqualTo(Boolean.TRUE);
         assertThat(admission.asked).containsExactly(TOOL);

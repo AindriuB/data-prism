@@ -392,6 +392,23 @@ class ToolAdmissionTest {
         }
     }
 
+    static final class BothCallingSuperBelowShort extends ShortOnly {
+        BothCallingSuperBelowShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding) {
+            return super.admit(caller, tool, scopeId, binding);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
+        }
+    }
+
     // A public class below a hidden one gets a compiler-made bridge for what it inherits: it declares nothing.
     private static class HiddenLongOnly extends ToolAdmission {
         HiddenLongOnly(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
@@ -430,6 +447,18 @@ class ToolAdmissionTest {
     public static final class OpenBelowHiddenShort extends HiddenShortOnly {
         OpenBelowHiddenShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
             super(state, approvals, limiter);
+        }
+    }
+
+    public static final class OpenLongBelowHiddenShort extends HiddenShortOnly {
+        OpenLongBelowHiddenShort(OversightState state, ApprovalStore approvals, CallerRateLimiter limiter) {
+            super(state, approvals, limiter);
+        }
+
+        @Override
+        public AdmissionDecision admit(AuthenticatedCaller caller, String tool, String scopeId, String binding,
+                                       int permits) {
+            return super.admit(caller, tool, scopeId, binding, permits);
         }
     }
 
@@ -514,13 +543,37 @@ class ToolAdmissionTest {
         assertEquals("OWN_LONG", admission.admit(CALLER, "t", "s", "f", 2).code());
     }
 
-    // The class that overrides the long form last answers for it, also when it hands on to the base class.
     @Test
-    void theLongFormOverriddenBelowTheShortOneMayHandOnToTheBaseClass() {
+    void aLongFormHandingOnBelowAShortOnlyParentRefusesSeveralPermits() {
         LongCallingSuperBelowShort admission = new LongCallingSuperBelowShort(state, approvals, recording);
 
-        assertEquals("APPROVAL_REQUIRED", admission.admit(CALLER, "risky", "s", "f", 2).code());
-        assertEquals(java.util.List.of(2), charged);
+        assertRefusedUntouched(admission, "long below short only");
+
+        assertEquals("OWN_SHORT", admission.admit(CALLER, "risky", "s", "f").code());
+        assertEquals(java.util.List.of("short"), admission.asked);
+    }
+
+    // Also the shape of a generated subclass of the short-only class.
+    @Test
+    void bothFormsHandingOnBelowAShortOnlyParentRefuseSeveralPermits() {
+        BothCallingSuperBelowShort admission = new BothCallingSuperBelowShort(state, approvals, recording);
+
+        assertRefusedUntouched(admission, "both below short only");
+
+        assertEquals("OWN_SHORT", admission.admit(CALLER, "risky", "s", "f").code());
+        assertEquals(java.util.List.of("short"), admission.asked);
+    }
+
+    // The public class has a compiler-made bridge for the short form, and the hidden parent is the one to refuse for.
+    @Test
+    void aShortOnlyParentThatIsHiddenRefusesBelowALongFormHandingOn() throws Exception {
+        assertTrue(OpenLongBelowHiddenShort.class.getDeclaredMethod("admit", AuthenticatedCaller.class,
+                String.class, String.class, String.class).isBridge());
+        OpenLongBelowHiddenShort admission = new OpenLongBelowHiddenShort(state, approvals, recording);
+
+        assertRefusedUntouched(admission, "long below hidden short only");
+
+        assertEquals("OWN_SHORT", admission.admit(CALLER, "risky", "s", "f").code());
     }
 
     @Test
