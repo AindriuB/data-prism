@@ -95,7 +95,11 @@ The tables follow (a) of both decisions.
 | a text written as a decimal | no match (OD-403-2) | match by value |
 | any other text, such as `1200` | match as text, as today | match by value where it is the plain form of that number |
 
+- A text is written as a decimal also with no digit on one side of its point: `.50`, `-.75`, `1200.`. A point with no digit at all is not a number.
+- The forms of the raw values are made once a decimal is met, and not for a check that meets none, such as the check of a link name.
 - Nothing that is refused today is let through.
+
+**Amended (orchestrator, 2026-12-29, the owner may still change it):** the first point settles finding f-1by1. Those texts have a point, so the table asks for the match, and no operator could tell from the docs that they get out. The second settles f-0rb3: a call with 200 decimals took 7.7 s where `main` took 2 s.
 - Both validators redact the same property names from their paths, by the same rule.
 - Fail closed. A text that is written as a decimal and is longer than the parser reads (1,100 characters) is a violation, since its value is not known. An exponent too large for a `BigDecimal` keeps its own text as its form, as today. An error while a form is made refuses the response and is never read as "no match".
 - No digit of an exponent is written out, on either side.
@@ -103,6 +107,7 @@ The tables follow (a) of both decisions.
 
 ## Acceptance
 - [ ] AC1 (336-1) In a configured source, a sensitive 1200.50 refuses the texts `1200.50`, `1200.500` and `12005E-1`; 1200.00 refuses `1200.00`; 1E7 refuses `1E7`; 0.00 refuses `0.00`. A sensitive text `1200.50` refuses the number 1200.50. The code is `RAW_SOURCE_VALUE`. The same holds for a Java-first `BigDecimal`.
+- [ ] AC1a (f-1by1) A sensitive 0.50 refuses `.50` and `.5`, a sensitive -0.75 refuses `-.75`, and a sensitive 1200.00 refuses `1200.`, as a value and as a property name. The texts `.`, `-.` and `.E1` are no numbers and raise no error.
 - [ ] AC2 (336-2) A sensitive 1200, and a sensitive text `1200`, refuse a Java-first `BigDecimal` 1200 and a Java-first `double` 1200.0. A sensitive text `0.0000001` refuses the number 0.0000001, Java-first and configured.
 - [ ] AC3 A property name is matched as a text is: a map key `1200.50` beside a sensitive 1200.5. The name is in no path of either validator.
 - [ ] AC4 A `double` -0.0 and a `double` 0.0 refuse each other. A sensitive text `1.0` still lets a whole number 1 through, as OD-403-2 decides, and `1200.51` is not refused by 1200.5.
@@ -110,6 +115,7 @@ The tables follow (a) of both decisions.
 - [ ] AC6 A number and a text with an exponent of a billion, on either side, pass through the check and the link code with no digit written out. A decimal text of 1,101 characters is refused.
 - [ ] AC7 In a scratch copy each mutation fails a named test: the plain form of a text not checked; the plain form of a `double` not checked; a property name compared as text only; the redaction of the pattern check left as text; `asString()` put back in `LinkBuilder`.
 - [ ] AC8 `docs/tools.md` and `docs/protect-your-own-api.md` say that a sensitive number refuses every written form of itself, what OD-403-2 leaves open, and which text a followed number is asked for.
+- [ ] AC8a Both pages also say: a sensitive decimal of more than 1,100 characters refuses every decimal beside it, in the whole call; a Java-first `BigDecimal` is asked for without its trailing zeros (1200.50 as `1200.5`); and, as a limit, a whole number of more than 64 digits is not matched with a sensitive number that is written with an exponent (f-59km, f-00sz, f-kd65).
 - [ ] AC9 No existing test is removed or weakened, no characterisation or freeze file is in the diff, and `./mvnw -B verify` passes. A fixture that is newly refused is named in the Outcome with its reason.
 
 ## Checks
