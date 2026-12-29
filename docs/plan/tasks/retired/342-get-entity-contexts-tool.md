@@ -127,3 +127,25 @@ Line numbers are at 822f5249, which holds 339, 340, 341, 368 and 381.
 - Any batch behaviour: 341 decides it, and a gap found here goes back there.
 - `docs/tools.md` (349) and the configuration keys (345).
 - `get_entity_context` and `compare_entity_sources`: unchanged.
+
+## Outcome
+
+Landed 2026-12-29, verified at `32e86eb9` with no fix round. The whole verify at that head ran 7,573 tests, 0 failed, 42 skipped. The full review at high effort was clean and acceptance was approved. `get_entity_contexts` is served with its own capability, one permit per item and an approval bound to the items in order.
+
+**Deviation from the Context.** `ToolGate` asks the four-argument `ToolAdmission.admit` when it needs one permit, and the form with a number of permits only for two or more, not always. Asking the longer form always broke `DenialAuditUnavailableToolTest` and `MalformedRefusalCodeTest`, which override or mock the four-argument form and are not in `Owns`. `FollowToolTest` therefore needed no change. So a `ToolAdmission` subclass that overrides only the four-argument form is still asked for every one-permit call, and is not asked for a batch of two or more items; the base checks still run. The decision is in `DECISIONS.md`.
+
+**Mutations** (scratch copy, one at a time). Each failed a named test, in these groups: the number of permits the gate or the tool asks for; reserved argument names inside items or at the envelope dropped; each part of the approval binding left out; envelope `targetSources` not applied or overriding the item's, items reversed, the raw audited type; the approval id, approver id and external correlation id dropped; the shape of a whole-call refusal, of an unwritten audit event, of any other failure and of an unserialisable result; the link length and the output schema; the single-tool capability permitting a batch; the blank check skipped. One survivor: removing the `maxLength < 1` constructor guard. The configured `links.max-length` is already held to 616..4096, so only a hand-built caller reaches the guard, which `FollowTool` has too.
+
+**Frozen lists.** `freeze/codes.txt` gains `RECORD_CAP`, `RESPONSE_CAP` and `SIZE_CAP`, each `not-a-code`; `tools-list.json` gains `get_entity_contexts` only.
+
+**Limits.**
+
+1. `OVERSIGHT_TOOLS` does not name the tool yet (345), so a configuration that requires approval for it refuses to start.
+2. AC11 is tested on the handler. The SDK stdio transport logs inbound messages at DEBUG, as for every tool.
+3. A batch refused at admission or by size has already had its items parsed, and permits are taken per item even when the batch is then `BATCH_TOO_LARGE`.
+
+**CHANGELOG (281 and 349).** New tool `get_entity_contexts` (capability `GET_ENTITY_CONTEXTS`): up to `limits.batchSize` `get_entity_context` items in one call; takes one permit of the caller limit per item; an approval covers the same items, in order, with the same sources.
+
+**MIGRATION (281).** Grant `GET_ENTITY_CONTEXTS` with its own sources to roles that may batch; `tools/list` now always has the tool; a custom `ToolAdmission` should override the five-argument `admit`.
+
+**Follow-ups**, all P3, in `PLAN.md`: f-qjjs, f-8c5t, f-zwqd, f-08bh.
