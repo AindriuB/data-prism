@@ -65,6 +65,53 @@ class OversightSpisTest {
         assertThat(limiter.tryAcquire("p", 2, w, T0.plusSeconds(60))).isTrue();
     }
 
+    private static final Duration MINUTE = Duration.ofMinutes(1);
+
+    @Test
+    void theDefaultPassesOnePermitToTheSingleAcquire() {
+        var real = new InMemoryCallerRateLimiter();
+        CallerRateLimiter single = real::tryAcquire;
+        assertThat(single.tryAcquire("p", 1, MINUTE, T0, 1)).isTrue();
+        assertThat(single.tryAcquire("p", 1, MINUTE, T0, 1)).isFalse();
+    }
+
+    @Test
+    void theDefaultRefusesSeveralPermitsWithoutCharging() {
+        var real = new InMemoryCallerRateLimiter();
+        CallerRateLimiter single = real::tryAcquire;
+        assertThat(single.tryAcquire("p", 5, MINUTE, T0, 2)).isFalse();
+        assertThat(real.tryAcquire("p", 5, MINUTE, T0, 5)).isTrue();
+    }
+
+    @Test
+    void severalPermitsAreTakenTogetherOrNotAtAll() {
+        var limiter = new InMemoryCallerRateLimiter();
+        assertThat(limiter.tryAcquire("p", 10, MINUTE, T0, 7)).isTrue();
+        assertThat(limiter.tryAcquire("p", 10, MINUTE, T0, 4)).isFalse();
+        assertThat(limiter.tryAcquire("p", 10, MINUTE, T0, 3)).isTrue();
+        assertThat(limiter.tryAcquire("p", 10, MINUTE, T0)).isFalse();
+    }
+
+    @Test
+    void morePermitsThanTheLimitAreRefusedWithoutOverflow() {
+        var limiter = new InMemoryCallerRateLimiter();
+        assertThat(limiter.tryAcquire("p", 5, MINUTE, T0, 6)).isFalse();
+        assertThat(limiter.tryAcquire("p", Integer.MAX_VALUE, MINUTE, T0, 1)).isTrue();
+        assertThat(limiter.tryAcquire("p", Integer.MAX_VALUE, MINUTE, T0, Integer.MAX_VALUE)).isFalse();
+    }
+
+    @Test
+    void zeroOrFewerPermitsThrow() {
+        var real = new InMemoryCallerRateLimiter();
+        CallerRateLimiter single = real::tryAcquire;
+        for (CallerRateLimiter limiter : new CallerRateLimiter[] {real, single}) {
+            for (int permits : new int[] {0, -1, Integer.MIN_VALUE}) {
+                assertThatThrownBy(() -> limiter.tryAcquire("p", 5, MINUTE, T0, permits))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+        }
+    }
+
     @Test
     void forgetScopeRemovesApprovals() {
         var store = new InMemoryApprovalStore();

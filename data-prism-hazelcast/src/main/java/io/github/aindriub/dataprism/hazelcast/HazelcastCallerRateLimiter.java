@@ -42,20 +42,33 @@ public final class HazelcastCallerRateLimiter implements CallerRateLimiter {
 
     @Override
     public boolean tryAcquire(String principalId, int limit, Duration window, Instant now) {
+        return tryAcquire(principalId, limit, window, now, 1);
+    }
+
+    @Override
+    public boolean tryAcquire(String principalId, int limit, Duration window, Instant now, int permits) {
+        if (permits <= 0) {
+            throw new IllegalArgumentException("permits must be positive");
+        }
         long windowMillis = Math.max(1L, window.toMillis());
         long index = Math.floorDiv(now.toEpochMilli(), windowMillis);
         IMap<String, String> counts = cluster.servingInstance().getMap(PrivacyCluster.CALLER_RATE_MAP);
         String key = cluster.scopeKeys().callerRate(principalId);
         ClusterLocks.acquire(counts, key, lockTimeout);
         try {
-            return counts.executeOnKey(key, new AcquireWithinWindow(limit, index, windowMillis));
+            return counts.executeOnKey(key, new AcquireWithinWindow(limit, index, windowMillis, permits));
         } finally {
             ClusterLocks.release(counts, key);
         }
     }
 
-    private record AcquireWithinWindow(int limit, long index, long windowMillis)
+    record AcquireWithinWindow(int limit, long index, long windowMillis, int permits)
             implements EntryProcessor<String, String, Boolean> {
+        AcquireWithinWindow {
+            // A member without this field sends none, which reads as 0: charge one, never nothing.
+            permits = Math.max(1, permits);
+        }
+
         @Override
         public Boolean process(Map.Entry<String, String> entry) {
             String current = entry.getValue();
@@ -66,9 +79,9 @@ public final class HazelcastCallerRateLimiter implements CallerRateLimiter {
                     count = Integer.parseInt(current.substring(split + 1));
                 }
             }
-            if (count >= limit) return false;
+            if ((long) count + permits > limit) return false;
             // Count and two-window expiry change together, independently of the caller's lease.
-            ((ExtendedMapEntry<String, String>) entry).setValue(index + ":" + (count + 1),
+            ((ExtendedMapEntry<String, String>) entry).setValue(index + ":" + (count + permits),
                     2 * windowMillis, TimeUnit.MILLISECONDS);
             return true;
         }

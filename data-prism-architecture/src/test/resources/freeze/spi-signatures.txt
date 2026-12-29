@@ -413,6 +413,7 @@ oversight.ApprovalStore | method | public abstract oversight.ApprovalRequest ove
 oversight.ApprovalStore | method | public abstract void oversight.ApprovalStore.forgetScope(java.lang.String)
 oversight.ApprovalStore | type | public abstract interface oversight.ApprovalStore
 oversight.CallerRateLimiter | method | public abstract boolean oversight.CallerRateLimiter.tryAcquire(java.lang.String,int,java.time.Duration,java.time.Instant)
+oversight.CallerRateLimiter | method | public default boolean oversight.CallerRateLimiter.tryAcquire(java.lang.String,int,java.time.Duration,java.time.Instant,int)
 oversight.CallerRateLimiter | type | public abstract interface oversight.CallerRateLimiter
 oversight.OversightState | method | public abstract boolean oversight.OversightState.allPaused()
 oversight.OversightState | method | public abstract boolean oversight.OversightState.scopePaused(java.lang.String)
@@ -578,6 +579,7 @@ security.SecurityRefusedException | method | public java.lang.String security.Se
 security.SecurityRefusedException | type | public class security.SecurityRefusedException
 security.ToolAdmission | constructor | public security.ToolAdmission(oversight.OversightState,oversight.ApprovalStore,oversight.CallerRateLimiter,security.OversightPolicy,java.time.Clock)
 security.ToolAdmission | method | public security.AdmissionDecision security.ToolAdmission.admit(security.AuthenticatedCaller,java.lang.String,java.lang.String,java.lang.String)
+security.ToolAdmission | method | public security.AdmissionDecision security.ToolAdmission.admit(security.AuthenticatedCaller,java.lang.String,java.lang.String,java.lang.String,int)
 security.ToolAdmission | method | public static security.ToolAdmission security.ToolAdmission.none()
 security.ToolAdmission | type | public class security.ToolAdmission
 security.ToolInvocation | constructor | public security.ToolInvocation(java.lang.String,java.lang.String)

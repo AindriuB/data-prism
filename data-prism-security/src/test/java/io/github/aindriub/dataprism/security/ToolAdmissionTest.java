@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolAdmissionTest {
@@ -265,6 +266,50 @@ class ToolAdmissionTest {
                 .admit(CALLER, "t", "s", "f");
         assertFalse(d.admitted());
         assertEquals("CLUSTER_OPERATION_REFUSED", d.code());
+    }
+
+    @Test
+    void severalPermitsAreChargedTogetherOrNotAtAll() {
+        ToolAdmission a = admission(limited(16));
+        assertTrue(a.admit(CALLER, "t", "s", "f", 10).admitted());
+        assertEquals("CALLER_RATE_LIMITED", a.admit(CALLER, "t", "s", "f", 7).code());
+        assertTrue(a.admit(CALLER, "t", "s", "f", 6).admitted());
+        assertEquals("CALLER_RATE_LIMITED", a.admit(CALLER, "t", "s", "f").code());
+    }
+
+    @Test
+    void theFormWithoutPermitsChargesOne() {
+        ToolAdmission a = admission(limited(2));
+        assertTrue(a.admit(CALLER, "t", "s", "f").admitted());
+        assertEquals("CALLER_RATE_LIMITED", a.admit(CALLER, "t", "s", "f", 2).code());
+        assertTrue(a.admit(CALLER, "t", "s", "f", 1).admitted());
+    }
+
+    @Test
+    void permitsGoThroughThePausesAndTheApprovalStep() {
+        ToolAdmission a = admission(new OversightPolicy(Set.of("risky"), OptionalInt.of(4), Duration.ofMinutes(1),
+                Duration.ofHours(1)));
+        state.pauseScope("s");
+        assertEquals("SCOPE_PAUSED", a.admit(CALLER, "risky", "s", "f", 4).code());
+        state.resumeScope("s");
+        assertEquals("APPROVAL_REQUIRED", a.admit(CALLER, "risky", "s", "f", 4).code());
+        assertEquals("CALLER_RATE_LIMITED", a.admit(CALLER, "risky", "s", "f", 1).code());
+    }
+
+    @Test
+    void withNoCallerLimitAnyPositiveNumberIsAdmitted() {
+        ToolAdmission a = admission(OversightPolicy.none());
+        assertTrue(a.admit(CALLER, "t", "s", "f", Integer.MAX_VALUE).admitted());
+        assertTrue(a.admit(CALLER, "t", "s", "f", Integer.MAX_VALUE).admitted());
+    }
+
+    @Test
+    void zeroOrFewerPermitsThrowWithOrWithoutALimit() {
+        for (OversightPolicy policy : new OversightPolicy[] {OversightPolicy.none(), limited(5)}) {
+            ToolAdmission a = admission(policy);
+            assertThrows(IllegalArgumentException.class, () -> a.admit(CALLER, "t", "s", "f", 0));
+            assertThrows(IllegalArgumentException.class, () -> a.admit(CALLER, "t", "s", "f", -1));
+        }
     }
 
     @Test
