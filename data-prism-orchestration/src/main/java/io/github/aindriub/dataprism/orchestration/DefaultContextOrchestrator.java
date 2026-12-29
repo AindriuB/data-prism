@@ -329,7 +329,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             // that came from a source record is not in this set and still fails.
             emitted.addAll(linkResult.tokens());
             fetched.shaped().values().forEach(shaped -> emitted.addAll(shaped.tokens()));
-            issuedLinks[0] = linkResult.issued();
+            // A marker's next is a sealed link too.
+            issuedLinks[0] = linkResult.issued()
+                    + fetched.shaped().values().stream().mapToInt(shaped -> shaped.markers().size()).sum();
             omittedLinks[0] = linkResult.omitted();
             ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
             trees.entrySet().stream()
@@ -1103,7 +1105,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 : quietLinks(origins, labels, context, caller, prohibited, emitted);
         // Only tokens the builder sealed are exempt from the key-shape scan.
         emitted.addAll(linkResult.tokens());
-        state.issuedLinks = linkResult.issued();
         state.omittedLinks = linkResult.omitted();
 
         ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
@@ -1122,6 +1123,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         if (!markers.isEmpty()) {
             assembled.add(markerNode(markers));
         }
+        // A marker's next is a sealed link too.
+        state.issuedLinks = linkResult.issued() + markers.size();
 
         SourceResult result;
         List<SourceResult.Item> resultItems = new ArrayList<>();
@@ -1193,7 +1196,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     .withKeyNamespace(namespace));
         }
         Set<String> prohibited = new LinkedHashSet<>();
-        SourceValues.addForms(key, prohibited);
+        if (namespace != null) {
+            // As the read it repeats: a chained key is a raw value, a root read's subject id is not added.
+            SourceValues.addForms(key, prohibited);
+        }
         List<SourceFanOut.Fetched> fetched = fetchPlanned(fanOut.plan(List.of(adapter), requests, limits), context,
                 key, entityType, null);
         CollectionPages.Reread reread = new CollectionPages.Reread(label, entityType, key,
@@ -1230,7 +1236,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 labels, context, caller, prohibited, emitted);
         emitted.addAll(linkResult.tokens());
         emitted.addAll(shaped.tokens());
-        state.issuedLinks = linkResult.issued();
+        state.issuedLinks = linkResult.issued() + shaped.markers().size();
         state.omittedLinks = linkResult.omitted();
         LinkBuilder.Linked linked = linkResult.bySource().get(label);
         List<IssuedLink> links = linked == null ? List.of() : linked.links();

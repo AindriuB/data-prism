@@ -20,6 +20,7 @@ import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.link.LinkCodec;
 import io.github.aindriub.dataprism.core.link.LinkKeys;
 import io.github.aindriub.dataprism.core.link.LinkSettings;
+import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
@@ -30,6 +31,10 @@ import io.github.aindriub.dataprism.core.policy.PrivacyProfile;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfiles;
 import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
+import io.github.aindriub.dataprism.core.spi.ChainableView;
+import io.github.aindriub.dataprism.core.model.ScrubResult;
+import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
+import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
@@ -73,6 +78,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,9 +141,10 @@ public class CollectionTruncationTest {
         public final List<KeyResolver> resolvers = new ArrayList<>();
         public final StaticSecretKeyProvider secrets =
                 StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
-        public final LinkKeys keys = new LinkKeys(id -> id.equals(LINK_KEY_ID)
-                ? "link-key-material-0123456789abcdef0123456789".getBytes() : secrets.secret(id),
-                LINK_KEY_ID, "pseudo-key");
+        public LinkKeys keys = linkKeys(LINK_KEY_ID);
+        public PrivacyMetrics metrics = PrivacyMetrics.none();
+        /** Stands for an engine with its own raw tree, as a configured JSON source has. */
+        public UnaryOperator<ScrubbingEngine> engine = UnaryOperator.identity();
         public final InMemoryLinkAttemptLimiter limiter = new InMemoryLinkAttemptLimiter(3, Duration.ofMinutes(10),
                 Clock.fixed(NOW, ZoneId.of("UTC")));
         public ScopeBudget budget = new InMemoryScopeBudget();
@@ -170,6 +178,17 @@ public class CollectionTruncationTest {
                 return now;
             }
         };
+
+        private LinkKeys linkKeys(String current) {
+            return new LinkKeys(id -> id.startsWith(LINK_KEY_ID)
+                    ? (id + "-material-0123456789abcdef0123456789").getBytes() : secrets.secret(id),
+                    current, "pseudo-key", () -> Set.of(LINK_KEY_ID, current));
+        }
+
+        /** Issues under a new link key from now on; the first one is still held. */
+        public void rotateLinkKey() {
+            keys = linkKeys(LINK_KEY_ID + "-2");
+        }
 
         public Rig source(String name, Object record, String... inputKeys) {
             data.put(name, record);
@@ -236,7 +255,7 @@ public class CollectionTruncationTest {
         }
 
         public LinkCodec codec() {
-            return new LinkCodec(new LinkSettings(LINK_KEY_ID, Optional.of(Duration.ofMinutes(30)), maxLength, true,
+            return new LinkCodec(new LinkSettings(keys.currentKeyId(), Optional.of(Duration.ofMinutes(30)), maxLength, true,
                     Duration.ofSeconds(5)), keys, clock);
         }
 
@@ -278,7 +297,7 @@ public class CollectionTruncationTest {
                     return same.expand(id, sourceNames);
                 }
             };
-            return new DefaultContextOrchestrator(adapters, scrubber, resolver, validators,
+            return new DefaultContextOrchestrator(adapters, engine.apply(scrubber), resolver, validators,
                     (subjectId, namespace, context) -> "SUBJ-1", new ParameterFingerprinter(secrets),
                     new AuditRecorder(audit::add, Clock.fixed(NOW, ZoneId.of("UTC")), "test-1"), identities,
                     new SourceFanOut(SourceCircuitBreaker.disabled(), Clock.systemUTC(),
@@ -287,7 +306,7 @@ public class CollectionTruncationTest {
                             Duration.ofSeconds(10), totalBudget, Math.min(perRecords, maxRecords),
                             Math.min(perBytes, maxBytes)),
                     new NamespaceCorrelationService(resolver),
-                    new SourceAliasing(new HmacValueTokenSource(secrets)), PrivacyMetrics.none(), options);
+                    new SourceAliasing(new HmacValueTokenSource(secrets)), metrics, options);
         }
 
         public ContextResponse context(String subject) {
@@ -555,5 +574,130 @@ public class CollectionTruncationTest {
         large.links = false;
         large.maxBytes = 2000;
         assertRefusedAlone(large, large.root(), "RESPONSE_TOO_LARGE");
+    }
+
+    /** A record whose raw tree only its engine can give: read by class, every path sits under {@code body}. */
+    public record Wrapped(Delivery body) {
+    }
+
+    private static ScrubbingEngine unwrapping(ScrubbingEngine delegate) {
+        return new ScrubbingEngine() {
+            @Override
+            public ScrubResult scrub(Object source, PrivacyContext context) {
+                return delegate.scrub(((Wrapped) source).body(), context);
+            }
+
+            @Override
+            public Optional<ChainableView> chainableView(String sourceName, Object record) {
+                return Optional.of(new ChainableView(List.of(), SourceTree.of(((Wrapped) record).body())));
+            }
+        };
+    }
+
+    @Test
+    void aSourceIsCutAndPagedByTheRawTreeItsEngineGives() {
+        Rig rig = new Rig().source("scan-api", new Wrapped(delivery(12)));
+        rig.engine = CollectionTruncationTest::unwrapping;
+
+        SourceResult first = rig.root().sources().get("scan-api");
+
+        assertThat(first.status()).isEqualTo("ANSWERED");
+        SourceResult page = rig.follow(first.truncated().get(0).next().link()).sources().get("scan-api");
+        assertThat(codes(page.entity())).isEqualTo(expected(4, 8));
+    }
+
+    private static AtomicInteger issuedLinks(Rig rig) {
+        AtomicInteger issued = new AtomicInteger();
+        rig.metrics = new PrivacyMetrics() {
+            @Override
+            public void increment(Metric metric) {
+                if (metric == Metric.LINKS_ISSUED) {
+                    issued.incrementAndGet();
+                }
+            }
+
+            @Override
+            public void increment(Metric metric, String sourceName) {
+            }
+
+            @Override
+            public void record(Metric metric, String sourceName, Duration duration) {
+            }
+        };
+        return issued;
+    }
+
+    private static int sealed(SourceResult result) {
+        return result.links().size() + result.truncated().size();
+    }
+
+    /** A followed source and the link of a direct follow to it. */
+    private static Rig followable() {
+        return new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1));
+    }
+
+    private static String directLink(ContextResponse root) {
+        return root.sources().get("origin-api").links().stream()
+                .filter(l -> l.target().equals("scan-api")).findFirst().orElseThrow().link();
+    }
+
+    @Test
+    void thePageLinksOfMarkersCountAsIssuedOnARootReadADirectFollowAndAPage() {
+        Rig rig = followable();
+        AtomicInteger issued = issuedLinks(rig);
+
+        ContextResponse root = rig.root();
+        int onRoot = root.sources().values().stream().mapToInt(CollectionTruncationTest::sealed).sum();
+        assertThat(root.sources().get("scan-api").truncated()).isNotEmpty();
+        assertThat(issued.getAndSet(0)).isEqualTo(onRoot);
+
+        SourceResult direct = rig.follow(directLink(root)).sources().get("scan-api");
+        assertThat(direct.truncated()).isNotEmpty();
+        assertThat(issued.getAndSet(0)).isEqualTo(sealed(direct));
+
+        SourceResult page = rig.follow(direct.truncated().get(0).next().link()).sources().get("scan-api");
+        assertThat(page.truncated()).isNotEmpty();
+        assertThat(issued.get()).isEqualTo(sealed(page));
+    }
+
+    @Test
+    void aRefusedCallCountsNoIssuedLink() {
+        Rig rig = followable();
+        AtomicInteger issued = issuedLinks(rig);
+        ContextResponse root = rig.root();
+        String direct = directLink(root);
+        String next = root.sources().get("scan-api").truncated().get(0).next().link();
+        issued.set(0);
+        refuseMarkedResponses(rig);
+
+        refusal(rig::root);
+        refusal(() -> rig.follow(direct));
+        refusal(() -> rig.follow(next));
+
+        assertThat(issued.get()).isZero();
+    }
+
+    private static void refuseMarkedResponses(Rig rig) {
+        rig.validators.add((tree, prohibited, emitted, context) -> tree.toString().contains("\"_truncated\"")
+                && tree.toString().contains("\"rel\":\"page\"")
+                ? ValidationResult.failed(List.of(new Violation("$", "STUB", "TEST"))) : ValidationResult.ok());
+    }
+
+    @Test
+    void theFinalCheckOfADirectFollowReadsTheMarkersAndTheirLinks() {
+        Rig rig = followable();
+        String link = directLink(rig.root());
+        refuseMarkedResponses(rig);
+
+        assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void theFinalCheckOfAPageReadsTheMarkersAndTheirLinks() {
+        Rig rig = new Rig().source("scan-api", delivery(12));
+        String next = rig.root().sources().get("scan-api").truncated().get(0).next().link();
+        refuseMarkedResponses(rig);
+
+        assertThat(refusal(() -> rig.follow(next)).code()).isEqualTo("VALIDATION_FAILED");
     }
 }

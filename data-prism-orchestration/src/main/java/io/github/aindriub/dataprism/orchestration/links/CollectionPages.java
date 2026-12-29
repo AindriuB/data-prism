@@ -220,17 +220,21 @@ public final class CollectionPages {
     }
 
     /**
-     * Over the record before the offset; at offset 0 of a nested array over the enclosing record's own part, so
-     * that a reordered parent is noticed; nothing at offset 0 of a top-level array.
+     * Over the own part of every record the path goes through, so that a reordered parent is noticed, and over
+     * the record before the offset; nothing at offset 0 of a top-level array.
      */
     private static byte[] fingerprint(LinkKeys.ScopeKeys scopeKeys, Located located, String path, int offset) {
         if (offset == 0 && path.indexOf('[') < 0) {
             return new byte[FINGERPRINT_BYTES];
         }
-        JsonNode record = offset > 0 ? located.array().get(offset - 1) : ownPart(located.enclosing());
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            canonical(record, out);
+            for (JsonNode parent : located.through()) {
+                canonical(ownPart(parent), out);
+            }
+            if (offset > 0) {
+                canonical(located.array().get(offset - 1), out);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -303,18 +307,18 @@ public final class CollectionPages {
         return own;
     }
 
-    /** An array of records, the record holding it, and the field names and indexes leading to it. */
-    private record Located(JsonNode enclosing, JsonNode array, List<Object> steps) {
+    /** An array of records, the field names and indexes leading to it, and the record at each index. */
+    private record Located(List<JsonNode> through, JsonNode array, List<Object> steps) {
     }
 
     /** The one array of records at {@code path}, named as the cutter names it; null when none or several. */
     private static Located locate(JsonNode tree, String path) {
         List<Located> found = new ArrayList<>();
-        find(tree, tree, "", path, new ArrayList<>(), found);
+        find(tree, "", path, new ArrayList<>(), new ArrayList<>(), found);
         return found.size() == 1 ? found.get(0) : null;
     }
 
-    private static void find(JsonNode node, JsonNode enclosing, String at, String wanted, List<Object> steps,
+    private static void find(JsonNode node, String at, String wanted, List<Object> steps, List<JsonNode> through,
                              List<Located> found) {
         for (var field : node.properties()) {
             String path = at.isEmpty() ? field.getKey() : at + "." + field.getKey();
@@ -322,15 +326,17 @@ public final class CollectionPages {
             steps.add(field.getKey());
             if (isRecordArray(value)) {
                 if (path.equals(wanted)) {
-                    found.add(new Located(enclosing, value, List.copyOf(steps)));
+                    found.add(new Located(List.copyOf(through), value, List.copyOf(steps)));
                 }
                 for (int i = 0; i < value.size(); i++) {
                     steps.add(i);
-                    find(value.get(i), value.get(i), path + "[" + i + "]", wanted, steps, found);
+                    through.add(value.get(i));
+                    find(value.get(i), path + "[" + i + "]", wanted, steps, through, found);
+                    through.remove(through.size() - 1);
                     steps.remove(steps.size() - 1);
                 }
             } else if (value.isObject()) {
-                find(value, enclosing, path, wanted, steps, found);
+                find(value, path, wanted, steps, through, found);
             }
             steps.remove(steps.size() - 1);
         }

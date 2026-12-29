@@ -1,10 +1,14 @@
 package io.github.aindriub.dataprism.orchestration.links;
 
+import io.github.aindriub.dataprism.annotations.InternalIdentifier;
+import io.github.aindriub.dataprism.annotations.LlmExposedModel;
+import io.github.aindriub.dataprism.annotations.NonSensitive;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Delivery;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Depot;
+import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Mark;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Rig;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Scan;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
@@ -314,6 +318,106 @@ class CollectionPageFollowTest {
         rig.data.put("scan-api", new Delivery(two.id(), two.title(), swapped));
 
         assertDrift(rig, link);
+    }
+
+    /** The next of the first read's marker for {@code path}, which starts after three records. */
+    private static String linkAfterThreeOf(SourceResult first, String path) {
+        TruncationMarker marker = first.truncated().stream().filter(m -> m.path().equals(path)).findFirst()
+                .orElseThrow();
+        assertThat(marker.kept()).isEqualTo(3);
+        return marker.next().link();
+    }
+
+    /** Three marks that every record shares, then three of its own. */
+    private static List<Mark> marks(String own) {
+        return IntStream.range(0, 6).mapToObj(m -> new Mark(m < 3 ? "ok" : own + "-" + m)).toList();
+    }
+
+    @Test
+    void aSwappedParentIsDriftAtAnOffsetPastZeroOfANestedArray() {
+        List<Scan> two = new ArrayList<>(List.of(new Scan("DEPOT-KEY-1000", "code-0", "Courier Secretname0",
+                marks("zero")), new Scan("DEPOT-KEY-1001", "code-1", "Courier Secretname1", marks("one"))));
+        Rig rig = new Rig().source("scan-api", new Delivery("PARCEL-KEY-1", "a delivery", List.copyOf(two)));
+        rig.perRecords = 7;
+        String link = linkAfterThreeOf(only(rig.root()), "scans[0].marks");
+        Collections.reverse(two);
+        rig.data.put("scan-api", new Delivery("PARCEL-KEY-1", "a delivery", two));
+
+        assertDrift(rig, link);
+    }
+
+    @LlmExposedModel
+    public record Stop(@NonSensitive(reason = "test") String label,
+                       @NonSensitive(reason = "test") List<Mark> marks) {
+    }
+
+    @LlmExposedModel
+    public record Leg(@NonSensitive(reason = "test") String code,
+                      @NonSensitive(reason = "test") List<Stop> stops) {
+    }
+
+    @LlmExposedModel
+    public record Route(@InternalIdentifier String id, @NonSensitive(reason = "test") String title,
+                        @NonSensitive(reason = "test") List<Leg> legs) {
+    }
+
+    private static Leg leg(String code) {
+        return new Leg(code, List.of(new Stop("stop", marks(code))));
+    }
+
+    @Test
+    void swappedGrandparentsAreDriftThoughTheParentsLookTheSame() {
+        Rig rig = new Rig().source("route-api",
+                new Route("ROUTE-KEY-1", "a route", List.of(leg("leg-a"), leg("leg-b"))));
+        rig.perRecords = 9;
+        String link = linkAfterThreeOf(only(rig.root()), "legs[0].stops[0].marks");
+        rig.data.put("route-api", new Route("ROUTE-KEY-1", "a route", List.of(leg("leg-b"), leg("leg-a"))));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aChangeOfTheRootsOwnPartIsNotDriftForANestedPage() {
+        Rig rig = new Rig().source("route-api", new Route("ROUTE-KEY-1", "a route", List.of(leg("leg-a"))));
+        rig.perRecords = 6;
+        String link = linkAfterThreeOf(only(rig.root()), "legs[0].stops[0].marks");
+        rig.data.put("route-api", new Route("ROUTE-KEY-1", "renamed", List.of(leg("leg-a"))));
+
+        assertThat(only(rig.follow(link)).status()).isEqualTo("ANSWERED");
+    }
+
+    @Test
+    void aPageLinkSealedBeforeALinkKeyRotationStillPages() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.rotateLinkKey();
+
+        assertThat(codes(only(rig.follow(link)).entity())).containsExactly("code-4", "code-5", "code-6", "code-7");
+    }
+
+    @Test
+    void aRootPageReadShowsTheSubjectIdWhereTheFirstReadShowsIt() {
+        Delivery titled = new Delivery("PARCEL-KEY-1", "subject-secret-1", delivery(12).scans());
+        Rig rig = new Rig().source("scan-api", titled);
+        SourceResult first = only(rig.root());
+        assertThat(first.entity().get("title").asString()).isEqualTo("subject-secret-1");
+
+        SourceResult page = only(rig.follow(next(first)));
+
+        assertThat(page.status()).isEqualTo("ANSWERED");
+        assertThat(codes(page.entity())).containsExactly("code-4", "code-5", "code-6", "code-7");
+    }
+
+    @Test
+    void aPageOfANamespacedReadStillRefusesARecordThatShowsItsChainedKey() {
+        Rig rig = new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1));
+        String link = rig.root().sources().get("origin-api").links().stream()
+                .filter(l -> l.target().equals("scan-api")).findFirst().orElseThrow().link();
+        String next = next(only(rig.follow(link)));
+        // The record's own id is another one, so only the chained key says that this value is raw.
+        rig.data.put("scan-api", new Delivery("PARCEL-KEY-2", "PARCEL-KEY-1", delivery(12).scans()));
+
+        assertThat(refusal(() -> rig.follow(next)).code()).isEqualTo("VALIDATION_FAILED");
     }
 
     private record Refusal(String message, Object audit) {

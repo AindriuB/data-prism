@@ -126,7 +126,9 @@ class CollectionPageLeakTest {
         assertThat(body(first)).contains(one);
         assertClean("response", withoutNext(first) + withoutNext(second), secrets);
         assertClean("audit", rig.audit.toString(), secrets);
-        assertThat(logs()).isNotNull();
+        // The run itself may log nothing, so show that the capture would have seen a line.
+        LoggerFactory.getLogger(Rig.class).trace("capture-probe");
+        assertThat(logs()).contains("capture-probe");
         assertClean("logs", logs(), secrets);
     }
 
