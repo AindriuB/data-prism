@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.orchestration;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
@@ -45,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -126,6 +128,16 @@ class RefusedSourceValueTest {
                         Set.of(Capability.EXPOSE_SOURCE_NAMES), SourceGrant.of(Set.of("*"))));
     }
 
+    /** The messages of a logged exception, its causes and its suppressed ones. */
+    private static Stream<String> thrownMessages(IThrowableProxy thrown) {
+        if (thrown == null) {
+            return Stream.empty();
+        }
+        return Stream.of(Stream.of(thrown.getMessage()), thrownMessages(thrown.getCause()),
+                        Stream.of(thrown.getSuppressed()).flatMap(RefusedSourceValueTest::thrownMessages))
+                .flatMap(messages -> messages);
+    }
+
     @Test
     @DisplayName("a second source that carries a refused source's account number is withheld")
     void aRefusedSourcesNumberCannotLeaveThroughAnotherSource() {
@@ -147,8 +159,10 @@ class RefusedSourceValueTest {
         assertThat(response.sources().get("c").status()).isEqualTo("ANSWERED");
         String number = Long.toString(ACCOUNT);
         assertThat(JsonMapper.builder().build().writeValueAsString(response)).doesNotContain(number);
-        assertThat(log.list).extracting(ILoggingEvent::getFormattedMessage)
-                .noneMatch(message -> message.contains(number));
+        assertThat(log.list)
+                .flatExtracting(event -> Stream.concat(Stream.of(event.getFormattedMessage()),
+                        thrownMessages(event.getThrowableProxy())).toList())
+                .noneMatch(message -> String.valueOf(message).contains(number));
         assertThat(events.toString()).doesNotContain(number);
     }
 }
