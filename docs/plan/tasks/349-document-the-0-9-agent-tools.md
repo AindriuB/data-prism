@@ -27,7 +27,7 @@ Every name these tasks add is frozen at 0.9.0 and has to be on a page a user rea
 
 ## Acceptance
 - [ ] AC1 `docs/tools.md` has a section for each of `get_entity_contexts`, `follow_bulk` and `describe_entity_model`: capability, arguments, result fields, codes, one example from a run. "Not yet built" names only what is not built.
-- [ ] AC2 It explains `_truncated` and `_page`, says plainly that a client which ignores `_truncated` has a partial answer, and says that nothing is cut while links are off.
+- [ ] AC2 It explains `_truncated` and `_page`, says plainly that a client which ignores `_truncated` has a partial answer, and says that nothing is cut while links are off, or for a caller without `FOLLOW` (OD-345-1).
 - [ ] AC3 It says how a client treats an `outcome`, `deferredBy` or count key it does not know, and that `DEFERRED` items are sent again. It says that a batch can also be deferred because its text is more than one scan can read, and that an item can be refused because it shows a value that is protected in another item of the same batch, which a call for that item alone would answer (OD-341-2).
 - [ ] AC4 Every code in `freeze/codes.txt` that 336 to 348 added is on a page, with who sees it.
 - [ ] AC5 `docs/audit.md` has the envelope and item events of a batch and a bulk call, both `*_DEFERRED` decisions, the new `catalog` and `link` reasons, and which events have an empty subject and why.

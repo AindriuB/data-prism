@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.core.descriptor.ModelDescriptor;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.link.LinkCodec;
 import io.github.aindriub.dataprism.core.link.LinkKeys;
+import io.github.aindriub.dataprism.orchestration.batch.BatchSettings;
 import io.github.aindriub.dataprism.orchestration.catalog.RealNamesPolicy;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceVisibility;
@@ -30,10 +31,12 @@ import java.util.Optional;
  * @param links                 how sealed links are issued; empty means links are off and a response is exactly
  *                              what it was before links existed
  * @param follow                how a sealed link is followed; empty means {@code follow} refuses every link
+ * @param batch                 the sizes, response cap and deadline of {@code get_entity_contexts}
  */
 public record OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibility visibility,
                                    RealNamesPolicy realNames, int unselectedSourceLimit,
-                                   Optional<LinkIssuing> links, Optional<FollowSettings> follow) {
+                                   Optional<LinkIssuing> links, Optional<FollowSettings> follow,
+                                   BatchSettings batch) {
 
     /** The default for {@code dataprism.catalog.unselected-source-limit}. */
     public static final int DEFAULT_UNSELECTED_SOURCE_LIMIT = 8;
@@ -110,6 +113,12 @@ public record OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibi
     }
 
     public OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibility visibility,
+                                RealNamesPolicy realNames, int unselectedSourceLimit,
+                                Optional<LinkIssuing> links, Optional<FollowSettings> follow) {
+        this(catalog, visibility, realNames, unselectedSourceLimit, links, follow, BatchSettings.defaults());
+    }
+
+    public OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibility visibility,
                                 RealNamesPolicy realNames, int unselectedSourceLimit) {
         this(catalog, visibility, realNames, unselectedSourceLimit, Optional.empty(), Optional.empty());
     }
@@ -126,6 +135,7 @@ public record OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibi
         Objects.requireNonNull(realNames, "realNames");
         Objects.requireNonNull(links, "links");
         Objects.requireNonNull(follow, "follow");
+        Objects.requireNonNull(batch, "batch");
         if (unselectedSourceLimit < 1) {
             throw new IllegalArgumentException("INVALID_CATALOG_SETTING: unselectedSourceLimit must be positive");
         }
@@ -137,28 +147,32 @@ public record OrchestrationOptions(Optional<SourceCatalog> catalog, SourceVisibi
     }
 
     public OrchestrationOptions withCatalog(SourceCatalog catalog) {
-        return new OrchestrationOptions(Optional.of(catalog), visibility, realNames, unselectedSourceLimit, links, follow);
+        return new OrchestrationOptions(Optional.of(catalog), visibility, realNames, unselectedSourceLimit, links, follow, batch);
     }
 
     public OrchestrationOptions withVisibility(SourceVisibility visibility) {
-        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow);
+        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow, batch);
     }
 
     public OrchestrationOptions withRealNames(RealNamesPolicy realNames) {
-        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow);
+        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow, batch);
     }
 
     public OrchestrationOptions withUnselectedSourceLimit(int unselectedSourceLimit) {
-        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow);
+        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow, batch);
     }
 
     public OrchestrationOptions withLinks(LinkIssuing links) {
         return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit,
-                Optional.of(links), follow);
+                Optional.of(links), follow, batch);
     }
 
     public OrchestrationOptions withFollow(FollowSettings follow) {
         return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links,
-                Optional.of(follow));
+                Optional.of(follow), batch);
+    }
+
+    public OrchestrationOptions withBatch(BatchSettings batch) {
+        return new OrchestrationOptions(catalog, visibility, realNames, unselectedSourceLimit, links, follow, batch);
     }
 }

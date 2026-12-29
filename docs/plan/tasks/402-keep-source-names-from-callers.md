@@ -36,6 +36,12 @@ Line numbers are at fab320ff.
 - (b), rejected: show the alias description where the real one names a source the caller may not see. The swap itself hints that something is hidden.
 - (c), rejected: a warning at startup. The leak stays until somebody acts on it.
 
+## OD-402-2 (decided, orchestrator, 2026-12-29; the owner may still change it): which finds of another name are excused
+Found by the code review (f-r29x, f-znjd). The Contract forbids another source's name and excuses only one that is a part of the source's own name. Two cases were left open.
+- **Chosen:** a find is excused only where it lies whole inside the source's own name. One that overlaps the own name only in part refuses: with sources `ap` and `payroll`, "matched to a payroll run" holds `ap` by accident. The adapter class and the host excuse nothing: with the host `hr-pay` beside a source `hr-pay`, the text would tell a caller that `hr-pay` exists. Both may be named as long as they hold no other source's name.
+- Rejected: counting an own name only where the text writes it as words of its own. It still lets the host through, and is a second rule to explain.
+- Rejected: leaving both and documenting them. A later release could not start refusing them. The cost of the choice is that an operator rewords a description.
+
 ## Contract
 - A real description may name its own source, its adapter class and its host, as today. It may not contain the name of another source of the estate, by the comparison rule 5 uses for alias texts.
 - A text that names its own source does not fail because another source's name is a part of that name: `parcel-service` may call itself that beside a source `parcel`. Its own name is taken out first, and what is left on either side of it is not joined.

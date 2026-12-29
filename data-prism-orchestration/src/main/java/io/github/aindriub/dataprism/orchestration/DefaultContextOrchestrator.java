@@ -1,5 +1,9 @@
 package io.github.aindriub.dataprism.orchestration;
 
+import io.github.aindriub.dataprism.orchestration.batch.BatchCap;
+import io.github.aindriub.dataprism.orchestration.batch.BatchDispatch;
+import io.github.aindriub.dataprism.orchestration.batch.BatchRequest;
+import io.github.aindriub.dataprism.orchestration.batch.BatchResponse;
 import io.github.aindriub.dataprism.orchestration.links.CollectionPages;
 import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
 import java.util.Arrays;
@@ -77,6 +81,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The S0 pipeline, in order and without shortcuts.
@@ -104,6 +111,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultContextOrchestrator.class);
 
     private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
+    private static final String BATCH_TOOL = "get_entity_contexts";
+    private static final String BATCH_DEFERRED = "BATCH_DEFERRED";
+    /** The start of a path into an assembled array. What follows is payload keys, which may hold a line break. */
+    private static final Pattern TREE_INDEX = Pattern.compile("\\$\\[(\\d+)]");
 
     private final List<DataSourceAdapter<?>> adapters;
     private final int sourceCount;
@@ -225,155 +236,25 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     request.rejectedArguments());
         }
 
-        String correlationId = UUID.randomUUID().toString();
-        String subjectToken = synthetics.syntheticValue(request.subjectId(), PrivacyNamespace.NONE, context);
-        String fingerprint = fingerprinter.fingerprint(
-                request.entityType() + "/" + request.subjectId(), context);
-
-        List<SourceOutcome> sources = new ArrayList<>();
-        List<ConsistencyFinding> findings = List.of();
-        List<EntityCorrelationService.SourceRecord> raw = List.of();
-        Set<String> prohibited = new LinkedHashSet<>();
-        // Never logged and never audited: this is every synthetic value the
-        // response contains, and it is only ever read by the validators.
-        Set<String> emitted = new LinkedHashSet<>();
-        Map<String, ObjectNode> trees = Map.of();
-        boolean[] allSourcesRefused = {false};
-        int[] issuedLinks = {0};
-        int[] omittedLinks = {0};
-        Map<String, String> dispositions = new LinkedHashMap<>();
-        // The effective label setting, on every event of this call, a denial included (OD-C2 (a)).
-        dispositions.put(AuditEvent.NAMES_KEY,
-                SourceLabels.effectiveKind(options.realNames(), investigationContext, context).name());
-        boolean[] selectionRefused = {false};
-        // Every declared pointer any source reported: what a validator's path is
-        // checked against before it is allowed into a refusal.
-        Set<String> declared = new LinkedHashSet<>();
+        Read read = newRead(UUID.randomUUID().toString(), context, investigationContext);
+        read.subjectToken = subjectToken(request, context);
+        read.fingerprint = fingerprint(request, context);
 
         ContextResponse response;
         try {
-            SourceLabels labels;
-            try {
-                labels = SourceLabels.forRequest(catalog, options.visibility(), aliasing, options.realNames(),
-                        investigationContext, context);
-            } catch (SourceLabels.Collision collision) {
-                // Both real names go to the audit trail; the client learns only the code.
-                selectionRefused[0] = true;
-                collision.sources().forEach(name -> sources.add(
-                        new SourceOutcome(name, SourceOutcome.Status.REFUSED, java.time.Duration.ZERO, null)));
-                throw collision;
-            }
-            List<DataSourceAdapter<?>> selected;
-            try {
-                selected = select(request, labels);
-            } catch (SourceSelection.Refusal refusal) {
-                selectionRefused[0] = true;
-                if (refusal.auditReason() != null) {
-                    dispositions.put("catalog", "REFUSED:" + refusal.auditReason());
-                }
-                throw refusal;
-            }
-            FetchOutcome fetched = fetchAndScrub(request, context, investigationContext, labels, selected,
-                    sources, prohibited, dispositions);
-            trees = fetched.trees();
-            raw = fetched.raw();
-            emitted.addAll(fetched.emitted());
-            declared.addAll(fetched.declared());
-
-            // Before scrubbing, and it has to be: the pseudonym is keyed on the
-            // subject, so once these records are scrubbed every source's version
-            // of a name is the same string and there is nothing left to compare.
-            // Only sources that were not refused: a refused source leaves no trace.
-            findings = correlation.correlate(fetched.raw(), context);
-            if (!request.includeAgreementFindings()) {
-                // get_entity_context's response must not change: agreement
-                // findings are for the comparison path only, asked for on the
-                // request rather than inferred, so this filter is the one place
-                // that decides and every caller of buildContext shares it.
-                findings = findings.stream()
-                        .filter(f -> f.kind() != ConsistencyFinding.Kind.CONSISTENT)
-                        .toList();
-            }
-
-            if (trees.isEmpty()) {
-                // Nothing left to return. A source that was refused takes the call with it,
-                // with its code; the scrub code first, as when scrubbing was the only
-                // stage that could refuse.
-                if (!fetched.scrubRefusals().isEmpty()) {
-                    allSourcesRefused[0] = true;
-                    throw fetched.scrubRefusals().get(0);
-                }
-                if (!fetched.validationRefusals().isEmpty()) {
-                    allSourcesRefused[0] = true;
-                    throw fetched.validationRefusals().get(0);
-                }
-                if (!fetched.capRefusals().isEmpty()) {
-                    allSourcesRefused[0] = true;
-                    throw fetched.capRefusals().get(0);
-                }
-                if (!fetched.preSendRefusals().isEmpty()) {
-                    allSourcesRefused[0] = true;
-                    throw fetched.preSendRefusals().get(0);
-                }
-                throw new PrivacyRefusedException("NO_SOURCE_DATA", request.entityType(),
-                        "no source returned a record for this subject");
-            }
-
-            // The final check, over everything that is about to leave, as ONE tree: an array of
-            // the returned sources' trees in the response's own key order. A validator that refuses a
-            // combination across sources sees it, and no source name or alias is a key it can see or
-            // report in a path. The union of every returned source's emitted values applies.
-            LinkBuilder.Result linkResult = issueLinks(request, context, investigationContext, labels, trees,
-                    raw, fetched.shaped(), prohibited, emitted);
-            // Only tokens the builder sealed are exempt from the key-shape scan; a token-shaped string
-            // that came from a source record is not in this set and still fails.
-            emitted.addAll(linkResult.tokens());
-            fetched.shaped().values().forEach(shaped -> emitted.addAll(shaped.tokens()));
-            // A marker's next is a sealed link too.
-            issuedLinks[0] = linkResult.issued()
-                    + fetched.shaped().values().stream().mapToInt(shaped -> shaped.markers().size()).sum();
-            omittedLinks[0] = linkResult.omitted();
-            ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
-            trees.entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(
-                            labels::labelOf)))
-                    .forEach(entry -> assembled.add(entry.getValue()));
-            // The links are scanned too, after the trees so that no tree's index moves.
-            linkResult.bySource().entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .forEach(entry -> {
-                        if (!entry.getValue().links().isEmpty()) {
-                            assembled.add(linkNode(entry.getValue().links()));
-                        }
-                    });
-            fetched.shaped().entrySet().stream()
-                    .filter(entry -> !entry.getValue().markers().isEmpty())
-                    .sorted(Map.Entry.comparingByKey())
-                    .forEach(entry -> assembled.add(markerNode(entry.getValue().markers())));
-            requireValid(assembled, prohibited, emitted, declared, context);
-            response = withMarkers(ContextResponse.of(request.entityType(), subjectToken, sources,
-                    findings, trees, fieldsByNamespace(raw), labels, correlationId, linkResult.bySource()),
-                    fetched.shaped(), labels);
-            if (ResponseSize.records(response) > limits.maxRecords()) {
-                throw new PrivacyRefusedException("TOO_MANY_RECORDS", "$",
-                        "response exceeds configured record limit " + limits.maxRecords());
-            }
-            if (ResponseSize.bytes(response, request.includeAgreementFindings()) > limits.maxResponseBytes()) {
-                throw new PrivacyRefusedException("RESPONSE_TOO_LARGE", "$",
-                        "response exceeds configured byte limit " + limits.maxResponseBytes());
-            }
+            Selection selection = choose(request, context, investigationContext, read);
+            Map<String, DataRequest> requests = requestsPerSource(request, selection.selected());
+            Shaper shaper = shaperFor(request, context, investigationContext, selection.labels(), read);
+            List<SourceFanOut.Fetched> fetched = fetchAll(request, context, selection.selected(), requests);
+            response = answer(request, context, investigationContext, selection.labels(), requests, fetched,
+                    shaper, read);
         } catch (RuntimeException failure) {
             if (failure instanceof PrivacyRefusedException) {
                 metrics.increment(Metric.PRIVACY_FAILCLOSED);
-            }
-            if (failure instanceof PrivacyRefusedException && !allSourcesRefused[0] && !selectionRefused[0]) {
-                // Refusal paths are built from payload keys, so none is ever recorded.
-                // Not when every source was refused: each already has its own key and code.
-                dispositions.put("merged:<refused>", "REFUSED");
+                markRefused(read);
             }
             try {
-                audit(request, subjectToken, fingerprint, context, investigationContext, denyDecision(failure),
-                        sources, correlationId, dispositions);
+                audit(request, read, context, investigationContext, denyDecision(failure));
             } catch (DenialAuditFailedException unrecorded) {
                 throw unrecorded;
             } catch (RuntimeException auditFailure) {
@@ -387,26 +268,682 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             // The DENY event is written; hand its id to the caller so a refusal can
             // be joined to it. Still a PrivacyRefusedException, so existing catches hold.
             if (failure instanceof PrivacyRefusedException refused) {
-                throw new AuditedRefusalException(refused, correlationId);
+                throw new AuditedRefusalException(refused, read.correlationId);
             }
-            throw new AuditedRefusalException(failure, request.entityType(), correlationId);
+            throw new AuditedRefusalException(failure, request.entityType(), read.correlationId);
         }
 
-        requireAllowed(audit(request, subjectToken, fingerprint, context, investigationContext, "ALLOW", sources,
-                correlationId, dispositions));
+        requireAllowed(audit(request, read, context, investigationContext, "ALLOW"));
         // Everything below is counted after the write: a call refused by it released and withheld nothing.
-        // A withheld source leaves no other trace on a dashboard when the call goes on to succeed.
-        // failclosed counts refused calls only; this counts each source withheld from a returned response.
-        sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
-                .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
-        // Counted once the response is certain to leave: a refused call issued nothing.
-        for (int i = 0; i < issuedLinks[0]; i++) {
-            metrics.increment(Metric.LINKS_ISSUED);
+        countReleased(read);
+        return response;
+    }
+
+    /** What one read has gathered, so that its audit event can be written whether it answers or is refused. */
+    private static final class Read {
+        String correlationId;
+        String subjectToken = "";
+        String fingerprint = "";
+        final List<SourceOutcome> sources = new ArrayList<>();
+        final Set<String> prohibited = new LinkedHashSet<>();
+        // Never logged and never audited: this is every synthetic value the
+        // response contains, and it is only ever read by the validators.
+        final Set<String> emitted = new LinkedHashSet<>();
+        final Map<String, String> dispositions = new LinkedHashMap<>();
+        // Every declared pointer any source reported: what a validator's path is
+        // checked against before it is allowed into a refusal.
+        final Set<String> declared = new LinkedHashSet<>();
+        boolean allSourcesRefused;
+        boolean selectionRefused;
+        int issuedLinks;
+        int omittedLinks;
+        /** The trees the final check read, so that a batch can check them again as part of its own body. */
+        ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
+    }
+
+    /** The labels of this call and the sources it asks. */
+    private record Selection(SourceLabels labels, List<DataSourceAdapter<?>> selected) {
+    }
+
+    private Read newRead(String correlationId, PrivacyContext context, InvestigationContext caller) {
+        Read read = new Read();
+        read.correlationId = correlationId;
+        // The effective label setting, on every event of this call, a denial included (OD-C2 (a)).
+        read.dispositions.put(AuditEvent.NAMES_KEY,
+                SourceLabels.effectiveKind(options.realNames(), caller, context).name());
+        return read;
+    }
+
+    private String subjectToken(ContextRequest request, PrivacyContext context) {
+        return synthetics.syntheticValue(request.subjectId(), PrivacyNamespace.NONE, context);
+    }
+
+    private String fingerprint(ContextRequest request, PrivacyContext context) {
+        return fingerprinter.fingerprint(request.entityType() + "/" + request.subjectId(), context);
+    }
+
+    private Selection choose(ContextRequest request, PrivacyContext context, InvestigationContext caller, Read read) {
+        SourceLabels labels;
+        try {
+            labels = SourceLabels.forRequest(catalog, options.visibility(), aliasing, options.realNames(),
+                    caller, context);
+        } catch (SourceLabels.Collision collision) {
+            // Both real names go to the audit trail; the client learns only the code.
+            read.selectionRefused = true;
+            collision.sources().forEach(name -> read.sources.add(
+                    new SourceOutcome(name, SourceOutcome.Status.REFUSED, java.time.Duration.ZERO, null)));
+            throw collision;
         }
-        for (int i = 0; i < omittedLinks[0]; i++) {
-            metrics.increment(Metric.LINKS_OMITTED);
+        try {
+            return new Selection(labels, select(request, labels));
+        } catch (SourceSelection.Refusal refusal) {
+            read.selectionRefused = true;
+            if (refusal.auditReason() != null) {
+                read.dispositions.put("catalog", "REFUSED:" + refusal.auditReason());
+            }
+            throw refusal;
+        }
+    }
+
+    /** What is done with what was fetched: scrub, validate, correlate, assemble, check and measure. */
+    private ContextResponse answer(ContextRequest request, PrivacyContext context, InvestigationContext caller,
+                                   SourceLabels labels, Map<String, DataRequest> requests,
+                                   List<SourceFanOut.Fetched> fetchedAll, Shaper shaper, Read read) {
+        FetchOutcome fetched = scrubAndValidate(fetchedAll, requests, context, labels, read.sources,
+                read.prohibited, read.dispositions, shaper);
+        Map<String, ObjectNode> trees = fetched.trees();
+        List<EntityCorrelationService.SourceRecord> raw = fetched.raw();
+        Set<String> prohibited = read.prohibited;
+        Set<String> emitted = read.emitted;
+        emitted.addAll(fetched.emitted());
+        read.declared.addAll(fetched.declared());
+
+        // Before scrubbing, and it has to be: the pseudonym is keyed on the
+        // subject, so once these records are scrubbed every source's version
+        // of a name is the same string and there is nothing left to compare.
+        // Only sources that were not refused: a refused source leaves no trace.
+        List<ConsistencyFinding> findings = correlation.correlate(fetched.raw(), context);
+        if (!request.includeAgreementFindings()) {
+            // get_entity_context's response must not change: agreement
+            // findings are for the comparison path only, asked for on the
+            // request rather than inferred, so this filter is the one place
+            // that decides and every caller of buildContext shares it.
+            findings = findings.stream()
+                    .filter(f -> f.kind() != ConsistencyFinding.Kind.CONSISTENT)
+                    .toList();
+        }
+
+        if (trees.isEmpty()) {
+            // Nothing left to return. A source that was refused takes the call with it,
+            // with its code; the scrub code first, as when scrubbing was the only
+            // stage that could refuse.
+            if (!fetched.scrubRefusals().isEmpty()) {
+                read.allSourcesRefused = true;
+                throw fetched.scrubRefusals().get(0);
+            }
+            if (!fetched.validationRefusals().isEmpty()) {
+                read.allSourcesRefused = true;
+                throw fetched.validationRefusals().get(0);
+            }
+            if (!fetched.capRefusals().isEmpty()) {
+                read.allSourcesRefused = true;
+                throw fetched.capRefusals().get(0);
+            }
+            if (!fetched.preSendRefusals().isEmpty()) {
+                read.allSourcesRefused = true;
+                throw fetched.preSendRefusals().get(0);
+            }
+            throw new PrivacyRefusedException("NO_SOURCE_DATA", request.entityType(),
+                    "no source returned a record for this subject");
+        }
+
+        // The final check, over everything that is about to leave, as ONE tree: an array of
+        // the returned sources' trees in the response's own key order. A validator that refuses a
+        // combination across sources sees it, and no source name or alias is a key it can see or
+        // report in a path. The union of every returned source's emitted values applies.
+        LinkBuilder.Result linkResult = issueLinks(request, context, caller, labels, trees,
+                raw, fetched.shaped(), prohibited, emitted);
+        // Only tokens the builder sealed are exempt from the key-shape scan; a token-shaped string
+        // that came from a source record is not in this set and still fails.
+        emitted.addAll(linkResult.tokens());
+        fetched.shaped().values().forEach(shaped -> emitted.addAll(shaped.tokens()));
+        // A marker's next is a sealed link too.
+        read.issuedLinks = linkResult.issued()
+                + fetched.shaped().values().stream().mapToInt(shaped -> shaped.markers().size()).sum();
+        read.omittedLinks = linkResult.omitted();
+        ArrayNode assembled = read.assembled;
+        trees.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(
+                        labels::labelOf)))
+                .forEach(entry -> assembled.add(entry.getValue()));
+        // The links are scanned too, after the trees so that no tree's index moves.
+        linkResult.bySource().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> {
+                    if (!entry.getValue().links().isEmpty()) {
+                        assembled.add(linkNode(entry.getValue().links()));
+                    }
+                });
+        fetched.shaped().entrySet().stream()
+                .filter(entry -> !entry.getValue().markers().isEmpty())
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> assembled.add(markerNode(entry.getValue().markers())));
+        requireValid(assembled, prohibited, emitted, read.declared, context);
+        ContextResponse response = withMarkers(ContextResponse.of(request.entityType(), read.subjectToken,
+                read.sources, findings, trees, fieldsByNamespace(raw), labels, read.correlationId,
+                linkResult.bySource()), fetched.shaped(), labels);
+        if (ResponseSize.records(response) > limits.maxRecords()) {
+            throw new PrivacyRefusedException("TOO_MANY_RECORDS", "$",
+                    "response exceeds configured record limit " + limits.maxRecords());
+        }
+        if (ResponseSize.bytes(response, request.includeAgreementFindings()) > limits.maxResponseBytes()) {
+            throw new PrivacyRefusedException("RESPONSE_TOO_LARGE", "$",
+                    "response exceeds configured byte limit " + limits.maxResponseBytes());
         }
         return response;
+    }
+
+    /**
+     * Refusal paths are built from payload keys, so none is ever recorded. Not when every source was refused:
+     * each already has its own key and code.
+     */
+    private static void markRefused(Read read) {
+        if (!read.allSourcesRefused && !read.selectionRefused) {
+            read.dispositions.put("merged:<refused>", "REFUSED");
+        }
+    }
+
+    /** The counts of a response that leaves: what was withheld from it, and the links it carries. */
+    private void countReleased(Read read) {
+        // A withheld source leaves no other trace on a dashboard when the call goes on to succeed.
+        // failclosed counts refused calls only; this counts each source withheld from a returned response.
+        read.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
+                .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
+        // Counted once the response is certain to leave: a refused call issued nothing.
+        for (int i = 0; i < read.issuedLinks; i++) {
+            metrics.increment(Metric.LINKS_ISSUED);
+        }
+        for (int i = 0; i < read.omittedLinks; i++) {
+            metrics.increment(Metric.LINKS_OMITTED);
+        }
+    }
+
+    private AuditEntry audit(ContextRequest request, Read read, PrivacyContext context,
+                             InvestigationContext caller, String decision) {
+        return audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
+                request.approverId(), request.externalCorrelationId(), read.subjectToken, read.fingerprint, context,
+                caller, decision, read.sources, read.correlationId, read.dispositions);
+    }
+
+    // ---- batch ----
+
+    /**
+     * One item of a batch: a whole single call, its three steps taken apart.
+     *
+     * <p>Invariants: a plan is executed or abandoned, so a breaker trial never stays held; a reservation is
+     * settled once, by the fetch that used it or by {@link #giveBack}. An outcome moves one way only, and which
+     * value is final when is:
+     * <ul>
+     * <li>{@code DEFERRED} by the deadline: at dispatch, and it never changes.</li>
+     * <li>{@code REFUSED}: at preparation, fetch or evaluation; the cap or the final scan may still defer it.</li>
+     * <li>{@code DONE}: not final until the final scan has passed. The cap or the scan may defer it, the scan
+     *     may refuse it, and its audit event, if too large, refuses it.</li>
+     * <li>After the final scan only that last step remains, and it only refuses, which makes the body
+     *     smaller.</li>
+     * </ul>
+     * {@code DEFERRED} is a suffix: dispatch stops at the first item it does not start, and a cut of the cap or
+     * of the scan takes every later item. The events, the summary and the metrics are all read from the outcomes
+     * after the last change.
+     *
+     * <p>Raw values: what every record of every item holds is collected, all of it, before any item is
+     * evaluated, so no refusal or failure of one item can leave a value out of the final scan. If that cannot
+     * be done, a fetch that broke after reading included, the whole call is refused: after every item is
+     * evaluated, so that its event has a single call's fields, and before the cap and the final scan. An item
+     * refused before or during its evaluation keeps that code in its event, every other started one, a lost
+     * one included, has the call's decision, and no item outcome is counted.
+     */
+    private final class Item implements BatchDispatch.Item, BatchCap.Entry {
+        final int index;
+        final ContextRequest request;
+        final Read read;
+        final PrivacyContext context;
+        final InvestigationContext caller;
+        Selection selection;
+        Map<String, DataRequest> requests = Map.of();
+        SourceFanOut.Plan plan;
+        ReadReservation reservation;
+        /** The plan and reservation are the fetch's to end once it has begun. */
+        boolean fetchBegun;
+        List<SourceFanOut.Fetched> fetched;
+        RuntimeException failure;
+        /** A fetch that broke: what its sources had read is gone, raw values included. */
+        RuntimeException lost;
+        ContextResponse response;
+        boolean started;
+        boolean cappedOff;
+
+        Item(int index, ContextRequest request, Read read, PrivacyContext context, InvestigationContext caller) {
+            this.index = index;
+            this.request = request;
+            this.read = read;
+            this.context = context;
+            this.caller = caller;
+        }
+
+        /** Selection and reservation, before any source of the batch is called. */
+        void prepare() {
+            try {
+                selection = choose(request, context, caller, read);
+                requests = requestsPerSource(request, selection.selected());
+                plan = fanOut.plan(selection.selected(), requests, limits);
+                reservation = reserveFor(plan, context, request.subjectId(), request.entityType());
+            } catch (RuntimeException refused) {
+                refuse(refused);
+                // A refused reservation has already abandoned its plan.
+                plan = null;
+            }
+        }
+
+        @Override
+        public boolean reads() {
+            return failure == null && !plan.callable().isEmpty();
+        }
+
+        @Override
+        public void start() {
+            started = true;
+            try {
+                read.subjectToken = subjectToken(request, context);
+                read.fingerprint = fingerprint(request, context);
+            } catch (RuntimeException broken) {
+                giveBack();
+                refuse(broken);
+            }
+        }
+
+        @Override
+        public void fetch(Instant deadline, Semaphore permits, Runnable queued) {
+            if (failure != null) {
+                return;
+            }
+            Duration window = Duration.between(fanOut.now(), deadline);
+            if (limits.requestTimeout().compareTo(window) < 0) {
+                window = limits.requestTimeout();
+            }
+            fetchBegun = true;
+            try {
+                fetched = executePlanned(plan, reservation, window, permits, queued);
+            } catch (RuntimeException broken) {
+                lost = broken;
+            }
+        }
+
+        /**
+         * Collects every raw value of every record this item read. Returns the first failure, which refuses
+         * the call, or null if nothing is missing.
+         */
+        RuntimeException collectRawValues() {
+            RuntimeException first = lost;
+            if (fetched != null) {
+                for (SourceFanOut.Fetched source : fetched) {
+                    try {
+                        if (source.record() != null) {
+                            read.prohibited.addAll(SourceValues.prohibited(source.record(), resolver));
+                        }
+                    } catch (RuntimeException broken) {
+                        first = first == null ? broken : first;
+                    }
+                }
+            }
+            return first;
+        }
+
+        /** Gives back what an item that reads nothing holds: its breaker trial and its reserved reads. */
+        void giveBack() {
+            if (plan != null && !fetchBegun) {
+                fanOut.abandon(plan);
+                settle(reservation, plan.callable().size());
+                plan = null;
+            }
+        }
+
+        /** Scrubs, validates and assembles what a started item fetched. */
+        void evaluate() {
+            if (failure != null || lost != null) {
+                return;
+            }
+            try {
+                if (!fetchBegun) {
+                    // No source to call: the fan-out only reports why.
+                    fetchBegun = true;
+                    fetched = executePlanned(plan, reservation, limits.requestTimeout(), null, () -> { });
+                }
+                Shaper shaper = shaperFor(request, context, caller, selection.labels(), read);
+                response = answer(request, context, caller, selection.labels(), requests, fetched, shaper, read);
+            } catch (RuntimeException refused) {
+                refuse(refused);
+            }
+        }
+
+        void refuse(RuntimeException refused) {
+            failure = refused;
+            response = null;
+            if (refused instanceof PrivacyRefusedException) {
+                markRefused(read);
+            }
+        }
+
+        boolean deferred() {
+            return !started || cappedOff;
+        }
+
+        @Override
+        public BatchResponse.Outcome outcome() {
+            return deferred() ? BatchResponse.Outcome.DEFERRED
+                    : failure != null ? BatchResponse.Outcome.REFUSED : BatchResponse.Outcome.DONE;
+        }
+
+        BatchResponse.ItemResult result() {
+            return switch (outcome()) {
+                case DONE -> BatchResponse.ItemResult.done(index, response.entityType(), response.subject(),
+                        response.sources(), response.findings());
+                case REFUSED -> BatchResponse.ItemResult.refused(index, denyCode(failure));
+                case DEFERRED -> BatchResponse.ItemResult.deferred(index, deferredBy());
+            };
+        }
+
+        private BatchResponse.DeferredBy deferredBy() {
+            return started ? BatchResponse.DeferredBy.RESPONSE_CAP : BatchResponse.DeferredBy.DEADLINE;
+        }
+
+        @Override
+        public long bytes() {
+            if (deferred()) {
+                return deferredBytes();
+            }
+            if (failure != null) {
+                return ResponseSize.tree(entry(BatchResponse.Outcome.REFUSED).put("code", denyCode(failure)));
+            }
+            // The single call's body and this entry's two members, as one object.
+            return ResponseSize.add(ResponseSize.bytes(response, false),
+                    ResponseSize.tree(entry(BatchResponse.Outcome.DONE)) - 1);
+        }
+
+        @Override
+        public long deferredBytes() {
+            return ResponseSize.tree(entry(BatchResponse.Outcome.DEFERRED).put("deferredBy", deferredBy().name()));
+        }
+
+        private ObjectNode entry(BatchResponse.Outcome as) {
+            ObjectNode node = JsonNodeFactory.instance.objectNode();
+            node.put("index", index);
+            node.put("outcome", as.name());
+            return node;
+        }
+
+        @Override
+        public void refuseTooLarge() {
+            refuse(new PrivacyRefusedException("RESPONSE_TOO_LARGE", "$",
+                    "response exceeds the batch response limit"));
+        }
+    }
+
+    @Override
+    public BatchResponse buildContexts(BatchRequest request, PrivacyContext context,
+                                       InvestigationContext investigationContext) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(investigationContext, "investigationContext");
+        Set<String> rejected = new LinkedHashSet<>(request.rejectedArguments());
+        request.items().forEach(item -> rejected.addAll(item.rejectedArguments()));
+        if (!rejected.isEmpty()) {
+            LOG.warn("caller supplied reserved argument name(s), ignored: {}", rejected);
+        }
+        Read envelope = newRead(UUID.randomUUID().toString(), context, investigationContext);
+        envelope.fingerprint = fingerprinter.fingerprint(BATCH_TOOL, context);
+
+        // Before anything is resolved, reserved, called or derived.
+        int batchSize = options.batch().sizeFor(context.scopeId());
+        if (request.items().size() > batchSize) {
+            throw refuseBatch(request, rejected, envelope, context, investigationContext, List.of(),
+                    new PrivacyRefusedException("BATCH_TOO_LARGE", "items",
+                            "a batch in this scope has at most " + batchSize + " items"));
+        }
+
+        List<Item> items = new ArrayList<>();
+        for (ContextRequest asked : request.items()) {
+            ContextRequest item = new ContextRequest(asked.entityType(), asked.subjectId(), asked.rejectedArguments(),
+                    BATCH_TOOL, false, request.approvalId(), request.approverId(), request.externalCorrelationId(),
+                    asked.auditedEntityType(), asked.targetSources());
+            items.add(new Item(items.size(), item, newRead(envelope.correlationId, context, investigationContext),
+                    context, investigationContext));
+        }
+
+        BatchResponse.Limits batchLimits = new BatchResponse.Limits(batchSize);
+        RuntimeException uncollected = null;
+        try {
+            try {
+                items.forEach(Item::prepare);
+                new BatchDispatch(fanOut::now, options.batch().deadline(), limits.maxConcurrency()).run(items);
+            } finally {
+                // Every item that was not fetched: not started, refused after its plan, or nothing to call.
+                items.stream().filter(item -> !item.started).forEach(Item::giveBack);
+            }
+            // All of them before any item is decided: see Item.
+            for (Item item : items) {
+                if (item.started) {
+                    RuntimeException broken = item.collectRawValues();
+                    uncollected = uncollected == null ? broken : uncollected;
+                }
+            }
+            items.stream().filter(item -> item.started).forEach(Item::evaluate);
+            if (uncollected != null) {
+                throw uncollected;
+            }
+            applyCap(items, envelope.correlationId, batchLimits);
+            scanBatch(items, context);
+        } catch (RuntimeException failure) {
+            throw refuseBatch(request, rejected, envelope, context, investigationContext, items, failure);
+        } finally {
+            items.forEach(Item::giveBack);
+        }
+
+        // Outcomes are final only here: an event that does not fit withholds its item.
+        for (Item item : items) {
+            String decision = item.deferred() ? "DENY:" + BATCH_DEFERRED
+                    : item.failure != null ? denyDecision(item.failure) : "ALLOW";
+            AuditEntry recorded = writeBatchEvent(item.request, item, decision);
+            if ("ALLOW".equals(decision) && !"ALLOW".equals(recorded.policyDecision())) {
+                item.refuse(new PrivacyRefusedException(ENTRY_TOO_LARGE, "$",
+                        "the audit entry for this item is too large; it is withheld"));
+            }
+        }
+        requireAllowed(writeEnvelope(request, rejected, envelope, context, investigationContext, "ALLOW"));
+
+        items.forEach(this::countItem);
+        List<BatchResponse.ItemResult> results = items.stream().map(Item::result).toList();
+        return new BatchResponse(envelope.correlationId, batchLimits, summary(results), results);
+    }
+
+    private static BatchResponse.Summary summary(List<BatchResponse.ItemResult> results) {
+        int done = (int) results.stream().filter(r -> r.outcome() == BatchResponse.Outcome.DONE).count();
+        int refused = (int) results.stream().filter(r -> r.outcome() == BatchResponse.Outcome.REFUSED).count();
+        return new BatchResponse.Summary(done, refused, results.size() - done - refused);
+    }
+
+    private void countItem(Item item) {
+        switch (item.outcome()) {
+            case DONE -> {
+                metrics.increment(Metric.BATCH_ITEMS_DONE);
+                countReleased(item.read);
+            }
+            case REFUSED -> {
+                metrics.increment(Metric.BATCH_ITEMS_REFUSED);
+                if (item.failure instanceof PrivacyRefusedException) {
+                    metrics.increment(Metric.PRIVACY_FAILCLOSED);
+                }
+            }
+            case DEFERRED -> metrics.increment(Metric.BATCH_ITEMS_DEFERRED);
+        }
+    }
+
+    /** Defers, from the first item that would take the whole body over the cap, everything that follows. */
+    private void applyCap(List<Item> items, String correlationId, BatchResponse.Limits batchLimits) {
+        long cap = options.batch().maxResponseBytes().isPresent()
+                ? options.batch().maxResponseBytes().getAsInt() : limits.maxResponseBytes();
+        BatchCap.Envelope around = summary -> {
+            ObjectNode body = JsonNodeFactory.instance.objectNode();
+            body.put("correlationId", correlationId);
+            body.putObject("limits").put("batchSize", batchLimits.batchSize());
+            body.putObject("summary").put("done", summary.done()).put("refused", summary.refused())
+                    .put("deferred", summary.deferred());
+            body.putArray("results");
+            return ResponseSize.tree(body);
+        };
+        int cut = BatchCap.cut(items, around, cap).orElseThrow(() -> new PrivacyRefusedException(
+                "RESPONSE_TOO_LARGE", "$", "response exceeds the batch response limit " + cap));
+        cutFrom(items, cut);
+    }
+
+    /** Defers the item at {@code from} and every later one. One never started stays deferred by the deadline. */
+    private static void cutFrom(List<Item> items, int from) {
+        items.subList(from, items.size()).forEach(item -> item.cappedOff = true);
+    }
+
+    /**
+     * The final scan: the validators once more, over the trees of every item that is still {@code DONE}, as one
+     * flat array in the single call's shape. It returns only when one complete run without a violation covered
+     * them all. Otherwise the first of these applies, and the run is repeated:
+     * <ol>
+     * <li>a violation of no single item, other than an incomplete scan, refuses the call;</li>
+     * <li>a violation in an item refuses that item;</li>
+     * <li>an incomplete scan of two or more items defers the last of them and every item after it;</li>
+     * <li>an incomplete scan of one item refuses it.</li>
+     * </ol>
+     * Each repeat has at least one item fewer, so there are at most one more runs than items, and the items that
+     * stay are the longest prefix that is scanned completely. A cut here keeps the body within the cap: the cap
+     * was checked for every prefix with the later items deferred, and a refusal only makes an entry smaller.
+     * The raw values of every item that was read are prohibited in every run.
+     */
+    private void scanBatch(List<Item> items, PrivacyContext context) {
+        Set<String> prohibited = new LinkedHashSet<>();
+        Set<String> emitted = new LinkedHashSet<>();
+        items.forEach(item -> {
+            prohibited.addAll(item.read.prohibited);
+            emitted.addAll(item.read.emitted);
+        });
+        while (true) {
+            ArrayNode body = JsonNodeFactory.instance.arrayNode();
+            List<Item> owners = new ArrayList<>();
+            for (Item item : items) {
+                if (item.outcome() == BatchResponse.Outcome.DONE) {
+                    item.read.assembled.forEach(tree -> {
+                        body.add(tree);
+                        owners.add(item);
+                    });
+                }
+            }
+            if (owners.isEmpty()) {
+                return;
+            }
+            List<Violation> violations = new ArrayList<>();
+            for (LlmResponseValidator validator : validators) {
+                violations.addAll(validator.validate(body, prohibited, emitted, context).violations());
+            }
+            if (violations.isEmpty()) {
+                return;
+            }
+            List<Violation> found = violations.stream().filter(v -> !incompleteScan(v)).toList();
+            if (found.isEmpty()) {
+                Item last = owners.get(owners.size() - 1);
+                if (owners.get(0) != last) {
+                    cutFrom(items, last.index);
+                } else {
+                    violations.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
+                    last.refuseTooLarge();
+                }
+                continue;
+            }
+            Map<Item, Violation> refused = new LinkedHashMap<>();
+            for (Violation violation : found) {
+                Matcher index = TREE_INDEX.matcher(violation.path() == null ? "" : violation.path());
+                if (!index.lookingAt() || index.group(1).length() > 9
+                        || Integer.parseInt(index.group(1)) >= owners.size()) {
+                    violations.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
+                    throw new PrivacyRefusedException("VALIDATION_FAILED", "$",
+                            "a violation of the whole batch, " + violation.code() + "; response withheld");
+                }
+                refused.putIfAbsent(owners.get(Integer.parseInt(index.group(1))), violation);
+            }
+            found.forEach(v -> metrics.increment(Metric.PRIVACY_VALIDATION_FAILURES));
+            refused.forEach((item, violation) -> item.refuse(new PrivacyRefusedException("VALIDATION_FAILED", "$",
+                    "violation " + violation.code() + " by " + violation.detectionMethod() + "; item withheld")));
+        }
+    }
+
+    /** The validators' report that they stopped before the end, which names no item. */
+    private static boolean incompleteScan(Violation violation) {
+        return SensitivePatternValidator.SCAN_INCOMPLETE.equals(violation.code()) && "$".equals(violation.path());
+    }
+
+    /**
+     * A refusal of the whole call: what was read is audited item by item, each as denied, then the envelope.
+     * Returns what to throw.
+     */
+    private RuntimeException refuseBatch(BatchRequest request, Set<String> rejected, Read envelope,
+                                         PrivacyContext context, InvestigationContext caller, List<Item> items,
+                                         RuntimeException failure) {
+        if (failure instanceof PrivacyRefusedException) {
+            metrics.increment(Metric.PRIVACY_FAILCLOSED);
+        }
+        String decision = denyDecision(failure);
+        for (Item item : items) {
+            writeBatchEvent(item.request, item,
+                    item.deferred() ? "DENY:" + BATCH_DEFERRED
+                            : item.failure != null ? denyDecision(item.failure) : decision);
+        }
+        writeEnvelope(request, rejected, envelope, context, caller, decision);
+        if (failure instanceof PrivacyRefusedException refused) {
+            return new AuditedRefusalException(refused, envelope.correlationId);
+        }
+        return new AuditedRefusalException(failure, BATCH_TOOL, envelope.correlationId);
+    }
+
+    /**
+     * An item's event. An item never started has no subject and no sources (OD-341-1): nothing was read, and no
+     * pseudonym was derived.
+     */
+    private AuditEntry writeBatchEvent(ContextRequest request, Item item, String decision) {
+        try {
+            Read read = item.read;
+            if (!item.started) {
+                read = newRead(item.read.correlationId, item.context, item.caller);
+                read.fingerprint = fingerprint(request, item.context);
+            }
+            return audit(request, read, item.context, item.caller, decision);
+        } catch (RuntimeException failure) {
+            throw unwritten(failure);
+        }
+    }
+
+    private AuditEntry writeEnvelope(BatchRequest request, Set<String> rejected, Read envelope,
+                                     PrivacyContext context, InvestigationContext caller, String decision) {
+        try {
+            return audit(BATCH_TOOL, AuditedEntityTypes.UNREGISTERED, rejected, request.approvalId(),
+                    request.approverId(), request.externalCorrelationId(), "", envelope.fingerprint, context, caller,
+                    decision, List.of(), envelope.correlationId, envelope.dispositions);
+        } catch (RuntimeException failure) {
+            throw unwritten(failure);
+        }
+    }
+
+    /** An event of a batch that could not be written: the call is refused and nothing is returned. */
+    private static DenialAuditFailedException unwritten(RuntimeException failure) {
+        if (failure instanceof DenialAuditFailedException already) {
+            return already;
+        }
+        LOG.error("a batch audit event could not be written; refusing the call", failure);
+        return new DenialAuditFailedException(failure);
     }
 
     /**
@@ -645,7 +1182,27 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * Fetches every source in parallel, scrubs each answer, and validates each scrubbed tree on its own.
+     * What a root read does with each source's scrubbed record: kept whole for a comparison, otherwise cut to
+     * its limits, with a link to the next page where one can be issued.
+     */
+    private Shaper shaperFor(ContextRequest request, PrivacyContext context, InvestigationContext caller,
+                             SourceLabels labels, Read read) {
+        if (request.includeAgreementFindings()) {
+            return (name, record, result) -> CollectionPages.Shaped.whole(result.tree());
+        }
+        if (pages == null) {
+            return (name, record, result) -> CollectionPages.limit(result.tree(), limits.maxRecords(),
+                    limits.maxResponseBytes());
+        }
+        LinkBinding binding = pageBinding(context, caller);
+        return (name, record, result) -> pages.cut(result.tree(), () -> rawTree(name, record),
+                new CollectionPages.Reread(labels.labelOf(name), request.entityType(), request.subjectId(), ""),
+                binding, caps(result, read.prohibited, context));
+    }
+
+    /**
+     * The scrub and validate steps over what was fetched, shared by every read: a record is scrubbed, then
+     * validated on its own against every value the other answers hold; a refusal drops that answer whole.
      *
      * <p>A source whose scrub or validation refuses is marked {@code REFUSED} and dropped whole: no
      * field, no tree, no raw record for correlation, no synthetic value in {@code emitted}. Its raw values
@@ -657,31 +1214,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * scrubbed, because correlation compares what each source actually said;
      * once scrubbed, every source's version of a name is the same pseudonym
      * and there is nothing left to compare.
-     */
-    private FetchOutcome fetchAndScrub(ContextRequest request, PrivacyContext context,
-                                       InvestigationContext caller, SourceLabels labels, List<DataSourceAdapter<?>> selected,
-                                       List<SourceOutcome> sources, Set<String> prohibited,
-                                       Map<String, String> dispositions) {
-        Map<String, DataRequest> requests = requestsPerSource(request, selected);
-        Shaper shaper;
-        if (request.includeAgreementFindings()) {
-            shaper = (name, record, result) -> CollectionPages.Shaped.whole(result.tree());
-        } else if (pages == null) {
-            shaper = (name, record, result) -> CollectionPages.limit(result.tree(), limits.maxRecords(),
-                    limits.maxResponseBytes());
-        } else {
-            LinkBinding binding = pageBinding(context, caller);
-            shaper = (name, record, result) -> pages.cut(result.tree(), () -> rawTree(name, record),
-                    new CollectionPages.Reread(labels.labelOf(name), request.entityType(), request.subjectId(), ""),
-                    binding, caps(result, prohibited, context));
-        }
-        return scrubAndValidate(fetchAll(request, context, selected, requests), requests, context, labels, sources,
-                prohibited, dispositions, shaper);
-    }
-
-    /**
-     * The scrub and validate steps over what was fetched, shared by every read: a record is scrubbed, then
-     * validated on its own against every value the other answers hold; a refusal drops that answer whole.
      * {@code requests} is what each source was asked, by real name: its key is compared as the record's own.
      */
     private FetchOutcome scrubAndValidate(List<SourceFanOut.Fetched> fetchedAll, Map<String, DataRequest> requests,
@@ -798,23 +1330,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      */
     private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
                                                     String idOrKey, String path, Instant deadline) {
-        ReadReservation reservation = null;
-        if (!plan.callable().isEmpty()) {
-            try {
-                reservation = reserve(context, idOrKey, plan.callable().size());
-            } catch (RuntimeException failure) {
-                fanOut.abandon(plan);
-                throw failure;
-            }
-            if (!reservation.granted()) {
-                fanOut.abandon(plan);
-                throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
-                        reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
-                                ? "this scope has reached its read total of " + limits.scopeTotalReadBudget()
-                                : "this subject would pass " + limits.scopeReadBudget()
-                                        + " source reads in this scope");
-            }
-        }
+        ReadReservation reservation = reserveFor(plan, context, idOrKey, path);
         Duration window = limits.requestTimeout();
         if (deadline != null) {
             window = Duration.between(clock.instant(), deadline);
@@ -825,9 +1341,41 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 return null;
             }
         }
+        return executePlanned(plan, reservation, window, null, () -> { });
+    }
+
+    /**
+     * Reserves a plan's reads, one per callable source, or abandons the plan and refuses. Null when the plan
+     * calls nothing.
+     */
+    private ReadReservation reserveFor(SourceFanOut.Plan plan, PrivacyContext context, String idOrKey, String path) {
+        if (plan.callable().isEmpty()) {
+            return null;
+        }
+        ReadReservation reservation;
+        try {
+            reservation = reserve(context, idOrKey, plan.callable().size());
+        } catch (RuntimeException failure) {
+            fanOut.abandon(plan);
+            throw failure;
+        }
+        if (!reservation.granted()) {
+            fanOut.abandon(plan);
+            throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
+                    reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
+                            ? "this scope has reached its read total of " + limits.scopeTotalReadBudget()
+                            : "this subject would pass " + limits.scopeReadBudget()
+                                    + " source reads in this scope");
+        }
+        return reservation;
+    }
+
+    /** Runs a reserved plan and settles the reservation: the reads of sources never called go back. */
+    private List<SourceFanOut.Fetched> executePlanned(SourceFanOut.Plan plan, ReadReservation reservation,
+                                                      Duration window, Semaphore permits, Runnable queued) {
         int unused = 0;
         try {
-            SourceFanOut.Execution execution = fanOut.execute(plan, limits, window);
+            SourceFanOut.Execution execution = fanOut.execute(plan, limits, window, permits, queued);
             unused = execution.notStarted();
             return execution.results();
         } catch (SourceFanOut.ExecutionFailure failure) {
