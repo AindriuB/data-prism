@@ -383,6 +383,21 @@ class SourceCatalogTest {
                 new OldStyleAdapter("service-desk"));
     }
 
+    @Test
+    @DisplayName("rule 5: a name that stands right against the own name is not part of it")
+    void nameBesideTheOwnName() {
+        assertRefusedBeside("parcel", "Parcel, hr-pay copy.", new OldStyleAdapter("hr-pay"));
+        assertRefusedBeside("parcel", "Copy of hr-pay parcel.", new OldStyleAdapter("hr-pay"));
+    }
+
+    @Test
+    @DisplayName("rule 5: a host with no letter or digit takes nothing out")
+    void emptyOwnString() {
+        assertThatThrownBy(() -> SourceCatalog.build(
+                List.of(real("alpha", "A copy of hr-pay."), new OldStyleAdapter("hr-pay")), Map.of("alpha", "-")))
+                .hasMessage(LEAKS + "source alpha rule 5");
+    }
+
     private static void assertRefusedBeside(String source, String realText, DataSourceAdapter<?> other) {
         assertThatThrownBy(() -> build(real(source, realText), other)).as(realText)
                 .hasMessage(LEAKS + "source " + source + " rule 5");

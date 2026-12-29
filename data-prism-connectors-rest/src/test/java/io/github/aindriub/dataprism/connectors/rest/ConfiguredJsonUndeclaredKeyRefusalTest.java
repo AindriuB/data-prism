@@ -111,7 +111,7 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
 
         assertThat(refused.code()).isEqualTo("RAW_SOURCE_VALUE");
         assertThat(refused.path()).isEqualTo("$.<undeclared>");
-        assertThat(refused.getMessage()).doesNotContain(TOKEN).doesNotContain("customer-with-address");
+        assertThat(refused.getMessage()).doesNotContain(TOKEN);
     }
 
     @Test
@@ -140,7 +140,8 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
         assertThat(thrown).isInstanceOfSatisfying(PrivacyRefusedException.class, refused -> {
             assertThat(refused.code()).isEqualTo("UNKNOWN_CONFIGURED_SOURCE");
             assertThat(refused.path()).isEqualTo("$");
-            assertThat(refused.getMessage()).doesNotContain("parcel-ledger");
+            // The message is the operator's: it still says which source.
+            assertThat(refused.getMessage()).contains("parcel-ledger-api");
         });
     }
 

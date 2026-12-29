@@ -366,16 +366,18 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 }
             }
         }
+        // For the message only, which stays on the operator's side; the caller is sent the code and the path.
+        String named = " (source " + payload.sourceName() + ")";
         JsonPathCoverage.walk(walked, plan.set(), new JsonPathCoverage.Visitor() {
             @Override
             public boolean mismatch(CharSequence location, JsonPathCoverage.Shape shape) {
                 switch (shape) {
                     case OBJECT_WHERE_SCALAR, ARRAY_HOLDING_OBJECT -> throw new PrivacyRefusedException(LEAF_CODE,
                             location.toString(), "a field declared as a scalar or an array of scalars carries a"
-                            + " structure; the catalogue is stale against the wire shape");
+                            + " structure; the catalogue is stale against the wire shape" + named);
                     case SCALAR_WHERE_CONTAINER -> throw new PrivacyRefusedException(STRUCTURE_CODE,
                             location.toString(), "a field declared as an object or an array of objects carries"
-                            + " a scalar; the catalogue no longer matches the wire shape");
+                            + " a scalar; the catalogue no longer matches the wire shape" + named);
                     default -> { }
                 }
                 return false;
@@ -390,7 +392,7 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 if (!underUndeclaredKey) {
                     throw new PrivacyRefusedException(STRUCTURE_CODE, location.toString(),
                             "a field declared as an object or an array of objects carries a different shape;"
-                                    + " the catalogue no longer matches the wire shape");
+                                    + " the catalogue no longer matches the wire shape" + named);
                 }
                 return false;
             }
@@ -456,14 +458,14 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // since every configured adapter and this engine are built from the
                 // same parsed sources together.
                 throw new PrivacyRefusedException("UNKNOWN_CONFIGURED_SOURCE", "$",
-                        "no reviewed catalogue is registered for this source");
+                        "no reviewed catalogue is registered for source " + payload.sourceName());
             }
 
             ConfiguredJsonPaths.Compiled plan = resolver.compiled();
             if (plan.hoist() && payload.body().has(ConfiguredJsonPaths.HOIST_KEY)) {
                 // Neither the key nor what it holds is named: the key is reserved, not configured.
                 throw new PrivacyRefusedException("CONFIGURED_JSON_RESERVED_KEY", "$",
-                        "the response carries a key this connector reserves");
+                        "the response of source " + payload.sourceName() + " carries a key this connector reserves");
             }
             checkShape(payload, plan, context);
 
@@ -477,7 +479,8 @@ public final class ConfiguredJsonScrubbingEngine implements ScrubbingEngine {
                 // catalogue never declared; only declared segments may reach the path.
                 throw new PrivacyRefusedException(first.code(),
                         RefusalPaths.redact(first.path(), scrubbed.dispositions().keySet()),
-                        "configured source raw-value leak check failed: " + check.violations().size()
+                        "raw-value leak check failed for configured source " + payload.sourceName() + ": "
+                                + check.violations().size()
                                 + " violation(s)");
             }
             return scrubbed;
