@@ -847,8 +847,8 @@ final class RefusalGuide {
     private static void oversight(Map<String, Hint> hints) {
         property(hints, "UNKNOWN_OVERSIGHT_TOOL",
                 "dataprism.oversight.approval-required-tools, with only get_entity_context, "
-                    + "compare_entity_sources, follow, list_sources or describe_source. Correct the wrong name and "
-                    + "keep the others: a tool left out runs without approval",
+                    + "compare_entity_sources, follow, list_sources, describe_source or describe_entity_model. "
+                    + "Correct the wrong name and keep the others: a tool left out runs without approval",
                 "dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected");
         property(hints, "INVALID_OVERSIGHT_LIMIT",
                 "dataprism.oversight.approval-ttl, dataprism.oversight.caller-rate-limit, "

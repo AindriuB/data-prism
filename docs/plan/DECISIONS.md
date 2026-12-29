@@ -640,3 +640,11 @@ Decided on 2026-12-29 for 403, by the orchestrator; the owner may still change b
 - **OD-403-2 (orchestrator, 2026-12-29): (a).** A sensitive text written as a decimal is matched by value against a number or text with a point or an exponent, not against a whole number, because a source that sends amounts as text would otherwise be refused for every count of 0. A sensitive text `1200.00` beside a whole number 1200 is therefore still shown. Rejected: matching whole numbers too.
 
 Still the owner's: accepting the result of 399; the go for each publishing step of 395; the template repository (OD-283-1).
+
+## Decisions of 2026-12-29 (339)
+
+Each was decided by the orchestrator; the owner may still change it.
+
+- **OD-339-1 (orchestrator, 2026-12-29).** The names that `dataprism.oversight.approval-required-tools` accepts include `describe_entity_model`, so an operator can require approval for it. It adds a control and relaxes nothing.
+- **OD-339-2 (orchestrator, 2026-12-29).** The model of one entity type is refused whole once its text passes the 262,144 characters of the shape scan (500 sources with 8 fields each refuse, with 7 they pass). This is accepted for 0.9, and paging can be added later without a break.
+- **OD-339-3 (orchestrator, 2026-12-29).** `reachesAs` is shown only for a namespace with a `producedBy` in the same answer, that is, where the caller may see a source that produces the key. It shows less than before, and follows the bound that `design/catalog.md` section 5 states.

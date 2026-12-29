@@ -1152,7 +1152,7 @@ operate them exist on a second port and are described in
 
 | Property | Default | Meaning |
 |---|---|---|
-| `approval-required-tools` | empty | Tools whose calls need a human approval first. Only `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` are valid |
+| `approval-required-tools` | empty | Tools whose calls need a human approval first. Only `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` are valid |
 | `approval-ttl` | `PT15M` | How long an approval request stays usable |
 | `caller-rate-limit.requests` | unset | Requests one caller may make per window; unset means no limit |
 | `caller-rate-limit.window` | `PT1M` | The rate-limit window |
@@ -1171,7 +1171,7 @@ joined one cluster. With `single-node` they are per process. See
 
 | Code | Condition |
 |---|---|
-| `UNKNOWN_OVERSIGHT_TOOL` | An approval-required tool name that is not one of `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` |
+| `UNKNOWN_OVERSIGHT_TOOL` | An approval-required tool name that is not one of `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` |
 | `FOLLOW_NOT_APPROVAL_GATED` | `dataprism.links.enabled` is `true` and `get_entity_context` or `list_sources` is in `approval-required-tools` without `follow` |
 | `INVALID_OVERSIGHT_LIMIT` | A non-positive `requests`, `window`, `approval-ttl` or `max-pending-per-requester`, here or under `dataprism.reidentification` |
 | `OVERSIGHT_REQUIRES_OPERATOR_SURFACE` | Approval-required tools or a rate limit configured without `dataprism.operator.enabled=true` |
@@ -1591,7 +1591,7 @@ value at a position declared as anything but that record.
 
 | Code | When | Set | Example |
 |---|---|---|---|
-| <a id="unknown_oversight_tool"></a>`UNKNOWN_OVERSIGHT_TOOL` | A tool name other than `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` | property `dataprism.oversight.approval-required-tools`, with only get_entity_context, compare_entity_sources, follow, list_sources or describe_source. Correct the wrong name and keep the others: a tool left out runs without approval | `dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected` |
+| <a id="unknown_oversight_tool"></a>`UNKNOWN_OVERSIGHT_TOOL` | A tool name other than `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` | property `dataprism.oversight.approval-required-tools`, with only get_entity_context, compare_entity_sources, follow, list_sources, describe_source or describe_entity_model. Correct the wrong name and keep the others: a tool left out runs without approval | `dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected` |
 | <a id="invalid_oversight_limit"></a>`INVALID_OVERSIGHT_LIMIT` | A value is zero or negative | property `dataprism.oversight.approval-ttl`, `dataprism.oversight.caller-rate-limit`, `dataprism.oversight.max-pending-per-requester`, `dataprism.reidentification.approval-ttl` or `dataprism.reidentification.max-pending-per-requester`: each must be positive | `dataprism.oversight.approval-ttl: PT15M` |
 | <a id="oversight_requires_operator_surface"></a>`OVERSIGHT_REQUIRES_OPERATOR_SURFACE` | Approval-required tools or a caller rate limit without the operator surface | property `dataprism.operator.enabled` | `dataprism.operator.enabled: true` |
 | <a id="missing_operator_security"></a>`MISSING_OPERATOR_SECURITY` | The surface is enabled without all three, or the port is outside 1 to 65535 | property `dataprism.operator.port`, `dataprism.operator.required-audience` and `dataprism.operator.required-scope` | `dataprism.operator: {port: 9443, required-audience: data-prism-operator, required-scope: operator}` |

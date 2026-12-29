@@ -30,10 +30,10 @@ with session-derived `PrivacyContext`, audit and metrics are all real and
 exercised end to end. The standalone server is the primary deployment
 surface; the Spring Boot starter is the embedded option. A one-command local
 Compose quickstart also exists: see "Try it" below. Two MCP tools ship
-today, `get_entity_context` and `compare_entity_sources` — the other two
-named in the design review, `search_entity_data` and
-`describe_entity_model`, are not yet built (`docs/tools.md` "Not yet
-built"). A durable, append-only, hash-chained audit sink and an offline
+today, `get_entity_context` and `compare_entity_sources`. Of the other two
+named in the design review, `describe_entity_model` comes with 0.9.0, its
+reference section following before the release, and `search_entity_data` is
+not yet built (`docs/tools.md` "Not yet built"). A durable, append-only, hash-chained audit sink and an offline
 `AuditChainVerifier` ship as of 0.3.0, opt-in via
 `dataprism.audit.sink: hash-chained`; the verifier catches an edit or
 deletion inside a writer's chain, but cannot detect truncation of a writer's

@@ -89,8 +89,9 @@ not edited. `docs/design-review.md` amends it and wins wherever the two disagree
 server. Stdio is fixture-only, single-principal development transport; it is
 never a route to a protected API. The rule is a closed tool set, not an open
 one: `get_entity_context` and `compare_entity_sources` exist today;
-`search_entity_data` and `describe_entity_model` are designed (§B5) but not
-built, and none of the four is a ceiling that gets relaxed by adding a tool
+`describe_entity_model` (§B5) comes with 0.9.0, its reference section in
+`tools.md` following before the release; `search_entity_data` is designed
+(§B5) but not built, and none of the four is a ceiling that gets relaxed by adding a tool
 nobody reviewed. Backend endpoints are never exposed one-to-one — that would
 hand privacy and correlation decisions to the caller.
 

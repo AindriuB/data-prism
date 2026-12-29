@@ -20,6 +20,8 @@ import io.github.aindriub.dataprism.core.spi.KeyNamespace;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.SourceAliasing;
+import io.github.aindriub.dataprism.orchestration.links.EntityModelRelations;
+import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import io.github.aindriub.dataprism.validation.ValidationResult;
 import tools.jackson.databind.node.ArrayNode;
@@ -41,12 +43,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
- * {@code list_sources} and {@code describe_source}: metadata only, no source is called (catalog.md sections 3
- * and 4, batch-and-bulk-follow.md Part A).
+ * {@code list_sources}, {@code describe_source} and {@code describe_entity_model}: metadata only, no source is
+ * called (catalog.md sections 3 to 5, batch-and-bulk-follow.md Part A).
  *
  * <p>Authorisation, scope resolution, admission and the audit write are the tool's. This class decides the
  * answer and says what to audit. A page link is opened only through {@link LinkAttemptGate}, which owns the
@@ -60,6 +63,8 @@ public final class CatalogQueries {
 
     /** The code of every {@code describe_source} refusal, whatever the reason. */
     public static final String SOURCE_NOT_AVAILABLE = SourceSelection.NOT_AVAILABLE;
+    /** The code of every {@code describe_entity_model} refusal, whatever the reason. */
+    public static final String ENTITY_MODEL_NOT_AVAILABLE = "ENTITY_MODEL_NOT_AVAILABLE";
     /** The code when a response failed its validators or the served schema's caps; the orchestrator's own code. */
     public static final String RESPONSE_REFUSED = "VALIDATION_FAILED";
     /** The code of an unexpected failure: no validator ran, so it is not a validation failure. */
@@ -126,7 +131,7 @@ public final class CatalogQueries {
      *
      * @param body          the response body, or {@code null} on a refusal
      * @param refusalCode   the code the client sees, or {@code null} on success
-     * @param sourceSystems the real names of the sources on the page, or of the described source
+     * @param sourceSystems the real names of the sources on the page, described or named in the model
      * @param dispositions  audit-only keys ({@code link}, {@code catalog}); never client text
      * @param names         the effective label setting
      */
@@ -156,6 +161,7 @@ public final class CatalogQueries {
     private final boolean chainableEnabled;
     private final PrivacyMetrics metrics;
     private final Clock clock;
+    private final KeyResolvers resolvers;
     private final SecureRandom random = new SecureRandom();
 
     /**
@@ -169,6 +175,16 @@ public final class CatalogQueries {
                           List<LlmResponseValidator> validators,
                           PagingSettings paging, PageLinks links, boolean chainableEnabled,
                           PrivacyMetrics metrics, Clock clock) {
+        this(catalog, visibility, aliasing, realNames, orchestrator, validators, paging, links, chainableEnabled,
+                metrics, clock, new KeyResolvers(List.of()));
+    }
+
+    /** As above, with the declared key resolvers, from which {@code describe_entity_model} derives translations. */
+    public CatalogQueries(SourceCatalog catalog, SourceVisibility visibility, SourceAliasing aliasing,
+                          RealNamesPolicy realNames, ContextOrchestrator orchestrator,
+                          List<LlmResponseValidator> validators,
+                          PagingSettings paging, PageLinks links, boolean chainableEnabled,
+                          PrivacyMetrics metrics, Clock clock, KeyResolvers resolvers) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.visibility = Objects.requireNonNull(visibility, "visibility");
         this.aliasing = Objects.requireNonNull(aliasing, "aliasing");
@@ -183,6 +199,7 @@ public final class CatalogQueries {
         this.chainableEnabled = chainableEnabled;
         this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.resolvers = Objects.requireNonNull(resolvers, "resolvers");
     }
 
     public PagingSettings paging() {
@@ -475,9 +492,7 @@ public final class CatalogQueries {
             ObjectNode node = fields.addObject();
             node.put("path", field.path());
             node.put("protection", field.protection().name());
-            boolean valued = field.protection() == FieldProtection.Protection.SYNTHETIC
-                    || field.protection() == FieldProtection.Protection.TOKEN;
-            if (valued && field.valueNamespace() != null) {
+            if (valued(field)) {
                 node.put("valueNamespace", field.valueNamespace());
             }
             if (chainableEnabled && field.keyNamespace() != null) {
@@ -486,6 +501,194 @@ public final class CatalogQueries {
             }
         }
         return root;
+    }
+
+    /** A SYNTHETIC or TOKEN field of a declared value namespace. */
+    private static boolean valued(FieldProtection field) {
+        return (field.protection() == FieldProtection.Protection.SYNTHETIC
+                || field.protection() == FieldProtection.Protection.TOKEN) && field.valueNamespace() != null;
+    }
+
+    // ---- describe_entity_model ----
+
+    public Outcome describeEntityModel(String entityType, InvestigationContext caller, PrivacyContext context,
+                                       String correlationId) {
+        SourceCatalog.LabelKind kind = names(caller, context);
+        SourceLabels labels;
+        try {
+            labels = SourceLabels.forRequest(catalog, visibility, aliasing, realNames, caller, context);
+        } catch (SourceLabels.Collision collision) {
+            return new Outcome(null, SourceLabels.Collision.CODE, collision.sources(), Map.of(), kind);
+        } catch (RuntimeException failure) {
+            return noModel("CATALOG_LABELS_FAILED", Set.of(), kind);
+        }
+        Set<String> serving = new LinkedHashSet<>();
+        try {
+            if (entityType == null || !ENTITY_TYPE.matcher(entityType).matches()) {
+                return noModel("CATALOG_UNKNOWN_ENTITY_TYPE", Set.of(), kind);
+            }
+            labels.permittedEntries().forEach((name, entry) -> {
+                if (SourceLabels.serves(entry, entityType)) {
+                    serving.add(name);
+                }
+            });
+            if (serving.isEmpty()) {
+                // Only the audit tells a type nobody serves from one that hidden sources serve.
+                boolean anyServes = catalog.entries().stream()
+                        .anyMatch(entry -> SourceLabels.serves(entry, entityType));
+                return noModel(anyServes ? "CATALOG_NO_PERMITTED_SOURCE" : "CATALOG_UNKNOWN_ENTITY_TYPE",
+                        Set.of(), kind);
+            }
+            Map<String, ModelDescription> described = new LinkedHashMap<>();
+            for (String name : serving) {
+                Optional<ModelDescription> model = orchestrator.describe(name, context, chainableEnabled);
+                if (model == null || model.isEmpty()) {
+                    return noModel("CATALOG_DESCRIPTION_FAILED", serving, kind);
+                }
+                described.put(name, model.get());
+            }
+            List<EntityModelRelations.Relation> relations =
+                    EntityModelRelations.of(labels, entityType, described, resolvers, chainableEnabled);
+            ObjectNode body = modelBody(correlationId, kind, entityType, labels, described, relations);
+            Set<String> named = new LinkedHashSet<>();
+            named.add(correlationId);
+            Set<String> shown = new LinkedHashSet<>();
+            serving.forEach(name -> shown.add(labels.labelOf(name)));
+            relations.forEach(relation -> {
+                shown.addAll(relation.acceptedBy());
+                relation.reachesAs().forEach(reach -> shown.addAll(reach.acceptedBy()));
+            });
+            if (kind == SourceCatalog.LabelKind.ALIAS) {
+                named.addAll(shown);
+            }
+            if (!shown.stream().allMatch(label -> between(label, MAX_SOURCE_CHARS))
+                    || !modelWithinServedSchema(body) || !passes(body, named, context)) {
+                return noModel("CATALOG_DESCRIPTION_REFUSED", serving, kind);
+            }
+            Set<String> real = new LinkedHashSet<>();
+            labels.permittedLabels().forEach((name, label) -> {
+                if (shown.contains(label)) {
+                    real.add(name);
+                }
+            });
+            return new Outcome(body, null, real, Map.of(), kind);
+        } catch (RuntimeException failure) {
+            // Fail closed, with no partial model. The message of the failure is not copied anywhere.
+            return noModel("CATALOG_DESCRIPTION_FAILED", serving, kind);
+        }
+    }
+
+    private static Outcome noModel(String reason, Set<String> sources, SourceCatalog.LabelKind kind) {
+        return new Outcome(null, ENTITY_MODEL_NOT_AVAILABLE, sources,
+                Map.of(CATALOG_KEY, "REFUSED:" + reason), kind);
+    }
+
+    private static ObjectNode modelBody(String correlationId, SourceCatalog.LabelKind kind, String entityType,
+                                        SourceLabels labels, Map<String, ModelDescription> described,
+                                        List<EntityModelRelations.Relation> relations) {
+        ObjectNode root = JsonNodeFactory.instance.objectNode();
+        root.put("correlationId", correlationId);
+        root.put("labels", kind.name());
+        root.put("entityType", entityType);
+        ArrayNode sources = root.putArray("sources");
+        described.keySet().stream().map(labels::labelOf).sorted().forEach(sources::add);
+        ArrayNode namespaces = root.putArray("keyNamespaces");
+        for (EntityModelRelations.Relation relation : relations) {
+            ObjectNode node = namespaces.addObject();
+            node.put("keyNamespace", relation.keyNamespace());
+            if (!relation.producedBy().isEmpty()) {
+                ArrayNode producers = node.putArray("producedBy");
+                relation.producedBy().forEach(producer -> addField(producers, producer));
+            }
+            ArrayNode accepted = node.putArray("acceptedBy");
+            relation.acceptedBy().forEach(accepted::add);
+            if (!relation.reachesAs().isEmpty()) {
+                ArrayNode reaches = node.putArray("reachesAs");
+                for (EntityModelRelations.Reach reach : relation.reachesAs()) {
+                    ObjectNode as = reaches.addObject();
+                    as.put("keyNamespace", reach.keyNamespace());
+                    ArrayNode by = as.putArray("acceptedBy");
+                    reach.acceptedBy().forEach(by::add);
+                }
+            }
+        }
+        addComparableValues(root, labels, described);
+        return root;
+    }
+
+    /** The value namespaces that two or more of the sources hold in a SYNTHETIC or TOKEN field. */
+    private static void addComparableValues(ObjectNode root, SourceLabels labels,
+                                            Map<String, ModelDescription> described) {
+        Map<String, List<EntityModelRelations.SourceField>> byNamespace = new TreeMap<>();
+        described.forEach((name, model) -> {
+            for (FieldProtection field : model.fields()) {
+                if (valued(field)) {
+                    byNamespace.computeIfAbsent(field.valueNamespace(), namespace -> new ArrayList<>())
+                            .add(new EntityModelRelations.SourceField(labels.labelOf(name), field.path()));
+                }
+            }
+        });
+        ArrayNode comparable = JsonNodeFactory.instance.arrayNode();
+        byNamespace.forEach((namespace, fields) -> {
+            if (fields.stream().map(EntityModelRelations.SourceField::source).distinct().count() < 2) {
+                return;
+            }
+            ObjectNode node = comparable.addObject();
+            node.put("valueNamespace", namespace);
+            ArrayNode list = node.putArray("fields");
+            fields.stream()
+                    .sorted(Comparator.comparing(EntityModelRelations.SourceField::source)
+                            .thenComparing(EntityModelRelations.SourceField::field))
+                    .forEach(field -> addField(list, field));
+        });
+        if (!comparable.isEmpty()) {
+            root.set("comparableValues", comparable);
+        }
+    }
+
+    private static void addField(ArrayNode into, EntityModelRelations.SourceField field) {
+        into.addObject().put("source", field.source()).put("field", field.field());
+    }
+
+    /** The caps of describe_entity_model.output.json that the declarations could break; labels are checked apart. */
+    private static boolean modelWithinServedSchema(ObjectNode body) {
+        for (tools.jackson.databind.JsonNode relation : body.get("keyNamespaces")) {
+            if (!matches(KEY_NAMESPACE, relation.get("keyNamespace")) || !fieldsWithin(relation.get("producedBy"))) {
+                return false;
+            }
+            if (relation.get("reachesAs") instanceof ArrayNode reaches) {
+                for (tools.jackson.databind.JsonNode reach : reaches) {
+                    if (!matches(KEY_NAMESPACE, reach.get("keyNamespace"))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        if (body.get("comparableValues") instanceof ArrayNode comparable) {
+            for (tools.jackson.databind.JsonNode value : comparable) {
+                if (!matches(VALUE_NAMESPACE, value.get("valueNamespace")) || !fieldsWithin(value.get("fields"))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean fieldsWithin(tools.jackson.databind.JsonNode fields) {
+        if (fields != null) {
+            for (tools.jackson.databind.JsonNode field : fields) {
+                String path = textOf(field.get("field"));
+                if (path == null || !between(path, MAX_PATH_CHARS)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean matches(Pattern pattern, tools.jackson.databind.JsonNode node) {
+        String text = textOf(node);
+        return text != null && pattern.matcher(text).matches();
     }
 
     // ---- shared ----
@@ -522,6 +725,10 @@ public final class CatalogQueries {
                 sources.forEach(entry -> addText(emitted, entry.get("source")));
             }
         }
+        return passes(body, emitted, context);
+    }
+
+    private boolean passes(ObjectNode body, Set<String> emitted, PrivacyContext context) {
         boolean ok = true;
         for (LlmResponseValidator validator : validators) {
             try {
