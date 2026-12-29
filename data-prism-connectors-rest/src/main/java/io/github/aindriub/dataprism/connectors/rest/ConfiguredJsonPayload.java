@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import io.github.aindriub.dataprism.core.spi.EngineReadRecord;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Objects;
@@ -15,7 +16,7 @@ import java.util.Objects;
  * catalogue applies before it can classify a single field. See that class for
  * why a {@code Class}-keyed resolver could not answer this question on its own.
  */
-record ConfiguredJsonPayload(String sourceName, ObjectNode body) {
+record ConfiguredJsonPayload(String sourceName, ObjectNode body) implements EngineReadRecord {
 
     ConfiguredJsonPayload {
         Objects.requireNonNull(sourceName, "sourceName");

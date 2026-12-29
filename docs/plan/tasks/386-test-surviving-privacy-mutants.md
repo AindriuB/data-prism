@@ -2,10 +2,11 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 380, 383, 403 (it counts the open mutants of `RawValueLeakValidator`)
+**Depends on:** 341, 343, 380, 383, 403
 **Owns:**
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/ScannerDetectorsTest.java *(new)*
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/ScannerWalkTest.java *(new)*
+- data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/RawValueLeakValidatorMutantsTest.java *(new)*
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/SourceRecordWalkerMutantsTest.java *(new)*
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/SourceModelsMutantsTest.java *(new)*
 - data-prism-core/src/test/java/io/github/aindriub/dataprism/core/engine/ComparableValuesMutantsTest.java *(new)*
@@ -16,26 +17,40 @@
 Mutation testing becomes a gate in 0.9. A gate at today's scores would freeze known holes in the code that decides what is private. Close the ones that matter first.
 
 ## Context
-Line numbers are at 1ca392c2.
-The weekly `mutation` run 50721151798 (2026-12-21, commit 254f881c), killed plus timed out over all mutants:
+Find a place by its name. Open means survived or without coverage. A score is killed plus timed out over all mutants.
 
-| Module | Mutants | Score | Most open mutants |
+**The modules**, from the weekly `mutation` run 52216883445 (2026-12-28, commit 0802b63d, before 341, 369 and 403):
+
+| Module | Mutants | Score |
+|---|---|---|
+| core | 4,129 | 83.4% |
+| orchestration | 1,477 | 84.8% |
+| pseudonymisation | 129 | 85.3% |
+| validation | 156 | 72.4% |
+
+**The classes of this task**, counted again on `main` at 0583141c, which has 402 and 403. 343 changes none of them. "Before" is the first count, at 254f881c.
+
+| Class | Before | Open now | Where |
 |---|---|---|---|
-| core | 3,881 | 82.9% | `AuditChainVerifierCli` 105, `SourceRecordWalker` 94, `AuditChainVerifier` 45, `SourceModels` 42, `ChainableFields` 25 |
-| orchestration | 1,295 | 83.4% | `SourceFanOut` 40, `DefaultContextOrchestrator` 30, `CatalogQueries` 28, `ResponseSize` 26 |
-| pseudonymisation | 129 | 85.3% | `HmacValueTokenSource` 8 |
-| validation | 156 | 72.4% | `SensitiveDataScanner$Detector` 26, `SensitiveDataScanner$Walk` 13 |
+| `SensitiveDataScanner` | 41 | 41 of 115 | the check digits (`ibanChecksumValid` 5, `luhnValid` 7, `ppsnCheckCharacterValid` 14); the walk (`node` 5, `scalar` 8); the constructor 1; `flagsPropertyName` 1 |
+| `RawValueLeakValidator` | 1 | 4 of 44 | the name of the detection method can turn empty in both `matches` and in `matchesForm`; the end of the array loop in `walk` |
+| `HmacValueTokenSource` | 8 | 8 of 8 | no test of its module calls the class |
+| `SourceRecordWalker` | 102 | 70 of 424 | `copyNode` 11, `collectCounted` 10, `refusalIn` 7, `mapValueType` 4, the class lookups 6, others |
+| `SourceModels` | 42 | 42 of 237 | `containsRecord` 7, `refuseSerializer` 6, `recordBeyondFirstArray` 5, `refuseDeclaredKey` 4, `leafClass` 4, `walk` 4, others |
+| `ComparableValues` | new | 8 of 99 | the array depth limit in `Walk.value` 3; `ownRootFields` 3; `byName` 1; `toString` 1 |
+| `SourceFanOut` | 42 | 32 of 216 | `callOne` 8, `acquire` 4, `resolveRunning` 3, others; the interrupts and latches of an aborted or expired call |
 
 - The scanner decides whether a response still holds something shaped like a real identifier. Its check digits are the weakest part, as in the first run.
-- That run is older than 373 and 378. `ComparableValues`, which decides whose value a field is, did not exist then and is in no row. Two findings of 378 are open on it: f-djdc and f-v5hp, three guards of its walk that no test holds: the limit on array depth, the check in `namesSubject` that the sibling is declared, and a blank subject read as none. AC4 covers the class (decided, orchestrator, 2026-12-28; the owner may still change it).
-- 367, 368 and 378 to 380 add tests of their own, so measure again before you write one.
-- `CONTRIBUTING.md`, "Mutation testing", has the command.
+- Do not write again what others killed since the first count: 32 fewer are open in the walker (all of `collectMap` and most of `collectCounted`, mainly by 367) and ten fewer in the fan-out.
+- `SensitiveDataScanner.flagsPropertyName` also decides what `RawValueLeakValidator` keeps out of a path.
+- The three guards of f-djdc and f-v5hp in `ComparableValues` were checked again at 0583141c. The limit on array depth is among the open mutants above. The other two are not mutants of the tool, so it cannot show them: without `siblings.containsKey` in `namesSubject`, and with a blank subject no longer read as none, `ComparableValuesTest` still passes. Mutate these by hand.
+- `CONTRIBUTING.md`, "Mutation testing", has the command. In a scratch copy, add an empty `.git` folder at the root first: `LinkLeakTest` looks for it, and the tool stops for the whole orchestration module when a test fails without a mutation. For one class, `test-compile org.pitest:pitest-maven:mutationCoverage -DtargetClasses=<class>*` with `-Pmutation` is enough. The class `SourceFanOut` alone takes about 25 minutes, because many of its mutants end by a timeout.
 
 ## Acceptance
 - [ ] AC1 The Outcome has a fresh run on this task's base, and one after it, with scores for each module.
 - [ ] AC2 In `SensitiveDataScanner` and its nested classes, and in `RawValueLeakValidator`, no mutant survives or lacks coverage, apart from those listed as equivalent with a reason each.
-- [ ] AC3 The same holds for `HmacValueTokenSource`.
-- [ ] AC4 In `SourceRecordWalker`, `SourceModels`, `SourceFanOut` and `ComparableValues` every open mutant on a branch that refuses, drops or redacts is killed or listed as equivalent. The others are listed for later. Each of the three guards of f-djdc and f-v5hp has a test that fails without it.
+- [ ] AC3 The same holds for `HmacValueTokenSource`, by tests in its own module.
+- [ ] AC4 In `SourceRecordWalker`, `SourceModels`, `SourceFanOut` and `ComparableValues` every open mutant on a branch that refuses, drops or redacts is killed or listed as equivalent. The others are listed for later. Each of the three guards of f-djdc and f-v5hp has a test that fails without it, shown by a mutation by hand in a scratch copy.
 - [ ] AC5 No main source file is in the diff. A mutant that shows a real fault is reported as a finding and not fixed here.
 - [ ] AC6 `./mvnw -B verify` passes, and the new classes together add under 20 seconds to it.
 

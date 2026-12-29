@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 405 | `## 2026-12-29 — 405: a sensitive value of a configured source stays out of every other answer` |
 | 2026-12-29 | 343 | `## 2026-12-29 — 343: many links can be followed in one call that returns only how each ended` |
 | 2026-12-29 | 403 | `## 2026-12-29 — 403: a sensitive decimal is refused when it is written another way` |
 | 2026-12-29 | 404 | `## 2026-12-29 — 404: a list entry that the binder drops refuses startup` |

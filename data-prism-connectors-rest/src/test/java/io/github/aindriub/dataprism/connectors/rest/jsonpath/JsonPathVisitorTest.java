@@ -126,4 +126,25 @@ class JsonPathVisitorTest {
                 .stream().map(f -> f.getClass().getSimpleName() + " " + f.location()).toList();
         assertThat(found).containsExactly("ShapeMismatch $.tags", "Uncovered $.tags.<undeclared>");
     }
+
+    @Test
+    void theVisitorIsGivenTheNodeThatIsUncoveredOrWhoseShapeDisagrees() {
+        List<String> seen = new ArrayList<>();
+        JsonPathCoverage.walk(JSON.readTree("{\"a\":{\"x\":1},\"b\":[{\"y\":2}],\"c\":3,\"stray\":[]}"),
+                set("$.a", "$.b", "$.c.d"), new JsonPathCoverage.Visitor() {
+                    @Override
+                    public boolean mismatch(CharSequence location, JsonPathCoverage.Shape shape, JsonNode node) {
+                        seen.add(shape + " " + node);
+                        return false;
+                    }
+
+                    @Override
+                    public boolean uncovered(CharSequence location, boolean underUndeclaredKey, JsonNode node) {
+                        seen.add("uncovered " + node);
+                        return false;
+                    }
+                });
+        assertThat(seen).containsExactly("OBJECT_WHERE_SCALAR {\"x\":1}", "uncovered 1",
+                "ARRAY_HOLDING_OBJECT [{\"y\":2}]", "uncovered 2", "SCALAR_WHERE_CONTAINER 3", "uncovered []");
+    }
 }

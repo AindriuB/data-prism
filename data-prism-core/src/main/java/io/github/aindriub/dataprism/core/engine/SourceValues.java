@@ -27,6 +27,10 @@ import java.util.Set;
  * <p>Unclassified values are deliberately not collected. Whether those may be
  * released is the profile's decision, and a validator that refused them anyway
  * would make {@code PASS_THROUGH_UNSAFE} unusable rather than merely unwise.
+ *
+ * <p>Classification is read from the source's class. A record whose class does not say it ({@code
+ * EngineReadRecord}) has its values named by the engine that reads it, through
+ * {@code ScrubbingEngine.prohibitedValues}.
  */
 public final class SourceValues {
 
@@ -127,8 +131,12 @@ public final class SourceValues {
         return node.isBinary() ? java.util.Base64.getEncoder().encodeToString(node.binaryValue()) : null;
     }
 
-    /** Every scalar under this node, so a sensitive collection contributes each element. */
-    private static void addScalars(JsonNode node, Set<String> out) {
+    /**
+     * Every scalar under this node, in the forms a validator compares, so a sensitive collection contributes each
+     * element. A null and a blank text add nothing. It has no bound of its own: hand it a tree the engine's caps
+     * have passed.
+     */
+    public static void addScalars(JsonNode node, Set<String> out) {
         if (node instanceof tools.jackson.databind.node.POJONode) {
             // Only a byte[] leaf is expected; anything else records nothing rather than throwing.
             String text = binaryText(node);

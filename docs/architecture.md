@@ -228,7 +228,21 @@ the boundary is crossed; catching a violation depends on review.
    never throws (except a JVM error such as `OutOfMemoryError`) and is bounded in
    depth, in node count (1,000,000 nodes per source value) and in size (67,108,864
    units per source value: bytes of binary values and characters of text, map keys
-   included). The residual: a callback of the adapter's own reached
+   included). That walk reads a record's classes. A record it cannot read to the
+   end, one that is over a cap or throws while it is read, adds only what was read,
+   and the other sources still answer. The class of a configured JSON payload does
+   not say which values are sensitive, so the engine says it
+   (`ScrubbingEngine.prohibitedValues`, for a record marked `EngineReadRecord`):
+   what the source's catalogue classifies, and every value at a position whose
+   shape differs from the declared one. A value that is sensitive in one source is
+   refused in every other source of the same call. When that set cannot be
+   completed, because nobody says it, the engine throws, or a configured response
+   is over the node, size or depth cap, the whole call is refused. The check holds
+   within one call, and for a Java-first engine of your own only where it uses the
+   orchestrator's field metadata resolver: a source asked alone shows what it declares non-sensitive, two
+   links of a `follow_bulk` share no values, and a source that did not answer adds
+   none. A value under a key that a catalogue does not declare is not held, and
+   neither are the names of properties. The residual: a callback of the adapter's own reached
    through a JDK object it built runs during the read. The known carriers are a
    `JsonNode` built over the adapter's own map or list, a `URL` with a custom
    `URLStreamHandler`, a `Calendar` with a custom `TimeZone`, `LongAccumulator` and
@@ -238,8 +252,9 @@ the boundary is crossed; catching a violation depends on review.
    adapter's code throws during the read, which the engine calls to look for its
    own refusal. Such a callback can stall a request or exhaust the process's memory
    (an iterator that never ends). The node cap stops a walk growing past 1,000,000
-   nodes, and the size cap stops one past 67,108,864 units; either refuses that
-   source with `SOURCE_TREE_TOO_LARGE`. Neither is a memory limit: a walk can still
+   nodes, and the size cap stops one past 67,108,864 units; either refuses with
+   `SOURCE_TREE_TOO_LARGE`, that source alone for a Java-first record and the
+   whole call for a configured JSON response. Neither is a memory limit: a walk can still
    exhaust a small or busy heap before reaching a cap, concurrent walks add up, the
    adapter has already built its own value, and the read copies binary arrays. A
    callback can still stall a request. It can make
