@@ -296,8 +296,8 @@ public final class DataPrismMcpServer {
      * keeps every byte a model sees on the engine's mapper.
      */
     record Wiring(JsonMapper mapper, McpJsonMapper json, GetEntityContextTool get,
-                  CompareEntitySourcesTool compare, GetEntityContextsTool batch, ListSourcesTool list, DescribeSourceTool describe,
-                  DescribeEntityModelTool entityModel, FollowTool follow) {
+                  CompareEntitySourcesTool compare, GetEntityContextsTool batch, ListSourcesTool list,
+                  DescribeSourceTool describe, DescribeEntityModelTool entityModel, FollowTool follow) {
 
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
