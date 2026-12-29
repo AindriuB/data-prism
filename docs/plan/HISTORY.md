@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 371: shorter auto-configuration and architecture tests
+Brief and Outcome: `docs/plan/tasks/retired/371-shorten-autoconfigure-and-rule-tests.md`; verified at `07560362`. The auto-configuration tests no longer wait for a cluster member that is not running, and the architecture tests import the module graph once per JVM instead of once per class, which takes them from 38.8 s to 20.2 s.
+**Cost:** No fix round. Times on a loaded shared host vary widely: the auto-configuration classes took 25.6 s in one run and 39.2 s in another, from 44.9 s. `mcpDoesNotReachSources` allows an empty set, so a module that drops out of the import is caught by `ArchitectureCoverageTest` only; do not rely on the rule alone.
+
+## 2026-12-29 — 370: shorter server, embedded and packaged-jar tests
+Brief and Outcome: `docs/plan/tasks/retired/370-shorten-server-and-embedded-tests.md`; verified at `b78ad18a`. The embedded and server tests make their certificates once per JVM and the packaged-jar tests start fewer servers, so the four modules run in 4:19 instead of 6:04 (one run each).
+**Cost:** One fix round, for one comment line. Other test classes still run keytool themselves. The brief said another test covered the example's JWT decoder after `SecurityConfigTest` was deleted, but that test backs the decoder off, so check such a claim before deleting a test.
+
 ## 2026-12-29 — 369: shorter real waits in the core, orchestration and connector tests
 Brief and Outcome: `docs/plan/tasks/retired/369-shorten-waits-in-core-and-sources.md`; verified at `9ed23562`. The cancel grace and the listener close waits can be set in tests, with the production values unchanged and pinned, and the classes the task owns take 16.3 s instead of 37 to 42 s.
 **Cost:** One fix round, for two tests whose deaf adapter could time out before the call reached it; move a test clock from inside the call instead. Times on a shared host vary with load: of three before and after pairs, one saved 17.1 s only. A test that lost its real-time bound may no longer catch a request that is only late, so check which other test does.

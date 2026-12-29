@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 370 and 371 landed 2026-12-29 (wave 5); 339 and 340 are in review. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
@@ -56,10 +56,11 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | Wave | Tasks |
 |---|---|
 | 3a, then | 402, after 381 |
+| then | 403, after 340 and 402; before 281 and 386 |
 | 3b | 380, alone (landed 2026-12-29) |
-| 3c | 381 (in review), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
+| 3c | 381 (in review, last fix round), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367 and 369 (landed 2026-12-29), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
-| 5 | 339, 340, 370, 371; 282 any time after 281 |
+| 5 | 339 and 340 (in review), 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341, 386 |
 | 7 | 342, 343 |
 | 8 | 344, 345, 358 |
@@ -112,6 +113,16 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 - 369 f-gs9z (P3): a comment in `MutualTlsRestClientsHttpsTest` says the trust stores are made in memory; they are written to files.
 - 369 f-kyp4 (P3): a helper in `SourceFanOutStarvationTest` has no caller left.
 
+##### 370 and 371 follow-ups (2026-12-29)
+
+- 370 f-8nk8 (P3): three JSON-source refusals in `ConfigurationRefusalMessageIT` do not assert that the child exited.
+- 370 f-7pyp (P3): no test runs the example's `SecurityConfig.jwtDecoder`.
+- 370 f-awev (P3): the refusal waits of two packaged test classes stay at 20 s, which a loaded machine can miss.
+- 371 f-axay (P3): the name of `no_refusal_puts_key_material_in_a_message_or_a_log_line` says refusal, and it now runs a successful start only.
+- 371 f-dwd5 (NOTE): two quorum tests rely on three spellings of one address counting as three members.
+- 371 f-fbtp (NOTE): `the_environment_variables_reach_the_built_cluster_configuration` still lists an absent member.
+- 341-1 (P3): no test holds which of the four close waits each call site of `AuditEventListeners.close()` uses.
+
 ##### 380 and 383 follow-ups (2026-12-29)
 
 - 380 f-gfzg (P3): no test holds that a null node is passed over when `identity` takes a value.
@@ -120,11 +131,6 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 
 ##### Outside reviews of PR 335 and PR 336 (2026-12-28)
 
-The three of 336 are proposed to the owner as one small task, 403, and are not approved yet.
-
-- 336-1 (P3): a sensitive decimal is not prohibited in the form the source sent (`1200.50` redacted, a text `"1200.50"` beside it is shown), as before 379.
-- 336-2 (P3): `RawValueLeakValidator` does not check the plain form of a Java-first `BigDecimal`, as before 379.
-- 336-3 (P3): a chained key with an exponent is sealed as `1.0E+7`, not `1.0E7`; a migration line for 281, or seal the plain form.
 - 335-1 (P3) is 281's, as planned.
 
 ##### Added to wave 2: 400 and 401 (2026-12-28)
@@ -138,8 +144,7 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 - Privacy and audit: 367, 368.
 - Flakes: 364, landed 2026-12-26. 322 is split; only its guard rows remain.
-- Speed: 369 to 372 (372 landed 2026-12-28).
-- 369 landed 2026-12-29, so 341 is off hold on it (both edit `SourceFanOut.java`).
+- Speed: 369 to 372, all landed (372 on 2026-12-28, the others on 2026-12-29).
 - 362 f-h7vd (P3): an application's own `dataPrismMcpServlet` still waits 30 s to stop; `McpStreamShutdown.java:26` gives a wrong reason.
 - 362 f-74eb (P3): a second `refuseAndAwaitIdle` drops the first callback (`HttpInboundGuard.java:256`).
 - 363: `ApprovalIdLockTest`, `CounterLeaseExpiryTest`, `PendingOwnershipTest`, `ClaimInterleavingTest`, `PendingCapLockTest` and `HazelcastHardeningTest` should stop the newest member first.
@@ -156,7 +161,7 @@ From a code quality review of the production code; 377 comes from the owner's an
 
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
-- 379 (for 340): `LinkBuilder` seals a Java-first `BigDecimal` key of 1200 as `1.2E+3`.
+- 379: `LinkBuilder` sealing a Java-first `BigDecimal` key of 1200 as `1.2E+3` is 403's.
 - 339, 342 and 344 have their gate (376).
 - 337 f-knng (for 342 and 344): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for several permits; say so in the migration line and move the test doubles.
 - 357 has what it needs from 356.
@@ -185,7 +190,9 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- In review: 381, at its round limit; it waits for the owner's decision on one more round.
+- In review: 381, in its last fix round, chosen by the owner on 2026-12-29.
+- 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. After 340, 379 and 402. Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
+- 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
 - 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
 - A changed result: 382 (landed 2026-12-29) adds the status of each source to `compare_entity_sources`. It closes the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
@@ -370,30 +377,7 @@ Second external review round on PR #163 (Lows and Nits; none scheduled, each fol
 
 ##### 260 and 261 follow-ups (PR #240 and PR #239, 2026-11-10)
 
-Open items from the external reviews, none blocking. The review text is not on GitHub; it comes from the owner's pasted reviews and the task files (`tasks/retired/260-*.md`, `tasks/retired/261-*.md`).
-
-- 213 owns the `FREE_TEXT_RECOGNISED`, `FREE_TEXT_RECOGNISER_FAILED` and `PAUSE_DOCUMENT_*` codes: they are in task 260's `codes.txt` and on no user page until 213 documents the FREE_TEXT actions and the pause document. `NOT_PENDING` is internal (mapped to `APPROVAL_NOT_PENDING`); `INVALID_SOURCE_NAME` is 0.9.
-- 306: captured `follow` and `_links` examples need a links-enabled fixture (successor to the 261 deferral). Moved to 0.9.0 (D4, 2026-11-13).
-- 240-6: a reverse SPI check would freeze the 11 public types that are not in register 7.1 (for example `Chainable`, `LinkAttemptLimiter`, `ClusterWideLinkAttemptLimiter`). The register section 7.1 must list those types first; the register is outside 260's Owns.
-- 240-8 (Low, `codes.txt:157`): wrong surfaces: `INVALID_TOKEN_REQUEST` is the demo issuer, `EXPIRED` never reaches a client, `PAUSE_DOCUMENT_*` are log prefixes, verifier verdicts are marked not-a-code. Fix: relabel each.
-- 240-9 (Low, `MapNamesFreezeTest.java:5`): unused imports `IOException` and `Arrays`. Fix: remove them.
-- 240-10 (Low, `MapNamesFreezeTest.java:32`): name fields off the suffix convention are skipped silently. Fix: fail on any unclassified static field valued `dataprism.*`.
-- 240-11 (Low, `OperatorEndpointsFreezeTest.java:33`): endpoints are scoped by source directory, so an `/operator` mapping elsewhere is not frozen. Fix: scan all modules for paths starting `/operator`.
-- 240-12 (Low, `SingleWordCodesFreezeTest.java:42`): the still-exists direction accepts the word anywhere, comments and resources included. Fix: restrict to the operator file set, comments stripped.
-- 240-13 (Low, `SpiSignaturesFreezeTest.java:45`): exact package match drops `audit.sink`, `audit.checkpoint` and `audit.format`, contrary to the Javadoc. Fix: add the packages or correct the Javadoc.
-- 240-14 (Low, `SpiSignaturesFreezeTest.java:88`): the `URLClassLoader` is parent-first and never closed; without `-am` stale SNAPSHOT jars can pass a change. Fix: child-first loader in try-with-resources, or fix the Javadoc.
-- 240-15 (Nit, `EnumVocabularyFreezeTest.java:77`): `enumsInMainClasses` duplicates `MainSources.mainClasses`. Fix: reuse it.
-- 240-16 (Nit, `SpiSignaturesFreezeTest.java:144`): only `Retention` and `Target` are pinned; `Inherited`, `Repeatable`, `Documented` changes pass. Fix: record every `java.lang.annotation` meta-annotation.
-- 240-17 (Nit, `ToolsListGoldenTest.java:12`): imports out of order. Fix: reorder.
-- 240-18 (Nit, `enums.txt:45`): the `TrustedNetwork.Verdict` note names `MemberInterfaceCheck`; the mapping is in `PrivacyCluster:668`. Fix: correct the note.
-- 240-19 (Nit, `operator-endpoints.txt:3`): the error controller is frozen as two identical lines, losing the `produces` difference. Fix: include `produces` in the line.
-- 240-20 (Low, `CodeSetFreezeTest.java:50`): concatenated codes need an area passed to `usableId` or `ref`; a new concatenation site with another helper yields no codes, silently. Fix: fail when a file has a SUFFIX match and no AREA match.
-- 260 round-1 P3: `OperatorEndpointsFreezeTest` keeps only the first path of a multi-path mapping, records a constant path as empty, and can mistake Javadoc text like "class <word>" before a class-level `@RequestMapping` for a method mapping (none occurs today). `CodeSetFreezeTest`'s E2 pattern misses `enum Code implements X {`.
-- 260 notes: unused imports in `MapNamesFreezeTest`; `EnumVocabularyFreezeTest` duplicates `MainSources.mainClasses()`. No automated test ties the operator surface in `codes.txt` to what the controllers return (240-3 added the lines by hand).
-- 239-8 to 239-20 (Lows, docs, PR #239 round 3): `docs/audit.md:330` `AUDIT_RETENTION_FAILED` is a fallback, a JSON listing failure is `DELETE_FAILED`, and `ANCHOR` means nothing further is deleted (239-8); `docs/configuration.md:1062` alias rule 5 also forbids a source name, adapter class name or base-url host (239-9); `docs/extending.md:256` an `IllegalArgumentException` from `description()` is `INVALID_SOURCE_DESCRIPTION` rule 4 (239-10); `docs/migration-0.8.md:10` the CHANGELOG `[Unreleased]` omits page approval, the audit-sink thread, the trusted-network rule and the paging codes (239-11); `docs/migration-0.8.md:115` and `docs/tools.md:142` say eight status codes, `SourceOutcome.Status` has seven (239-12); `docs/multiple-instances.md:140` `PUBLIC_MEMBER_INTERFACE` fires only for an address beyond the private and trusted ranges (239-14); `docs/operations.md:101` a link key equal to the cluster or name key is refused with `CLUSTER_KEY_SHARED` or `NAME_KEY_SHARED`, not `LINK_KEY_SHARED` (239-15); `docs/operations.md:122` a retired key id reaches the client as `LINK_INVALID`, `LINK_UNKNOWN_KEY` is only the audit reason (239-16); `docs/tools.md:458` the catalog input schemas lack `additionalProperties: false`, so a typo returns everything (239-17); `docs/tools.md:515` expired, filter-mismatch and catalog-change page-link refusals are uncounted (239-18); `docs/tools.md:642` `items` and `itemsTruncated` leave out deadline truncation and that refused items are dropped (239-19); `docs/tools.md:649` `LINK_ATTEMPTS_EXHAUSTED` also fires when the limiter is full, and a locked caller's valid links are refused but not counted (239-20). 239-13 is under "Untasked security follow-ups".
-- 239-21 to 239-24 (Nits): the duplicate CHANGELOG line; the incomplete `KeyResolutionException` list in `docs/extending.md:302`; "1.0" where `docs/operations.md:16` should say 0.8; the "two calls" example at `docs/tools.md:523`.
-- Not documented because they do not exist in 0.8: the proposed-0.9 codes `BATCH_*`, `BULK_*`, `INVALID_SOURCE_NAME`, `ENTITY_MODEL_NOT_AVAILABLE`. The design documents still reference `SKIPPED_OVER_LIMIT`.
-- Items elsewhere in this file that name 261 as owner (for example the 228 "Design-doc facts", the 249 documentation list and the plain-Java `McpSdkLogPin` note) were not itemised in PR #239's Outcome; check them against the pages before relying on them being done.
+Open Lows and Nits, moved verbatim to `archive/PLAN-2026-12-29-open-follow-ups.md` for room. Read them before touching the files they name.
 
 ##### Wave 14a follow-ups (PRs #257 to #260 reviews, 2026-11-12)
 
@@ -416,12 +400,7 @@ Docs, P3. None blocked 0.8.0; whoever next edits the page takes them.
 
 ##### 263 Part A follow-ups (PR #243 review, 2026-11-11)
 
-Open Lows and Nits from the owner's review (round 4) and our code reviews; none blocks. Security items are under "Untasked security follow-ups". 243-45 to 243-49, 243-52 and the dirty-flag note were fixed by 307 (landed); the rest are untasked. Paths are under `load-test/` (`soak/` for scripts).
-
-- Scripts (Low): 243-16 `common.sh:44` the health probe read has no timeout, and `wait_joined` calls it (use `read -t 5`); 243-17 `fault-clock-skew.sh:25` leaves the member skewed, and the undo names `dc` (restore after `SKEW_SECONDS`, wait ready); 243-18 `probe-startup-refusals.sh:19` infers a refusal from a log line (also require not ready or not running); 243-35 `capture-member-port.sh:64` hides tcpdump read errors (treat 0 packets with a pcap as not run); 243-36 `fault-network-partition.sh:22` silences a failed reconnect and never checks the address (check `ip`, note a restore failure); 243-37 `soak-three-member.json:10` `subjectPool` is ignored in target mode but recorded (remove or refuse).
-- Harness code (Low): 243-22 `TargetTokens.java:52` mint ignores `lifetime` (use `lifetime.toMinutes()`); 243-33 `LoadDriver.java:122` `shutdownNow` does not await the sampler, so final rows can duplicate or arrive out of order (`awaitTermination`); 243-34 `ResultAggregator.java:89` no-mix scenarios get empty hourly rows (record under `entityContext` or skip); 243-38 `pom.xml:37` `spring-boot.version` is copied by hand (pass in or check); also `Scenario.java` target mode still records `sourceLatency`, and the pom's empty `-Ddataprism.version=` passes the enforcer (add `<regex>.+</regex>`).
-- Docs and workflow (Low): 243-24 `load-test.yml:18` the three-member choice needs the overlay and the workflow does not say (comment: self-hosted with overlay); 243-25 `soak-0.8.md:73` FAILED causes are per run with no per-member "Resolving class" table (add Hour and a per-member table); the README's manual `docker compose up` bypasses `dc`'s running-image guard (`pull_policy: never` still prevents pulls), and kill, start and restart do not go through `up` (a FINDING only); PR #243's Outcome lacks run durations for kill-restart, kill-owner-and-backup and roll-all (AC19 wording).
-- Nits: 243-27 `LoadDriver.java:109` inline fully qualified names (import); 243-41 `pom.xml:35` comment orphan break and long line; 243-42 `fault-full-restart-key-change.sh:24` the guard accepts 32 characters where 64 hex are required (validate before stopping); 243-43 `LoadDriverMixedCallTest.java:26` static mutable `CLOCK` (per test); 243-50 `LoadDriver.java:324` mixed `||` and `&&` without parentheses; 243-51 `ResultWriter.java:33` the five-argument overload is used only by tests (remove).
+Open Lows and Nits, moved verbatim to `archive/PLAN-2026-12-29-open-follow-ups.md` for room. Read them before touching the files they name.
 
 ##### 309 follow-ups (PR #249 review, 2026-11-11)
 
@@ -429,7 +408,6 @@ Owner review round 1, "Looks good", nothing Medium or above. Paths are under `da
 
 - 249-2 (Low): `StdioParseErrorLeakTest.java:221`: the new fail-closed branch has no recorded run showing it fires. Record a run with the old `destroy()` plus the 100 ms lag failing with the new message.
 - 249-5 (Nit): `drain` and `joinToEndOfStream` are duplicated across both classes; a shared test helper.
-- 249-4 (Low) is settled in the archived task's Outcome (the orchestrator's commit `e55f9010`); no follow-up.
 
 ##### 309-F1 follow-ups (PR #251 and #252 reviews, 2026-11-12)
 
@@ -527,7 +505,6 @@ Open findings of 274, all for 275 to take in when it wires the library in (rig n
 
 Open findings, none with a brief yet. Findings of 275, all P3 or NOTE:
 
-- f-te85 (P3): the two contract-register rows it named are updated in this record (`NESTED_FIELD_NOT_STRUCTURED` now lists the undeclared form; `JSON_PATH_TOO_MANY_OBJECTS` names the count), so the finding can close.
 - f-abh4 (P3): `ConfiguredJsonSources.java:60`: the constants `NESTED_RETIRED`, `CONFIG_INVALID`, `FIELD_INVALID`, `TIMEOUT_INVALID` and `BASE_URL_INVALID` are declared and never used; every throw repeats the literal. Use them or delete them.
 - f-hd80 (P3, = 291-1, fits 279): `JSON_PATH_MIXED_ARRAY_SHAPE` names a bare step as the field key, not a configured key (`ConfiguredJsonPaths.java:286`). `JSON_PATH_DUPLICATE` and `JSON_PATH_LEAF_CROSSED` name both configured keys.
 - f-pdsv (P3): `deepArrayUnderALeafIsLinear` and `wideUndeclaredTreeRefusesPromptly` cannot fail for what their names claim; both pass against their 5 s limit with the per-level rescan restored. Drop the timing assertions and keep the refusal-code checks (`ConfiguredJsonPathScrubbingTest.java:388`).
@@ -832,6 +809,8 @@ Finished text cut on 2026-12-26 is in `archive/PLAN-2026-12-26-code-review-brief
 The module-merge options and the soak-0.8 filing item, cut on 2026-12-28, are in `archive/PLAN-2026-12-28-0.9-briefs-381-399.md`.
 
 Done follow-ups and the landed wave rows F to 3a, cut on 2026-12-29, are in `archive/PLAN-2026-12-29-done-follow-ups.md`.
+
+A second cut of 2026-12-29, with a few done items and two lists of open Lows, is in `archive/PLAN-2026-12-29-open-follow-ups.md`.
 
 Everything not kept above is in `docs/plan/archive/PLAN-2026-11-10.md`, a byte-for-byte copy of this file at `3dbc3324`. Landed work is in `HISTORY.md` (scan `HISTORY-INDEX.md`). Decisions and accepted residuals that lived only in the cut text are in `DECISIONS.md`. Cut sections, by line in the archive: the 0.7.0 state and design outcomes (618-684); the EU AI Act plan and releases 0.4.0 and 0.4.1 (732-971); release 0.5.0 and its open owner questions and lettered follow-ups (997-1176); the 0.6.0 plan and its owner decisions (1199-1536); tasks 09 to 58 and the 0.2.0 release (1537-2135); the v0.3.0 plan, discoverability, site polish and task 91 (2136-2974).
 
