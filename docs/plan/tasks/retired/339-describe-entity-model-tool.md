@@ -94,3 +94,36 @@ Line numbers are at 8427d32d.
 - Per-source authorisation by role: 354 built it. This task adds no check of its own.
 - Paging `producedBy` and `acceptedBy`. The Outcome records the body size of a generated 500-source estate, so that the owner can judge it.
 - `docs/tools.md` and the register: 349. `DescribeSourceTool`, `list_sources` and the link builder's behaviour.
+
+## Outcome
+
+Landed 2026-12-29, verified at `53031383a396ddcaee9d13e137f3faa5b228277e`, where the whole verify ran 7,169 tests with 0 failed and 42 skipped. `describe_entity_model` is served with the catalog, needs `DESCRIBE_ENTITY_MODEL` and returns declarations only. It took two fix rounds; the third review, at high effort, found nothing to fix and acceptance approved.
+
+**Choices the brief did not fix.** The listed namespaces are the input keys and the produced namespaces of the serving sources. `reachesAs` also lists ineligible targets, and only for a namespace with a `producedBy` in the same answer (Amendments). An empty `comparableValues` is omitted. A call with no caller audits an empty `entityType`. `dataprism.oversight.approval-required-tools` accepts `describe_entity_model`.
+
+**Mutations**, each alone in a scratch copy:
+
+| Mutation | Failing test |
+|---|---|
+| Visibility applied to `sources` but not to `acceptedBy` | `EntityModelTest.visibilityNarrowsEveryList` |
+| Translated preferred | `EntityModelRelationsTest.aTargetThatIsDirectIsNotAlsoListedAsTranslated`, `everyListIsInAscendingOrder` |
+| A resolver name in the body | `EntityModelTest.noResolverNameAndNoRealNameUnderAliases`, `theWholeModel`, three relations tests |
+| Audit names labels instead of real names | `EntityModelTest.theAuditNamesRealSourcesUnderAliases` |
+| The alias condition around the shown names dropped | `EntityModelTest.aShapedRealNameIsRefused` |
+| Translations shown without a producer | `EntityModelTest.reachesAsNeedsAPermittedProducer` |
+| Sources reached by translation not audited | `EntityModelTest.aSourceReachedByTranslationIsAudited` |
+| Links off ignored | `EntityModelTest.theWholeModel` and others |
+| Label cap removed | `EntityModelTest.theLabelCapIsChecked` |
+| A label collision answered as not available | `EntityModelTest.aLabelCollisionIsRefused` |
+| A label failure rethrown | `EntityModelTest.labelsThatFailAreRefused` |
+
+**Limits.** The body for 500 sources (aliases, one namespace, one producer and one comparable field each) is 93,717 bytes. The model of one entity type is refused whole, with audit code `CATALOG_DESCRIPTION_REFUSED`, once its text passes the 262,144 characters of the shape scan: 500 sources with 8 fields each refuse, with 7 they pass (f-6tsy, accepted for 0.9). The tool tests were written with the tool and not seen red first. `PiiLogScanTest` and `AuditFilePiiScanTest` were not extended.
+
+**Changelog lines** (281 writes `CHANGELOG.md`; 349 documents the tool).
+
+- Added the `describe_entity_model` tool (capability `DESCRIBE_ENTITY_MODEL`), with the code `ENTITY_MODEL_NOT_AVAILABLE` and the audit-only code `CATALOG_UNKNOWN_ENTITY_TYPE`.
+- `describe_entity_model` can be named in `dataprism.oversight.approval-required-tools`.
+
+**Migration line.** A role that already holds `DESCRIBE_ENTITY_MODEL` can now call the tool.
+
+**Left open.** f-cez1 (P3), f-zdxz (P3, the `ListSourcesTool` comments; its `docs/faq.md` part was corrected with this record) and f-1vhf (note, corrected in `design/catalog.md` with this record).

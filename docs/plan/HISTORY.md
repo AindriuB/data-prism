@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 339: describe_entity_model shows which key namespaces join the sources of an entity type
+Brief and Outcome: `docs/plan/tasks/retired/339-describe-entity-model-tool.md`; verified at `53031383`. An agent can now ask, for one entity type, which sources serve it, which key namespaces connect them and which value namespaces can be compared, from declarations only and narrowed to the sources it may see. It comes with 0.9.0; its reference section is 349's.
+**Cost:** Two fix rounds. The first build could not pass a full verify inside its `Owns`: a new tool touches every exact tool list and the two places that hold the names `approval-required-tools` accepts, so list those in the brief of 342 and 344. Then two tests were missing for the audit and for real names under aliases, and `reachesAs` showed translations that no permitted source could start. The model is refused whole above 262,144 characters; paging was not built.
+
 ## 2026-12-29 — 371: shorter auto-configuration and architecture tests
 Brief and Outcome: `docs/plan/tasks/retired/371-shorten-autoconfigure-and-rule-tests.md`; verified at `07560362`. The auto-configuration tests no longer wait for a cluster member that is not running, and the architecture tests import the module graph once per JVM instead of once per class, which takes them from 38.8 s to 20.2 s.
 **Cost:** No fix round. Times on a loaded shared host vary widely: the auto-configuration classes took 25.6 s in one run and 39.2 s in another, from 44.9 s. `mcpDoesNotReachSources` allows an empty set, so a module that drops out of the import is caught by `ArchitectureCoverageTest` only; do not rely on the rule alone.

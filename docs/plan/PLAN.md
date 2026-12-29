@@ -42,13 +42,13 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 370 and 371 landed 2026-12-29 (wave 5); 339 and 340 are in review. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (nothing issues a page link until 340 and 343), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 370 and 371 landed 2026-12-29 (wave 5); of that wave only 340 is left, in its third fix round (tests only). On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343, 344, 345, 348.
 - Truncation and size caps (D-RM-12 (a)): 338, 340, 345.
-- `describe_entity_model`: 339.
+- `describe_entity_model`: 339 (landed 2026-12-29).
 - Reference example: 347.
 
 Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) as 350 to 354 and 358, and audit-entry size as 355 to 357 and 359.
@@ -58,9 +58,9 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 3a, then | 402, after 381 |
 | then | 403, after 340 and 402; before 281 and 386 |
 | 3b | 380, alone (landed 2026-12-29) |
-| 3c | 381 (in review, last fix round), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
+| 3c | 381 (waits for the owner), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367 and 369 (landed 2026-12-29), 368 (after 402); 281 (after 381 and 402) must merge before wave 8 |
-| 5 | 339 and 340 (in review), 370 and 371 (landed 2026-12-29); 282 any time after 281 |
+| 5 | 340 (third fix round, tests only), 339, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341, 386 |
 | 7 | 342, 343 |
 | 8 | 344, 345, 358 |
@@ -162,9 +162,13 @@ From a code quality review of the production code; 377 comes from the owner's an
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
 - 379: `LinkBuilder` sealing a Java-first `BigDecimal` key of 1200 as `1.2E+3` is 403's.
-- 339, 342 and 344 have their gate (376).
+- 342 and 344 have their gate (376).
 - 337 f-knng (for 342 and 344): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for several permits; say so in the migration line and move the test doubles.
 - 357 has what it needs from 356.
+- 339 f-cez1 (P3): no test holds that an ineligible translated target stays listed in `reachesAs`.
+- 339 f-zdxz (P3): `ListSourcesTool.java:192` and `:224` say both catalog tools, and there are three.
+- 339, for 349: `docs/tools.md` must name the 262,144-character ceiling on one entity model (OD-339-2) and its audit code `CATALOG_DESCRIPTION_REFUSED`; the changelog and migration lines are in the Outcome of 339, for 281 and 349.
+- 339, for 306 or 347: `DataPrismAssembly` of the integration tests keeps the old `CatalogQueries` constructor, so its example shows direct relations only, and `ExampleApplication.java:86` does not name the tool.
 
 Follow-ups:
 
@@ -183,14 +187,14 @@ Follow-ups:
 - 376, kept difference: with no caller and no argument, the entity tools audit `<unregistered>` and the others empty.
 - 376, existing gap: a runtime exception from `authorize` or `resolve` leaves no audit event.
 
-Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:635`) must gain the tools of 339, 342 and 344, or they cannot be approval-gated; 345 is the natural place.
+Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain the tools of 342 and 344, or they cannot be approval-gated; 345 is the natural place.
 
 ##### Work before 0.9.0 that had no task: briefed as 381 to 399 (2026-12-27)
 
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- In review: 381, in its last fix round, chosen by the owner on 2026-12-29.
+- Waiting for the owner: 381. The extra fix round fixed its fault, and the closing review at `2eec79a3` found one rarer P2 (f-chxh). The owner was asked on 2026-12-29 whether to merge it with the gap stated and a new task, or to take another round. 402, 368, 403 and 281 wait for it.
 - 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. After 340, 379 and 402. Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
 - 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.

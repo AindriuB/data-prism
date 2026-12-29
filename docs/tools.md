@@ -1035,6 +1035,7 @@ Select the diagram to open it full size.
 
 ## Not yet built
 
-`search_entity_data` and `describe_entity_model` appear in the original
-specification but are not implemented; nothing in this guide describes
-behaviour for either.
+`search_entity_data` appears in the original specification but is not
+implemented; nothing in this guide describes behaviour for it.
+`describe_entity_model` comes with 0.9.0, and its reference section follows
+in this guide before the release.
