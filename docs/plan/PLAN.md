@@ -57,7 +57,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 |---|---|
 | 3a, then | 402, after 381 |
 | 3b | 380, alone (landed 2026-12-29) |
-| 3c | 381 (in review), 382 (free to start), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
+| 3c | 381 (in review), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367, 368, 369; 281 can start and must merge before wave 8 |
 | 5 | 339, 340, 370, 371; 282 any time after 281 |
 | 6 | 341, 386 |
@@ -88,6 +88,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 - 354 (P3, 358): the published image's configuration grants `investigator` the pattern `"*"`, so a 0.8 environment starts there with no message; list it in `docs/configuration.md` with the image's other permissive settings.
 - 354 (P3): an application's `AuthorizationService` bean that holds its own policy skips the check for patterns that match no source; it fails closed, only the diagnosis is lost.
 - 354 (P3, 358): no page says that re-identification ignores source grants.
+- 382 f-mrk0 (NOTE, for 358): AC3 of 358 should also say that `sources` in `compare_entity_sources` does not show a source the caller may not see.
 - 385 (P3, found while running it, for 397): the packaged server answers `/actuator/health/readiness` with 403 to a valid token, so the hostile-member script cannot watch readiness on the overlay.
 - 385 (P3, found while running it, look before 392, which would count them): the three-member overlay refused 105 calls with `OVERSIGHT_UNAVAILABLE` in the first 40 seconds although `/health` was 200 and all members had joined.
 
@@ -145,7 +146,6 @@ From a review of all 491 test classes. Wave T (360 to 363, 365, 366) landed 2026
 
 From a code quality review of the production code; 377 comes from the owner's answer on the container stop time. Wave F (338 and 373 to 377) landed 2026-12-26.
 
-- 380 and 383 landed 2026-12-29, so 382 is free to start.
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
 - 379 (for 340): `LinkBuilder` seals a Java-first `BigDecimal` key of 1200 as `1.2E+3`.
@@ -177,7 +177,7 @@ Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed 
 - New refusals: 381 (a setting that is present but empty), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
 - In review: 381, at its round limit; it waits for the owner's decision on one more round.
 - 402 (`tasks/402-keep-source-names-from-callers.md`, approved by the owner on 2026-12-28): close two texts that give a caller the name of a source it may not know. After 381; not beside 281, 306, 349, 358, 359 or 371. It gives 281 and 358 a changelog and a migration line.
-- A changed result: 382 adds the status of each source to `compare_entity_sources`. It is the outcome of the usage review of D-RM-13 (a).
+- A changed result: 382 (landed 2026-12-29) adds the status of each source to `compare_entity_sources`. It closes the usage review of D-RM-13 (a).
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
 - Module merge: 398 moves validation, pseudonymisation and security into core. 13 published modules become ten.
@@ -795,7 +795,7 @@ The register (`docs/plan/design/contract-register.md`, section 16) names six suc
 - S1 (0.8, before the 0.8 briefs): correct the stale rows in the design documents (`sealed-links.md` closing and relation tables, `key-resolvers.md` closing and failure tables, `cluster-security.md` lock-timeout rows) and apply the OD-200-4 length caps, OD-200-3, -6, -7, -8, -9 and -10 renames. Depends on the decisions above, now made.
 - S3 (0.8): document the shipped codes the shipped pages lack ("Docs: no" in register section 3) (`CLUSTER_OPERATION_REFUSED` is already in `docs/tools.md`). Part of this lands in 201.
 - S4 (0.8, before the 0.9 freeze): add the freeze tests of register section 15 that need no decision: code extraction and frozen lists (run E1c as well as E1), golden `tools/list`, map names, operator endpoints, SPI signature snapshot. Its frozen list must classify the five enums whose exits were not traced.
-- S6 (0.9; per-source authorisation is enforced since 354): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is still open, has no task, and must happen before the 0.9.0 freeze.
+- S6 (0.9; per-source authorisation is enforced since 354): per-source role authorisation and audit-entry size handling are designed (`specs/2026-12-25-per-source-authorisation.md`, `specs/2026-12-25-audit-entry-size.md`). The `compare_entity_sources` review (D-RM-13 (a)) is closed by 382 (2026-12-29).
 - The offline audit verifier loads the whole log into memory (`AuditChainVerifier.java:386-417`), so it cannot check about 2 GB or more. No brief yet.
 
 

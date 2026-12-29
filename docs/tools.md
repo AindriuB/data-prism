@@ -128,7 +128,9 @@ One correlated, privacy-safe view of one entity.
 | `entityType` | string | yes |
 | `subjectId` | string | yes |
 
-Nothing else is accepted. Argument names that would identify the caller,
+An optional `targetSources` is accepted too (see
+[Choosing sources](#choosing-sources-targetsources)). Nothing else is
+accepted. Argument names that would identify the caller,
 scope or purpose (`principalId`, `scopeId`, `scopeType`, `purpose`, `caseId`,
 `profile`, `capabilities`, and the correlation names `correlationId`,
 `externalCorrelationId`, `traceparent`) are reserved: sending one is ignored and audited,

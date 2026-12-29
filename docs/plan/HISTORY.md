@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 382: compare_entity_sources says how each source answered
+Brief and Outcome: `docs/plan/tasks/retired/382-compare-says-which-sources-answered.md`; verified at `e5d71983`. The result of `compare_entity_sources` now has `sources`, the status of every source that was asked, so a timed out or failed source shows beside findings that read `CONSISTENT`. A source that the caller may not see, or that `targetSources` leaves out, is not listed, and no release carries this yet.
+**Cost:** One fix round, for a test that made a source slow with a sleep; a latch that is never released does it without a wait. "Read `sources` before you read agreement as complete" covers only the sources that were asked, so do not describe the field as a check of the whole estate.
+
 ## 2026-12-29 — 383: one source value has a size cap, not only a node cap
 Brief and Outcome: `docs/plan/tasks/retired/383-cap-the-bytes-of-one-source-value.md`; verified at `323671be`. A source value of more than 67,108,864 bytes of binary and characters of text, map keys included, is now refused with `SOURCE_TREE_TOO_LARGE`, including one whose large part would have been redacted. Numbers are not counted, neither cap is a memory limit, and no release carries this yet.
 **Cost:** One fix round, for size checks of the lenient walk that no test held and for a wrong comment. A cap checked at several sites needs a test for each site, in the lenient walk as well as the strict one. The row of the contract register and a sentence in `docs/extending.md` were outside Owns; search the pages for a limit before writing the brief that changes it.
