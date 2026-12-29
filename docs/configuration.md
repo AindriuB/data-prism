@@ -1082,11 +1082,21 @@ code where any property source also names a tool in it, under any spelling of
 the name, so an unset variable cannot switch approval off. A file for one
 environment therefore cannot empty the list of a base file: put the list in the
 files of the environments that need it. Any other list of plain values is a
-setting: an empty one replaces the list of a source with lower precedence. One
-case is not noticed: two `@PropertySource` files that Spring loads under one
-source name, where the file that wins empties the list. An application can set
-that name in `@PropertySource(name = …)`, and a custom `PropertySourceFactory`
-can give both files the same name. Make the source names differ.
+setting: an empty one replaces the list of a source with lower precedence.
+
+#### Dropped list entries
+
+A list is read from one source, from index 0 up to the first index that is
+missing. An environment variable such as `DATAPRISM_AUDIT_ENTITY_TYPES_1` can
+therefore be left out without a word. Startup refuses with
+[`INVALID_CONFIG_SHAPE`](#invalid_config_shape) where such a variable is not
+blank and is not read: an index below it is missing in the environment, the
+environment also sets the list as one value, or its index has a leading zero.
+Number the entries from 0 without a gap, or write the list as one value. A list
+from a source with higher precedence replaces the whole list, so the variables
+below it are not checked. The rule covers each list of plain values, such as
+`oversight.approval-required-tools`, not the lists inside a map such as
+`security-policy.roles`.
 
 ### Scope lifetime
 
@@ -1726,7 +1736,7 @@ value at a position declared as anything but that record.
 | <a id="non_string_config_scalar"></a>`NON_STRING_CONFIG_SCALAR` | A number, boolean, empty value or collection where text is expected | json-sources key the value that the refusal names: quote it | `model-version: "1"` |
 | <a id="invalid_config_boolean"></a>`INVALID_CONFIG_BOOLEAN` | Not exactly `true` or `false` | json-sources key the value that the refusal names | `identifier: true` |
 | <a id="unsupported_config_yaml"></a>`UNSUPPORTED_CONFIG_YAML` | Only plain YAML is accepted | json-sources key the alias, anchor or tag in the file: write the value out | `timeout: PT2S` |
-| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section or tool list is empty](#empty-sections) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings or that cannot be empty, or an empty list of tools that another value names: remove the empty value, or write the values under it | `# remove a key that has nothing after it, or write its entries under it` |
+| <a id="invalid_config_shape"></a>`INVALID_CONFIG_SHAPE` | A mapping or a list is written as something else, or a `dataprism` [section or tool list is empty](#empty-sections), or a [list entry is not read](#dropped-list-entries) | configuration key that the refusal names. In a json-sources file, tls, description and namespace-types are mappings, entity-types and input-keys are lists. A dataprism section that is set but empty above other settings or that cannot be empty, or an empty list of tools that another value names: remove the empty value, or write the values under it. A list entry in an environment variable that is not read: number the entries from 0 without a gap, or write the list as one value | `# remove a key that has nothing after it, or write its entries under it` |
 | <a id="null_like_config_scalar"></a>`NULL_LIKE_CONFIG_SCALAR` | The text `~`, `null`, `Null` or `NULL` | json-sources key the value that the refusal names | `model-version: "1"` |
 | <a id="leading_zero_config_number"></a>`LEADING_ZERO_CONFIG_NUMBER` | A number written with a leading zero; no `json-sources:` file raises it | source code a number in a vocabulary or privacy profile YAML your application loads | `version: 1` |
 
