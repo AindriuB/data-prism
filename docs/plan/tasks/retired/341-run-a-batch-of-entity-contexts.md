@@ -129,3 +129,42 @@ The batch settings (default size 16, ceiling 64, scope sizes, response cap, dead
 - Any change to the reduce step of 356, or to the grant check of 354: call both as they are.
 - A continuation link for a batch: the design has none.
 - `SensitiveDataScanner`, its budget and the validators: unchanged (OD-341-2 (c) was not chosen).
+
+## Outcome
+
+Landed 2026-12-29, verified at `017b8e08` after four fix rounds, the first of them with the amended AC9. The whole verify at that head ran 7,373 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved.
+
+**What the rounds changed.** Round 1: the final scan cuts a batch by OD-341-2 where it refused the whole call, every record an item read is prohibited before scrubbing, and an item refused before evaluation is marked in its event. Round 2: the raw values of every record are collected before any item is evaluated, and a failure refuses the whole call. Round 3: on that path every read item is still evaluated, so that its event is complete. Round 4: an item that was refused by itself keeps its own code in its event.
+
+**Invariants, dispatch and cap** (written in `BatchDispatch`, `BatchCap` and `DefaultContextOrchestrator.Item`). Every item is selected and reserved, in input order, before any source is called. Items start in input order on the calling thread; the first one not started ends dispatch, so `DEFERRED` with `DEADLINE` is a suffix. The deadline runs from the first item that reads; an item starts only before it and with a permit free; the next item is looked at only once every call of the last holds a permit or gave up. All items share one semaphore. A plan is executed or abandoned (breaker trial) and a reservation is settled once: by the fetch, or given back in full. Scrub, validate and assemble run on the calling thread after all fetches. The cap is decided in input order with every later item counted as deferred; item 0 is refused, never deferred. An outcome is final only when its audit event is written. The audit follows whether the item was started, not its outcome: never started means an empty subject and no sources.
+
+**Invariants, final scan.** `DEFERRED` by the deadline is final at dispatch. `DONE` is not final until the scan passed and its event is written. Outcomes move one way. A cut takes every later item, so `DEFERRED` is a suffix. `BatchCap` checked every prefix with the rest deferred and a refusal only shrinks an entry, so a cut by the scan stays within AC6.
+
+**Invariant, a refusal of the whole call after items ran** (uncollected raw values or a broken fetch). Collection goes on past a failure, the first failure in input order gives the code, and every read item is evaluated before the call is refused, ahead of the cap and the final scan. In the events, an item refused before or during its own evaluation keeps its own code, every other started item (done, lost or uncollectable) has the code of the call, and no item outcome is counted. Evaluating first is safe (read, not run): `evaluate` writes no audit event and `CollectionPages` holds no state per call; the per-source metrics count the work as in a single call. If the evaluation of an uncollectable item also refuses it, its event has that refusal code (read, not run).
+
+**AC13 mutations.** Each named mutation fails a named test: `>=` on the size (`batchOfTheScopesSizeRuns`), completion order (`deferredItemsAreAlwaysASuffix`), one charge per batch (`oneByteOverDefersTheLastItem`), the envelope left out of the size (`theBodyIsAlwaysWithinTheCap`), the first item deferred (`firstItemThatDoesNotFitIsRefused`), a failed item failing the call (`refusedItemLeavesTheOthersDone`), and the body returned after an incomplete scan (`aBatchOverTheScanBudgetIsCut`).
+
+**Other mutations.** Each of these groups fails a named test: size resolution; the byte count of the cap; release of reservations and breaker trials; deadline, permits and interrupt; audit fields, order and unwritable events; the union of prohibited and emitted values; the repeat of the scan and the cut; counting of outcomes; and the collection of raw values and the refusal that follows it.
+
+**Survivors.**
+- Dropping `requireAllowed` on the envelope is equivalent: a reduced envelope entry is never smaller than the full one, so an over-large envelope ends in `DenialAuditFailedException` before that line.
+- `failure=` in place of `refuse()` in `start` differs only for a `PrivacyRefusedException` from pseudonym derivation, for which the single call writes no event, so there is nothing to match. (The same survivor in `fetch` is gone with round 2.)
+- `evaluate` not skipping a lost item is equivalent: it has no records, so evaluating it throws before any source outcome, and that refusal is dropped.
+- Stopping the collection of an item at its first failure is equivalent: the call is refused before the scan, the only reader of the other items' values, and `evaluate` collects each item's values again.
+
+**Frozen lines added.** `codes.txt`: call `BATCH_DEFERRED`; call `BATCH_TOO_LARGE`; not-a-code `GET_ENTITY_CONTEXTS`. `enums.txt`: `BatchResponse$DeferredBy` (out: `DEADLINE`, `RESPONSE_CAP`); `BatchResponse$Outcome` (out: `DEFERRED`, `DONE`, `REFUSED`); `Metric` gains `BATCH_ITEMS_DEFERRED`, `BATCH_ITEMS_DONE`, `BATCH_ITEMS_REFUSED`. `spi-signatures.txt`: the `ContextOrchestrator.buildContexts` default.
+
+**Limits** (read from the code, not run, unless a test is named).
+1. Removed by OD-341-2: a batch with more text than one scan reads is cut, not refused.
+2. Raw values are united over the batch: a value classified in one item and plain in another refuses the second, which a single call would answer (`rawValueOfAnotherItemIsCaught`). This is the strict rule, kept on purpose; 342 and 349 tell the client.
+3. All items are planned before any call: a breaker that opens mid-batch does not stop later items, and a half-open trial goes to the first item only.
+4. If an audit write fails mid-batch, the call is refused; earlier items already have `ALLOW` events and later ones have none.
+5. The fetched records of all items are held until dispatch ends; scrubbing runs afterwards and is not under the deadline.
+6. A cap of at least `max-response-size` and a deadline of at least `per-source-timeout` are not checked here (345). A cap too small even for one refusal refuses the call with `RESPONSE_TOO_LARGE`.
+7. An interrupted caller defers the unstarted items as `DEADLINE`.
+8. An item too long to scan alone that follows others is `DEFERRED`, and `REFUSED` when a retry starts at it. A cut costs one scan run per dropped item. `RESPONSE_TOO_LARGE` from the scan counts one validation failure.
+9. An `Error` (not a `RuntimeException`) from the resolver or the fan-out propagates with no audit event, as in a single call.
+
+**For 281, CHANGELOG.** `get_entity_contexts` is prepared in the orchestrator (`ContextOrchestrator.buildContexts`, capability `GET_ENTITY_CONTEXTS`, granted by no default; metrics `dataprism.batch.items.done`, `.refused`, `.deferred`). The tool itself comes in 342. A batch with more text than one scan reads is cut, not refused.
+
+**For 281, MIGRATION.** None. `OrchestrationOptions` gains a batch component and keeps its old constructors.

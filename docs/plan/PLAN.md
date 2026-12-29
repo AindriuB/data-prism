@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368 and 381 landed 2026-12-29. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, so 342 and 343 can start. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342, 345.
 - Paging: 336, 338, 340 (all landed).
@@ -61,8 +61,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 3c | 381 (landed 2026-12-29), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
 | 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (after 402, 403 and 404) must merge before wave 8 |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
-| 6 | 341 (in flight, first fix round), 386 |
-| 7 | 342, 343 |
+| 6 | 341 (landed 2026-12-29), 386 |
+| 7 | 342, 343 (both can start) |
 | 8 | 344, 345, 358 |
 | 9 | 346, 347, 357 |
 | 10 | 348, 359 |
@@ -133,7 +133,6 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 
 - 368 f-5ew9 (P3): sibling log checks still have no control: one in `FollowToolRefusalTest.auditFailureAnswersAuditUnavailable` (run) and, by reading only, in `LinkLeakTest`, `RefusedSourceValueTest` and `ConfiguredJsonFindingsTest`.
 - 368: the `tryRead` override in the budget test of `FollowLeakTest` is never called.
-- 340 344-1 (P3, outside review of PR 344, rig note n-j512; for 345, needs a decision before 0.9.0): with links on, a caller whose role lacks `FOLLOW` gets a source over 60 records cut and cannot read the rest, where 0.8 returned it whole. Options: (a, recommended) such a caller keeps only the whole-call caps; (b) say in the configuration reference and the migration notes that a role needs `FOLLOW` to read past the cap.
 - Tooling: `.claude/scripts/wt-new.sh` fails with `resolve_repo: command not found`; `rig task start` works.
 
 ##### 380 and 383 follow-ups (2026-12-29)
@@ -141,6 +140,17 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 - 380 f-gfzg (P3): no test holds that a null node is passed over when `identity` takes a value.
 - 383 f-xf17 (P3): three mutants survive the byte-cap tests; the code is right.
 - 337-1 (P3, before 392; review of PR 337): `heap-after-gc.sh` judges the short hour after the run (rig note on 385).
+
+##### 341 follow-ups (2026-12-29)
+
+The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 349 need are in the Outcome of `tasks/retired/341-run-a-batch-of-entity-contexts.md`.
+
+- 341 f-n6h6 (P3, for 343, which changes the same class): an unused private `audit` overload and a Javadoc link to the removed `fetchAndScrub` in `DefaultContextOrchestrator`.
+- 341 f-cr6r (NOTE, for 345 and 388): a cut by the final scan runs after the batch deadline no longer applies; one measured call ran the validators 32 times and took 2.9 s.
+- 341 f-ymp4 (NOTE): no batch test covers an already refused item whose audit event is over the cap (AC15).
+- 341 (P3, from round 1): `withoutSourceIndex` of the single call keeps the source index for a path with a line break; it fails closed.
+- 341 (existing gap, also in a single call): an `Error` from a resolver leaves no audit event.
+- 341 (for 349): `design/batch-and-bulk-follow.md` says a batch has no cross-item state, but raw values are prohibited across all items, and it names the metric `dataprism.batch.items` with a label where three metrics were built. The reference must follow the code.
 
 ##### Outside reviews of PR 335 and PR 336 (2026-12-28)
 
@@ -181,7 +191,6 @@ From a code quality review of the production code; 377 comes from the owner's an
 - 340 f-pwkw (P3): two texts that differ only in unpaired surrogates give one boundary fingerprint (`CollectionPages.java:356`), so a change between them ahead of a boundary is not noticed; hashing the UTF-16 chars closes it.
 - 340 f-qqpz (P3): a classified value that equals a constant text or key of a marker (`page`, `path`, `next`, `reason`, `RECORD_CAP`) refuses the whole call, not the source alone, while links are on (`DefaultContextOrchestrator.java:509`).
 - 340 f-zax6 (P3): the first line of the `follow` tool description (`FollowTool.java:137`) is longer than the lines after it.
-- 340 f-damw, for 345: give the per-source record cap a minimum, because with a cap of 1 the next page is always refused.
 - 340, for 348: group links that reuse `CollectionPages` get the stricter boundary rule (OD-340-2), and 348's AC4 speaks of "a changed boundary record".
 - 340, for 349: `docs/tools.md` says nothing yet of `_truncated` and `_page`; the changelog, migration and limit lines are in the Outcome of 340, for 281 and 349.
 - 339 343-1 (P3, outside review of PR 343; rig note n-k79p): `CatalogQueries.fieldsWithin` (`:681`) checks only the length of a field path and `describe_source` also checks `FIELD_PATH`, so for an array of arrays `describe_entity_model` lists fields of a source that `describe_source` refuses whole; one rule for both, with a test.
@@ -213,7 +222,6 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty; landed 2026-12-29), 404 (a dropped list entry, and the case 381 does not notice), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- 341, in flight: in its first fix round with the amended AC9 (OD-341-2). The review at `9851e09c` also left f-s6fm (P2, AC8) and f-m6zd (STYLE) open.
 - 404 (`tasks/404-refuse-dropped-list-entries.md`): refuse a list entry that the binder drops, and the empty tool list in merged files (f-chxh, f-d4nj, f-6303), because a later release could not start refusing them. After 402, before 281 and 345.
 - 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. Waits only for 402 (340 and 379 landed); one at a time with 404 where they share files. Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
