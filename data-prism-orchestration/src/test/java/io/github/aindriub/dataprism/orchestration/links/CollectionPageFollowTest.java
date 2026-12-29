@@ -1,5 +1,23 @@
 package io.github.aindriub.dataprism.orchestration.links;
 
+import io.github.aindriub.dataprism.core.link.LinkBinding;
+import io.github.aindriub.dataprism.core.link.LinkOpenResult;
+import io.github.aindriub.dataprism.core.link.LinkRelation;
+import io.github.aindriub.dataprism.core.link.CollectionPagePayload;
+import io.github.aindriub.dataprism.core.link.SealResult;
+import io.github.aindriub.dataprism.core.metrics.Metric;
+import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
+import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
+import io.github.aindriub.dataprism.core.spi.IdentityResolver;
+import io.github.aindriub.dataprism.core.spi.KeyNamespace;
+import io.github.aindriub.dataprism.orchestration.FollowRequest;
+import io.github.aindriub.dataprism.orchestration.ResponseSize;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import java.time.Instant;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.annotations.NonSensitive;
@@ -11,6 +29,7 @@ import io.github.aindriub.dataprism.core.spi.ScrubbingEngine;
 import io.github.aindriub.dataprism.core.engine.SourceTree;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
 import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
+import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Delivery;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Depot;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Mark;
@@ -30,6 +49,8 @@ import io.github.aindriub.dataprism.validation.ValidationResult;
 import io.github.aindriub.dataprism.validation.Violation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -39,6 +60,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import static io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.codes;
@@ -263,7 +286,9 @@ class CollectionPageFollowTest {
         assertThat(refused.code()).isEqualTo("LINK_INVALID");
         assertThat(rig.lastAudit().policyDecision()).isEqualTo("DENY:LINK_INVALID");
         assertThat(rig.lastAudit().fieldDispositions()).containsEntry("link", "REFUSED:LINK_ORIGIN_DRIFT")
-                .doesNotContainKey("merged:<refused>");
+                .doesNotContainKey("merged:<refused>")
+                // A page that drifted is not answered, so no field of it is audited as disposed.
+                .noneSatisfy((key, value) -> assertThat(key).contains(":/"));
     }
 
     @Test
@@ -686,6 +711,93 @@ class CollectionPageFollowTest {
         assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
     }
 
+    @LlmExposedModel
+    public record Box(@NonSensitive(reason = "test") String note,
+                      @NonSensitive(reason = "test") List<Mark> items) {
+    }
+
+    @LlmExposedModel
+    public record Crate(@NonSensitive(reason = "test") Box box) {
+    }
+
+    @LlmExposedModel
+    public record Hold(@InternalIdentifier String id, @NonSensitive(reason = "test") List<Crate> crates) {
+    }
+
+    private static Hold hold(String note) {
+        return new Hold("HOLD-KEY-1", List.of(new Crate(new Box(note, list("m0", "m1", "m2", "m3", "m4", "m5")))));
+    }
+
+    @Test
+    void aChangeOfWhatThePlainObjectAroundThePagedArrayHoldsIsDrift() {
+        Rig rig = new Rig().source("hold-api", hold("first"));
+        rig.perRecords = 5;
+        String link = linkAfterThreeOf(only(rig.root()), "crates[0].box.items");
+
+        rig.data.put("hold-api", hold("changed"));
+
+        assertDrift(rig, link);
+    }
+
+    /** A rig whose raw tree is the one held here, as an engine with its own tree gives it. */
+    private static AtomicReference<JsonNode> rawTreeOf(Rig rig, Object record) {
+        AtomicReference<JsonNode> raw = new AtomicReference<>(SourceTree.of(record));
+        rig.engine = delegate -> new ScrubbingEngine() {
+            @Override
+            public ScrubResult scrub(Object source, PrivacyContext context) {
+                return delegate.scrub(source, context);
+            }
+
+            @Override
+            public Optional<ChainableView> chainableView(String sourceName, Object ignored) {
+                return Optional.of(new ChainableView(List.of(), raw.get()));
+            }
+        };
+        return raw;
+    }
+
+    /** A copy of the tree with the first scan changed. */
+    private static JsonNode firstScan(JsonNode tree, Consumer<ObjectNode> change) {
+        JsonNode copy = tree.deepCopy();
+        change.accept((ObjectNode) copy.get("scans").get(0));
+        return copy;
+    }
+
+    @Test
+    void aRawTreeThatOnlyWritesItsKeysInAnotherOrderIsNotDrift() {
+        Rig rig = rig(12);
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, delivery(12));
+        String link = next(only(rig.root()));
+
+        raw.set(firstScan(raw.get(), scan -> scan.set("depot", scan.remove("depot"))));
+
+        assertThat(codes(only(rig.follow(link)).entity())).containsExactly("code-4", "code-5", "code-6", "code-7");
+    }
+
+    @Test
+    void aNumberThatBecameTextAheadOfTheBoundaryIsDrift() {
+        Rig rig = rig(12);
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, delivery(12));
+        raw.set(firstScan(raw.get(), scan -> scan.put("weight", 1)));
+        String link = next(only(rig.root()));
+
+        raw.set(firstScan(raw.get(), scan -> scan.put("weight", "1")));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aNullFieldThatIsGoneAheadOfTheBoundaryIsDrift() {
+        Rig rig = rig(12);
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, delivery(12));
+        raw.set(firstScan(raw.get(), scan -> scan.putNull("weight")));
+        String link = next(only(rig.root()));
+
+        raw.set(firstScan(raw.get(), scan -> scan.remove("weight")));
+
+        assertDrift(rig, link);
+    }
+
     @Test
     void aPageReadAuditsItsDispositions() {
         Rig rig = rig(12);
@@ -708,7 +820,8 @@ class CollectionPageFollowTest {
         assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("VALIDATION_FAILED");
 
         assertThat(rig.lastAudit().fieldDispositions())
-                .containsEntry("scan-api:<refused>", "REFUSED:VALIDATION_FAILED");
+                .containsEntry("scan-api:<refused>", "REFUSED:VALIDATION_FAILED")
+                .doesNotContainKey("merged:<refused>");
     }
 
     /** The page link of a direct follow by {@code parcel-ref} to scan-api. */
@@ -820,5 +933,568 @@ class CollectionPageFollowTest {
 
         assertThat(outcome.refusalCode()).isEqualTo("LINK_INVALID");
         assertThat(outcome.dispositions()).containsEntry("link", "REFUSED:LINK_WRONG_TOOL");
+    }
+
+    // ---- what the final check is given ----
+
+    private record Checked(JsonNode tree, Set<String> prohibited, Set<String> emitted) {
+    }
+
+    /** Holds what the last validation read; the final check of a call is its last. */
+    private static AtomicReference<Checked> recordingChecks(Rig rig) {
+        AtomicReference<Checked> last = new AtomicReference<>();
+        rig.validators.add((tree, prohibited, emitted, context) -> {
+            last.set(new Checked(tree.deepCopy(), Set.copyOf(prohibited), Set.copyOf(emitted)));
+            return ValidationResult.ok();
+        });
+        return last;
+    }
+
+    /** The entities, then the links, then the markers, as they leave. */
+    private static ArrayNode leaving(ContextResponse response) {
+        ArrayNode all = JsonNodeFactory.instance.arrayNode();
+        List<SourceResult> results = new TreeMap<>(response.sources()).values().stream().toList();
+        results.forEach(result -> all.add(result.entity()));
+        results.stream().filter(result -> !result.links().isEmpty()).forEach(result -> {
+            ArrayNode links = all.addObject().putArray("_links");
+            result.links().forEach(link -> {
+                ObjectNode node = links.addObject().put("rel", link.rel()).put("target", link.target())
+                        .put("field", link.field()).put("namespace", link.namespace());
+                if (link.toNamespace() != null) {
+                    node.put("toNamespace", link.toNamespace());
+                }
+                node.put("link", link.link()).put("expiresAt", link.expiresAt());
+            });
+        });
+        results.stream().filter(result -> !result.truncated().isEmpty()).forEach(result -> {
+            ArrayNode markers = all.addObject().putArray("_truncated");
+            result.truncated().forEach(marker -> {
+                ObjectNode node = markers.addObject().put("path", marker.path())
+                        .put("reason", marker.reason().name());
+                node.putObject("next").put("rel", marker.next().rel()).put("target", marker.next().target())
+                        .put("field", marker.next().field()).put("link", marker.next().link())
+                        .put("expiresAt", marker.next().expiresAt());
+            });
+        });
+        return all;
+    }
+
+    private static void assertCheckedAsItLeaves(AtomicReference<Checked> last, ContextResponse response) {
+        assertThat(last.get().tree()).isEqualTo(leaving(response));
+        response.sources().values().forEach(result -> {
+            result.links().forEach(link -> assertThat(last.get().emitted()).contains(link.link()));
+            result.truncated().forEach(marker -> {
+                assertThat(last.get().emitted()).contains(marker.next().link());
+                assertThat(Instant.parse(marker.next().expiresAt()))
+                        .isEqualTo(CollectionTruncationTest.NOW.plus(Duration.ofMinutes(30)));
+            });
+        });
+        assertThat(last.get().emitted()).contains("Synthetic Person");
+    }
+
+    private static Rig chained() {
+        return new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1))
+                .source("depot-api", new Depot("north"), "depot-ref");
+    }
+
+    private static String directLink(ContextResponse root, String target) {
+        return root.sources().values().stream().flatMap(result -> result.links().stream())
+                .filter(link -> link.target().equals(target)).findFirst().orElseThrow().link();
+    }
+
+    @Test
+    void theFinalCheckIsGivenEverythingThatLeavesOnARootReadADirectFollowAndAPage() {
+        Rig rig = chained();
+        AtomicReference<Checked> last = recordingChecks(rig);
+
+        ContextResponse root = rig.root();
+        assertCheckedAsItLeaves(last, root);
+
+        ContextResponse direct = rig.follow(directLink(root, "scan-api"));
+        assertCheckedAsItLeaves(last, direct);
+        assertThat(last.get().prohibited()).contains("PARCEL-KEY-1");
+
+        ContextResponse page = rig.follow(next(only(direct)));
+        assertThat(only(page).links()).isNotEmpty();
+        assertThat(only(page).truncated()).isNotEmpty();
+        assertCheckedAsItLeaves(last, page);
+        assertThat(last.get().prohibited()).contains("PARCEL-KEY-1");
+    }
+
+    @Test
+    void aFinalCheckRefusalOfAPageNamesTheDeclaredPath() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.validators.add((tree, prohibited, emitted, context) -> tree.isArray()
+                ? ValidationResult.failed(List.of(new Violation("$[0].scans[0].code", "STUB", "TEST")))
+                : ValidationResult.ok());
+
+        assertThat(refusal(() -> rig.follow(link)).path()).contains("scans", "code");
+    }
+
+    // ---- what a page link seals ----
+
+    private static CollectionPagePayload open(Rig rig, String token) {
+        Instant end = Instant.parse("2030-01-01T00:00:00Z");
+        LinkOpenResult opened = rig.codec().open(token, new LinkBinding(Rig.SCOPE, "investigator-1", end, end),
+                Set.of(LinkRelation.COLLECTION_PAGE));
+        return (CollectionPagePayload) ((LinkOpenResult.Opened) opened).payload();
+    }
+
+    @Test
+    void aPageLinkSealsItsIssueTimeItsOwnIdAndThePageSizeItWasCutAt() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        CollectionPagePayload payload = open(rig, link);
+
+        assertThat(payload.issueTime()).isEqualTo(CollectionTruncationTest.NOW);
+        assertThat(payload.pageRecords()).isEqualTo(5);
+        assertThat(payload.linkId()).isNotEqualTo(open(rig, next(only(rig.root()))).linkId());
+        rig.perRecords = 50; // a cap raised since does not widen the page
+        assertThat(only(rig.follow(link)).page().kept()).isEqualTo(5);
+    }
+
+    @Test
+    void aSealedPageLinkWithAMalformedNamespaceIsRefused() {
+        Rig rig = rig(12);
+        Instant end = Instant.parse("2030-01-01T00:00:00Z");
+        SealResult sealed = rig.codec().sealDetailed(new CollectionPagePayload(new byte[8],
+                        CollectionTruncationTest.NOW, "scan-api", "PARCEL", "a-key".getBytes(), "Not A Namespace",
+                        "scans", 4, new byte[12], 5),
+                new LinkBinding(Rig.SCOPE, "investigator-1", end, end));
+
+        assertThat(refused(rig, ((SealResult.Issued) sealed).link().token()).audit())
+                .isEqualTo("REFUSED:LINK_PAYLOAD_MISMATCH");
+        assertThat(rig.requests).isEmpty();
+    }
+
+    // ---- the raw tree ----
+
+    @Test
+    void anUnreadableRawTreeRefusesTheSource() {
+        Rig rig = rig(12).source("depot-api", new Depot("north"), "depot-ref");
+        String link = next(rig.root().sources().get("scan-api"));
+        rig.engine = delegate -> new ScrubbingEngine() {
+            @Override
+            public ScrubResult scrub(Object source, PrivacyContext context) {
+                return delegate.scrub(source, context);
+            }
+
+            @Override
+            public Optional<ChainableView> chainableView(String sourceName, Object record) {
+                throw new IllegalStateException("no view");
+            }
+        };
+
+        assertThat(rig.root().sources().get("scan-api").status()).isEqualTo("REFUSED");
+        assertThat(rig.lastAudit().fieldDispositions())
+                .containsEntry("scan-api:<refused>", "REFUSED:TOO_MANY_RECORDS");
+        assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void aRawArrayShorterThanTheScrubbedOneRefusesTheSource() {
+        Rig rig = rig(12);
+        rawTreeOf(rig, delivery(11));
+
+        assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aPageWhoseNextCannotBeSealedIsRefusedWithTheCodeOfItsCap() {
+        Rig records = rig(12);
+        AtomicReference<JsonNode> raw = rawTreeOf(records, delivery(12));
+        String byRecords = next(only(records.root()));
+        raw.set(SourceTree.of(delivery(13)));
+        assertThat(refusal(() -> records.follow(byRecords)).code()).isEqualTo("TOO_MANY_RECORDS");
+
+        Rig bytes = rig(100);
+        bytes.perRecords = 200;
+        bytes.perBytes = 3000;
+        raw = rawTreeOf(bytes, delivery(100));
+        String bySize = next(only(bytes.root()));
+        raw.set(SourceTree.of(delivery(101)));
+        assertThat(refusal(() -> bytes.follow(bySize)).code()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void anyOtherValueOrFieldNameAheadOfTheBoundaryIsDrift() {
+        Rig rig = rig(12);
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, delivery(12));
+        raw.set(firstScan(raw.get(), scan -> {
+            scan.put("count", 1).put("open", true).putPOJO("held", new byte[] {1});
+            scan.put("blob", new byte[] {1});
+        }));
+        JsonNode before = raw.get();
+        String link = next(only(rig.root()));
+        List<Consumer<ObjectNode>> changes = List.of(
+                scan -> scan.put("count", 2),
+                scan -> scan.put("open", false),
+                scan -> scan.putPOJO("held", new byte[] {2}),
+                scan -> scan.put("blob", new byte[] {2}),
+                scan -> scan.set("counu", scan.remove("count"))); // the same place in the sorted order
+
+        for (Consumer<ObjectNode> change : changes) {
+            raw.set(firstScan(before, change));
+            assertDrift(rig, link);
+        }
+        raw.set(before);
+        assertThat(only(rig.follow(link)).status()).isEqualTo("ANSWERED");
+    }
+
+    @Test
+    void anArrayPathThatNamesTwoRawArraysRefusesTheSource() {
+        Rig rig = marked();
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, oneScan(list("m0", "m1", "m2", "m3", "m4", "m5")));
+        ObjectNode twice = (ObjectNode) raw.get().deepCopy();
+        twice.set("scans[0]", raw.get().get("scans").get(0).deepCopy());
+        raw.set(twice);
+
+        assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aRawTreeThatDiffersOutsideTheCutArraysStillAnswers() {
+        Delivery read = with(delivery(12), 0, "code-0");
+        List<Scan> scans = new ArrayList<>(read.scans());
+        scans.set(0, scan(0, 2));
+        Rig rig = new Rig().source("scan-api", of(scans));
+        rig.perRecords = 7;
+        scans.set(0, scan(0, 1));
+        AtomicReference<JsonNode> raw = rawTreeOf(rig, of(scans));
+        ((ObjectNode) raw.get()).putArray("extra").addObject();
+
+        assertThat(only(rig.root()).status()).isEqualTo("ANSWERED");
+    }
+
+    // ---- the boundary at the ends ----
+
+    @Test
+    void aCollectionEmptiedBeforeItsPageIsDrift() {
+        Rig top = rig(12);
+        String link = next(only(top.root()));
+        top.data.put("scan-api", delivery(0));
+        assertDrift(top, link);
+
+        Rig nested = new Rig().source("scan-api", of(List.of(scan(0, 6), scan(1, 6))));
+        nested.perRecords = 3;
+        String atZero = linkAfter(only(nested.root()), "scans[0].marks", 0);
+        nested.data.put("scan-api", of(List.of(scan(0, 0), scan(1, 6))));
+        assertDrift(nested, atZero);
+    }
+
+    @Test
+    void aCollectionThatNowEndsAtTheOffsetAnswersAnEmptyLastPage() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.data.put("scan-api", delivery(4));
+
+        SourceResult page = only(rig.follow(link));
+
+        assertThat(page.page()).isEqualTo(new PageInfo("scans", 4, 0, true));
+        assertThat(codes(page.entity())).isEmpty();
+    }
+
+    @Test
+    void aPageWhoseScrubbedRecordNoLongerHasTheArrayIsDrift() {
+        Rig rig = rig(12);
+        rawTreeOf(rig, delivery(12));
+        String link = next(only(rig.root()));
+        rig.data.put("scan-api", delivery(0));
+
+        assertDrift(rig, link);
+    }
+
+    @Test
+    void aPageThatStartsAtTheFirstRecordOfARecordThatIsGoneAnswersNoData() {
+        Rig rig = rig(12);
+        rig.perRecords = 1;
+        String link = linkAfter(only(rig.root()), "scans", 0);
+
+        rig.refs = refs -> List.of();
+        assertThat(only(rig.follow(link)).status()).isEqualTo("NO_DATA");
+
+        rig.refs = UnaryOperator.identity();
+        rig.data.remove("scan-api");
+        assertThat(only(rig.follow(link)).status()).isEqualTo("NO_DATA");
+    }
+
+    // ---- refusals by size ----
+
+    @Test
+    void aSizeRefusalAtExactlyTheRecordCapSaysTooLarge() {
+        String longCode = "x".repeat(400);
+        Rig rig = new Rig().source("scan-api", with(with(with(with(delivery(4), 0, longCode), 1, longCode),
+                2, longCode), 3, longCode));
+        rig.perBytes = 1500;
+        rig.scopeEndKnown = false;
+
+        assertThat(refusal(rig::root).code()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void anOverLargeArrayTheCutterCannotCutIsRefusedWithItsCode() {
+        List<Scan> scans = new ArrayList<>(delivery(8).scans());
+        scans.add(null);
+        Rig rig = new Rig().source("scan-api", new Delivery("PARCEL-KEY-1", "a delivery", scans));
+
+        assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aPageWhoseFirstRecordCannotBeCutIsRefusedTooLarge() {
+        Rig rig = new Rig().source("scan-api", with(delivery(12), 4, "x".repeat(5000)));
+        rig.perBytes = 4000;
+        String link = linkAfter(only(rig.root()), "scans", 4);
+
+        assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void aSourceThatCannotBeContinuedIsKeptUpToItsCapsAndRefusedPastThem() {
+        ObjectNode entity = (ObjectNode) SourceTree.of(delivery(3));
+        int records = (int) ResponseSize.records(entity);
+        int bytes = (int) ResponseSize.tree(entity);
+
+        assertThat(CollectionPages.limit(entity, records, bytes).refusal()).isNull();
+        assertThat(CollectionPages.limit(entity, records - 1, bytes).refusal()).isEqualTo("TOO_MANY_RECORDS");
+        assertThat(CollectionPages.limit(entity, records, bytes - 1).refusal()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void theRoomKeptForANextIsThatOfTheLongestLink() {
+        Rig rig = rig(100);
+        rig.perRecords = 200;
+        rig.perBytes = 3000;
+
+        SourceResult first = only(rig.root());
+
+        assertThat(ResponseSize.tree(first.entity())).isLessThanOrEqualTo(3000 - 768);
+    }
+
+    // ---- which arrays may be shown ----
+
+    @Test
+    void anArrayAtAPathTheEngineDidNotDeclareIsNotCut() {
+        Rig rig = rig(12);
+        rig.engine = delegate -> (source, context) -> {
+            ScrubResult result = delegate.scrub(source, context);
+            return new ScrubResult(result.tree(), result.emitted());
+        };
+
+        assertThat(refusal(rig::root).code()).isEqualTo("RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void everyNameOnANestedArraysPathMustBeShowable() {
+        for (String name : List.of("scans", "marks")) {
+            Rig rig = marked();
+            rig.validators.add((tree, prohibited, emitted, context) ->
+                    tree.toString().equals("{\"field\":\"" + name + "\"}")
+                            ? ValidationResult.failed(List.of(new Violation("$", "STUB", "TEST")))
+                            : ValidationResult.ok());
+
+            assertThat(refusal(rig::root).code()).as(name).isEqualTo("RESPONSE_TOO_LARGE");
+        }
+    }
+
+    // ---- links of records inside plain objects and nested arrays ----
+
+    @LlmExposedModel
+    public record Inner(@NonSensitive(reason = "test") List<Scan> scans) {
+    }
+
+    @LlmExposedModel
+    public record Outer(@NonSensitive(reason = "test") Inner inner) {
+    }
+
+    @LlmExposedModel
+    public record Pier(@InternalIdentifier String id, @NonSensitive(reason = "test") Outer outer) {
+    }
+
+    @LlmExposedModel
+    public record Fleet(@InternalIdentifier String id, @NonSensitive(reason = "test") List<Inner> teams) {
+    }
+
+    /** The {@code depot} path of every scan the entity holds; the value itself is never shown. */
+    private static List<String> depots(JsonNode node, String at) {
+        List<String> paths = new ArrayList<>();
+        for (var field : node.properties()) {
+            String path = at.isEmpty() ? field.getKey() : at + "." + field.getKey();
+            JsonNode value = field.getValue();
+            for (int i = 0; value.isArray() && i < value.size(); i++) {
+                if (field.getKey().equals("scans")) {
+                    paths.add(path + "[" + i + "].depot");
+                }
+                paths.addAll(depots(value.get(i), path + "[" + i + "]"));
+            }
+            if (value.isObject()) {
+                paths.addAll(depots(value, path));
+            }
+        }
+        return paths;
+    }
+
+    private static void assertEveryPageLinksExactlyItsOwnRecords(Object record, int scans) {
+        Rig rig = new Rig().source("pier-api", record).source("depot-api", new Depot("north"), "depot-ref");
+
+        List<SourceResult> pages = walk(rig, rig.root().sources().get("pier-api"));
+
+        assertThat(pages).hasSizeGreaterThan(1);
+        pages.forEach(page -> assertThat(page.links()).extracting(IssuedLink::field)
+                .containsExactlyInAnyOrderElementsOf(depots(page.entity(), "")));
+        assertThat(pages.stream().mapToInt(page -> page.links().size()).sum()).isEqualTo(scans);
+    }
+
+    @Test
+    void anArrayInsidePlainObjectsIsPagedWithTheLinksOfItsOwnRecords() {
+        assertEveryPageLinksExactlyItsOwnRecords(new Pier("PIER-KEY-1", new Outer(new Inner(delivery(12).scans()))),
+                12);
+    }
+
+    @Test
+    void nestedArraysArePagedWithTheLinksOfTheirOwnRecords() {
+        assertEveryPageLinksExactlyItsOwnRecords(new Fleet("FLEET-KEY-1",
+                List.of(new Inner(delivery(9).scans()), new Inner(delivery(9).scans()))), 18);
+    }
+
+    @Test
+    void aRecordReturnedAloneAndCutOnAPageLinksOnlyWhatItKeeps() {
+        Inner one = new Inner(delivery(1).scans());
+
+        assertEveryPageLinksExactlyItsOwnRecords(new Fleet("FLEET-KEY-1",
+                List.of(one, one, one, one, new Inner(delivery(9).scans()))), 13);
+    }
+
+    @Test
+    void aPageWhoseNextCannotBeSealedForWantOfTheCurrentKeyIsRefused() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.loseTheCurrentLinkKey();
+
+        assertThat(refusal(() -> rig.follow(link)).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aLinkThatCannotBeSealedIsCountedAsOmittedOnACutReadAndOnAPage() {
+        List<Scan> scans = new ArrayList<>(delivery(12).scans());
+        for (int i : new int[] {1, 5}) {
+            scans.set(i, new Scan("D".repeat(900), "code-" + i, "Courier Secretname" + i, List.of()));
+        }
+        Rig rig = new Rig().source("scan-api", of(scans)).source("depot-api", new Depot("north"), "depot-ref");
+        AtomicInteger omitted = new AtomicInteger();
+        rig.metrics = new PrivacyMetrics() {
+            @Override
+            public void increment(Metric metric) {
+                if (metric == Metric.LINKS_OMITTED) {
+                    omitted.incrementAndGet();
+                }
+            }
+
+            @Override
+            public void increment(Metric metric, String sourceName) {
+            }
+
+            @Override
+            public void record(Metric metric, String sourceName, Duration duration) {
+            }
+        };
+
+        SourceResult first = rig.root().sources().get("scan-api");
+        assertThat(first.truncated()).isNotEmpty();
+        assertThat(first.linksOmitted()).isEqualTo(1);
+        omitted.set(0);
+
+        assertThat(only(rig.follow(next(first))).linksOmitted()).isEqualTo(1);
+        assertThat(omitted.get()).isEqualTo(1);
+    }
+
+    // ---- the read a page repeats ----
+
+    @Test
+    void aRootPageReadAsksTheSourceForTheKeyTheResolverGivesItNow() {
+        Rig rig = rig(12);
+        String link = next(only(rig.root()));
+        rig.requests.clear();
+        rig.refs = refs -> List.of(new IdentityResolver.SourceRef("scan-api", "OWN-KEY"),
+                new IdentityResolver.SourceRef("other-api", "OTHER-KEY"));
+        ExternalCorrelationId external = CorrelationIdPolicy.opaque("ext-[0-9]{1,8}").validate("ext-42")
+                .orElseThrow();
+
+        rig.orchestrator().follow(new FollowRequest(link, "follow", "", "", Set.of(), Optional.of(external)),
+                rig.context(), rig.caller());
+
+        assertThat(rig.requests).singleElement().satisfies(request -> {
+            assertThat(request.subjectId()).isEqualTo("OWN-KEY");
+            assertThat(request.context().externalCorrelationId()).contains(external);
+        });
+    }
+
+    @Test
+    void thePageOfAPageOfAChainedReadKeepsItsNamespaceAndCorrelationId() {
+        Rig rig = chained();
+        String second = next(only(rig.follow(next(only(rig.follow(directLink(rig.root(), "scan-api")))))));
+        rig.requests.clear();
+        rig.expanded.clear();
+        ExternalCorrelationId external = CorrelationIdPolicy.opaque("ext-[0-9]{1,8}").validate("ext-42")
+                .orElseThrow();
+
+        rig.orchestrator().follow(new FollowRequest(second, "follow", "", "", Set.of(), Optional.of(external)),
+                rig.context(), rig.caller());
+
+        assertThat(rig.expanded).isEmpty();
+        assertThat(rig.requests).singleElement().satisfies(request -> {
+            assertThat(request.keyNamespace()).contains(new KeyNamespace("parcel-ref"));
+            assertThat(request.context().externalCorrelationId()).contains(external);
+        });
+    }
+
+    @Test
+    void pageLinksFollowWhereSourceNamesAreAliased() {
+        Rig rig = chained();
+        rig.scope = "SCOPE-ALIASED";
+        ContextResponse root = rig.root();
+        Map.Entry<String, SourceResult> cut = root.sources().entrySet().stream()
+                .filter(entry -> !entry.getValue().truncated().isEmpty()).findFirst().orElseThrow();
+        assertThat(cut.getKey()).isNotEqualTo("scan-api");
+
+        assertThat(walk(rig, cut.getValue())).hasSizeGreaterThan(2);
+        assertThat(walk(rig, only(rig.follow(directLink(root, cut.getKey()))))).hasSizeGreaterThan(2);
+    }
+
+    @Test
+    void aNodeThatIssuesNoLinkAnswersADirectLinkInFullAndRefusesAPageLink() {
+        Rig rig = chained();
+        ContextResponse root = rig.root();
+        String direct = directLink(root, "scan-api");
+        String page = next(root.sources().get("scan-api"));
+        rig.issuing = false;
+
+        SourceResult followed = only(rig.follow(direct));
+        rig.requests.clear();
+
+        assertThat(codes(followed.entity())).hasSize(12);
+        assertThat(followed.truncated()).isEmpty();
+        assertUndeclared(rig, page);
+    }
+
+    @Test
+    void aPageLinkForANamespaceOnlyAnotherSourceStillDeclaresIsRefused() {
+        Rig rig = new Rig().source("scan-api", delivery(12), "parcel-ref").source("origin-api", delivery(1));
+        String link = chainedPageLink(rig);
+
+        rig.redeclare("scan-api").source("other-api", new Depot("north"), "parcel-ref");
+
+        assertUndeclared(rig, link);
+    }
+
+    @Test
+    void aDirectFollowLinksOnlyTheRecordsItKeeps() {
+        Rig rig = chained();
+
+        SourceResult direct = only(rig.follow(directLink(rig.root(), "scan-api")));
+
+        assertThat(direct.links()).extracting(IssuedLink::field)
+                .containsExactlyElementsOf(depots(direct.entity(), ""));
     }
 }

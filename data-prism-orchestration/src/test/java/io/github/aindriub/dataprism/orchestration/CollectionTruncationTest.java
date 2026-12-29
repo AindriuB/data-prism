@@ -142,6 +142,7 @@ public class CollectionTruncationTest {
         public final StaticSecretKeyProvider secrets =
                 StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
         public LinkKeys keys = linkKeys(LINK_KEY_ID);
+        private volatile boolean currentKeyLost;
         public PrivacyMetrics metrics = PrivacyMetrics.none();
         /** The entity types a source declares from its next (re)declaration on; none means every type. */
         public final Map<String, Set<String>> entityTypes = new ConcurrentHashMap<>();
@@ -153,6 +154,10 @@ public class CollectionTruncationTest {
         public SourceVisibility visibility = SourceVisibility.allowAll();
         public volatile Instant now = NOW;
         public boolean links = true;
+        /** Off while follow is on: this node issues no link and still answers one. */
+        public boolean issuing = true;
+        /** What the identity resolver answers, from the pass-through answer. */
+        public UnaryOperator<List<IdentityResolver.SourceRef>> refs = UnaryOperator.identity();
         public boolean scopeEndKnown = true;
         public String scope = SCOPE;
         public String principal = "investigator-1";
@@ -182,9 +187,19 @@ public class CollectionTruncationTest {
         };
 
         private LinkKeys linkKeys(String current) {
-            return new LinkKeys(id -> id.startsWith(LINK_KEY_ID)
-                    ? (id + "-material-0123456789abcdef0123456789").getBytes() : secrets.secret(id),
-                    current, "pseudo-key", () -> Set.of(LINK_KEY_ID, current));
+            return new LinkKeys(id -> {
+                if (currentKeyLost && id.equals(current)) {
+                    throw new IllegalStateException("key unavailable");
+                }
+                return id.startsWith(LINK_KEY_ID)
+                        ? (id + "-material-0123456789abcdef0123456789").getBytes() : secrets.secret(id);
+            }, current, "pseudo-key", () -> Set.of(LINK_KEY_ID, current));
+        }
+
+        /** The key new links are issued under cannot be read from now on; the first one still can. */
+        public void loseTheCurrentLinkKey() {
+            rotateLinkKey();
+            currentKeyLost = true;
         }
 
         /** Issues under a new link key from now on; the first one is still held. */
@@ -282,9 +297,11 @@ public class CollectionTruncationTest {
                     .withRealNames(new RealNamesPolicy(List.of(SCOPE, "SCOPE-2")));
             KeyResolvers declared = new KeyResolvers(resolvers);
             if (links) {
-                options = options
-                        .withLinks(new OrchestrationOptions.LinkIssuing(codec(), 50, declared, Map.of(), clock))
-                        .withFollow(OrchestrationOptions.FollowSettings.of(new LinkAttemptGate(codec(), limiter),
+                if (issuing) {
+                    options = options
+                            .withLinks(new OrchestrationOptions.LinkIssuing(codec(), 50, declared, Map.of(), clock));
+                }
+                options = options.withFollow(OrchestrationOptions.FollowSettings.of(new LinkAttemptGate(codec(), limiter),
                                 keys, declared, new ResolverInvoker(PrivacyMetrics.none())));
             }
             PassThroughIdentityResolver same = new PassThroughIdentityResolver();
@@ -297,7 +314,7 @@ public class CollectionTruncationTest {
                 @Override
                 public List<SourceRef> expand(CanonicalId id, List<String> sourceNames) {
                     expanded.add(id.value());
-                    return same.expand(id, sourceNames);
+                    return refs.apply(same.expand(id, sourceNames));
                 }
             };
             return new DefaultContextOrchestrator(adapters, engine.apply(scrubber), resolver, validators,
@@ -542,6 +559,15 @@ public class CollectionTruncationTest {
         rig.maxRecords = 5;
 
         assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void theMarkersCountTowardsTheWholeCallByteCap() {
+        Rig rig = rig(12);
+        ContextResponse response = rig.root();
+        rig.maxBytes = (int) ResponseSize.bytes(response, false) - 1;
+
+        assertThat(refusal(rig::root).code()).isEqualTo("RESPONSE_TOO_LARGE");
     }
 
     @Test
