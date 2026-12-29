@@ -115,7 +115,7 @@ class ConfigurationRefusalMessageIT {
     }
 
     /**
-     * The one packaged cluster refusal: embedded topology with no cluster name, otherwise a complete deployment.
+     * The one packaged cluster refusal: embedded topology with no cluster name and every other setting supplied.
      * The source adapter is there so that the shared budget exists, or {@code MISSING_SHARED_BUDGET} is reported
      * first. {@code ClusterConfigurationTest} asserts the other cluster codes in process.
      */
