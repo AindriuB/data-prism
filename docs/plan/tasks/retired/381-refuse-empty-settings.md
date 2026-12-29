@@ -106,3 +106,34 @@ An empty `dataprism.oversight.approval-required-tools` refuses with `INVALID_CON
 ## Out of scope
 - Keys bound as text, and the derived `writer-id` and `metrics.sink`.
 - The changelog and migration lines: put them in the Outcome for 281. A 0.8 configuration that passes an empty value for one of these keys no longer starts.
+
+## Outcome
+
+Landed 2026-12-29, verified at `c169de46` after four fix rounds. The whole verify at that head ran 7,425 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved. The merge carries one known residual, f-chxh (below), which the configuration reference states and 404 closes before 0.9.0.
+
+**What the rounds changed.** Round 1: an empty section that hides a setting refuses with `INVALID_CONFIG_SHAPE` (OD-381-2), and the message reaches the log. Round 2: the section rule counts only what the binder binds, an empty map keeps its entries and starts (the Contract was amended), and an emptied `approval-required-tools` refuses (OD-381-3). Round 3: a section is also empty as `{}`, `[]` or an empty configtree file. Round 4: with an empty tool list, each property name of a source that can be listed is read alone, so a tool under another spelling or index refuses.
+
+**AC2.** The code of this task refuses blank values for every type in the table, from any source, and reads typed values raw. The `int` and `boolean` keys outside the table refuse by binding, as before. The check runs before binding, in `EffectiveSettingsReport.Derivation.postProcessAfterInstantiation`; `dataprism.transport.mode` is checked in the transport preflight.
+
+**AC4.** The three exceptions are `sources.<name>.timeout` and `operator.port`, which already refuse, and `reidentification.roles.<name>`, where an empty set grants nothing.
+
+**AC5.** A search of the worktree (not `target`, hidden files not read) for YAML keys ending in a listed name with an empty, blank, `[]`, `{}`, null or empty-placeholder value, for dotted keys and `DATAPRISM_` variables with an empty value, for an empty default in `server.json` and for `:-}` or `:}` in YAML, shell, properties and Dockerfiles found no key of the table set to empty. In round 1, 59 of 62 tracked YAML files parsed with no empty `dataprism` section; three did not parse.
+
+**AC8 and the mutations.** Every mutation that was kept fails a named test, in these groups: the table and where its values are read (a key removed, the bound object read instead of the environment); the section rule (spaces or any prefixed name counted, the refusal of sections without a setter removed, map and list entries ignored, 29 conditions one at a time in round 3); and the tool list (no check, a source asked only as a whole, no index, no prefix, the environment spelling rules lost, a blank counted as a tool).
+
+**Probe.** In round 4, 414,159 inputs were compared with the round-3 head: nothing that refused now starts, nothing crashed, and there are 3,231 new refusals, each with a tool under the name of the list beside an empty list.
+
+**Limits.** A source that cannot be listed is asked only for the known settings, so a map entry that it alone sets below an empty section is not seen; for the tool list it is asked only for the dashed name and its `[0]`. An empty typed collection counts as empty. An empty `dataprism.security` beside a `DATAPRISM_SECURITY_POLICY_` variable in the underscore form is expected to refuse (not tested). A section of only spaces or an empty placeholder with nothing below it, an empty `privacy.retired-hmac-keys` and a table key set to `{}` still fail without a code, as before.
+
+**Residuals.**
+- f-chxh (P2, accepted): where two files are loaded under one source name and the one that wins empties the tool list, the application starts with no tool. f-wnqj (P3) is the same cause reached through a custom `PropertySourceFactory`. 404 closes both.
+- f-d4nj (P3, 404): with an empty tool list, the value of every listed property is read, so a source that throws for an unrelated one stops the start with no code.
+- f-6303 (NOTE, 404): the binder drops a numbered list entry after a gap without a word.
+- f-r3qq (note, not closed by 404): one `.properties` file that sets the tool list twice, the last time empty, starts with no tool.
+- f-ajk6 (note): no test row sets a value below an empty section from the `systemProperties` source.
+
+**For 281, CHANGELOG.** A configuration that passes an empty or blank value for one of these settings, leaves a `dataprism` section (not a map) empty (blank YAML, `""`, `{}` or `[]`, an empty configtree file) above settings or map or list entries set in any source, or empties `approval-required-tools` while another value names a tool (also in the same source under another spelling, or at any index), no longer starts. This holds also where the value below is itself empty (an empty `oversight` above `DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS=` or `links` above `DATAPRISM_LINKS_KEYID=`), for a Kubernetes Service named `dataprism-operator` under an empty `dataprism.operator` (`DATAPRISM_OPERATOR_PORT=tcp://...`), and for key material left in `DATAPRISM_LINKS_KEYS_V1` under an empty `dataprism.links`.
+
+**For 281, MIGRATION.** Check environment variables that expand to nothing, sections whose lines are all commented out, `{}` or `[]` sections in `SPRING_APPLICATION_JSON`, and an `approval-required-tools` written under two spellings.
+
+**f-6pre (note).** The last sentence of the CHANGELOG line names three starts that worked on 0.8 and refuse now although nothing in use is lost: an empty value below an empty section, the Kubernetes Service variable, and left-over key material. They follow the letter of the Contract.
