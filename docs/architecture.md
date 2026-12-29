@@ -107,22 +107,16 @@ infer classifications, create arbitrary JSON mappings, or let MCP callers
 choose a backend. Java-first adapters and annotated models are the general
 case, supported now. A configuration-driven JSON REST mode also ships today —
 the separately published `connectors-rest` artefact, which the starter brings and
-the standalone server opts into via `-Dloader.path`, no Java required — and its allowlisted `fields:` catalogue
-covers one level of named nested sub-catalogues: a root field can declare
-`nested: <name>` and point at a `nested-catalogues:` entry that is itself a
-flat catalogue of scalar/classified leaves, using the root's `nonSensitive`
-and classified leaf shapes — a nested catalogue carries no identifier of its
-own and inherits its subject from the enclosing record. It goes no deeper
-than that: a nested catalogue's own fields cannot themselves declare
-`nested:` or `identifier: true`, so recursion is
-refused at load time rather than left to depend on whatever the wire happens
-to send. There is still no dotted path, no JSONPath and no expression
-anywhere in this grammar — `subject-json-path` and every `fields:` or
-`nested-catalogues:` key remain a single bare, exact-match property name — so
-this mode still cannot reach a second path segment, an array index
-expression, or anything outside the one object (or one level of nested
-object) the response already is. See `configuration.md` and
-`docs/extending.md`.
+the standalone server opts into via `-Dloader.path`, no Java required. Its
+allowlisted `fields:` catalogue is keyed by restricted JSONPath: `$`, `.name`,
+`['odd key']` and `[*]`, and a bare name for `$.name`. Every value in a
+response is covered by exactly one path, and a value no path covers is refused
+before anything is returned. A path has at most 15 steps, a source declares at
+most 64 object positions, and an array of arrays holds no object. Recursive
+descent, filters, unions, indexes, slices and functions are refused at startup,
+so the mode cannot compute or select: a path names a fixed place in the
+response. `subject-json-path` takes the same syntax without `[*]`. See
+`configuration.md` and `docs/extending.md`.
 
 **Sideways.** An embedded Hazelcast member holding the identity cache, the read
 budget, the pause, approval and rate-limit state and — only where a deployment
@@ -135,8 +129,10 @@ optimisation and losing it changes no answer; the read budget and the
 re-identification index are not, and are treated differently for that reason.
 
 **Concurrency.** Adapter calls run on bounded dedicated platform threads, with per-source
-timeouts, circuit breakers, bulkheads and a bounded pool. An LLM in a retry loop
-is the realistic overload, not an attacker.
+timeouts, circuit breakers, bulkheads and a bounded pool. Every shipped wiring
+uses `SourceCircuitBreaker.disabled()` and no property turns a breaker on, so
+`CIRCUIT_OPEN` is seen only where an embedder builds `SourceFanOut` with its own
+breaker. An LLM in a retry loop is the realistic overload, not an attacker.
 
 The diagram below traces one request end to end through these components.
 

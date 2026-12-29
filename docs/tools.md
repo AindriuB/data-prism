@@ -155,8 +155,8 @@ There is no top-level `entity`. Each source keeps its own record under its own k
 | `NO_DATA` | the source answered and has nothing for this subject |
 | `TIMED_OUT` | the source did not answer inside its timeout, measured from the start of the call (see "Time and read limits" below). A request that arrives while a trial call to an open-breaker source is still running gets this status too, not `CIRCUIT_OPEN` |
 | `FAILED` | the source answered with an error. It also covers "not called: no call slot was free" (see "Time and read limits"); the client sees `FAILED` and nothing says which of the two it was |
-| `CIRCUIT_OPEN` | not called: the source is failing and its circuit breaker is open |
-| `REFUSED` | the source answered, and scrubbing or validating its record refused; or its adapter refused the call before sending anything (a declared source's `SOURCE_PATH_NOT_ALLOWED`, `SOURCE_HEADER_NOT_ALLOWED` or `SOURCE_SUBJECT_NOT_ALLOWED`; a configured JSON source's `SOURCE_PATH_NOT_ALLOWED` or `SOURCE_SUBJECT_NOT_ALLOWED`); nothing of it is returned |
+| `CIRCUIT_OPEN` | not called: the source is failing and its circuit breaker is open. Every shipped wiring uses `SourceCircuitBreaker.disabled()` and no property turns a breaker on, so this is seen only where an embedder builds `SourceFanOut` with its own breaker |
+| `REFUSED` | the source answered, and scrubbing or validating its record refused, or it is over a size cap and cannot be cut; or its adapter refused the call before sending anything. `SOURCE_PATH_NOT_ALLOWED` covers both routes of a declared source (record and HTTP interface) and configured JSON sources; `SOURCE_SUBJECT_NOT_ALLOWED` does too; `SOURCE_HEADER_NOT_ALLOWED` is a declared HTTP-interface source's. Nothing of the source is returned |
 | `RESOLVER_FAILED` | only for a `follow` that translates a key: the key resolver failed, so nothing was read. It never falls back to a direct read or to the untranslated key |
 
 Treat any code you do not recognise as "not answered": later releases may add codes, and a client that fails on an unknown one is more brittle than one that reads it as a gap.
@@ -911,14 +911,17 @@ refusals"), which takes the call's place when every source that answered was ref
 | `TOOL_INPUT_INVALID` | The arguments break the tool's input schema, or passed it and failed conversion. One text for every violation, with the correlation id; it names no field and no value. It is raised after authentication, authorisation and scope, so `TOOL_NOT_PERMITTED` wins. On `list_sources` with a `page` key, and on `follow`, a schema violation is `LINK_INVALID` instead. |
 | `AUDIT_UNAVAILABLE` | The audit record for the call could not be written, so the call is refused (fail closed). Every denial path answers this when the denial's own audit write fails, the same code on the re-identification and operator paths (HTTP 503 on the operator API); the metric `dataprism.audit.denial_unavailable` counts them. While an audit checkpoint cannot be written, the recorder refuses to record and an allowed `get_entity_context`, `compare_entity_sources` or `follow` call answers with a generic error that carries no code ("the request could not be completed"). `AUDIT_CHECKPOINT_UNAVAILABLE` is the name of the exception inside the server, not a code a client receives, and the answer is not `AUDIT_UNAVAILABLE`. |
 | `REQUEST_FAILED` | A failure that is not a privacy refusal, such as a scrubber or validator fault. The client sees only that the request could not be completed; the audit has `DENY:REQUEST_FAILED`. |
-| `NO_SOURCE_DATA` | No source returned a record for this subject: every source failed, timed out or had no data. It comes after the fan-out. When a source was refused (and none returned a record) the call carries that source's own scrub or validation code instead, never `NO_SOURCE_DATA`. |
+| `NO_SOURCE_DATA` | No source returned a record for this subject: every source failed, timed out or had no data. It comes after the fan-out. When a source was refused and no source is left with a record, the call carries a refusal's code instead: the first scrub refusal's, else the first validation refusal's, else the first size-cap refusal's, else the first code of a source refused before sending. |
 | `SCOPE_READ_BUDGET` | The reads this call needs do not fit the subject's budget or the scope total (see "Time and read limits"). |
 
 ## Scrub and validation refusals
 
 A refusal raised while scrubbing or validating one source withholds that source (`status: REFUSED`, the audit key
-`<source>:<refused>` with `REFUSED:<code>`), and refuses the call only when every source that answered was refused, except as the rows `TOO_DEEP`, `SOURCE_TREE_TOO_LARGE` and `RAW_VALUES_UNKNOWN` say. The
-call's refusal then carries the code of the first scrub refusal, or, with none, `VALIDATION_FAILED`. The message names
+`<source>:<refused>` with `REFUSED:<code>`). So does a source that is over a size cap and cannot be cut, and a source
+whose adapter refused the call before sending anything. The call is refused only when no source is left with a record,
+except as the rows `TOO_DEEP`, `SOURCE_TREE_TOO_LARGE` and `RAW_VALUES_UNKNOWN` say. It then carries the code of the
+first scrub refusal, else of the first validation refusal (`VALIDATION_FAILED`), else of the first size-cap refusal
+(`TOO_MANY_RECORDS` or `RESPONSE_TOO_LARGE`), else the first code of a source refused before sending. The message names
 a path and never a value.
 
 | Code | Meaning |
@@ -934,8 +937,11 @@ a path and never a value.
 | `UNKNOWN_CONFIGURED_SOURCE` | A configured JSON source has no reviewed catalogue registered. |
 | `SOURCE_MODEL_JACKSON_ANNOTATION`, `SOURCE_MODEL_RECORD_NOT_DECLARED`, `SOURCE_MODEL_NOT_READABLE`, `SOURCE_MODEL_FOREIGN_NODE`, `SOURCE_TREE_NOT_COMPONENT_EXACT` | The engine refuses to read a source model. The first and third are also startup refusals. [Extending Data Prism](extending.md) lists what to change; [Migrating to 0.8.0](migration-0.8.md#breaking-source-models-are-read-by-the-engine) has the fix list. |
 | `SOURCE_VALUE_READ_FAILED` | Reading a source value threw, for example an adapter's own collection. That source alone is refused ("a value could not be read"); the fix is in the adapter. |
-| `SOURCE_TREE_TOO_LARGE` | One source value holds more than 1,000,000 nodes. The cap counts nodes, not bytes, so it is not a memory limit. For a Java-first source, that source alone is refused. A configured JSON response over this cap, or nested past the 64 levels it is read to (`TOO_DEEP`), refuses the whole call, because the values no other source may show could not all be collected. |
+| `SOURCE_TREE_TOO_LARGE` | The source value has more than 1,000,000 nodes, or more than 67,108,864 units (bytes of binary values and characters of text, map keys included). Neither cap is a memory limit. For a Java-first source, that source alone is refused. A configured JSON response over this cap, or nested past the 64 levels it is read to (`TOO_DEEP`), refuses the whole call, because the values no other source may show could not all be collected. |
 | `RAW_VALUES_UNKNOWN` | A record's class does not say which values are sensitive, as a configured JSON payload's does not, and the scrubbing engine does not say either. The whole call is refused at path `$`. An engine of your own that wraps the configured one must pass `prohibitedValues` on ([Extending Data Prism](extending.md)). |
+| `SOURCE_PATH_NOT_ALLOWED` | Refused before sending: the request path has a `.` or `..` segment, or, on a declared HTTP-interface source, the URI leaves `base-url`. Declared sources on either route and configured JSON sources. |
+| `SOURCE_HEADER_NOT_ALLOWED` | Refused before sending: a declared HTTP-interface source would send a header it may not, or a subject that a header cannot carry unchanged. |
+| `SOURCE_SUBJECT_NOT_ALLOWED` | Refused before sending: the subject would reach the source altered, or the request record rejects it. |
 | `RAW_SOURCE_VALUE` | A validator found a response value equal to a raw source value. |
 | `SENSITIVE_PATTERN` | A validator found a value shaped like a sensitive one (a card number, an IBAN, an identifier pattern) in a field not classified sensitive. |
 | `FREE_TEXT_RECOGNISED` | A `FreeTextRecogniser` the deployment supplied ([Add a free-text recogniser](extending.md#add-a-free-text-recogniser)) reported a classification for a string value or a property name. The source is withheld (`REFUSED`), or the call is refused when every source that answered is. The client sees `VALIDATION_FAILED` at path `$`; this code and the recognised classification names are not in that text, and the value never is. |
