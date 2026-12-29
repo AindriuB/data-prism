@@ -79,6 +79,7 @@ class EveryToolRefusalTest {
             "compare_entity_sources", new Expected(VALUE, VALUE, UNREGISTERED, UNREGISTERED, null),
             "list_sources", new Expected("", "", "", UNREGISTERED, "REAL"),
             "describe_source", new Expected("", "", "", "", "REAL"),
+            "describe_entity_model", new Expected(VALUE, "", "", UNREGISTERED, "REAL"),
             "follow", new Expected(UNREGISTERED, "", "", UNREGISTERED, null));
 
     /** A tool not yet listed is held to the safe default. */
@@ -177,6 +178,7 @@ class EveryToolRefusalTest {
             verifyNoInteractions(orchestrator);
             verify(queries, never()).listSources(any(), any(), any(), any(), any());
             verify(queries, never()).describeSource(any(), any(), any(), any());
+            verify(queries, never()).describeEntityModel(any(), any(), any(), any());
         }
     }
 
@@ -204,7 +206,7 @@ class EveryToolRefusalTest {
     }
 
     @Test
-    @DisplayName("the walk reaches all five tools, and the made arguments pass each schema")
+    @DisplayName("the walk reaches all six tools, and the made arguments pass each schema")
     void allToolsAreWalked() {
         assertThat(toolNames()).containsAll(EXPECTED.keySet());
         for (McpServerFeatures.SyncToolSpecification spec
@@ -338,8 +340,8 @@ class EveryToolRefusalTest {
 
     // ---- AC4: what an approval is bound to ----
 
-    private static final String CAPABILITIES = "5#22:COMPARE_ENTITY_SOURCES\0"
-            + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "12:LIST_SOURCES\0";
+    private static final String CAPABILITIES = "6#22:COMPARE_ENTITY_SOURCES\0"
+            + "21:DESCRIBE_ENTITY_MODEL\0" + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "12:LIST_SOURCES\0";
     private static final String CONTEXT = "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0" + CAPABILITIES
             + "1#1:*\0";
 
@@ -364,6 +366,8 @@ class EveryToolRefusalTest {
                 "12:list_sources\0" + "4:\0\0\0" + "0\0" + CONTEXT));
         bindings.add(new Binding("describe_source", madeArguments(spec(made, "describe_source")),
                 "15:describe_source\0" + "5:VALUE\0" + CONTEXT));
+        bindings.add(new Binding("describe_entity_model", madeArguments(spec(made, "describe_entity_model")),
+                "21:describe_entity_model\0" + "5:VALUE\0" + CONTEXT));
         bindings.add(new Binding("follow", madeArguments(spec(made, "follow")),
                 "6:follow\0" + "5:VALUE\0" + CONTEXT));
 

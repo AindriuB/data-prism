@@ -379,7 +379,7 @@ class ToolAdmissionEnforcementTest {
         AuthenticatedCaller sameGrant = withRoles("public-and-hr");
         List<String> names = wiredTools(ToolAdmission.none()).stream().map(spec -> spec.tool().name()).toList();
         assertThat(names).containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources",
-                "list_sources", "describe_source", "follow");
+                "list_sources", "describe_source", "describe_entity_model", "follow");
         OversightPolicy p = policy(Set.copyOf(names), OptionalInt.empty());
         for (String name : names) {
             // asked for, retried under, and the caller that then uses it
@@ -428,6 +428,7 @@ class ToolAdmissionEnforcementTest {
         when(queries.names(any(), any())).thenReturn(SourceCatalog.LabelKind.REAL);
         when(queries.listSources(any(), any(), any(), any(), any())).thenReturn(none);
         when(queries.describeSource(any(), any(), any(), any())).thenReturn(none);
+        when(queries.describeEntityModel(any(), any(), any(), any())).thenReturn(none);
         return List.of(DataPrismMcpServer.Wiring.of(orchestrator, authz, scopes, metrics, audit, FIXED, null,
                 ToolOptions.defaults().admission(admission, fingerprinter).build(), queries, 1024, true)
                 .specifications());
