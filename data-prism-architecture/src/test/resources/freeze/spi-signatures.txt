@@ -258,6 +258,7 @@ core.spi.DataSourceAdapter | method | public abstract java.lang.Class<T> core.sp
 core.spi.DataSourceAdapter | method | public abstract java.lang.String core.spi.DataSourceAdapter.sourceName()
 core.spi.DataSourceAdapter | method | public default core.spi.SourceDescription core.spi.DataSourceAdapter.description()
 core.spi.DataSourceAdapter | type | public abstract interface core.spi.DataSourceAdapter<T>
+core.spi.EngineReadRecord | type | public abstract interface core.spi.EngineReadRecord
 core.spi.EntityCorrelationService | method | public abstract java.util.List<core.model.ConsistencyFinding> core.spi.EntityCorrelationService.correlate(java.util.List<core.spi.EntityCorrelationService$SourceRecord>,core.model.PrivacyContext)
 core.spi.EntityCorrelationService | type | public abstract interface core.spi.EntityCorrelationService
 core.spi.EntityCorrelationService$SourceRecord | constructor | public core.spi.EntityCorrelationService$SourceRecord(java.lang.String,java.lang.Object)
@@ -360,6 +361,7 @@ core.spi.ScrubbingEngine | method | public default java.util.Optional<core.model
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.model.ModelDescription> core.spi.ScrubbingEngine.describe(java.lang.String,java.lang.Class<?>,core.model.PrivacyContext,boolean)
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.spi.ChainableView> core.spi.ScrubbingEngine.chainableView(java.lang.String,java.lang.Object)
 core.spi.ScrubbingEngine | method | public default java.util.Optional<core.spi.RecordView> core.spi.ScrubbingEngine.recordView(java.lang.String,java.lang.Object)
+core.spi.ScrubbingEngine | method | public default java.util.Optional<java.util.Set<java.lang.String>> core.spi.ScrubbingEngine.prohibitedValues(java.lang.String,java.lang.Object)
 core.spi.ScrubbingEngine | type | public abstract interface core.spi.ScrubbingEngine
 core.spi.SecretKeyProvider | method | public abstract byte[] core.spi.SecretKeyProvider.secret(java.lang.String)
 core.spi.SecretKeyProvider | type | public abstract interface core.spi.SecretKeyProvider

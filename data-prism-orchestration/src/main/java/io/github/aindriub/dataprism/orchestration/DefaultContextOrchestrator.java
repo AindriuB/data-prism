@@ -28,6 +28,7 @@ import io.github.aindriub.dataprism.core.spi.ChainableView;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
+import io.github.aindriub.dataprism.core.spi.EngineReadRecord;
 import io.github.aindriub.dataprism.core.spi.EntityCorrelationService;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
@@ -601,7 +602,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 for (SourceFanOut.Fetched source : fetched) {
                     try {
                         if (source.record() != null) {
-                            read.prohibited.addAll(SourceValues.prohibited(source.record(), resolver));
+                            read.prohibited.addAll(
+                                    prohibitedBy(source.outcome().sourceName(), source.record()));
                         }
                     } catch (RuntimeException broken) {
                         first = first == null ? broken : first;
@@ -1230,6 +1232,22 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
+     * The raw values of one record that no answer of the call may show: what its class classifies, and what the
+     * engine says for the source, asked by its real name. Every read collects through this method only.
+     */
+    private Set<String> prohibitedBy(String sourceName, Object record) {
+        Set<String> out = new LinkedHashSet<>(SourceValues.prohibited(record, resolver));
+        Optional<Set<String>> said = scrubber.prohibitedValues(sourceName, record);
+        if (said.isPresent()) {
+            out.addAll(said.get());
+        } else if (record instanceof EngineReadRecord) {
+            throw new PrivacyRefusedException("RAW_VALUES_UNKNOWN", "$",
+                    "the scrubbing engine does not say which values of a record are sensitive");
+        }
+        return out;
+    }
+
+    /**
      * The scrub and validate steps over what was fetched, shared by every read: a record is scrubbed, then
      * validated on its own against every value the other answers hold; a refusal drops that answer whole.
      *
@@ -1263,7 +1281,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 }
                 continue;
             }
-            prohibited.addAll(SourceValues.prohibited(record, resolver));
+            // Before the scrub and outside its catch: a refused source's values stay prohibited, and a set that
+            // cannot be completed refuses the whole call.
+            prohibited.addAll(prohibitedBy(fetched.outcome().sourceName(), record));
             ScrubResult result;
             try {
                 result = scrubber.scrub(record, context);

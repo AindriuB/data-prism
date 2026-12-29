@@ -229,6 +229,14 @@ Each such source is one more party that can join the id to the caller's own
 systems, so prefer the per-source key and use the global default only when
 every source's owner expects the header.
 
+The catalogue also protects its values in the other sources of a call. A value that is sensitive in one source is
+refused in every other source of the same call, so two services that classify one value differently make the one that
+shows it `REFUSED`, with `REFUSED:VALIDATION_FAILED` in the audit. Ask that source alone with `targetSources`; if it
+answers, add the others one at a time, then declare the field alike in both. The check holds within one call, so a
+source asked alone shows what it declares non-sensitive. A value under a property your `fields:` does not declare is
+not held, and neither are the names of properties. An engine of your own around the connector's must pass
+`prohibitedValues` on. [A refused source is withheld](tools.md) has the full list of limits.
+
 ### Which fields are compared
 
 When more than one source answers, their values are compared by `namespace` and
