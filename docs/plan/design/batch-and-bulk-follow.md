@@ -867,6 +867,11 @@ Results are per target source and are never summed across targets (D-RM-1: per-s
           "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
           "additionalProperties": { "type": "integer", "minimum": 1 }
         },
+        "truncatedLinks": {
+          "description": "How many followed one-to-many links of this target had more keys than were read.",
+          "type": "integer",
+          "minimum": 1
+        },
         "exceptionsOmitted": {
           "description": "How many exceptions of this target had no drill-in link because the cap was reached. A count only.",
           "type": "integer",
@@ -885,7 +890,7 @@ Results are per target source and are never summed across targets (D-RM-1: per-s
           "minimum": 0
         },
         "item": {
-          "description": "For a one-to-many link: the position of the item among the link's items, in the order of key-resolvers.md.",
+          "description": "For a one-to-many link: the position in the items that a follow of the link returns. Absent for a REFUSED item and for a link that a follow refuses whole.",
           "type": "integer",
           "minimum": 0
         },
@@ -909,6 +914,8 @@ The status keys are the task 190 source status codes as merged (`ANSWERED`, `NO_
 | `DEFERRED` | not started before `dataprism.bulk.deadline` |
 
 A link that failed verification has no target and is counted in `invalidLinks`, not as a status. `REFUSED` is the source status: the source answered and scrubbing or validating refused it. `SCOPE_READ_BUDGET` is the refusal code of a read that never happened. They are counted separately because the remedies differ. The sum of every count of every target, plus `invalidLinks`, equals `requested`, or the number of elements when a one-to-many link expanded: a test checks it.
+
+`truncatedLinks` (added 2026-12-29, 343) counts the followed one-to-many links of a target that were cut short, because the resolver had more keys, the read budget ended or the deadline passed; it is absent when there are none and is in no sum of counts.
 
 An example, 40 links followed against two targets:
 
@@ -937,7 +944,7 @@ An exception is a followed element whose status is in `exceptionStatuses`. By de
 The drill-in link must not extend a lifetime or mint a link that no declaration produced (D-RM-6, D-RM-14). The recommended rule (OD-B20):
 
 - For an input link, the exception carries the input link itself, echoed verbatim, with the link's own `expiresAt`. Nothing is re-sealed and no expiry moves.
-- For an item of a one-to-many translated link, the exception carries the translated link itself, echoed, and `item`, the position of the item. Following it returns the link's items (at most the resolver cap). No link is minted that seals a key a resolver returned.
+- For an item of a one-to-many translated link, the exception carries the translated link itself, echoed, and `item`, the position in the `items` that a follow of the link returns. A follow leaves out a `REFUSED` item, so that exception has the link and no `item`, and neither has any exception of a link that a follow refuses whole (changed 2026-12-29, 343). Following the link returns its items (at most the resolver cap). No link is minted that seals a key a resolver returned.
 - For an element of a group link, the exception carries the per-element link as the originating response would have issued it: built from the origin record's declared chainable field, one step, with the expiry `min(the normal rule, the group link's expiry)`.
 
 The cap is `dataprism.bulk.max-exception-links` (proposed default `20`, OD-B15). When there are more exceptions than the cap, links are chosen round-robin across targets in ascending label order, then across statuses (in a fixed status order), and within a status in ascending `index` (and `item`), so one noisy target or status cannot hide the rest and the choice is a function of the request. The entries that are returned are listed in ascending `index` (then `item`). The number left out of each target is that target's `exceptionsOmitted`, a count only, never what was left out, like `_linksOmitted`; the omitted exceptions are therefore attributable to their source. The counts still include them. 20 links at up to 768 characters are 15 KB at the worst, a typical response is a quarter of that.
@@ -1141,8 +1148,8 @@ Checked for collisions against `docs/tools.md`, `docs/audit.md`, `docs/configura
 | `_page` (`path`, `offset`, `kept`, `last`) | page result field | 0.9 | `page` of `list_sources` (a different tool and level; this one is under a source) |
 | `dataprism.limits.max-records-per-source`, `dataprism.limits.max-source-response-size` | configuration keys | 0.9 | `max-records`, `max-response-size` (whole-call counterparts); refusals reuse `INVALID_REQUEST_LIMITS` |
 | `links`, `group`, `exceptionStatuses` | `follow_bulk` input fields | 0.9 | `link` of `follow` (singular); `links` is also the `dataprism.links` configuration group, a different thing |
-| `requested`, `targets`, `counts`, `exceptionsOmitted`, `invalidLinks`, `exceptions`, `deferredBy` | `follow_bulk` result fields | 0.9 | none; `counts` and `exceptionsOmitted` sit per target under `targets` |
-| `index`, `item`, `status`, `target`, `link`, `expiresAt` | `follow_bulk` exception entry fields | 0.9 | `status` (the per-source status of `get_entity_context`, same codes), `target` and `expiresAt` (`_links` entry fields, same meaning), `item` (the position within the `items` of a one-to-many `follow`), `index` (as in the batch result) |
+| `requested`, `targets`, `counts`, `truncatedLinks`, `exceptionsOmitted`, `invalidLinks`, `exceptions`, `deferredBy` | `follow_bulk` result fields | 0.9 | none; `counts`, `truncatedLinks` and `exceptionsOmitted` sit per target under `targets` |
+| `index`, `item`, `status`, `target`, `link`, `expiresAt` | `follow_bulk` exception entry fields | 0.9 | `status` (the per-source status of `get_entity_context`, same codes), `target` and `expiresAt` (`_links` entry fields, same meaning), `item` (the position within the `items` of a one-to-many `follow`; a `REFUSED` item, and a link that a follow refuses whole, has none), `index` (as in the batch result) |
 | `SCOPE_READ_BUDGET`, `DEFERRED` as per-target count keys | count keys | 0.9 | `SCOPE_READ_BUDGET` is an existing refusal code used as a key; `DEFERRED` as in the batch |
 | `BULK_TOO_LARGE` | refusal code | 0.9 | `BATCH_TOO_LARGE` (sibling) |
 | `BULK_DEFERRED` | audit `DENY:` code for a link not run | 0.9 | `BATCH_DEFERRED` (sibling) |

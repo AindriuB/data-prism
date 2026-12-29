@@ -20,6 +20,7 @@ Expose the bulk follow of 343 as an MCP tool that takes a list of links and retu
 Line numbers are at 8427d32d.
 - Before the start, bring `Owns` in line as was done for 342: every test that lists the served tools breaks with a new one (`EveryToolRefusalTest`, `ToolAdmissionEnforcementTest`, `DataPrismMcpServerTest`, `ListSourcesToolTest`, `OversightConfigurationTest`, `ReidentificationConfigurationTest`, `OperatorSurfaceTest`, `StdioCatalogToolsTest`; check each).
 - docs/plan/design/batch-and-bulk-follow.md section 5 has both schemas. Decided: OD-B7, OD-B10 (a), OD-B14 (c). This task builds the `links` form. 348 adds `group`, which waits on an owner decision about its name.
+- 343 added `targetCounts.truncatedLinks` (optional integer, at least 1), and `item` is absent for a `REFUSED` item and for a link that a follow refuses whole. The schema of section 5 says both.
 - `FollowTool` is the shape to follow, over `ToolGate` (376). An unreadable `link` there reaches the gate as a forged one (task 300), so that it cannot be told from one. Here every readable part of the list is still checked.
 - `ToolInput` validates in the handler. `EveryToolValidatesInputTest` accepts `DENY:TOOL_INPUT_INVALID` or `DENY:LINK_INVALID` for a broken property.
 - `mcp` may not depend on `core.link` or on `orchestration.links` (`LinkArchitectureTest`, `KeyResolverArchitectureTest`).

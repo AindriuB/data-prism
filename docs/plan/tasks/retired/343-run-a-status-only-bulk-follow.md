@@ -127,3 +127,37 @@ Settings: `max-links` 100, `max-exception-links` 20, deadline `PT30S`, as a valu
 ## Out of scope
 - The `group` input and relation `0x04`: 348. The tool: 344. The configuration keys: 345.
 - Audit-entry size and per-source authorisation by role: designed separately. Write the existing audit format and ask `SourceVisibility`.
+
+## Outcome
+
+Landed 2026-12-29, verified at `4d16ee28` after two fix rounds. The whole verify at that head ran 7,649 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved. `ContextOrchestrator.followBulk` verifies every link, reads each target through the follow pipeline and returns only counts and drill-in links. No tool reaches it until 344.
+
+**Invariants** (class comment of `BulkLink`). A link is evaluated alone against its own raw values. Nothing that costs or traces (breaker trial, reservation, pseudonym, resolver) happens before dispatch starts it, so a deferred link holds nothing. The next link starts only once the last read of this one holds its permit, so reads are reserved in input order. No record is held after fetch returns. `follow` and the bulk share `translate`, `readKeys`, `resultOf` and `followFinish`.
+
+**Amended rules** (orchestrator, 2026-12-29; see `DECISIONS.md`). Every read is reserved in input order whatever the state of its source, and what is not read is given back only after the dispatch has ended. `item` is the position in the `items` that a follow returns; a `REFUSED` item, and a link that a follow refuses whole, has none. `TargetCounts.truncatedLinks` counts the one-to-many links that were cut short, and is null when there are none. A link that a follow refuses is in no `truncatedLinks`. Section 5 of the design now says this (f-3r6n).
+
+**Fix rounds.** Round 1 reserved every read in input order, made `item` follow the follow items, added `truncatedLinks`, and added tests for seals and half-open trials. Round 2 took a link that a follow refuses out of `truncatedLinks`, gave its exceptions no `item`, and added three missing tests (f-vky3, f-1fcc, f-0w53; f-5gd8 and f-9hw7 are fixed there).
+
+**Mutations** (scratch copy, one at a time). The first sweep had 38, all killed, the five of AC12 included. Round 1 had 23 and round 2 six. Each, apart from one named below, failed a named test, in these groups: the pipeline skipped or its refusal dropped; counts added across targets; the drill-in's expiry, sealing and item position; the lock, size and exhausted-gate refusals; the relations the gate accepts; the order of reservations, what is given back and when, and breaker trials abandoned; deadlines of the bulk, of a link and of a resolver; budget refusals, deferrals and their audit events; event order, fields and the envelope; the choice and the cap of exceptions; `truncatedLinks`; values or counts in a log or the envelope; one counter per status; the reservation tests of `follow`. One survivor, equivalent: setting truncated for direct links too, because a direct read has one key and is never truncated. The tests were written before the code but not run red first, since the API did not exist; the sweep is the evidence that they can fail.
+
+**Frozen lists.** `codes.txt` gains `call BULK_DEFERRED`, `call BULK_TOO_LARGE` and `not-a-code FOLLOW_BULK`; `enums.txt` gains the ten `BULK_LINKS_*` metrics and `BulkFollowResponse$DeferredBy`; `spi-signatures.txt` gains `ContextOrchestrator.followBulk`; `REVIEWED_PATHS` gains `"links"`. The round 1 merge of 342 brought only its three `not-a-code` lines.
+
+**Choices.** An unknown `exceptionStatuses` value matches nothing. Every event has the names disposition, the envelope too. Reserved argument names are on the envelope only.
+
+**Limits (for 349).**
+
+1. A source whose page link could not be sealed, and a response that only its links take over a whole-call cap, are refused by `follow` and `ANSWERED` here.
+2. A call that ignores its interrupt keeps its permit (finding 347-1), so later links can be `DEFERRED` though their target is healthy.
+3. A translated link with several keys is read one key after another and holds back the next link until its last read starts.
+4. With links off every link is invalid.
+5. A `SCOPE_READ_BUDGET` link has no subject in its event, also when its resolver was called.
+6. Source calls of a bulk call carry no caller MDC, as in a batch.
+7. A one-to-many link whose every answer is refused, or that the finishing step refuses, is not in `truncatedLinks` (a follow refuses it).
+8. While a bulk call runs, the scope holds reads it may give back, so a concurrent call of the same scope can be refused.
+9. (f-xsqq) When the breaker of a target opens part-way through a one-to-many link and the budget is short, the bulk can count the link in `truncatedLinks` where a follow reports `CIRCUIT_OPEN` items and no `itemsTruncated`.
+
+**CHANGELOG (281 and 349).** Added follow_bulk orchestration (ContextOrchestrator.followBulk), capability FOLLOW_BULK (granted by no default), metrics dataprism.bulk.links.<status>, audit codes BULK_TOO_LARGE and BULK_DEFERRED.
+
+**MIGRATION (281 and 349).** LinkFollower.Refused gains exhausted and Authorised gains expiry; OrchestrationOptions gains bulk (old constructors kept).
+
+**Follow-up:** f-7edp, in `PLAN.md`.

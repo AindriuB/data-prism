@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 343: many links can be followed in one call that returns only how each ended
+Brief and Outcome: `docs/plan/tasks/retired/343-run-a-status-only-bulk-follow.md`; verified at `4d16ee28`. `ContextOrchestrator.followBulk` verifies every link, reads each target through the whole privacy pipeline, discards the record and returns counts per target with drill-in links for the exceptions, under the new capability `FOLLOW_BULK`. No tool reaches it until 344.
+**Cost:** Two fix rounds. The reads have to be reserved in input order whatever the state of the source, and given back only after the dispatch has ended, or which link gets `SCOPE_READ_BUDGET` depends on timing. `item` must be the position in the items a follow returns, not the position of the key, and a link that a follow refuses whole must have no `item` and count in no `truncatedLinks`. Check every per-item field of the bulk against what a follow of the same link answers.
+
 ## 2026-12-29 — 403: a sensitive decimal is refused when it is written another way
 Brief and Outcome: `docs/plan/tasks/retired/403-match-decimals-by-value.md`; verified at `f0fe2ae2`. The leak check matches a sensitive decimal by its value in a text, a number or a property name, and a followed number is asked for without an exponent. A whole number beside a sensitive decimal text, and the other limits in the Outcome, are still not matched.
 **Cost:** One fix round. The first build wanted digits on both sides of a point, so `.50` and `1200.` got out (f-1by1), and it made the forms of all raw values for every check, which with 200 decimals was slower than before the task. Make the forms only once a decimal is met. The pages first said "every written form", which is wider than the check: a text with a leading zero and a very long whole number are not matched (f-7ne3, f-0nwe). Do not claim that again without the limits.
