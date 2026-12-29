@@ -1,6 +1,9 @@
 package io.github.aindriub.dataprism.mcp;
 
+import io.github.aindriub.dataprism.annotations.DataClassification;
+import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.annotations.SensitiveData;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.engine.DefaultFieldMetadataResolver;
@@ -46,7 +49,28 @@ class ResponseLimitRefusalTest {
     }
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
     private static final StaticSecretKeyProvider KEYS = StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
-    private record Parcel(String label) { }
+    /** Ten declared names, so ten comparison findings can fill {@code identity}. */
+    private record Parcel(
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label0,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label1,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label2,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label3,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label4,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label5,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label6,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label7,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label8,
+            @SensitiveData(classifications = DataClassification.PII, namespace = PrivacyNamespace.PERSON_NAME,
+                    suggestedAction = PrivacyAction.SYNTHESIZE) String label9) { }
 
     private McpSchema.CallToolResult call(ObjectNode tree, int records, int bytes, List<AuditEvent> events) {
         return call(tree, records, bytes, events, false, List.of());
@@ -57,7 +81,8 @@ class ResponseLimitRefusalTest {
         var adapter = new DataSourceAdapter<Parcel>() {
             public String sourceName() { return "synthetic-depot"; }
             public Class<Parcel> responseType() { return Parcel.class; }
-            public Parcel fetch(DataRequest request) { return new Parcel("synthetic-parcel"); }
+            public Parcel fetch(DataRequest request) { String p = "synthetic-parcel";
+                return new Parcel(p, p, p, p, p, p, p, p, p, p); }
         };
         var recorder = new AuditRecorder(events::add, CLOCK, "test-response-limit");
         var orchestrator = new DefaultContextOrchestrator(List.of(adapter),
@@ -113,8 +138,8 @@ class ResponseLimitRefusalTest {
             for (int i = 0; i < 10; i++) {
                 String field = "label" + i;
                 tree.put(field, value);
-                findings.add(new ConsistencyFinding(field, PrivacyNamespace.NONE,
-                        ConsistencyFinding.Kind.SUSPECTED_INSTRUCTION_CONTENT, List.of(), 1, "instruction shape"));
+                findings.add(new ConsistencyFinding(field, PrivacyNamespace.PERSON_NAME,
+                        ConsistencyFinding.Kind.CONSISTENT, List.of(), 1, "synthetic agreement"));
             }
             var unrestricted = call(tree, 1, 100000, new ArrayList<>(), true, findings);
             String body = ((McpSchema.TextContent) unrestricted.content().getFirst()).text();

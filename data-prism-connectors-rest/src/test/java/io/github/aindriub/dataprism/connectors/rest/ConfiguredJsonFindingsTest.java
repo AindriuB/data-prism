@@ -203,7 +203,7 @@ class ConfiguredJsonFindingsTest {
 
             assertThat(onlyFinding(response).kind()).as(shape[0]).isEqualTo(Kind.INCONSISTENT);
             // A nested value adds nothing to identity: only root fields are named.
-            assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).as(shape[0])
+            assertThat(personNameFields(response)).as(shape[0])
                     .allSatisfy(name -> assertThat(shape[0]).startsWith("$." + name));
         }
     }
@@ -284,7 +284,7 @@ class ConfiguredJsonFindingsTest {
         ContextResponse response = build(List.of(), comparison(),
                 javaFirst("source-a", new LoanDto("CUST-1", "G-9", "Aoife Quillfeather", "Bram Holloway")));
 
-        assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).containsExactly("holder");
+        assertThat(personNameFields(response)).containsExactly("holder");
     }
 
     @Test
@@ -365,10 +365,31 @@ class ConfiguredJsonFindingsTest {
     }
 
     @Test
+    void aNameThatOneJsonSourceHoldsAsAnObjectIsShownAsTheTextOfTheOther() {
+        Map<String, FieldMetadata> text = Map.of("holder", personName("holder"));
+        Map<String, FieldMetadata> object = Map.of("$.holder.ref", new FieldMetadata("ref", false, null, List.of(),
+                        PrivacyNamespace.NONE, null, "", "reviewed reference", String.class, null),
+                "$.holder.name", personName("name"));
+        String textBody = withId("{\"holder\":\"Aoife Quillfeather\"}");
+        String objectBody = withId("{\"holder\":{\"ref\":\"G-9\",\"name\":\"Bram Holloway\"}}");
+
+        for (boolean textFirst : new boolean[] {true, false}) {
+            bodies.put("source-a", textFirst ? textBody : objectBody);
+            bodies.put("source-b", textFirst ? objectBody : textBody);
+
+            ContextResponse response = build(List.of(custom("source-a", textFirst ? text : object),
+                    custom("source-b", textFirst ? object : text)), comparison());
+
+            assertThat(response.comparedValues()).containsOnlyKeys("holder");
+            assertThat(response.comparedValues().get("holder").isString()).isTrue();
+        }
+    }
+
+    @Test
     void fieldsForNamesTheJsonSourcesOwnField() {
         ContextResponse response = compareNames("Aoife Quillfeather", "Bram Holloway");
 
-        assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).containsExactly("name");
+        assertThat(personNameFields(response)).containsExactly("name");
     }
 
     @Test
@@ -489,8 +510,14 @@ class ConfiguredJsonFindingsTest {
                 source("source-b", "name", "note"), source("source-c", "otherName", "note")), comparison());
 
         assertThat(onlyFinding(response).kind()).isEqualTo(Kind.CONSISTENT);
-        assertThat(response.fieldsFor(PrivacyNamespace.PERSON_NAME)).containsExactly("name");
+        assertThat(personNameFields(response)).containsExactly("name");
         assertThat(auditEvents.toString()).contains(disposition);
+    }
+
+    private static List<String> personNameFields(ContextResponse response) {
+        return response.sources().keySet().stream()
+                .flatMap(key -> response.fieldsFor(key, PrivacyNamespace.PERSON_NAME).stream())
+                .distinct().toList();
     }
 
     private ContextResponse compareNames(String first, String second) {

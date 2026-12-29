@@ -332,7 +332,7 @@ class CompareEntitySourcesToolTest {
                 List.of(new ConsistencyFinding("GOVERNMENT_IDENTIFIER", PrivacyNamespace.GOVERNMENT_IDENTIFIER,
                         ConsistencyFinding.Kind.MISSING_IN_SOME_SOURCES, List.of(List.of("source-a")), 1,
                         "only 1 of 2 sources held a value")),
-                Map.of(), "");
+                Map.of("source-a", Map.of(PrivacyNamespace.GOVERNMENT_IDENTIFIER, List.of("governmentId"))), "");
         CompareEntitySourcesTool tool = new CompareEntitySourcesTool(new FixedResponseOrchestrator(response),
                 authorizationService(policyGranting("investigator", Set.of("COMPARE_ENTITY_SOURCES"))),
                 scopeResolver(), mapper, metrics, audit, FIXED, null, ToolOptions.defaults().noAdmission().build());
@@ -421,6 +421,15 @@ class CompareEntitySourcesToolTest {
         return identity;
     }
 
+    /** Each source holds {@code field} as its record's own person name. */
+    private static Map<String, Map<PrivacyNamespace, List<String>>> namesIn(String field, String... sources) {
+        Map<String, Map<PrivacyNamespace, List<String>>> names = new java.util.LinkedHashMap<>();
+        for (String source : sources) {
+            names.put(source, Map.of(PrivacyNamespace.PERSON_NAME, List.of(field)));
+        }
+        return names;
+    }
+
     private static ConsistencyFinding nameFinding() {
         return new ConsistencyFinding("PERSON_NAME", PrivacyNamespace.PERSON_NAME,
                 ConsistencyFinding.Kind.INCONSISTENT, List.of(List.of("a-src"), List.of("b-src")), 2, "values differ");
@@ -436,7 +445,7 @@ class CompareEntitySourcesToolTest {
         ContextResponse response = new ContextResponse("CUSTOMER", "SUBJ-1", Map.of(
                 "a-src", SourceResult.answered(empty), "b-src", SourceResult.answered(second),
                 "c-src", SourceResult.answered(third)), List.of(nameFinding()),
-                Map.of(PrivacyNamespace.PERSON_NAME, List.of("fullName")), "");
+                namesIn("fullName", "a-src", "b-src", "c-src"), "");
 
         assertThat(identityOf(response)).containsExactly(Map.entry("fullName", "FROM-B"));
     }
@@ -449,7 +458,7 @@ class CompareEntitySourcesToolTest {
         ContextResponse response = new ContextResponse("CUSTOMER", "SUBJ-1", Map.of(
                 "a-src", SourceResult.of(io.github.aindriub.dataprism.orchestration.SourceOutcome.Status.REFUSED),
                 "b-src", SourceResult.answered(answered)), List.of(nameFinding()),
-                Map.of(PrivacyNamespace.PERSON_NAME, List.of("fullName")), "");
+                namesIn("fullName", "a-src", "b-src"), "");
 
         assertThat(identityOf(response)).containsExactly(Map.entry("fullName", "FROM-B"));
     }
@@ -551,7 +560,7 @@ class CompareEntitySourcesToolTest {
      * ({@code "PERSON_NAME"}), never a serialised field name. Run against the
      * tool before this fix, {@code identity} came back {@code {}} and this test
      * failed on the {@code containsEntry} assertions below (captured failure in
-     * the PR description); {@link ContextResponse#fieldsFor} is what makes it
+     * the PR description); {@link ContextResponse#comparedValues} is what makes it
      * find the right node now.
      */
     @Test
