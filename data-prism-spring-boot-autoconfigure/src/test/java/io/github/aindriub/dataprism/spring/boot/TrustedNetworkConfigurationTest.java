@@ -1,6 +1,7 @@
 package io.github.aindriub.dataprism.spring.boot;
 
 import com.hazelcast.core.Hazelcast;
+import com.hazelcast.internal.util.AddressUtil;
 import io.github.aindriub.dataprism.hazelcast.PrivacyCluster;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,11 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.io.UncheckedIOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,9 +63,27 @@ class TrustedNetworkConfigurationTest {
     /** A joining member with keys, a private interface, a free member port and the assertion made. */
     private static Map<String, String> joining(String mode, String interfaceAddress) {
         Map<String, String> p = ClusterKeyConfigurationTest.valid(mode);
-        p.put("dataprism.hazelcast.member.port", String.valueOf(ClusterConfigurationTest.freePort()));
+        int port = ClusterConfigurationTest.freePort();
+        p.put("dataprism.hazelcast.member.port", String.valueOf(port));
         p.put(INTERFACE, interfaceAddress);
+        if (mode.equals("tcp-ip")) {
+            // Lists only itself: a member that lists an absent one waits a second for it.
+            p.put("dataprism.hazelcast.join.members[0]", ownAddress(interfaceAddress) + ":" + port);
+        }
         return p;
+    }
+
+    /** The address of this host a member on {@code pattern} binds, or loopback where none matches. */
+    private static String ownAddress(String pattern) {
+        try {
+            return NetworkInterface.networkInterfaces().flatMap(NetworkInterface::inetAddresses)
+                    .filter(address -> address instanceof Inet4Address).map(InetAddress::getHostAddress)
+                    .filter(address -> AddressUtil.matchInterface(address, pattern)).findFirst().orElse("127.0.0.1");
+        } catch (SocketException e) {
+            throw new UncheckedIOException(e);
+        } catch (IllegalArgumentException notAPattern) {
+            return "127.0.0.1";
+        }
     }
 
     private static String rootMessage(Throwable failure) {
