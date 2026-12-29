@@ -234,6 +234,9 @@ class ConfiguredJsonProhibitedValuesTest {
                 .containsExactly("C-1");
         assertThat(values("{\"id\":\"C-1\",\"plain\":{\"stray\":\"v-changed\"}}"))
                 .containsExactlyInAnyOrder("C-1", "v-changed");
+        // The walk goes on past an undeclared key.
+        assertThat(values("{\"id\":\"C-1\",\"stray\":\"v-root\",\"holder\":[{\"extra\":\"v-after\"}]}"))
+                .containsExactlyInAnyOrder("C-1", "v-after");
     }
 
     @Test
