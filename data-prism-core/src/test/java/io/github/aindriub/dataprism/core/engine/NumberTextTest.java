@@ -68,7 +68,8 @@ class NumberTextTest {
     @ParameterizedTest
     @CsvSource({"1200.50, 1200.5", "1200.500, 1200.5", "12005E-1, 1200.5", "1200.00, 1200", "1E7, 10000000",
             "0.00, 0", "-0.0, 0", "1200, 1200", "007, 007", "+1.50, +1.50", "CUST-1.0, CUST-1.0",
-            "1E99999999999, 1E99999999999"})
+            "1E99999999999, 1E99999999999",
+            ".50, 0.5", "-.75, -0.75", "1200., 1200", ".5E3, 500", "'.', '.'", "-., -.", ".E1, .E1"})
     void aTextWrittenAsADecimalIsMatchedByItsNumber(String text, String form) {
         assertThat(NumberText.matchForm(text)).isEqualTo(form);
     }

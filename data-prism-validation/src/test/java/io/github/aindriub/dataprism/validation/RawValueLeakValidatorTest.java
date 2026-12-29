@@ -160,6 +160,16 @@ class RawValueLeakValidatorTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"0.50, .50", "0.50, .5", "-0.75, -.75", "1200.00, 1200."})
+    void aTextWithDigitsOnOneSideOfItsPointIsRefusedAsAValueAndAsAName(String prohibited, String shown) {
+        ObjectNode response = mapper.createObjectNode().put("amount", shown).put(shown, "x");
+
+        assertThat(validator.validate(response, Set.of(prohibited), NONE, context).violations())
+                .extracting(Violation::path)
+                .containsExactly("$.amount", "$.<undeclared>");
+    }
+
+    @ParameterizedTest
     @CsvSource({"1200, 1200", "1200.50, 1200.5", "1.0, 1", "0.0000001, 0.0000001", "1.2E+3, 1200",
             "12005E-1, 1200.5"})
     void aDecimalNumberIsRefusedByItsValueWhateverHoldsIt(String prohibited, String shown) {
@@ -225,6 +235,19 @@ class RawValueLeakValidatorTest {
         assertThat(validator.validate(response, Set.of(unread), NONE, context).violations())
                 .extracting(Violation::path)
                 .containsExactly("$.amount", "$.written", "$.double");
+    }
+
+    // A check of a lone name runs once per path segment, so it must not pay for every raw value's form.
+    @Test
+    void theFormsOfTheRawValuesAreMadeOnlyOnceADecimalIsMet() {
+        var prohibited = new RawValueLeakValidator.Prohibited(Set.of("1200.50"));
+        prohibited.matches("field");
+        prohibited.matches("1200.50");
+        prohibited.matches(mapper.createObjectNode().numberNode(7));
+        assertThat(prohibited.formsMade()).isFalse();
+
+        assertThat(prohibited.matches("1200.5")).isNotNull();
+        assertThat(prohibited.formsMade()).isTrue();
     }
 
     @Test

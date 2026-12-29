@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
  */
 public final class NumberText {
 
-    /** A number written with a point or an exponent. */
-    private static final Pattern DECIMAL_TEXT =
-            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
+    /** A number with a point or an exponent; digits on one side of the point will do. Possessive: no backtracking. */
+    private static final Pattern DECIMAL_TEXT = Pattern.compile(
+            "-?(?:\\d++(?:\\.\\d*+(?:[eE][+-]?\\d++)?|[eE][+-]?\\d++)|\\.\\d++(?:[eE][+-]?\\d++)?)");
 
     /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
     private static final int MAX_NUMBER_TEXT = 1_100;

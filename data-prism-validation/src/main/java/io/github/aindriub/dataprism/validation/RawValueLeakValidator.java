@@ -97,21 +97,19 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
         private static final String UNREAD = "number-too-long";
 
         private final Set<String> texts = new HashSet<>();
-        private final Set<String> forms = new HashSet<>();
-        /** Whether a raw value is a decimal too long to read, which any decimal might then equal. */
+        /** Null until a decimal is met: a form costs a parse, and most checks of a lone name meet none. */
+        private Set<String> forms;
+        /** Whether a raw value is a decimal too long to read; set with {@link #forms}. */
         private boolean unread;
 
         Prohibited(Set<String> raw) {
             for (String value : raw) {
-                String text = Text.canonical(value);
-                texts.add(text);
-                String form = NumberText.matchForm(text);
-                if (form == null) {
-                    unread = true;
-                } else {
-                    forms.add(form);
-                }
+                texts.add(Text.canonical(value));
             }
+        }
+
+        boolean formsMade() {
+            return forms != null;
         }
 
         /** How a text or a property name matches a raw value, or null where it does not. */
@@ -143,10 +141,27 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
         }
 
         private String matchesForm(String form) {
+            if (forms == null) {
+                forms = formsOfTexts();
+            }
             if (forms.contains(form)) {
                 return EXACT;
             }
             return unread ? UNREAD : null;
+        }
+
+        /** An error here leaves {@link #forms} unmade and refuses the response. */
+        private Set<String> formsOfTexts() {
+            Set<String> out = HashSet.newHashSet(texts.size());
+            for (String text : texts) {
+                String form = NumberText.matchForm(text);
+                if (form == null) {
+                    unread = true;
+                } else {
+                    out.add(form);
+                }
+            }
+            return out;
         }
 
         /** Whether an exact number is prohibited in the text a double gave it, as another source may hold it. */

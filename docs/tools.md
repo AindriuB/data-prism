@@ -516,13 +516,15 @@ response holds it as a number, a text or a property name. A sensitive text such
 as `1200` refuses each form of the number it spells. A sensitive text written
 with a point or an exponent, such as `1200.00`, refuses the number or text that
 has a point or an exponent and the same value. A decimal text longer than 1,100
-characters is refused, as its value is not read.
+characters is refused, as its value is not read. A sensitive decimal of more
+than 1,100 characters refuses every decimal beside it, in the whole call.
 
 A followed number is asked of its target as the source sent it, `1200.50` as
-`1200.50`, but never with an exponent: 1.0E7 is asked for as `10000000`, and so
-is a Java-first `BigDecimal` of that value. A number whose plain form would be
-longer than 64 characters keeps its short form. A target or key resolver that
-expected `1.0E7` now has to take `10000000`.
+`1200.50`, but never with an exponent: 1.0E7 is asked for as `10000000`. A
+Java-first `BigDecimal` is asked for without its trailing zeros, 1200.50 as
+`1200.5`. A number whose plain form would be longer than 64 characters keeps its
+short form. A target or key resolver that expected `1.0E7` now has to take
+`10000000`.
 
 What is left:
 
@@ -531,6 +533,8 @@ What is left:
   number 1200 and the text `1200` through. A number inside a longer text, or
   rounded, or written with a plus sign, a comma or a currency sign, is not
   matched.
+- A whole number of more than 64 digits is not matched with a sensitive number
+  that is written with an exponent.
 - In a Java-first record only a `BigDecimal` or a whole-number type is exact.
   Declare an amount as `BigDecimal`: a `double` has lost its digits by its own
   type, and a `JsonNode`, `Object` or `Number` component is read as a double.
