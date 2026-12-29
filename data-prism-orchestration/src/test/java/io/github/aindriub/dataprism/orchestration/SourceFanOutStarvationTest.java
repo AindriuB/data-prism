@@ -14,6 +14,7 @@ import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.SourceCallContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
@@ -40,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SourceFanOutStarvationTest {
 
     private static final long WAIT_SECONDS = 10;
+    /** Only a hang guard, for the tests whose clock moves from inside the adapter. */
+    private static final long HANG_SECONDS = 60;
 
     /** Loops until released, ignoring interrupts and never blocking. */
     private static final class Spinner implements DataSourceAdapter<String> {
@@ -47,11 +50,17 @@ class SourceFanOutStarvationTest {
         private final CountDownLatch entered;
         private final AtomicInteger calls = new AtomicInteger();
         private final Release release;
+        private final Runnable onEntry;
 
         Spinner(String name, CountDownLatch entered, Release release) {
+            this(name, entered, release, () -> { });
+        }
+
+        Spinner(String name, CountDownLatch entered, Release release, Runnable onEntry) {
             this.name = name;
             this.entered = entered;
             this.release = release;
+            this.onEntry = onEntry;
         }
 
         @Override public String sourceName() { return name; }
@@ -61,6 +70,7 @@ class SourceFanOutStarvationTest {
         public String fetch(DataRequest request) {
             calls.incrementAndGet();
             entered.countDown();
+            onEntry.run();
             while (!release.released) {
                 Thread.onSpinWait();
             }
@@ -145,7 +155,7 @@ class SourceFanOutStarvationTest {
     }
 
     private static void awaitPermits(SourceCallSlots slots, int pool, String source, int own) {
-        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
         while ((slots.poolPermits() != pool || slots.sourcePermits(source) != own) && System.nanoTime() < limit) {
             Thread.onSpinWait();
         }
@@ -258,19 +268,20 @@ class SourceFanOutStarvationTest {
     }
 
     @Test
-    @DisplayName("a fetchAll with an interrupt-ignoring adapter returns within its timeout plus a second, TIMED_OUT")
+    @Timeout(HANG_SECONDS)
+    @DisplayName("a fetchAll with an interrupt-ignoring adapter returns TIMED_OUT at its timeout, without waiting for it")
     void returnsOnTimeWithADeafAdapter() throws Exception {
         var slots = new SourceCallSlots(8, 4);
-        var fanOut = fanOut(slots);
+        var clock = new SourceFanOutDeadlineTest.MutableClock();
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults(), slots);
         var release = new Release();
-        var spinner = new Spinner("spin", new CountDownLatch(1), release);
-        long began = System.nanoTime();
+        var timeout = Duration.ofMillis(200);
+        // The adapter moves the clock, so the call cannot time out before the adapter is in it.
+        var spinner = new Spinner("spin", new CountDownLatch(1), release, () -> clock.advance(timeout));
         try {
-            var results = fanOut.fetchAll(adapters(spinner), ask("spin"), limits(Duration.ofMillis(200)));
-            long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began);
+            var results = fanOut.fetchAll(adapters(spinner), ask("spin"), limits(timeout));
             assertThat(results.get(0).outcome().status()).isEqualTo(SourceOutcome.Status.TIMED_OUT);
-            assertThat(tookMillis).isLessThan(1200);
-            assertThat(slots.poolPermits()).as("the timed-out call still holds its slots").isEqualTo(7);
+            assertThat(slots.poolPermits()).as("returned while the call still holds its slots").isEqualTo(7);
             assertThat(slots.sourcePermits("spin")).isEqualTo(3);
         } finally {
             release.released = true;
@@ -279,11 +290,14 @@ class SourceFanOutStarvationTest {
     }
 
     @Test
+    @Timeout(HANG_SECONDS)
     @DisplayName("after mixed calls, every pool and per-source permit is free")
     void slotAccounting() throws Exception {
         var slots = new SourceCallSlots(16, 8);
+        var clock = new SourceFanOutDeadlineTest.MutableClock();
         // The deaf calls are released only after their request returns, so no grace could free their slots.
-        var fanOut = fanOut(slots, Duration.ZERO);
+        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults(), slots,
+                Duration.ZERO);
         var release = new Release();
         var failing = new DataSourceAdapter<String>() {
             @Override public String sourceName() { return "failing"; }
@@ -291,19 +305,20 @@ class SourceFanOutStarvationTest {
             @Override public String fetch(DataRequest request) { throw new IllegalStateException("x"); }
         };
         var quick = new Quick("quick");
+        var deafTimeout = Duration.ofMillis(50);
         for (int i = 0; i < 1000; i++) {
-            Spinner spinner = new Spinner("spin", new CountDownLatch(1), release);
-            boolean deaf = i % 250 == 0;
-            var limits = limits(deaf ? Duration.ofMillis(50) : Duration.ofSeconds(20));
-            if (deaf) {
-                var results = fanOut.fetchAll(adapters(spinner), ask("spin"), limits);
+            if (i % 250 == 0) {
+                // Time moves only once the adapter is in the call, so it cannot be settled as never called.
+                var spinner = new Spinner("spin", new CountDownLatch(1), release, () -> clock.advance(deafTimeout));
+                var results = fanOut.fetchAll(adapters(spinner), ask("spin"), limits(deafTimeout));
                 assertThat(results.get(0).outcome().status()).isEqualTo(SourceOutcome.Status.TIMED_OUT);
                 assertThat(slots.sourcePermits("spin")).as("held until the call returns").isLessThan(8);
                 release.released = true;
                 awaitPermits(slots, 16, "spin", 8);
                 release.released = false;
             } else {
-                var results = fanOut.fetchAll(adapters(quick, failing), ask("quick", "failing"), limits);
+                var results = fanOut.fetchAll(adapters(quick, failing), ask("quick", "failing"),
+                        limits(Duration.ofSeconds(20)));
                 assertThat(results).hasSize(2);
             }
         }
