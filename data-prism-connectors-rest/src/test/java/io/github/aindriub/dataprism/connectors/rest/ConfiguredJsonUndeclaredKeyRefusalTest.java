@@ -123,6 +123,11 @@ class ConfiguredJsonUndeclaredKeyRefusalTest {
         assertThat(leaf.path()).isEqualTo("$.address.line1");
         assertThat(leaf.getMessage()).doesNotContain(TOKEN);
 
+        var scalar = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
+                "{\"id\":\"C-1\",\"address\":\"a scalar\",\"" + KEY + "\":\"v\"}");
+        assertThat(scalar.code()).isEqualTo(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE);
+        assertThat(scalar.path()).isEqualTo("$.address");
+
         var structure = refusal(PrivacyProfile.UnclassifiedBehaviour.FAIL_REQUEST,
                 "{\"id\":\"C-1\",\"address\":[\"scalar\"],\"" + KEY + "\":\"v\"}");
         assertThat(structure.code()).isEqualTo(ConfiguredJsonScrubbingEngine.STRUCTURE_CODE);

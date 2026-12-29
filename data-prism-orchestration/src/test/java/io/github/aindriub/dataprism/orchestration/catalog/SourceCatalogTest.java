@@ -398,6 +398,16 @@ class SourceCatalogTest {
                 .hasMessage(LEAKS + "source alpha rule 5");
     }
 
+    @Test
+    @DisplayName("rule 5: a find that is all inside the own name is part of it, whatever else it holds")
+    void findInsideTheOwnName() {
+        // Two names that compare alike: naming itself is allowed.
+        assertThat(build(real("hr-pay", "The hr-pay ledger."), new OldStyleAdapter("hrpay")).entries()).hasSize(2);
+        // The other name lies inside the own name and itself holds the own host.
+        assertThat(SourceCatalog.build(List.of(real("parcel-box-service", "The parcel box service."),
+                new OldStyleAdapter("parcel-box")), Map.of("parcel-box-service", "box")).entries()).hasSize(2);
+    }
+
     private static void assertRefusedBeside(String source, String realText, DataSourceAdapter<?> other) {
         assertThatThrownBy(() -> build(real(source, realText), other)).as(realText)
                 .hasMessage(LEAKS + "source " + source + " rule 5");
