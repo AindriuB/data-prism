@@ -1147,6 +1147,21 @@ configuration, so an extension jar with that image is refused as a conflict (`CA
 override `/app/config/application.yaml`, or build your own image, as the configuration page explains.
 Data Prism checks that a decision was made, not what it decides: a bean that always returns `true` starts.
 
+## An engine of your own
+
+If you replace or wrap the `ScrubbingEngine`, pass `prohibitedValues` on to the engine you wrap. It names the values
+of a record that no other source of the same call may show. A configured JSON payload is an `EngineReadRecord`: its
+class does not say which values are sensitive, so an engine that does not answer for it gets every call to a
+configured source refused with `RAW_VALUES_UNKNOWN`. A value that is sensitive in one source is refused in every
+other source of the call; the source that shows it is `REFUSED` with `VALIDATION_FAILED`, and asking it alone with
+`targetSources` tells you whether another source holds the value. The check holds within one call. A value under a
+key that a configured catalogue does not declare is not held, and neither are the names of properties.
+
+For a Java-first record the orchestrator reads the sensitive values from its own `FieldMetadataResolver` bean. An
+engine built with a different resolver must use the same one, or what only its resolver calls sensitive is not kept
+out of the other sources. A record that is over the engine's caps, or that throws while it is read, adds only what was
+read, and the other sources still answer.
+
 ## Add a free-text recogniser
 
 Data Prism's shape scan looks for a fixed set of identifier formats. A `FreeTextRecogniser` lets you add your own

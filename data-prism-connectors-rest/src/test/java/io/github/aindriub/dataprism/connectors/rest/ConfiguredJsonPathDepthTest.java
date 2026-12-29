@@ -11,6 +11,7 @@ import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
 import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
+import io.github.aindriub.dataprism.core.model.ScrubResult;
 import io.github.aindriub.dataprism.core.model.SourceGrant;
 import io.github.aindriub.dataprism.core.policy.ProfilePrivacyPolicyResolver;
 import io.github.aindriub.dataprism.core.policy.PrivacyProfiles;
@@ -57,6 +58,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -212,7 +214,17 @@ class ConfiguredJsonPathDepthTest {
         ConfiguredJsonPaths.Compiled plan = ConfiguredJsonPaths.compile("shop-api", fields, "$.id", Integer.MAX_VALUE);
         JsonTreeScrubbingEngine core = new JsonTreeScrubbingEngine(new ConfiguredJsonFieldMetadataResolver(plan),
                 policy(), new HmacSyntheticGenerator(KEYS, VOCABULARY), new HmacValueTokenSource(KEYS));
-        ScrubbingEngine engine = (source, context) -> core.scrub(((ConfiguredJsonPayload) source).body(), context);
+        ScrubbingEngine engine = new ScrubbingEngine() {
+            @Override
+            public ScrubResult scrub(Object source, PrivacyContext context) {
+                return core.scrub(((ConfiguredJsonPayload) source).body(), context);
+            }
+
+            @Override
+            public Optional<Set<String>> prohibitedValues(String sourceName, Object record) {
+                return Optional.of(Set.of());
+            }
+        };
         assertThatThrownBy(() -> ask(orchestrator(engine, body(steps))))
                 .isInstanceOfSatisfying(PrivacyRefusedException.class,
                         e -> assertThat(e.code()).isEqualTo("VALIDATION_FAILED"))
