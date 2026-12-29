@@ -44,6 +44,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /** An in-test source and the plumbing around it; every value here is invented. */
 final class Harness implements AutoCloseable {
@@ -60,7 +64,9 @@ final class Harness implements AutoCloseable {
     final List<Seen> seen = java.util.Collections.synchronizedList(new ArrayList<>());
     volatile int status = 200;
     volatile String responseBody = LOAN_JSON;
-    volatile long delayMillis;
+    /** While set, no answer is sent until it is counted down; {@link #close()} does that. */
+    volatile CountDownLatch hold;
+    private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     Harness() {
         try {
@@ -69,6 +75,8 @@ final class Harness implements AutoCloseable {
             throw new IllegalStateException(e);
         }
         server.createContext("/", this::handle);
+        // A held exchange must not keep the next one from arriving.
+        server.setExecutor(threads);
         server.start();
     }
 
@@ -77,7 +85,10 @@ final class Harness implements AutoCloseable {
         seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath(),
                 exchange.getRequestURI().getRawQuery(), exchange.getRequestHeaders(), body));
         try {
-            Thread.sleep(delayMillis);
+            CountDownLatch held = hold;
+            if (held != null) {
+                held.await(30, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -98,7 +109,12 @@ final class Harness implements AutoCloseable {
 
     @Override
     public void close() {
+        CountDownLatch held = hold;
+        if (held != null) {
+            held.countDown();
+        }
         server.stop(0);
+        threads.shutdownNow();
     }
 
     /** A runner that registers exactly these declarations and sets each source's settings to this server. */

@@ -38,14 +38,13 @@ public final class AuditEventListeners implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(AuditEventListeners.class);
     static final String REPORTER_THREAD = "data-prism-audit-listeners-drops";
-    /** How long {@link #close()} waits for the final drop report before abandoning it. */
-    private static final long FINAL_REPORT_WAIT_MILLIS = 1000;
     /** Queued after the last event so the dispatcher stops once it has delivered everything before it. */
     private static final Object STOP = new Object();
 
     private final List<AuditEventListener> listeners;
     private final int capacity;
     private final Duration drainTimeout;
+    private final CloseWaits closeWaits;
     private final ScheduledExecutorService reporter;
     private volatile Thread reporterThread;
     private final ReentrantLock reportLock = new ReentrantLock();
@@ -66,6 +65,13 @@ public final class AuditEventListeners implements AutoCloseable {
 
     AuditEventListeners(List<AuditEventListener> listeners, int queueCapacity, Duration drainTimeout,
                         Duration dropLogInterval, Logger log) {
+        this(listeners, queueCapacity, drainTimeout, dropLogInterval, log, CloseWaits.PRODUCTION);
+    }
+
+    /** For tests: as above, with close waits of their own. */
+    AuditEventListeners(List<AuditEventListener> listeners, int queueCapacity, Duration drainTimeout,
+                        Duration dropLogInterval, Logger log, CloseWaits closeWaits) {
+        this.closeWaits = Objects.requireNonNull(closeWaits, "closeWaits");
         this.listeners = List.copyOf(Objects.requireNonNull(listeners, "listeners"));
         if (queueCapacity < 1) {
             throw new IllegalArgumentException("queueCapacity must be positive");
@@ -95,6 +101,10 @@ public final class AuditEventListeners implements AutoCloseable {
             this.reporter.scheduleWithFixedDelay(this::reportDrops, period, period,
                     TimeUnit.MILLISECONDS);
         }
+    }
+
+    CloseWaits closeWaits() {
+        return closeWaits;
     }
 
     /** True when at least one listener is registered. */
@@ -149,7 +159,7 @@ public final class AuditEventListeners implements AutoCloseable {
         }
         Thread t = new Thread(() -> {
             try {
-                if (!reportLock.tryLock(200, TimeUnit.MILLISECONDS)) {
+                if (!reportLock.tryLock(closeWaits.reportLock().toNanos(), TimeUnit.NANOSECONDS)) {
                     return;
                 }
             } catch (InterruptedException e) {
@@ -167,7 +177,7 @@ public final class AuditEventListeners implements AutoCloseable {
         // line is written. Clear the flag, wait out the deadline, and restore it.
         boolean interrupted = Thread.interrupted();
         try {
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FINAL_REPORT_WAIT_MILLIS);
+            long deadline = System.nanoTime() + closeWaits.finalReport().toNanos();
             long left;
             while (t.isAlive() && (left = deadline - System.nanoTime()) > 0) {
                 try {
@@ -248,7 +258,7 @@ public final class AuditEventListeners implements AutoCloseable {
             if (thread.isAlive()) {
                 abandoned = true;
                 thread.interrupt();
-                interrupted |= joinUntilDeadline(thread, TimeUnit.MILLISECONDS.toNanos(1000));
+                interrupted |= joinUntilDeadline(thread, closeWaits.dispatcherStop().toNanos());
             }
             long left = 0;
             for (Object o : queue) {
@@ -265,7 +275,7 @@ public final class AuditEventListeners implements AutoCloseable {
                 Thread rt = reporterThread;
                 // joined like the dispatcher, so no reporter thread outlives close() unless an appender hangs
                 if (rt != null) {
-                    interrupted |= joinUntilDeadline(rt, TimeUnit.MILLISECONDS.toNanos(1000));
+                    interrupted |= joinUntilDeadline(rt, closeWaits.reporterStop().toNanos());
                 }
             }
         } finally {
@@ -274,6 +284,15 @@ public final class AuditEventListeners implements AutoCloseable {
             }
         }
         reportDropsWithoutBlocking();
+    }
+
+    /**
+     * The bounded waits {@link #close()} makes on threads that may be hung: the interrupted dispatcher, the
+     * reporter thread, the final drop report, and that report's wait for the report lock.
+     */
+    record CloseWaits(Duration dispatcherStop, Duration reporterStop, Duration finalReport, Duration reportLock) {
+        static final CloseWaits PRODUCTION = new CloseWaits(Duration.ofMillis(1000), Duration.ofMillis(1000),
+                Duration.ofMillis(1000), Duration.ofMillis(200));
     }
 
     /**

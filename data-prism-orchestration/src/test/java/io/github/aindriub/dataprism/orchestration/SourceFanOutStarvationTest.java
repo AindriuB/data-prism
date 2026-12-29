@@ -120,6 +120,11 @@ class SourceFanOutStarvationTest {
         return new SourceFanOut(SourceCircuitBreaker.disabled(), Clock.systemUTC(), SourceFanOutOptions.defaults(), slots);
     }
 
+    private static SourceFanOut fanOut(SourceCallSlots slots, Duration cancelGrace) {
+        return new SourceFanOut(SourceCircuitBreaker.disabled(), Clock.systemUTC(), SourceFanOutOptions.defaults(), slots,
+                cancelGrace);
+    }
+
     private static RequestLimits limits(Duration perSource) {
         return TestLimits.defaults().perSourceTimeout(perSource).requestTimeout(Duration.ofSeconds(30)).build();
     }
@@ -154,7 +159,8 @@ class SourceFanOutStarvationTest {
         int n = Runtime.getRuntime().availableProcessors();
         var slots = new SourceCallSlots(n + 4, n);
         var fanOut = fanOut(slots);
-        var limits = limits(Duration.ofMillis(200));
+        // Long enough that only a starved probe could reach it: the spinners give up their cores when released.
+        var limits = limits(Duration.ofSeconds(20));
         var release = new Release();
         var entered = new CountDownLatch(n);
         List<Thread> threads = new ArrayList<>();
@@ -168,11 +174,11 @@ class SourceFanOutStarvationTest {
             Thread probe = start(() -> probeResult.set(
                     fanOut.fetchAll(adapters(new Quick("probe")), ask("probe"), limits)));
             threads.add(probe);
-            probe.join(1200);
+            probe.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
             if (probe.isAlive()) {
                 release.released = true;
                 probe.join(5000);
-                throw new AssertionError("probe did not return within 1,200 ms");
+                throw new AssertionError("the probe was starved");
             }
             assertThat(probeResult.get()).singleElement().satisfies(f ->
                     assertThat(f.outcome().status()).isEqualTo(SourceOutcome.Status.ANSWERED));
@@ -276,7 +282,8 @@ class SourceFanOutStarvationTest {
     @DisplayName("after mixed calls, every pool and per-source permit is free")
     void slotAccounting() throws Exception {
         var slots = new SourceCallSlots(16, 8);
-        var fanOut = fanOut(slots);
+        // The deaf calls are released only after their request returns, so no grace could free their slots.
+        var fanOut = fanOut(slots, Duration.ZERO);
         var release = new Release();
         var failing = new DataSourceAdapter<String>() {
             @Override public String sourceName() { return "failing"; }

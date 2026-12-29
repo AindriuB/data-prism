@@ -465,7 +465,9 @@ class PerSourceBudgetChargeTest {
     void aSourceCancelledBeforeTheCallIsNotCharged() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
         var breaker = breakerOpenPastCooldown(clock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        // No cancel grace: the test holds the call's thread, so it cannot unwind before the request returns.
+        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults(), new SourceCallSlots(),
+                Duration.ZERO);
         var reached = new CountDownLatch(1);
         var go = new CountDownLatch(1);
         fanOut.callAfterStartObserver(name -> {

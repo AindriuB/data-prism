@@ -80,6 +80,11 @@ class SourceFanOutLeftoverCallsTest {
 
     private static final Map<String, DataRequest> ASK = Map.of("deaf", DataRequest.of("THING", "1"));
 
+    /** No cancel grace: a deaf call never unwinds, so waiting for it only costs real time. */
+    private static SourceFanOut noGrace(SourceCircuitBreaker breaker, Clock clock) {
+        return new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults(), new SourceCallSlots(), Duration.ZERO);
+    }
+
     private static RequestLimits limits(int concurrency) {
         return TestLimits.defaults().maxConcurrency(concurrency).build();
     }
@@ -109,7 +114,7 @@ class SourceFanOutLeftoverCallsTest {
     @DisplayName("leftover calls for a source stop at maxConcurrency, and later requests are told TIMED_OUT without a call")
     void leftoversAreCappedPerSource() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
-        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(SourceCircuitBreaker.disabled(), clock);
         var deaf = new Deaf();
         var limits = limits(2);
         try {
@@ -143,7 +148,7 @@ class SourceFanOutLeftoverCallsTest {
     @DisplayName("a source that is not callable is reported with a fixed detail that names no value")
     void aBusySourceIsReportedPlainly() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
-        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(SourceCircuitBreaker.disabled(), clock);
         var deaf = new Deaf();
         var limits = limits(1);
         try {
@@ -166,7 +171,7 @@ class SourceFanOutLeftoverCallsTest {
     @DisplayName("when the leftover calls end, the source is callable again")
     void theSourceIsCallableOnceTheLeftoversEnd() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
-        var fanOut = new SourceFanOut(SourceCircuitBreaker.disabled(), clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(SourceCircuitBreaker.disabled(), clock);
         var deaf = new Deaf();
         var limits = limits(1);
         requestCutByTheDeadline(fanOut, clock, deaf, limits);
@@ -203,7 +208,7 @@ class SourceFanOutLeftoverCallsTest {
     void noSecondTrialWhileTheFirstStillRuns() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
         var breaker = new SourceCircuitBreaker(1, Duration.ofSeconds(5), clock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(breaker, clock);
         var deaf = new Deaf();
         var limits = limits(4);
         breaker.record(new SourceOutcome("deaf", SourceOutcome.Status.FAILED, Duration.ZERO, "x"));
@@ -232,7 +237,7 @@ class SourceFanOutLeftoverCallsTest {
     void theNextTrialRunsAfterTheFirstEnds() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
         var breaker = new SourceCircuitBreaker(1, Duration.ofSeconds(5), clock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(breaker, clock);
         var deaf = new Deaf();
         var limits = limits(4);
         breaker.record(new SourceOutcome("deaf", SourceOutcome.Status.FAILED, Duration.ZERO, "x"));
@@ -342,7 +347,7 @@ class SourceFanOutLeftoverCallsTest {
             }
         };
         var breaker = new SourceCircuitBreaker(1, Duration.ofSeconds(5), breakerClock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(breaker, clock);
         var deaf = new Deaf();
         var limits = limits(2);
         deaf.expectCall();
