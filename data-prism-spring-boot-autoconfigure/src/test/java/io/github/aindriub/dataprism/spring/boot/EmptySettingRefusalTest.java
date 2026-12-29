@@ -446,6 +446,9 @@ class EmptySettingRefusalTest {
         PropertySource<?> file = yaml(TOOLS + ": ['${NOT_SET_ANYWHERE:}']");
         assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
                 context -> context.getEnvironment().getPropertySources().addLast(file)));
+        // Written as one text, the names between the commas are blank.
+        assertStarts(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(context -> context.getEnvironment()
+                .getPropertySources().addLast(new MapPropertySource("file", Map.of(TOOLS, " , ")))));
     }
 
     private static final String PLAIN = TOOLS_VARIABLE;
@@ -496,12 +499,21 @@ class EmptySettingRefusalTest {
         assertToolsRefused(with(yaml(text)));
     }
 
-    // An application with setEnvironmentPrefix reads APP_DATAPRISM_..., under both spellings too.
+    // An unlisted source is asked for the list by name, as a value or as its first element.
+    @Test
+    void an_empty_list_over_a_value_in_an_unlisted_source_refuses() {
+        for (String property : new String[] {TOOLS, TOOLS + "[0]"}) {
+            assertToolsRefused(fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(
+                    context -> context.getEnvironment().getPropertySources().addLast(unlisted(property, "follow"))));
+        }
+    }
+
+    // An application with setEnvironmentPrefix reads APP2_DATAPRISM_..., under both spellings too.
     @Test
     void the_other_spelling_is_found_under_an_environment_prefix() {
         assertToolsRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
                 .replace("systemEnvironment", new Prefixed(
-                        ordered("APP_" + PLAIN, "APP_" + UNDERSCORED, true)))));
+                        ordered("APP2_" + PLAIN, "APP2_" + UNDERSCORED + "_1", true)))));
     }
 
     @ParameterizedTest
@@ -541,7 +553,7 @@ class EmptySettingRefusalTest {
 
         @Override
         public String getPrefix() {
-            return "app";
+            return "app2";
         }
     }
 
