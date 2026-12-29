@@ -154,16 +154,18 @@ class PreSendRefusalOrchestratorTest {
     }
 
     @Test
-    void aSourceRefusedBeforeSendingIsWithheldWhileTheOtherSourceAnswers() {
-        var h = new Harness(refusing("alpha-api", "SOURCE_PATH_NOT_ALLOWED"), answering("beta-api", "b"));
+    void aSourceRefusedBeforeSendingIsWithheldWhileTheOtherSourcesAnswer() {
+        var h = new Harness(refusing("alpha-api", "SOURCE_PATH_NOT_ALLOWED"), answering("beta-api", "b"),
+                answering("gamma-api", "c"));
 
         ContextResponse response = h.run();
 
         assertThat(response.sources().values()).extracting(SourceResult::status)
-                .containsExactlyInAnyOrder("ANSWERED", "REFUSED");
+                .containsExactlyInAnyOrder("ANSWERED", "ANSWERED", "REFUSED");
         assertThat(h.events).singleElement().satisfies(e -> {
             assertThat(e.policyDecision()).isEqualTo("ALLOW");
-            assertThat(e.sourceSystems()).contains("alpha-api:REFUSED", "beta-api:ANSWERED");
+            assertThat(e.sourceSystems()).contains("alpha-api:REFUSED", "beta-api:ANSWERED",
+                    "gamma-api:ANSWERED");
             assertThat(e.fieldDispositions()).containsEntry("alpha-api:<refused>", "REFUSED:SOURCE_PATH_NOT_ALLOWED");
             assertThat(e.fieldDispositions().keySet()).filteredOn(k -> k.startsWith("alpha-api:"))
                     .containsExactly("alpha-api:<refused>");

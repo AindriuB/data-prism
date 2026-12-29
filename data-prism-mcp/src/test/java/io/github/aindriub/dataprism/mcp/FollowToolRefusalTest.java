@@ -171,6 +171,8 @@ class FollowToolRefusalTest {
         assertThat(rig.audited).isNotEmpty();
         assertThat(rig.audited.toString()).doesNotContain(SENTINEL);
         assertThat(rig.audited).allSatisfy(event -> assertThat(event.rejectedArguments()).doesNotContain(SENTINEL));
+        LoggerFactory.getLogger(ToolGate.class).info("control-line");
+        assertThat(loggedText()).contains("control-line");
         assertThat(loggedText()).doesNotContain(SENTINEL);
     }
 

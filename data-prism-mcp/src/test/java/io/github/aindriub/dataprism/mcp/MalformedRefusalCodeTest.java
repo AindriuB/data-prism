@@ -83,17 +83,21 @@ class MalformedRefusalCodeTest {
     };
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private Logger root;
+    private ch.qos.logback.classic.Level previousLevel;
 
     @BeforeEach
     void captureLogs() {
         root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         logs.start();
         root.addAppender(logs);
+        previousLevel = root.getLevel();
+        root.setLevel(ch.qos.logback.classic.Level.TRACE);
     }
 
     @AfterEach
     void releaseLogs() {
         root.detachAppender(logs);
+        root.setLevel(previousLevel);
     }
 
     /** Both tools, built around the given collaborators. */
@@ -145,6 +149,9 @@ class MalformedRefusalCodeTest {
             assertThat(String.valueOf(result.content())).as(name).doesNotContain(LEAK);
             assertThat(String.valueOf(result.meta())).as(name).doesNotContain(LEAK);
             assertThat(String.valueOf(result.structuredContent())).as(name).doesNotContain(LEAK);
+            LoggerFactory.getLogger(ToolGate.class).trace("control-line");
+            assertThat(logs.list).as(name + " control").extracting(ILoggingEvent::getFormattedMessage)
+                    .contains("control-line");
             for (ILoggingEvent event : logs.list) {
                 assertThat(event.getFormattedMessage()).as(name + " log").doesNotContain(LEAK);
                 assertThat(String.valueOf(event.getThrowableProxy())).as(name + " log").doesNotContain(LEAK);

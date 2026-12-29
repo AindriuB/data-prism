@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.connectors.rest;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -108,15 +109,20 @@ class RestDataSourceAdapterDotSegmentTest {
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
+        Level before = logger.getLevel();
+        logger.setLevel(Level.TRACE);
         try {
             assertThatThrownBy(() -> adapter("/api", HISTORY).fetch(DataRequest.of("LOAN", "..")))
                     .isInstanceOf(SourceCallRefusedException.class)
                     .hasMessageContaining("loans")
                     .message().doesNotContain("history", "127.0.0.1", "/api", "/loans/", "..");
+            logger.trace("control-line");
+            assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).contains("control-line");
             assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage())
                     .doesNotContain("history", "/loans/", ".."));
         } finally {
             logger.detachAppender(logs);
+            logger.setLevel(before);
         }
     }
 
