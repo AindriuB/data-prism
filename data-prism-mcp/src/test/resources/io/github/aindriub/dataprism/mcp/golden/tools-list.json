@@ -298,6 +298,140 @@
       "type" : "object"
     }
   }, {
+    "name" : "follow_bulk",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "exceptionStatuses" : {
+          "description" : "The statuses for which drill-in links are wanted. Absent: every status except ANSWERED.",
+          "items" : {
+            "pattern" : "^[A-Z][A-Z0-9_]{0,63}$",
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "links" : {
+          "description" : "Links as returned in _links of earlier results. At most a fixed number per call; more is refused with BULK_TOO_LARGE and nothing is read. Each link takes one permit of the caller's limit, so CALLER_RATE_LIMITED may need a smaller call.",
+          "items" : {
+            "maxLength" : 1024,
+            "minLength" : 1,
+            "pattern" : "^[A-Za-z0-9_-]+$",
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [ "links" ],
+      "title" : "follow_bulk input",
+      "type" : "object"
+    },
+    "outputSchema" : {
+      "$defs" : {
+        "exception" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "expiresAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "index" : {
+              "description" : "The position of the input link.",
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "item" : {
+              "description" : "For a one-to-many link: the position in the items that a follow of the link returns. Absent for a REFUSED item and for a link that a follow refuses whole.",
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "link" : {
+              "maxLength" : 1024,
+              "minLength" : 1,
+              "pattern" : "^[A-Za-z0-9_-]+$",
+              "type" : "string"
+            },
+            "status" : {
+              "pattern" : "^[A-Z][A-Z0-9_]{0,63}$",
+              "type" : "string"
+            },
+            "target" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "index", "status", "target", "link", "expiresAt" ],
+          "type" : "object"
+        },
+        "targetCounts" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "counts" : {
+              "additionalProperties" : {
+                "minimum" : 1,
+                "type" : "integer"
+              },
+              "description" : "Statuses and their counts for this target: the per-source status codes of get_entity_context (any code, including REFUSED) plus SCOPE_READ_BUDGET and DEFERRED. A client treats an unknown key as a status it does not know.",
+              "propertyNames" : {
+                "pattern" : "^[A-Z][A-Z0-9_]{0,63}$"
+              },
+              "type" : "object"
+            },
+            "exceptionsOmitted" : {
+              "description" : "How many exceptions of this target had no drill-in link because the cap was reached. A count only.",
+              "minimum" : 1,
+              "type" : "integer"
+            },
+            "truncatedLinks" : {
+              "description" : "How many followed one-to-many links of this target had more keys than were read.",
+              "minimum" : 1,
+              "type" : "integer"
+            }
+          },
+          "required" : [ "counts" ],
+          "type" : "object"
+        }
+      },
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties" : false,
+      "properties" : {
+        "correlationId" : {
+          "type" : "string"
+        },
+        "deferredBy" : {
+          "const" : "DEADLINE",
+          "description" : "Why some links were not followed. Present exactly when some target counts DEFERRED."
+        },
+        "exceptions" : {
+          "items" : {
+            "$ref" : "#/$defs/exception"
+          },
+          "type" : "array"
+        },
+        "invalidLinks" : {
+          "description" : "Links that failed verification and were not read. Attributed to no target.",
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "requested" : {
+          "description" : "The number of links given.",
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "targets" : {
+          "additionalProperties" : {
+            "$ref" : "#/$defs/targetCounts"
+          },
+          "description" : "One entry per target source (its label), in ascending byte order of label. Never summed across targets.",
+          "type" : "object"
+        }
+      },
+      "required" : [ "correlationId", "requested", "targets", "exceptions" ],
+      "title" : "follow_bulk output",
+      "type" : "object"
+    }
+  }, {
     "name" : "get_entity_context",
     "inputSchema" : {
       "properties" : {
@@ -357,7 +491,7 @@
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
       "properties" : {
         "items" : {
-          "description" : "The entities to ask about. At most the batch size of the scope; more is refused with BATCH_TOO_LARGE and nothing is read.",
+          "description" : "The entities to ask about. At most the batch size of the scope; more is refused with BATCH_TOO_LARGE and nothing is read. Each item takes one permit of the caller's limit, so CALLER_RATE_LIMITED may need a smaller call.",
           "items" : {
             "$ref" : "#/$defs/item"
           },
@@ -565,7 +699,7 @@
         },
         "limits" : {
           "additionalProperties" : false,
-          "description" : "The batch size in force for this scope (OD-B9).",
+          "description" : "The batch size in force for this scope.",
           "properties" : {
             "batchSize" : {
               "minimum" : 1,
