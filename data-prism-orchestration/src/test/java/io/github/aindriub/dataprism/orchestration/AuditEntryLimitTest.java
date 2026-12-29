@@ -97,7 +97,7 @@ class AuditEntryLimitTest {
                 "link-key", "pseudo-key");
         final LinkCodec codec = new LinkCodec(new LinkSettings("link-key", Optional.of(Duration.ofMinutes(30)),
                 1024, true, Duration.ofSeconds(5)), keys, clock);
-        final Instant scopeEnd = Instant.parse("2030-01-01T00:00:00Z");
+        final Instant scopeEnd = clock.instant().plus(Duration.ofDays(1));
         RequestLimits limits = RequestLimits.DEFAULT;
 
         void source(String name, Object answer, String inputKey) {
@@ -444,6 +444,18 @@ class AuditEntryLimitTest {
         assertThat(fixture.count(Metric.PRIVACY_FAILCLOSED)).isEqualTo(1);
         assertThat(fixture.count(Metric.LINKS_ISSUED)).isZero();
         assertThat(fixture.count(Metric.PRIVACY_SOURCE_WITHHELD)).isZero();
+    }
+
+    @Test
+    void aFollowOverTheCapCountsNoLink() {
+        Fixture allowed = new Fixture();
+        allowed.call(allowed.orchestrator(allowed.recorder(NO_CAP)), Call.FOLLOW);
+        assertThat(allowed.count(Metric.LINKS_ISSUED)).isPositive();
+        Fixture fixture = new Fixture();
+
+        assertRefused(fixture.thrown(Call.FOLLOW, CAP), CODE, fixture.events.get(0));
+
+        assertThat(fixture.count(Metric.LINKS_ISSUED)).isZero();
     }
 
     @ParameterizedTest
