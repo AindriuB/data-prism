@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 381: a setting that is present but empty refuses startup
+Brief and Outcome: `docs/plan/tasks/retired/381-refuse-empty-settings.md`; verified at `c169de46`. An empty value for a setting that used to take its default in silence now refuses startup with the code of that key, and so do an empty section that hides a setting and an emptied `approval-required-tools` where a tool is named. No release carries this yet, and one case of the tool list is not noticed until 404.
+**Cost:** Four fix rounds. The table was done at once; the sections and the tool list were not, because the check kept answering from a source differently from the binder: `{}` and configtree files, then spellings and indexes within one source, where the empty one hid the named one. Ask the binder one property name at a time, not a source as a whole. Sources that Spring merges under one name still hide the tool (f-chxh), and a check of this kind should be probed against merged files from the start.
+
 ## 2026-12-29 — 368: log-leak checks that fail when nothing was captured
 Brief and Outcome: `docs/plan/tasks/retired/368-make-the-leak-checks-prove-something.md`; verified at `19de17a9`. Eleven checks that nothing leaked into the log now fail when their capture is empty or too coarse, and the follow, withheld-count and validator tests can fail for the fault they are named after. Only test files changed; the record also corrects the rows for `dataprism.links.max-per-response` and `LINK_WRONG_TOOL`.
 **Cost:** No fix round. Several classes under test log nothing, so a control has to be a line that the test logs through the captured logger. The new validator test moved no mutation score (122 of 165 before and after): it kills nothing that no other test kills, so do not judge such a control by the score. Sibling log checks outside the eleven still pass on an empty capture (f-5ew9).
