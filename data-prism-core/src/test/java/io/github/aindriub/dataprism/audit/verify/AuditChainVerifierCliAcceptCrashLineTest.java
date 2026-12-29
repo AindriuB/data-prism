@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,6 +41,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The refusals of {@code accept-crash-line} (task 293), one fixture per condition, so that each negative fails at
@@ -931,5 +933,66 @@ public class AuditChainVerifierCliAcceptCrashLineTest {
 
         assertThat(run.code()).as(run.all()).isEqualTo(0);
         assertThat(run.out()).contains("UNKEYED_MATCH");
+    }
+
+    // -- the error exits write nothing ---------------------------------------------------------------
+
+    private static void unreadable(CrashLab lab, Run run, Map<String, String> before, String reason)
+            throws IOException {
+        assertThat(run.code()).as(run.all()).isEqualTo(AuditChainVerifierCli.EXIT_UNREADABLE_INPUT);
+        assertThat(run.err()).contains(reason);
+        assertThat(lab.snapshot()).as("nothing is written").isEqualTo(before);
+    }
+
+    @Test
+    void acceptWithAMissingArgumentExitsUnreadableAndWritesNothing() throws IOException {
+        CrashLab lab = genesisLab(false, true).lab();
+        Map<String, String> before = lab.snapshot();
+
+        Run run = lab.cli(List.of("accept-crash-line", lab.dir.toString(), "--checkpoints", lab.store.toString(),
+                "--segment", D1, "--offset", "0"));
+
+        unreadable(lab, run, before, "Usage:");
+    }
+
+    @Test
+    void acceptWithAnUnreadableOrRepeatedKeyFileExitsUnreadableAndWritesNothing() throws IOException {
+        CrashLab lab = genesisLab(true, true).lab();
+        Map<String, String> before = lab.snapshot();
+        String key = lab.keyFile.toString();
+
+        unreadable(lab, lab.acceptRaw(D1, 0, lab.sha(D1, 0),
+                List.of("--hmac-key-file", tempDir.resolve("no.key").toString())), before, "--hmac-key-file");
+        unreadable(lab, lab.acceptRaw(D1, 0, lab.sha(D1, 0),
+                List.of("--hmac-key-file", key, "--hmac-key-file", key)), before, "--hmac-key-file");
+    }
+
+    @Test
+    void acceptOverADirectoryThatCannotBeReadExitsUnreadableAndWritesNothing() throws IOException {
+        CrashLab lab = genesisLab(false, true).lab();
+        Map<String, String> before = lab.snapshot();
+
+        Run run = lab.cli(List.of("accept-crash-line", tempDir.resolve("no-such-directory").toString(),
+                "--checkpoints", lab.store.toString(), "--segment", D1, "--offset", "0", "--sha256",
+                lab.sha(D1, 0)));
+
+        unreadable(lab, run, before, "could not read");
+    }
+
+    @Test
+    void acceptThatCannotAppendToTheStoreExitsUnreadableAndLeavesItAsItWas() throws IOException {
+        assumeTrue(Files.getFileStore(tempDir).supportsFileAttributeView("posix"));
+        CrashLab lab = genesisLab(false, true).lab();
+        Map<String, String> before = lab.snapshot();
+        Files.setPosixFilePermissions(lab.store, PosixFilePermissions.fromString("r--------"));
+        try {
+            assumeTrue(!Files.isWritable(lab.store));
+
+            unreadable(lab, lab.accept(D1, 0), before, "could not append");
+        } finally {
+            Files.setPosixFilePermissions(lab.store, PosixFilePermissions.fromString("rw-------"));
+        }
+        // The same command succeeds once the store can be written, so it was the append that failed.
+        assertThat(lab.accept(D1, 0).code()).isEqualTo(AuditChainVerifierCli.EXIT_INTACT);
     }
 }
