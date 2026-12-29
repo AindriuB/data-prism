@@ -74,7 +74,7 @@ public final class SourceFanOut {
     /** How often the waiting thread looks at the clock when nothing has finished. */
     private static final long TICK_MILLIS = 5;
     /** Real time allowed for interrupted calls to unwind before the request returns anyway. */
-    private static final Duration CANCEL_GRACE = Duration.ofMillis(500);
+    static final Duration CANCEL_GRACE = Duration.ofMillis(500);
 
     /** The gate in front of the adapter: undecided, the adapter is being called, or it never will be. */
     private static final int UNDECIDED = 0;
@@ -90,6 +90,7 @@ public final class SourceFanOut {
     private final PrivacyMetrics metrics;
     private final CorrelationMdc mdc;
     private final SourceCallSlots slots;
+    private final Duration cancelGrace;
     private volatile Consumer<Semaphore> bulkheadObserver = bulkhead -> { };
     private volatile Consumer<Instant> tickObserver = now -> { };
     private volatile Consumer<String> callStartObserver = source -> { };
@@ -115,12 +116,24 @@ public final class SourceFanOut {
 
     /** For tests: call slots of their own sizes. */
     SourceFanOut(SourceCircuitBreaker breaker, Clock clock, SourceFanOutOptions options, SourceCallSlots slots) {
+        this(breaker, clock, options, slots, CANCEL_GRACE);
+    }
+
+    /** For tests: as above, with a cancel grace of their own. */
+    SourceFanOut(SourceCircuitBreaker breaker, Clock clock, SourceFanOutOptions options, SourceCallSlots slots,
+                 Duration cancelGrace) {
+        this.cancelGrace = Objects.requireNonNull(cancelGrace, "cancelGrace");
         Objects.requireNonNull(options, "options");
         this.slots = Objects.requireNonNull(slots, "slots");
         this.mdc = options.mdc();
         this.breaker = Objects.requireNonNull(breaker, "breaker");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.metrics = options.metrics();
+    }
+
+    /** Test hook: how long this fan-out gives interrupted calls to unwind. */
+    Duration cancelGrace() {
+        return cancelGrace;
     }
 
     /** Test hook: sees the bulkhead of every request, so a test can assert no permit leaked. */
@@ -907,7 +920,7 @@ public final class SourceFanOut {
 
     /** Gives interrupted calls a bounded real-time interval to let go of their permits. */
     private void awaitUnwind(List<Call> calls) {
-        long limit = System.nanoTime() + CANCEL_GRACE.toNanos();
+        long limit = System.nanoTime() + cancelGrace.toNanos();
         for (Call call : calls) {
             long left = limit - System.nanoTime();
             if (left <= 0) {

@@ -16,6 +16,9 @@ import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
 import io.github.aindriub.dataprism.core.spi.SourceDescription;
 import io.github.aindriub.dataprism.mcp.DataPrismMcpServer;
+import io.github.aindriub.dataprism.core.spi.KeyNamespace;
+import io.github.aindriub.dataprism.core.spi.KeyResolver;
+import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
 import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.OrchestrationOptions;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
@@ -169,13 +172,28 @@ class CatalogConfigurationTest {
     }
 
     @Test
-    void list_sources_and_describe_source_are_registered_on_the_http_transport() {
+    void the_catalog_tools_are_registered_on_the_http_transport() {
         context.run(result -> {
             assertThat(result).hasNotFailed();
             assertThat(result.getBean(DataPrismMcpServer.HttpTransport.class).server().listTools())
                     .extracting(McpSchema.Tool::name)
-                    .contains("get_entity_context", "compare_entity_sources", "list_sources", "describe_source");
+                    .contains("get_entity_context", "compare_entity_sources", "list_sources", "describe_source",
+                            "describe_entity_model");
         });
+    }
+
+    @Test
+    void the_catalog_queries_translate_through_the_resolvers_that_follow_uses() {
+        context.withUserConfiguration(KeyResolverConfigurationTest.OnePair.class)
+                .withPropertyValues("dataprism.links.key-id=lk1",
+                        "dataprism.links.keys.lk1.environment-variable=LINK_REF", "dataprism.links.enabled=true")
+                .run(result -> {
+                    assertThat(result).hasNotFailed();
+                    KeyResolvers resolvers = (KeyResolvers) ReflectionTestUtils
+                            .getField(result.getBean(CatalogQueries.class), "resolvers");
+                    assertThat(resolvers.from(new KeyNamespace("account-no"))).extracting(KeyResolver::name)
+                            .containsExactly("account-to-customer");
+                });
     }
 
     @Test

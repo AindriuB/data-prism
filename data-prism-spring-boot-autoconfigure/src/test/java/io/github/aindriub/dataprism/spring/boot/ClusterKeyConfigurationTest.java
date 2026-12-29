@@ -7,7 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -94,6 +97,19 @@ class ClusterKeyConfigurationTest {
             all.append(current.getMessage()).append('\n');
         }
         return all.toString();
+    }
+
+    /** Runs with the root logger at DEBUG, so the leak check reads DEBUG lines however the class is run. */
+    private static void atDebug(Runnable body) {
+        LoggingSystem logging = LoggingSystem.get(ClusterKeyConfigurationTest.class.getClassLoader());
+        LogLevel before = logging.getLoggerConfiguration(LoggingSystem.ROOT_LOGGER_NAME).getConfiguredLevel();
+        logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, LogLevel.DEBUG);
+        try {
+            assertThat(LoggerFactory.getLogger("io.github.aindriub.dataprism").isDebugEnabled()).isTrue();
+            body.run();
+        } finally {
+            logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, before);
+        }
     }
 
     // ---- the table -----------------------------------------------------------------------------
@@ -293,29 +309,25 @@ class ClusterKeyConfigurationTest {
 
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("joiningRows")
-    void a_joining_member_is_refused_with_the_registered_code(String mode, Row row) {
-        runner("embedded", edited(mode, row)).run(result -> assertRefusedWith(result, row));
+    void a_joining_member_is_refused_with_the_registered_code(String mode, Row row, CapturedOutput output) {
+        atDebug(() -> runner("embedded", edited(mode, row)).run(result -> assertRefusedWith(result, row)));
+        assertThat(output.getAll()).doesNotContain(LEAK);
     }
 
     @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("soloRows")
-    void a_solo_member_that_is_given_keys_is_refused_with_the_same_codes(String mode, Row row) {
-        runner("embedded", edited(mode, row)).run(result -> assertRefusedWith(result, row));
+    void a_solo_member_that_is_given_keys_is_refused_with_the_same_codes(String mode, Row row,
+            CapturedOutput output) {
+        atDebug(() -> runner("embedded", edited(mode, row)).run(result -> assertRefusedWith(result, row)));
+        assertThat(output.getAll()).doesNotContain(LEAK);
     }
 
+    /** The rows above cover the refusals; this is the start that resolves every key and succeeds. */
     @Test
     void no_refusal_puts_key_material_in_a_message_or_a_log_line(CapturedOutput output) {
-        for (String mode : new String[] {"tcp-ip", "none"}) {
-            for (Row row : ROWS) {
-                if (mode.equals("none") && !row.solo()) {
-                    continue;
-                }
-                runner("embedded", edited(mode, row)).run(result -> {
-                    assertThat(result).hasFailed();
-                    assertThat(everyMessage(result.getStartupFailure())).doesNotContain(LEAK);
-                });
-            }
-        }
+        Map<String, String> p = valid("none");
+        p.put("dataprism.hazelcast.member.port", String.valueOf(ClusterConfigurationTest.freePort()));
+        atDebug(() -> runner("embedded", p).run(result -> assertThat(result).hasNotFailed()));
         assertThat(output.getAll()).doesNotContain(LEAK);
     }
 

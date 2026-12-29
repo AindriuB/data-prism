@@ -23,6 +23,22 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-29 | 368 | `## 2026-12-29 — 368: log-leak checks that fail when nothing was captured` |
+| 2026-12-29 | 340 | `## 2026-12-29 — 340: an over-large source is cut and follow reads the next page` |
+| 2026-12-29 | 339 | `## 2026-12-29 — 339: describe_entity_model shows which key namespaces join the sources of an entity type` |
+| 2026-12-29 | 371 | `## 2026-12-29 — 371: shorter auto-configuration and architecture tests` |
+| 2026-12-29 | 370 | `## 2026-12-29 — 370: shorter server, embedded and packaged-jar tests` |
+| 2026-12-29 | 369 | `## 2026-12-29 — 369: shorter real waits in the core, orchestration and connector tests` |
+| 2026-12-29 | 367 | `## 2026-12-29 — 367: tests for refused values, the read budget and the audit purge` |
+| 2026-12-29 | 356 | `## 2026-12-29 — 356: an audit entry over the cap refuses the call and leaves a reduced entry` |
+| 2026-12-29 | 337 | `## 2026-12-29 — 337: the caller rate limit takes several permits in one step` |
+| 2026-12-29 | 382 | `## 2026-12-29 — 382: compare_entity_sources says how each source answered` |
+| 2026-12-29 | 383 | `## 2026-12-29 — 383: one source value has a size cap, not only a node cap` |
+| 2026-12-29 | 380 | `## 2026-12-29 — 380: identity shows only the record's own compared values` |
+| 2026-12-28 | 385 | `## 2026-12-28 — 385: the soak harness measures what the 0.8 run could not` |
+| 2026-12-28 | 379 | `## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent` |
+| 2026-12-28 | 384 | `## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup` |
+| 2026-12-28 | 372 | `## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs` |
 | 2026-12-28 | 354 | `## 2026-12-28 — 354: a source that no role pattern grants is denied` |
 | 2026-12-28 | 400 | `## 2026-12-28 — 400: four card-write tests no longer race the wrapper's executor` |
 | 2026-12-28 | 401 | `## 2026-12-28 — 401: Spring Boot is 4.1.4` |

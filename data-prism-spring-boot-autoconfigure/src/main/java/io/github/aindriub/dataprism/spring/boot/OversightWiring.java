@@ -10,6 +10,8 @@ import io.github.aindriub.dataprism.oversight.InMemoryOversightState;
 import io.github.aindriub.dataprism.oversight.OversightState;
 import io.github.aindriub.dataprism.security.OversightPolicy;
 import io.github.aindriub.dataprism.security.ToolAdmission;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +26,21 @@ import java.util.Set;
  */
 @Configuration(proxyBeanMethods = false)
 class OversightWiring {
+    /** An application bean never takes over the pause, the approvals or the rate limit. */
+    @Bean
+    static BeanFactoryPostProcessor dataPrismOversightPreflight() {
+        return factory -> {
+            refuseReplacement(factory, ToolAdmission.class, "dataPrismToolAdmission");
+            refuseReplacement(factory, OversightPolicy.class, "dataPrismOversightPolicy");
+        };
+    }
+
+    private static void refuseReplacement(ConfigurableListableBeanFactory factory, Class<?> type, String ownName) {
+        PrivacyExtensionPoints.refuseReplacement(factory, type, ownName, OversightWiring.class,
+                () -> new DataPrismConfigurationException("FORBIDDEN_PRIVACY_OVERRIDE",
+                        "an application " + type.getSimpleName() + " bean cannot replace the framework's"));
+    }
+
     /**
      * Oversight state when no cluster supplied it: per process, honestly. Declared on the outer
      * class, so it is registered after {@link ClusterBackedState}'s and yields to it.

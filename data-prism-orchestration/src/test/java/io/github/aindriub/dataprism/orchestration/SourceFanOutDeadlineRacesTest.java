@@ -84,6 +84,12 @@ class SourceFanOutDeadlineRacesTest {
         }
     }
 
+    /** No cancel grace: a call the test holds cannot unwind, so waiting for it only costs real time. */
+    private static SourceFanOut noGrace(SourceCircuitBreaker breaker, SourceFanOutDeadlineTest.MutableClock clock,
+                                        SourceFanOutOptions options) {
+        return new SourceFanOut(breaker, clock, options, new SourceCallSlots(), Duration.ZERO);
+    }
+
     private static CountDownLatch endOf(SourceFanOut fanOut, String source) {
         CountDownLatch ended = new CountDownLatch(1);
         fanOut.callEndObserver(name -> {
@@ -210,7 +216,7 @@ class SourceFanOutDeadlineRacesTest {
     void anOnTimeResultFoundAtExpiryIsStillAccepted() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
         var breaker = new SourceCircuitBreaker(1, Duration.ofSeconds(5), clock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(breaker, clock, SourceFanOutOptions.defaults());
         breaker.record(failed("s"));
         clock.advance(Duration.ofSeconds(6));
         var source = new SourceFanOutDeadlineTest.Blocking("s");
@@ -276,7 +282,7 @@ class SourceFanOutDeadlineRacesTest {
             var limits = TestLimits.defaults().perSourceTimeout(Duration.ofSeconds(3)).maxConcurrency(1).build();
             var reported = new Reported();
             return new Fixture(clock, breaker,
-                    new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults().withMetrics(reported)),
+                    noGrace(breaker, clock, SourceFanOutOptions.defaults().withMetrics(reported)),
                     new SourceFanOutDeadlineTest.Blocking("s"), limits, reported);
         }
 
@@ -572,7 +578,7 @@ class SourceFanOutDeadlineRacesTest {
     void theWaitersExpiryAndTheCallsOwnCheckAgreeOnOneCancellation() throws Exception {
         var clock = new SourceFanOutDeadlineTest.MutableClock();
         var breaker = new SourceCircuitBreaker(1, Duration.ofSeconds(5), clock);
-        var fanOut = new SourceFanOut(breaker, clock, SourceFanOutOptions.defaults());
+        var fanOut = noGrace(breaker, clock, SourceFanOutOptions.defaults());
         breaker.record(failed("s"));
         clock.advance(Duration.ofSeconds(6));
         var source = new SourceFanOutDeadlineTest.Blocking("s");

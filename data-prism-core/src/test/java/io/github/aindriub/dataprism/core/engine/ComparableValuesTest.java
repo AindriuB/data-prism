@@ -327,6 +327,30 @@ class ComparableValuesTest {
         assertThat(compared(read(Loan.class, "{'guarantorId':' ','guarantorName':'Bea'}", " "))).isEmpty();
     }
 
+    // OD-379-5: a number id matches the requested id, which is a text, by its plain form only.
+    @Test
+    void aNumberIdMatchesTheRequestedIdByItsPlainFormOnly() {
+        JsonNode decimal = DecimalNode.valueOf(new BigDecimal("1200.00").stripTrailingZeros());
+        JsonNode floating = DoubleNode.valueOf(1200.0);
+
+        assertThat(ofNumberId(decimal, "1200")).containsExactly("guarantorName=Ann", "guarantor.name=Bea");
+        assertThat(ofNumberId(floating, "1200")).containsExactly("guarantorName=Ann", "guarantor.name=Bea");
+        assertThat(ofNumberId(floating, "1200.0")).isEmpty();
+    }
+
+    /** The values compared as the record's own, in records whose own id is another one. */
+    private static List<String> ofNumberId(JsonNode id, String requestedId) {
+        ObjectNode loan = (ObjectNode) json("{'customerId':'APP-7','guarantorName':'Ann'}");
+        loan.set("guarantorId", id);
+        ObjectNode customer = (ObjectNode) json("{'id':'APP-7','guarantor':{'name':'Bea'}}");
+        ((ObjectNode) customer.get("guarantor")).set("id", id);
+        List<String> out = new java.util.ArrayList<>(compared(ComparableValues.of(loan, Loan.class, RESOLVER,
+                Optional.empty(), Optional.of(requestedId))));
+        out.addAll(compared(ComparableValues.of(customer, Customer.class, RESOLVER, Optional.empty(),
+                Optional.of(requestedId))));
+        return out;
+    }
+
     private static List<ComparableValues.Value> read(Class<?> type, String body, String requestedId) {
         return ComparableValues.of(json(body), type, RESOLVER, Optional.empty(), Optional.of(requestedId));
     }

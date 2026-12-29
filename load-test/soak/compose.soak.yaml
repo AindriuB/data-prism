@@ -20,14 +20,23 @@
 #     has no `follow` and no page link;
 #   - a least-connections load balancer with MCP session affinity, `lb`, is the only service published to the host
 #     (loopback, port 8080). 5701 is published nowhere.
+# The member subnet is ${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.0/24, as in the base file: export another
+# /24 prefix when the default overlaps a network on the host.
 # Compose >= 2.24.4 is needed for the `!reset` and `!override` tags. The trusted-network
 # caveat of the base file applies unchanged: it holds only on a Linux Docker engine
 # where cross-network routing to the member port has been checked and found blocked.
 
 x-member-env: &member-env
-  DATAPRISM_HAZELCAST_JOIN_MEMBERS: 172.28.57.11:5701,172.28.57.12:5701,172.28.57.13:5701
-  DATAPRISM_HAZELCAST_MEMBER_INTERFACE: 172.28.57.*
+  DATAPRISM_HAZELCAST_JOIN_MEMBERS: ${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.11:5701,${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.12:5701,${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.13:5701
+  DATAPRISM_HAZELCAST_MEMBER_INTERFACE: ${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.*
   DATAPRISM_HAZELCAST_TRUSTEDNETWORK: "true"
+  # The base file's trust settings restated (an env value replaces the whole string), plus the GC log
+  # heap-after-gc.sh reads: the member image is a JRE with no jcmd.
+  JAVA_TOOL_OPTIONS: >-
+    -Djavax.net.ssl.trustStore=/certs/truststore.p12
+    -Djavax.net.ssl.trustStorePassword=${QUICKSTART_CERT_PASSWORD:-quickstart-only-not-for-production}
+    -Djavax.net.ssl.trustStoreType=PKCS12
+    -Xlog:gc
   # Links off, and no DATAPRISM_LINKS_KEYID or DATAPRISM_LINKS_KEYS_* anywhere.
   DATAPRISM_LINKS_ENABLED: "false"
   # The role's capabilities: an env list replaces the image's whole YAML list, so index 0 is restated. Without
@@ -89,7 +98,7 @@ services:
     networks:
       default: {}
       cluster:
-        ipv4_address: 172.28.57.13
+        ipv4_address: ${DATAPRISM_CLUSTER_SUBNET_PREFIX:-172.28.57}.13
     ports: !reset []
 
   # Least-connections over the three members, with session affinity. An MCP session lives on the member

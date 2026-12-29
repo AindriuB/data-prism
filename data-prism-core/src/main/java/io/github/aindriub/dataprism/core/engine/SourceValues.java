@@ -1,12 +1,16 @@
 package io.github.aindriub.dataprism.core.engine;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.DecimalNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
+import java.math.BigDecimal;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Extracts the raw values a response must not contain.
@@ -28,6 +32,13 @@ import java.util.Set;
 public final class SourceValues {
 
     static final int MAX_DEPTH = 16;
+
+    /** A number written with a point or an exponent. */
+    private static final Pattern DECIMAL_TEXT =
+            Pattern.compile("-?\\d+(?:\\.\\d+(?:[eE][+-]?\\d+)?|[eE][+-]?\\d+)");
+
+    /** Longer than any text of a number that Jackson reads, so nothing longer is parsed. */
+    private static final int MAX_NUMBER_TEXT = 1_100;
 
     private SourceValues() {
     }
@@ -140,12 +151,67 @@ public final class SourceValues {
             return;
         }
         if (node.isValueNode()) {
-            String text = node.asString();
-            if (text != null && !text.isBlank()) {
-                out.add(text);
-            }
+            addValue(node, out);
             return;
         }
         node.forEach(child -> addScalars(child, out));
+    }
+
+    /**
+     * Adds a raw value that is held as a text, such as a chained key, which is sealed as the source sent it.
+     * One written as a decimal number is also held in every form of that number, as {@link #addValue} holds it.
+     */
+    public static void addForms(String raw, Set<String> out) {
+        out.add(raw);
+        DecimalNode number = writtenAsDecimal(raw);
+        if (number != null) {
+            addValue(number, out);
+        }
+    }
+
+    /**
+     * What a read of an id or key held as text is charged to: the plain form of one written as a decimal number, so
+     * that every spelling of it is one subject; any other as it is.
+     */
+    public static String chargedSubject(String key) {
+        DecimalNode number = writtenAsDecimal(key);
+        return number == null ? key : NumberText.of(number);
+    }
+
+    /** Null for a text that is not a decimal number, or whose exponent is too large to hold. */
+    private static DecimalNode writtenAsDecimal(String raw) {
+        if (raw.length() > MAX_NUMBER_TEXT || !DECIMAL_TEXT.matcher(raw).matches()) {
+            return null;
+        }
+        try {
+            return DecimalNode.valueOf(new BigDecimal(raw));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * One value's text, if it is not blank. A number is also held in its plain form, and an exact one as the
+     * text a double would have given it.
+     */
+    static void addValue(JsonNode node, Set<String> out) {
+        String text = node.asString();
+        if (text != null && !text.isBlank()) {
+            out.add(text);
+        }
+        if (!node.isNumber()) {
+            return;
+        }
+        out.add(NumberText.of(node));
+        if (node.isBigDecimal()) {
+            String read = NumberText.asDouble(node.decimalValue());
+            if (!read.endsWith("Infinity")) {
+                out.add(read);
+            }
+            if (node.decimalValue().signum() == 0) {
+                // A BigDecimal holds no sign of zero.
+                out.add("-0.0");
+            }
+        }
     }
 }

@@ -20,6 +20,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -215,6 +216,28 @@ class AuditChainVerifierCliTest {
         assertThat(out).contains("CHAIN BREAK");
         assertThat(out).contains("sequence " + second.sequence());
         assertThat(out).doesNotContain("intact: every record");
+    }
+
+    @Test
+    void twoKeyFilesWithOneKeyIdExitUnreadableAndChangeNeitherFile() throws IOException {
+        Path path = tempDir.resolve("audit.log");
+        try (FileAuditSink sink = new FileAuditSink(path)) {
+            write(new AuditRecorder(sink, FIXED, "instance-1"));
+        }
+        Path checkpoints = Files.writeString(tempDir.resolve("cp.jsonl"), "");
+        Path keyFile = Files.writeString(tempDir.resolve("k.key"),
+                "k1\n" + Base64.getEncoder().encodeToString(new byte[32]) + "\n");
+        byte[] log = Files.readAllBytes(path);
+        ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
+
+        int code = AuditChainVerifierCli.run(new String[] {path.toString(), "--checkpoints", checkpoints.toString(),
+                        "--hmac-key-file", keyFile.toString(), "--hmac-key-file", keyFile.toString()},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(errBytes, true, StandardCharsets.UTF_8));
+
+        assertThat(code).isEqualTo(AuditChainVerifierCli.EXIT_UNREADABLE_INPUT);
+        assertThat(errBytes.toString(StandardCharsets.UTF_8)).contains("two keys with the same id");
+        assertThat(Files.readAllBytes(path)).isEqualTo(log);
+        assertThat(Files.readAllBytes(checkpoints)).isEmpty();
     }
 
     @Test

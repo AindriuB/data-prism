@@ -1,13 +1,19 @@
 package io.github.aindriub.dataprism.orchestration;
 
+import io.github.aindriub.dataprism.orchestration.links.CollectionPages;
+import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
+import java.util.Arrays;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.audit.AuditEntry;
+import io.github.aindriub.dataprism.audit.AuditEntryTooLargeException;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.spi.RecordView;
+import io.github.aindriub.dataprism.core.spi.ChainableView;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import io.github.aindriub.dataprism.core.model.ConsistencyFinding;
 import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
@@ -97,6 +103,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
     private static final Logger LOG = LoggerFactory.getLogger(DefaultContextOrchestrator.class);
 
+    private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
+
     private final List<DataSourceAdapter<?>> adapters;
     private final int sourceCount;
     private final ScrubbingEngine scrubber;
@@ -116,6 +124,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private final SourceCatalog catalog;
     private final LinkBuilder linkBuilder;
     private final LinkFollower follower;
+    /** Null unless links can be both issued and followed: without that nothing is ever cut. */
+    private final CollectionPages pages;
     /** The clock of link issuing, which follow shares; the system clock when links are off. */
     private final Clock clock;
 
@@ -184,6 +194,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 .map(f -> new LinkFollower(f.gate(), f.resolvers(), f.keys(), f.invoker(), f.maxTargets(),
                         f.resolverTimeout()))
                 .orElse(null);
+        this.pages = options.links().isPresent() && options.follow().isPresent()
+                ? new CollectionPages(options.links().get().codec(), options.follow().get().keys(), this.clock)
+                : null;
         if (this.validators.isEmpty()) {
             throw new IllegalArgumentException("at least one response validator is required");
         }
@@ -260,7 +273,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 }
                 throw refusal;
             }
-            FetchOutcome fetched = fetchAndScrub(request, context, labels, selected,
+            FetchOutcome fetched = fetchAndScrub(request, context, investigationContext, labels, selected,
                     sources, prohibited, dispositions);
             trees = fetched.trees();
             raw = fetched.raw();
@@ -294,6 +307,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     allSourcesRefused[0] = true;
                     throw fetched.validationRefusals().get(0);
                 }
+                if (!fetched.capRefusals().isEmpty()) {
+                    allSourcesRefused[0] = true;
+                    throw fetched.capRefusals().get(0);
+                }
                 if (!fetched.preSendRefusals().isEmpty()) {
                     allSourcesRefused[0] = true;
                     throw fetched.preSendRefusals().get(0);
@@ -307,11 +324,14 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             // combination across sources sees it, and no source name or alias is a key it can see or
             // report in a path. The union of every returned source's emitted values applies.
             LinkBuilder.Result linkResult = issueLinks(request, context, investigationContext, labels, trees,
-                    raw, prohibited, emitted);
+                    raw, fetched.shaped(), prohibited, emitted);
             // Only tokens the builder sealed are exempt from the key-shape scan; a token-shaped string
             // that came from a source record is not in this set and still fails.
             emitted.addAll(linkResult.tokens());
-            issuedLinks[0] = linkResult.issued();
+            fetched.shaped().values().forEach(shaped -> emitted.addAll(shaped.tokens()));
+            // A marker's next is a sealed link too.
+            issuedLinks[0] = linkResult.issued()
+                    + fetched.shaped().values().stream().mapToInt(shaped -> shaped.markers().size()).sum();
             omittedLinks[0] = linkResult.omitted();
             ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
             trees.entrySet().stream()
@@ -326,9 +346,14 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                             assembled.add(linkNode(entry.getValue().links()));
                         }
                     });
+            fetched.shaped().entrySet().stream()
+                    .filter(entry -> !entry.getValue().markers().isEmpty())
+                    .sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> assembled.add(markerNode(entry.getValue().markers())));
             requireValid(assembled, prohibited, emitted, declared, context);
-            response = ContextResponse.of(request.entityType(), subjectToken, sources,
-                    findings, trees, fieldsByNamespace(raw), labels, correlationId, linkResult.bySource());
+            response = withMarkers(ContextResponse.of(request.entityType(), subjectToken, sources,
+                    findings, trees, fieldsByNamespace(raw), labels, correlationId, linkResult.bySource()),
+                    fetched.shaped(), labels);
             if (ResponseSize.records(response) > limits.maxRecords()) {
                 throw new PrivacyRefusedException("TOO_MANY_RECORDS", "$",
                         "response exceeds configured record limit " + limits.maxRecords());
@@ -349,6 +374,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 audit(request, subjectToken, fingerprint, context, investigationContext, denyDecision(failure),
                         sources, correlationId, dispositions);
+            } catch (DenialAuditFailedException unrecorded) {
+                throw unrecorded;
             } catch (RuntimeException auditFailure) {
                 // Full detail, which can name the sink's own file path, stays in the server's log;
                 // the exception that leaves here carries only its stable code.
@@ -365,6 +392,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             throw new AuditedRefusalException(failure, request.entityType(), correlationId);
         }
 
+        requireAllowed(audit(request, subjectToken, fingerprint, context, investigationContext, "ALLOW", sources,
+                correlationId, dispositions));
+        // Everything below is counted after the write: a call refused by it released and withheld nothing.
         // A withheld source leaves no other trace on a dashboard when the call goes on to succeed.
         // failclosed counts refused calls only; this counts each source withheld from a returned response.
         sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
@@ -376,8 +406,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         for (int i = 0; i < omittedLinks[0]; i++) {
             metrics.increment(Metric.LINKS_OMITTED);
         }
-        audit(request, subjectToken, fingerprint, context, investigationContext, "ALLOW", sources,
-                correlationId, dispositions);
         return response;
     }
 
@@ -410,6 +438,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                           InvestigationContext caller, SourceLabels labels,
                                           Map<String, ObjectNode> trees,
                                           List<EntityCorrelationService.SourceRecord> raw,
+                                          Map<String, CollectionPages.Shaped> shaped,
                                           Set<String> prohibited, Set<String> emitted) {
         if (linkBuilder == null || request.includeAgreementFindings()) {
             return LinkBuilder.Result.NONE;
@@ -422,7 +451,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 String label = labels.labelOf(name);
                 Object record = recordByLabel.get(label);
                 if (record != null) {
-                    origins.add(new LinkBuilder.Origin(name, label, record));
+                    origins.add(new LinkBuilder.Origin(name, label, record, shaped.get(name).kept()));
                 }
             }
             return buildLinks(origins, labels, context, caller, prohibited, emitted);
@@ -476,6 +505,66 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         return holder;
     }
 
+    /** The markers' strings for the final check; their counts are this class's own and hold no source value. */
+    private static ObjectNode markerNode(List<TruncationMarker> markers) {
+        ObjectNode holder = JsonNodeFactory.instance.objectNode();
+        ArrayNode array = holder.putArray("_truncated");
+        for (TruncationMarker marker : markers) {
+            ObjectNode node = array.addObject();
+            node.put("path", marker.path());
+            node.put("reason", marker.reason().name());
+            ObjectNode next = node.putObject("next");
+            next.put("rel", marker.next().rel());
+            next.put("target", marker.next().target());
+            next.put("field", marker.next().field());
+            next.put("link", marker.next().link());
+            next.put("expiresAt", marker.next().expiresAt());
+        }
+        return holder;
+    }
+
+    private static ContextResponse withMarkers(ContextResponse response,
+                                               Map<String, CollectionPages.Shaped> shaped, SourceLabels labels) {
+        Map<String, SourceResult> results = new LinkedHashMap<>(response.sources());
+        shaped.forEach((name, source) -> {
+            if (!source.markers().isEmpty()) {
+                results.computeIfPresent(labels.labelOf(name), (label, result) -> new SourceResult(result.status(),
+                        result.entity(), result.links(), result.linksOmitted(), List.of(), null, source.markers(),
+                        null));
+            }
+        });
+        return new ContextResponse(response.entityType(), response.subject(), results, response.findings(),
+                response.fieldsByNamespace(), response.correlationId());
+    }
+
+    /** The per-source caps, with the rule for which array paths this record may show. */
+    private CollectionPages.Caps caps(ScrubResult result, Set<String> prohibited, PrivacyContext context) {
+        Set<String> declared = result.dispositions().keySet();
+        return new CollectionPages.Caps(limits.maxRecordsPerSource(), limits.maxSourceResponseBytes(), path -> {
+            String dotted = "$." + path;
+            if (!RefusalPaths.redact(dotted, declared).equals(dotted.replaceAll("\\[\\d+]", "[*]"))) {
+                return false;
+            }
+            for (String segment : path.split("\\.")) {
+                if (!nameIsSafe(segment.replaceAll("\\[\\d+]", ""), prohibited, result.emitted(), context)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    /** The raw tree a record's chainable fields are declared against, as the link builder reads it. */
+    private JsonNode rawTree(String sourceName, Object record) {
+        return scrubber.chainableView(sourceName, record).map(ChainableView::tree)
+                .orElseGet(() -> SourceTree.of(record));
+    }
+
+    private LinkBinding pageBinding(PrivacyContext context, InvestigationContext caller) {
+        Instant end = context.expiresAt();
+        return end == null ? null : new LinkBinding(context.scopeId(), caller.principalId(), end, end);
+    }
+
     /**
      * A final-pass path starts with the index of the source's tree in the assembled array
      * ({@code $[1].name}). The index says which source, and says nothing a reader needs, so it is
@@ -486,16 +575,14 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * The serialised field name(s) each namespace appeared under at the root, across every
-     * source that answered — namespaced, non-identifier root fields that belong to the
-     * record's own subject, read from the same raw records {@code correlate} reads. {@code entity} is
-     * keyed by these field names, never by a namespace's own name, so this is how
-     * {@code compare_entity_sources} finds the node a namespace-compared finding is about without ever
-     * reading a raw value itself.
+     * For each source key, the serialised field name(s) each namespace appears under at the root:
+     * namespaced, non-identifier root fields that belong to that record's own subject, read from the same
+     * raw records {@code correlate} reads. Names only, so {@code compare_entity_sources} can find the node a
+     * namespace-compared finding is about without ever reading a raw value itself.
      */
-    private Map<PrivacyNamespace, List<String>> fieldsByNamespace(
+    private Map<String, Map<PrivacyNamespace, List<String>>> fieldsByNamespace(
             List<EntityCorrelationService.SourceRecord> raw) {
-        Map<PrivacyNamespace, List<String>> out = new LinkedHashMap<>();
+        Map<String, Map<PrivacyNamespace, List<String>>> out = new LinkedHashMap<>();
         for (EntityCorrelationService.SourceRecord source : raw) {
             Optional<RecordView> view = source.view();
             List<FieldMetadata> fields = ComparableValues.ownRootFields(
@@ -508,7 +595,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 if (field.namespace() == PrivacyNamespace.NONE || field.identifier()) {
                     continue;
                 }
-                List<String> names = out.computeIfAbsent(field.namespace(), namespace -> new ArrayList<>());
+                List<String> names = out.computeIfAbsent(source.sourceName(), key -> new LinkedHashMap<>())
+                        .computeIfAbsent(field.namespace(), namespace -> new ArrayList<>());
                 if (!names.contains(field.fieldName())) {
                     names.add(field.fieldName());
                 }
@@ -541,7 +629,15 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                 Set<String> emitted, Set<String> declared,
                                 List<PrivacyRefusedException> scrubRefusals,
                                 List<PrivacyRefusedException> validationRefusals,
-                                List<PrivacyRefusedException> preSendRefusals) {
+                                List<PrivacyRefusedException> preSendRefusals,
+                                List<PrivacyRefusedException> capRefusals,
+                                Map<String, CollectionPages.Shaped> shaped) {
+    }
+
+    /** What happens to a source's scrubbed record once it has passed validation: kept, cut, paged or refused. */
+    @FunctionalInterface
+    private interface Shaper {
+        CollectionPages.Shaped shape(String sourceName, Object record, ScrubResult result);
     }
 
     /** One source's scrub, held until it has been validated. */
@@ -563,12 +659,24 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * and there is nothing left to compare.
      */
     private FetchOutcome fetchAndScrub(ContextRequest request, PrivacyContext context,
-                                       SourceLabels labels, List<DataSourceAdapter<?>> selected,
+                                       InvestigationContext caller, SourceLabels labels, List<DataSourceAdapter<?>> selected,
                                        List<SourceOutcome> sources, Set<String> prohibited,
                                        Map<String, String> dispositions) {
         Map<String, DataRequest> requests = requestsPerSource(request, selected);
+        Shaper shaper;
+        if (request.includeAgreementFindings()) {
+            shaper = (name, record, result) -> CollectionPages.Shaped.whole(result.tree());
+        } else if (pages == null) {
+            shaper = (name, record, result) -> CollectionPages.limit(result.tree(), limits.maxRecords(),
+                    limits.maxResponseBytes());
+        } else {
+            LinkBinding binding = pageBinding(context, caller);
+            shaper = (name, record, result) -> pages.cut(result.tree(), () -> rawTree(name, record),
+                    new CollectionPages.Reread(labels.labelOf(name), request.entityType(), request.subjectId(), ""),
+                    binding, caps(result, prohibited, context));
+        }
         return scrubAndValidate(fetchAll(request, context, selected, requests), requests, context, labels, sources,
-                prohibited, dispositions);
+                prohibited, dispositions, shaper);
     }
 
     /**
@@ -578,7 +686,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      */
     private FetchOutcome scrubAndValidate(List<SourceFanOut.Fetched> fetchedAll, Map<String, DataRequest> requests,
                                           PrivacyContext context, SourceLabels labels, List<SourceOutcome> sources,
-                                          Set<String> prohibited, Map<String, String> dispositions) {
+                                          Set<String> prohibited, Map<String, String> dispositions, Shaper shaper) {
         List<PrivacyRefusedException> scrubRefusals = new ArrayList<>();
         List<PrivacyRefusedException> preSendRefusals = new ArrayList<>();
         List<Scrubbed> scrubbed = new ArrayList<>();
@@ -615,6 +723,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         Set<String> emitted = new LinkedHashSet<>();
         Set<String> declared = new LinkedHashSet<>();
         List<PrivacyRefusedException> validationRefusals = new ArrayList<>();
+        List<PrivacyRefusedException> capRefusals = new ArrayList<>();
+        Map<String, CollectionPages.Shaped> shapes = new LinkedHashMap<>();
         for (Scrubbed s : scrubbed) {
             // Every source's raw values are known by now, so a value that crossed from another source is caught.
             List<Violation> violations = new ArrayList<>();
@@ -633,6 +743,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                                 + " by " + violations.get(0).detectionMethod() + "; response withheld"));
                 continue;
             }
+            CollectionPages.Shaped shaped = shaper.shape(sourceName, s.record(), s.result());
+            shapes.put(sourceName, shaped);
+            if (shaped.refusal() != null) {
+                sources.set(s.index(), s.outcome().refused());
+                dispositions.put(sourceName + ":<refused>", "REFUSED:" + shaped.refusal());
+                capRefusals.add(new PrivacyRefusedException(shaped.refusal(), "$",
+                        "source is over its limits and cannot be continued"));
+                continue;
+            }
+            if (shaped.drift()) {
+                continue;
+            }
             // The view is asked for by the real source name; the record is compared under its label.
             raw.add(new EntityCorrelationService.SourceRecord(
                     labels.labelOf(sourceName), s.record(), scrubber.recordView(sourceName, s.record()),
@@ -642,10 +764,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             s.result().dispositions().forEach((pointer, action) ->
                     dispositions.put(sourceName + ":" + pointer, action.name()));
             declared.addAll(s.result().dispositions().keySet());
-            trees.put(sourceName, s.result().tree());
+            trees.put(sourceName, shaped.entity());
         }
         return new FetchOutcome(raw, trees, emitted, declared, scrubRefusals, validationRefusals,
-                preSendRefusals);
+                preSendRefusals, capRefusals, shapes);
     }
 
     /**
@@ -668,19 +790,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * Charges and runs a plan: one read per callable source is reserved against {@code budgetSubject} and the
+     * Charges and runs a plan: one read per callable source is reserved against {@code idOrKey} and the
      * scope total, and nothing is called if that is refused. {@code path} names the entity type in a refusal.
      * With a {@code deadline} (a follow's), the reservation may take time: if the deadline has passed when it
      * returns, the reservation is released, nothing is called and the answer is null; otherwise the reads are
      * bound by the time left, not by a fresh request timeout.
      */
     private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
-                                                    String budgetSubject, String path, Instant deadline) {
+                                                    String idOrKey, String path, Instant deadline) {
         ReadReservation reservation = null;
         if (!plan.callable().isEmpty()) {
             try {
-                reservation = budget.reserve(context.scopeId(), budgetSubject, plan.callable().size(),
-                        limits.scopeReadBudget(), limits.scopeTotalReadBudget());
+                reservation = reserve(context, idOrKey, plan.callable().size());
             } catch (RuntimeException failure) {
                 fanOut.abandon(plan);
                 throw failure;
@@ -769,7 +890,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /** One key's read: its position in the fingerprint order, its outcome, and the scrubbed tree if it answered. */
-    private record FollowItem(int index, SourceOutcome outcome, ObjectNode tree, Object record) {
+    private record FollowItem(int index, SourceOutcome outcome, ObjectNode tree, Object record,
+                              CollectionPages.Shaped shaped) {
     }
 
     @Override
@@ -798,6 +920,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 auditFollow(request, state, fingerprint, context, investigationContext, denyDecision(failure),
                         correlationId);
+            } catch (DenialAuditFailedException unrecorded) {
+                throw unrecorded;
             } catch (RuntimeException auditFailure) {
                 LOG.error("audit record failed for a denial with code {}; refusing the call without an "
                         + "audit event", denyCode(failure), auditFailure);
@@ -808,6 +932,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             throw new AuditedRefusalException(failure, request.toolName(), correlationId);
         }
+        requireAllowed(auditFollow(request, state, fingerprint, context, investigationContext, "ALLOW",
+                correlationId));
         state.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
                 .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
         for (int i = 0; i < state.issuedLinks; i++) {
@@ -816,13 +942,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         for (int i = 0; i < state.omittedLinks; i++) {
             metrics.increment(Metric.LINKS_OMITTED);
         }
-        auditFollow(request, state, fingerprint, context, investigationContext, "ALLOW", correlationId);
         return response;
     }
 
-    private void auditFollow(FollowRequest request, FollowState state, String fingerprint, PrivacyContext context,
+    private AuditEntry auditFollow(FollowRequest request, FollowState state, String fingerprint, PrivacyContext context,
                              InvestigationContext investigationContext, String decision, String correlationId) {
-        audit(request.toolName(), AuditedEntityTypes.UNREGISTERED, request.rejectedArguments(), request.approvalId(),
+        return audit(request.toolName(), AuditedEntityTypes.UNREGISTERED, request.rejectedArguments(), request.approvalId(),
                 request.approverId(), request.externalCorrelationId(), state.subject, fingerprint, context,
                 investigationContext, decision, state.sources, correlationId, state.dispositions);
     }
@@ -847,6 +972,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         LinkBinding binding = new LinkBinding(context.scopeId(), caller.principalId(), scopeExpiry, scopeExpiry);
         LinkFollower.Verdict verdict = follower.authorise(request.link(), binding, () -> SourceLabels.forRequest(
                 catalog, options.visibility(), aliasing, options.realNames(), caller, context));
+        if (verdict instanceof LinkFollower.Paged paged) {
+            return followPage(request, context, caller, binding, paged, state);
+        }
         if (!(verdict instanceof LinkFollower.Authorised target)) {
             throw followRefusal(state, (LinkFollower.Refused) verdict);
         }
@@ -886,8 +1014,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
         Set<String> prohibited = new LinkedHashSet<>();
         // The chained key and every key the resolver returned are raw values a target record must not echo.
-        prohibited.add(target.key());
-        prohibited.addAll(keys);
+        SourceValues.addForms(target.key(), prohibited);
+        keys.forEach(key -> SourceValues.addForms(key, prohibited));
         Set<String> emitted = new LinkedHashSet<>();
         Set<String> declared = new LinkedHashSet<>();
         List<FollowItem> items = new ArrayList<>();
@@ -931,20 +1059,32 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             List<SourceOutcome> itemSources = new ArrayList<>();
             Map<String, String> itemDispositions = new LinkedHashMap<>();
+            // A direct read is cut like any other; a page link would have to seal a key the resolver returned.
+            Shaper shaper;
+            if (pages == null) {
+                shaper = (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(), limits.maxRecords(),
+                        limits.maxResponseBytes());
+            } else if (direct) {
+                shaper = (source, record, scrubbed) -> pages.cut(scrubbed.tree(), () -> rawTree(source, record),
+                        new CollectionPages.Reread(label, entityType, target.key(),
+                                target.targetNamespace().value()),
+                        binding, caps(scrubbed, prohibited, context));
+            } else {
+                shaper = (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(),
+                        limits.maxRecordsPerSource(), limits.maxSourceResponseBytes());
+            }
             FetchOutcome done = scrubAndValidate(fetched, Map.of(name, read), context, labels, itemSources,
-                    prohibited, itemDispositions);
+                    prohibited, itemDispositions, shaper);
             String auditName = direct ? name : name + "[" + i + "]";
             itemDispositions.forEach((path, action) -> state.dispositions.put(
                     path.equals(name + ":<refused>") ? auditName + ":<refused>" : path, action));
             SourceOutcome outcome = itemSources.get(0);
             state.sources.add(outcome);
             if (outcome.status() == SourceOutcome.Status.REFUSED && firstRefusal == null) {
-                firstRefusal = !done.scrubRefusals().isEmpty() ? done.scrubRefusals().get(0)
-                        : !done.validationRefusals().isEmpty() ? done.validationRefusals().get(0)
-                        : done.preSendRefusals().get(0);
+                firstRefusal = firstRefusal(done);
             }
             items.add(new FollowItem(i, outcome, done.trees().get(name),
-                    done.raw().isEmpty() ? null : done.raw().get(0).record()));
+                    done.raw().isEmpty() ? null : done.raw().get(0).record(), done.shaped().get(name)));
             emitted.addAll(done.emitted());
             declared.addAll(done.declared());
         }
@@ -957,14 +1097,14 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         List<LinkBuilder.Origin> origins = new ArrayList<>();
         for (FollowItem item : items) {
             if (item.tree() != null && item.record() != null) {
-                origins.add(new LinkBuilder.Origin(name, originLabel(direct, label, item), item.record()));
+                origins.add(new LinkBuilder.Origin(name, originLabel(direct, label, item), item.record(),
+                        item.shaped().kept()));
             }
         }
         LinkBuilder.Result linkResult = origins.isEmpty() ? LinkBuilder.Result.NONE
                 : quietLinks(origins, labels, context, caller, prohibited, emitted);
         // Only tokens the builder sealed are exempt from the key-shape scan.
         emitted.addAll(linkResult.tokens());
-        state.issuedLinks = linkResult.issued();
         state.omittedLinks = linkResult.omitted();
 
         ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
@@ -974,6 +1114,17 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 assembled.add(linkNode(entry.getValue().links()));
             }
         });
+        // Only a direct read is ever cut, so there is at most one item with markers.
+        List<TruncationMarker> markers = new ArrayList<>();
+        items.stream().filter(item -> item.shaped() != null).forEach(item -> {
+            markers.addAll(item.shaped().markers());
+            emitted.addAll(item.shaped().tokens());
+        });
+        if (!markers.isEmpty()) {
+            assembled.add(markerNode(markers));
+        }
+        // A marker's next is a sealed link too.
+        state.issuedLinks = linkResult.issued() + markers.size();
 
         SourceResult result;
         List<SourceResult.Item> resultItems = new ArrayList<>();
@@ -996,12 +1147,112 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         if (direct) {
             SourceResult.Item only = resultItems.get(0);
             result = only.entity() == null ? SourceResult.of(SourceOutcome.Status.valueOf(only.status()))
-                    : SourceResult.answered(only.entity(), only.links(), only.linksOmitted() == null ? 0 : only.linksOmitted());
+                    : new SourceResult(only.status(), only.entity(), only.links(), only.linksOmitted(), List.of(),
+                            null, markers, null);
         } else {
             result = SourceResult.ofItems(SourceOutcome.Status.valueOf(LinkFollower.outerStatus(statuses)),
                     resultItems, truncated);
         }
         return new FollowPending(entityType, label, result, assembled, prohibited, emitted, declared);
+    }
+
+    private static PrivacyRefusedException firstRefusal(FetchOutcome done) {
+        return !done.scrubRefusals().isEmpty() ? done.scrubRefusals().get(0)
+                : !done.validationRefusals().isEmpty() ? done.validationRefusals().get(0)
+                : !done.capRefusals().isEmpty() ? done.capRefusals().get(0)
+                : done.preSendRefusals().get(0);
+    }
+
+    /**
+     * One ordinary read, charged and audited as the read it repeats: the whole record is scrubbed and validated
+     * again, and only then is the page taken from it.
+     */
+    private FollowPending followPage(FollowRequest request, PrivacyContext context, InvestigationContext caller,
+                                     LinkBinding binding, LinkFollower.Paged paged, FollowState state) {
+        LinkFollower.Authorised target = paged.read();
+        String key = target.key();
+        state.subject = synthetics.syntheticValue(key, PrivacyNamespace.NONE, context);
+        String name = target.target().name();
+        String entityType = target.entityType();
+        String label = target.label();
+        SourceLabels labels = target.labels();
+        DataSourceAdapter<?> adapter = adapters.stream().filter(a -> a.sourceName().equals(name)).findFirst()
+                .orElseThrow(() -> followRefusal(state, LinkFollower.refused(LinkReason.TARGET_NOT_PERMITTED)));
+        if (pages == null) {
+            throw followRefusal(state, LinkFollower.refused(LinkReason.RELATION_UNDECLARED));
+        }
+
+        KeyNamespace namespace = target.targetNamespace();
+        Map<String, DataRequest> requests = new LinkedHashMap<>();
+        if (namespace == null) {
+            // A root read: the key is the subject id, and the resolver says again what this source is asked.
+            identities.expand(new IdentityResolver.CanonicalId(key), List.of(name)).stream()
+                    .filter(ref -> ref.sourceName().equals(name))
+                    .forEach(ref -> requests.put(name, DataRequest.of(entityType, ref.key())
+                            .withContext(new SourceCallContext(request.externalCorrelationId()))));
+        } else {
+            requests.put(name, DataRequest.of(entityType, key)
+                    .withContext(new SourceCallContext(request.externalCorrelationId()))
+                    .withKeyNamespace(namespace));
+        }
+        Set<String> prohibited = new LinkedHashSet<>();
+        if (namespace != null) {
+            // As the read it repeats: a chained key is a raw value, a root read's subject id is not added.
+            SourceValues.addForms(key, prohibited);
+        }
+        List<SourceFanOut.Fetched> fetched = fetchPlanned(fanOut.plan(List.of(adapter), requests, limits), context,
+                key, entityType, null);
+        CollectionPages.Reread reread = new CollectionPages.Reread(label, entityType, key,
+                namespace == null ? "" : namespace.value());
+        List<SourceOutcome> itemSources = new ArrayList<>();
+        Map<String, String> itemDispositions = new LinkedHashMap<>();
+        FetchOutcome done = scrubAndValidate(fetched, requests, context, labels, itemSources, prohibited,
+                itemDispositions, (source, record, scrubbed) -> pages.page(scrubbed.tree(),
+                        () -> rawTree(source, record), reread, binding, caps(scrubbed, prohibited, context),
+                        paged.page(), paged.keyId()));
+        state.dispositions.putAll(itemDispositions);
+        state.sources.addAll(itemSources);
+
+        CollectionPages.Shaped shaped = done.shaped().get(name);
+        SourceOutcome.Status status = itemSources.isEmpty() ? SourceOutcome.Status.NO_DATA
+                : itemSources.get(0).status();
+        // A record that is gone has lost its boundary; a fingerprint of zeros stands for none.
+        boolean gone = status == SourceOutcome.Status.NO_DATA
+                && !Arrays.equals(paged.page().boundaryFingerprint(), new byte[12]);
+        if (gone || shaped != null && shaped.drift()) {
+            throw followRefusal(state, LinkFollower.refused(LinkReason.ORIGIN_DRIFT));
+        }
+        if (status == SourceOutcome.Status.REFUSED) {
+            state.refusalAudited = true;
+            throw firstRefusal(done);
+        }
+        if (shaped == null) {
+            return FollowPending.statusOnly(entityType, label, SourceResult.of(status));
+        }
+
+        Set<String> emitted = new LinkedHashSet<>(done.emitted());
+        LinkBuilder.Result linkResult = quietLinks(
+                List.of(new LinkBuilder.Origin(name, label, done.raw().get(0).record(), shaped.kept())),
+                labels, context, caller, prohibited, emitted);
+        emitted.addAll(linkResult.tokens());
+        emitted.addAll(shaped.tokens());
+        state.issuedLinks = linkResult.issued() + shaped.markers().size();
+        state.omittedLinks = linkResult.omitted();
+        LinkBuilder.Linked linked = linkResult.bySource().get(label);
+        List<IssuedLink> links = linked == null ? List.of() : linked.links();
+        Integer omitted = linked == null || linked.omitted() == 0 ? null : linked.omitted();
+
+        ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
+        assembled.add(shaped.entity());
+        if (!links.isEmpty()) {
+            assembled.add(linkNode(links));
+        }
+        if (!shaped.markers().isEmpty()) {
+            assembled.add(markerNode(shaped.markers()));
+        }
+        SourceResult result = new SourceResult(status.name(), shaped.entity(), links, omitted, List.of(), null,
+                shaped.markers(), shaped.page());
+        return new FollowPending(entityType, label, result, assembled, prohibited, emitted, done.declared());
     }
 
     /**
@@ -1041,11 +1292,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
     }
 
+    /** The one charge to the read budget: every spelling of a decimal id or key is one subject. */
+    private ReadReservation reserve(PrivacyContext context, String idOrKey, int reads) {
+        return budget.reserve(context.scopeId(), SourceValues.chargedSubject(idOrKey), reads,
+                limits.scopeReadBudget(), limits.scopeTotalReadBudget());
+    }
+
     /** Charges one resolver call to the chained key's own counter and the scope total; refuses if unaffordable. */
     private void chargeResolver(PrivacyContext context, String key, String path) {
         int cost = options.follow().orElseThrow().budgetCost();
-        ReadReservation reservation = budget.reserve(context.scopeId(), key, cost, limits.scopeReadBudget(),
-                limits.scopeTotalReadBudget());
+        ReadReservation reservation = reserve(context, key, cost);
         if (!reservation.granted()) {
             throw new PrivacyRefusedException("SCOPE_READ_BUDGET", path,
                     reservation.refusedBy() == ReadReservation.Refusal.SCOPE_TOTAL
@@ -1098,16 +1354,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         return requests;
     }
 
-    private void audit(ContextRequest request, String subjectToken, String fingerprint,
+    private AuditEntry audit(ContextRequest request, String subjectToken, String fingerprint,
                        PrivacyContext context, InvestigationContext investigationContext,
                        String decision, List<SourceOutcome> sources, String correlationId,
                        Map<String, String> dispositions) {
-        audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
+        return audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
                 request.approverId(), request.externalCorrelationId(), subjectToken, fingerprint, context,
                 investigationContext, decision, sources, correlationId, dispositions);
     }
 
-    private void audit(String toolName, String auditedEntityType, Set<String> rejectedArguments,
+    private AuditEntry audit(String toolName, String auditedEntityType, Set<String> rejectedArguments,
                        String approvalId, String approverId, Optional<ExternalCorrelationId> externalId,
                        String subjectToken, String fingerprint, PrivacyContext context,
                        InvestigationContext investigationContext, String decision, List<SourceOutcome> sources,
@@ -1118,11 +1374,63 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         Set<String> names = sources.stream()
                 .map(outcome -> outcome.sourceName() + ":" + outcome.status())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        audit.record(new AuditEntry(investigationContext.principalId(), investigationContext.clientId(),
+        return record(new AuditEntry(investigationContext.principalId(), investigationContext.clientId(),
                 toolName, auditedEntityType, subjectToken, fingerprint,
                 context.redactionProfile(), context.scopeId(), context.purpose(),
                 investigationContext.caseId(), decision, names, rejectedArguments,
                 correlationId, dispositions, approvalId, approverId,
                 externalId.map(ExternalCorrelationId::value).orElse("")));
+    }
+
+    /**
+     * Writes the entry, or, when it is over the recorder's cap, the reduced one in its place, and says what was
+     * recorded. The reduced entry drops every field key and keeps a denial's own code; an allowed call's becomes
+     * a denial.
+     *
+     * @throws DenialAuditFailedException if the reduced entry cannot be written
+     */
+    private AuditEntry record(AuditEntry entry) {
+        try {
+            audit.record(entry);
+            return entry;
+        } catch (AuditEntryTooLargeException tooLarge) {
+            LOG.warn("{}: the audit entry is {} bytes, over the cap of {} bytes; writing a reduced entry, "
+                    + "correlationId {}", ENTRY_TOO_LARGE, tooLarge.size(), tooLarge.cap(), entry.correlationId());
+            AuditEntry reduced = reduce(entry);
+            try {
+                audit.record(reduced);
+            } catch (RuntimeException failure) {
+                LOG.error("the reduced audit entry could not be written; refusing the call without an audit event, "
+                        + "correlationId {}", entry.correlationId(), failure);
+                throw new DenialAuditFailedException(failure);
+            }
+            metrics.increment(Metric.AUDIT_ENTRY_TOO_LARGE);
+            return reduced;
+        }
+    }
+
+    private static AuditEntry reduce(AuditEntry entry) {
+        Map<String, String> kept = new LinkedHashMap<>();
+        entry.fieldDispositions().forEach((key, value) -> {
+            // Field keys are <source>:<pointer>; the keys of the whole call have no colon.
+            if (key.indexOf(':') < 0 || key.endsWith(":<refused>")) {
+                kept.put(key, value);
+            }
+        });
+        kept.put("entry", "REFUSED:" + ENTRY_TOO_LARGE);
+        String decision = "ALLOW".equals(entry.policyDecision()) ? "DENY:" + ENTRY_TOO_LARGE : entry.policyDecision();
+        return new AuditEntry(entry.principalId(), entry.clientId(), entry.tool(), entry.entityType(),
+                entry.subjectPseudonym(), entry.parameterFingerprint(), entry.privacyProfile(), entry.scopeId(),
+                entry.purpose(), entry.caseId(), decision, entry.sourceSystems(), entry.rejectedArguments(),
+                entry.correlationId(), kept, entry.approvalId(), entry.approverId(), entry.externalCorrelationId());
+    }
+
+    /** Refuses a call that was about to be allowed and whose entry was recorded as a denial. */
+    private void requireAllowed(AuditEntry recorded) {
+        if (!"ALLOW".equals(recorded.policyDecision())) {
+            metrics.increment(Metric.PRIVACY_FAILCLOSED);
+            throw new AuditedRefusalException(new PrivacyRefusedException(ENTRY_TOO_LARGE, "$",
+                    "the audit entry for this call is too large; the response is withheld"), recorded.correlationId());
+        }
     }
 }

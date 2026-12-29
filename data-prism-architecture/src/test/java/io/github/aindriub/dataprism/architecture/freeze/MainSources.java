@@ -1,8 +1,7 @@
 package io.github.aindriub.dataprism.architecture.freeze;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
+import io.github.aindriub.dataprism.architecture.ModuleGraph;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,8 +33,7 @@ final class MainSources {
 
     /**
      * The aggregator pom is the first {@code pom.xml} above the working directory that is named
-     * {@code data-prism} and has no parent, as {@code ModuleGraph} finds it; it is read here as text so this
-     * package needs nothing from that class.
+     * {@code data-prism} and has no parent, as {@code ModuleGraph} finds it, read here as text.
      */
     static Path repositoryRoot() throws IOException {
         Path directory = Path.of(System.getProperty("user.dir")).toAbsolutePath();
@@ -63,19 +61,9 @@ final class MainSources {
         return modules;
     }
 
-    /** Every module's compiled main classes, as {@code ModuleGraph} reads them. */
+    /** Every module's compiled main classes, shared with the rules. */
     static JavaClasses mainClasses() throws IOException {
-        Path root = repositoryRoot();
-        List<Path> directories = new ArrayList<>();
-        for (String module : modules(root)) {
-            Path classes = root.resolve(module).resolve("target").resolve("classes");
-            if (Files.isDirectory(classes)) {
-                directories.add(classes);
-            }
-        }
-        return new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(directories);
+        return ModuleGraph.importedMainClasses();
     }
 
     static List<Source> all() throws IOException {

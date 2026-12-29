@@ -9,7 +9,7 @@ import java.util.List;
 final class SourceStatuses {
 
     static final List<String> ALL = List.of("ANSWERED", "NO_DATA", "TIMED_OUT", "FAILED", "CIRCUIT_OPEN",
-            "SKIPPED_OVER_LIMIT", "REFUSED", "RESOLVER_FAILED");
+            "REFUSED", "RESOLVER_FAILED");
 
     private SourceStatuses() { }
 

@@ -598,6 +598,122 @@ class AuditRetentionHashedAnchorsTest {
         assertFragmentPurges(lab);
     }
 
+    // -- unverified lines on two days: the earliest decides -------------------------------------------
+
+    /** The purge refuses from the first day, so both days are still there and nothing is anchored. */
+    private void assertKeepsBothDays(Lab lab) throws IOException {
+        Outcome outcome = lab.purge(lab.retention());
+
+        outcome.refused(D1);
+        assertThat(lab.names()).contains(D1, D2);
+        assertThat(lab.anchors()).isEmpty();
+    }
+
+    /** Two writers: x has a record on the first day, y on the second. */
+    private Lab twoWriters(boolean keyed) throws IOException {
+        Lab lab = new Lab(tempDir.resolve("seg"), keyed);
+        AuditRecorder x = lab.writer("x");
+        lab.record(x, "2026-03-01T01:00:00Z", "2026-03-01T02:00:00Z");
+        AuditRecorder y = lab.writer("y");
+        lab.record(y, "2026-03-02T01:00:00Z", "2026-03-02T02:00:00Z");
+        lab.record(lab.writer("z"), "2026-09-09T01:00:00Z");
+        lab.close();
+        return lab;
+    }
+
+    /** Ends the segment's last line with a carriage return: a complete record that is never hashed. */
+    private static void unhashLastLine(Lab lab, String segment) throws IOException {
+        String content = lab.read(segment);
+        lab.write(segment, content.substring(0, content.length() - 1) + "\r\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void skippedRecordsOfTwoWritersOnTwoDaysKeepBothDays(boolean keyed) throws IOException {
+        Lab lab = twoWriters(keyed);
+        unhashLastLine(lab, D1);
+        unhashLastLine(lab, D2);
+
+        assertKeepsBothDays(lab);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSkippedRecordBeforeAnotherWritersEditedOneKeepsBothDays(boolean keyed) throws IOException {
+        Lab lab = twoWriters(keyed);
+        unhashLastLine(lab, D1);
+        lab.write(D2, lab.read(D2).replaceFirst("ALLOW", "DENY"));
+
+        assertKeepsBothDays(lab);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void twoUnverifiedRecordsOfOneWriterOnTwoDaysKeepBothDays(boolean keyed) throws IOException {
+        Lab lab = new Lab(tempDir.resolve("seg"), keyed);
+        AuditRecorder w = lab.writer("w");
+        List<AuditEvent> d1 = lab.record(w, "2026-03-01T01:00:00Z", "2026-03-01T02:00:00Z");
+        lab.record(w, "2026-03-02T01:00:00Z");
+        lab.record(lab.writer("z"), "2026-09-09T01:00:00Z");
+        lab.close();
+        lab.replaceLastLine(D1, edited(d1.get(1)) + "\n");
+        lab.write(D2, lab.read(D2).replaceFirst("ALLOW", "DENY"));
+
+        // The purge also refuses at the break, so the lowest unhashed offset is asked of the verifier itself.
+        AuditChainVerifier.HashedVerification hashed = AuditChainVerifier.verifySegmentsHashed(
+                List.of(lab.file(D1), lab.file(D2)), new ArrayList<>(), lab.keys, false, Map.of());
+        assertThat(hashed.firstUnhashedCompleteOffset())
+                .hasValue(AuditRecordFormat.serialize(d1.get(0)).getBytes(StandardCharsets.UTF_8).length + 1);
+
+        assertKeepsBothDays(lab);
+    }
+
+    /** x has only one record on the first day, at offset 0; y has two on the second. */
+    private Lab oneRecordFirstDay(boolean keyed) throws IOException {
+        Lab lab = new Lab(tempDir.resolve("seg"), keyed);
+        lab.record(lab.writer("x"), "2026-03-01T01:00:00Z");
+        lab.record(lab.writer("y"), "2026-03-02T01:00:00Z", "2026-03-02T02:00:00Z");
+        lab.record(lab.writer("z"), "2026-09-09T01:00:00Z");
+        lab.close();
+        return lab;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSkippedRecordAtOffsetZeroOutranksALaterSkippedOne(boolean keyed) throws IOException {
+        Lab lab = oneRecordFirstDay(keyed);
+        unhashLastLine(lab, D1);
+        unhashLastLine(lab, D2);
+
+        assertKeepsBothDays(lab);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSkippedRecordAtOffsetZeroOutranksALaterEditedOne(boolean keyed) throws IOException {
+        Lab lab = oneRecordFirstDay(keyed);
+        unhashLastLine(lab, D1);
+        lab.write(D2, lab.read(D2).replaceFirst("ALLOW", "DENY"));
+
+        assertKeepsBothDays(lab);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anEditedRecordAtOffsetZeroIsTheLowestUnhashedOne(boolean keyed) throws IOException {
+        Lab lab = new Lab(tempDir.resolve("seg"), keyed);
+        AuditRecorder w = lab.writer("w");
+        AuditEvent first = lab.record(w, "2026-03-01T01:00:00Z");
+        lab.record(w, "2026-03-02T01:00:00Z");
+        lab.close();
+        lab.replaceLastLine(D1, edited(first) + "\n");
+
+        AuditChainVerifier.HashedVerification hashed = AuditChainVerifier.verifySegmentsHashed(
+                List.of(lab.file(D1), lab.file(D2)), new ArrayList<>(), lab.keys, false, Map.of());
+
+        assertThat(hashed.firstUnhashedCompleteOffset()).hasValue(0);
+    }
+
     // -- the source holds no raw parsing --------------------------------------------------------------
 
     @Test

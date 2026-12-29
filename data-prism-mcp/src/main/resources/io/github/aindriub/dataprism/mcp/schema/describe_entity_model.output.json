@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "describe_entity_model output",
+  "type": "object",
+  "properties": {
+    "correlationId": {
+      "type": "string"
+    },
+    "labels": {
+      "enum": [
+        "ALIAS",
+        "REAL"
+      ]
+    },
+    "entityType": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "sources": {
+      "description": "Labels of the permitted sources that serve this entity type.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/label"
+      },
+      "uniqueItems": true
+    },
+    "keyNamespaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/keyRelation"
+      }
+    },
+    "comparableValues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/comparable"
+      }
+    }
+  },
+  "required": [
+    "correlationId",
+    "labels",
+    "entityType",
+    "sources",
+    "keyNamespaces"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "keyNamespace": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "sourceField": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/label"
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "source",
+        "field"
+      ],
+      "additionalProperties": false
+    },
+    "keyRelation": {
+      "type": "object",
+      "properties": {
+        "keyNamespace": {
+          "$ref": "#/$defs/keyNamespace"
+        },
+        "producedBy": {
+          "description": "Chainable fields, of sources serving the entity type, whose value is a key in this namespace.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceField"
+          }
+        },
+        "acceptedBy": {
+          "description": "Sources that accept a key in this namespace directly.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "uniqueItems": true
+        },
+        "reachesAs": {
+          "description": "Namespaces this one can be translated into, and the sources that accept each.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "keyNamespace": {
+                "$ref": "#/$defs/keyNamespace"
+              },
+              "acceptedBy": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/label"
+                },
+                "uniqueItems": true,
+                "minItems": 1
+              }
+            },
+            "required": [
+              "keyNamespace",
+              "acceptedBy"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "keyNamespace",
+        "acceptedBy"
+      ],
+      "additionalProperties": false
+    },
+    "comparable": {
+      "type": "object",
+      "properties": {
+        "valueNamespace": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceField"
+          },
+          "minItems": 2
+        }
+      },
+      "required": [
+        "valueNamespace",
+        "fields"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

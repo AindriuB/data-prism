@@ -89,8 +89,9 @@ not edited. `docs/design-review.md` amends it and wins wherever the two disagree
 server. Stdio is fixture-only, single-principal development transport; it is
 never a route to a protected API. The rule is a closed tool set, not an open
 one: `get_entity_context` and `compare_entity_sources` exist today;
-`search_entity_data` and `describe_entity_model` are designed (§B5) but not
-built, and none of the four is a ceiling that gets relaxed by adding a tool
+`describe_entity_model` (§B5) comes with 0.9.0, its reference section in
+`tools.md` following before the release; `search_entity_data` is designed
+(§B5) but not built, and none of the four is a ceiling that gets relaxed by adding a tool
 nobody reviewed. Backend endpoints are never exposed one-to-one — that would
 hand privacy and correlation decisions to the caller.
 
@@ -159,7 +160,8 @@ the boundary is crossed; catching a violation depends on review.
    `SourceTree` and `RestSources` (the one YAML mapper) from constructing a mapper, calling
    a static `builder(..)`, calling `build()` on a mapper builder, or calling
    `ObjectMapper#rebuild()`. `ArchitectureTest.designatedYamlReadersDoNotWrite`
-   keeps the two YAML readers, `RestSources` and `core.model.StrictYaml`,
+   keeps the two YAML readers, `RestSources` and `core.model.StrictYaml`, and the
+   exact reader of configured JSON bodies, `ExactJsonBodies` and its converter,
    read-only: they may not call `write*` or `writer*`, create a generator, or
    construct one (a negative fixture proves it catches a parse-only class that
    starts writing). `SecurityPolicy`, `PrivacyProfiles`, `ModelDescriptors` and
@@ -172,7 +174,12 @@ the boundary is crossed; catching a violation depends on review.
    depends on `org.springframework..` (taken to mean Spring-managed, annotated
    or not) from depending on any `ObjectMapper` subtype, including as a type
    argument such as `ObjectProvider<JsonMapper>`, so Spring Boot's
-   auto-configured mapper cannot be injected or looked up. `ArchitectureTest
+   auto-configured mapper cannot be injected or looked up. The rule exempts two
+   classes by full name, `ExactJsonBodies` and `ExactJsonBodies$Reader` (OD-379-6):
+   they read a configured body with the client's own mapper settings, set on the
+   reader, and the converter refuses to write. Only Spring's own JSON converter
+   gets this reader; a body that another converter read with a `double` or
+   `float` in it fails its source (OD-379-7). `ArchitectureTest
    .noPublicApiExposesAnObjectMapper` forbids a public or protected member of a
    public data-prism class from exposing an `ObjectMapper`, a mapper builder, an
    `ObjectWriter` or the MCP SDK's `McpJsonMapper`. `ArchitectureTest
@@ -219,7 +226,9 @@ the boundary is crossed; catching a violation depends on review.
    throws, that source alone is refused (`SOURCE_VALUE_READ_FAILED`) and the other
    sources still answer. Collecting the raw values for the cross-source leak check
    never throws (except a JVM error such as `OutOfMemoryError`) and is bounded in
-   depth and in node count (1,000,000 nodes per source value), not in bytes. The residual: a callback of the adapter's own reached
+   depth, in node count (1,000,000 nodes per source value) and in size (67,108,864
+   units per source value: bytes of binary values and characters of text, map keys
+   included). The residual: a callback of the adapter's own reached
    through a JDK object it built runs during the read. The known carriers are a
    `JsonNode` built over the adapter's own map or list, a `URL` with a custom
    `URLStreamHandler`, a `Calendar` with a custom `TimeZone`, `LongAccumulator` and
@@ -229,10 +238,11 @@ the boundary is crossed; catching a violation depends on review.
    adapter's code throws during the read, which the engine calls to look for its
    own refusal. Such a callback can stall a request or exhaust the process's memory
    (an iterator that never ends). The node cap stops a walk growing past 1,000,000
-   nodes and refuses that source with `SOURCE_TREE_TOO_LARGE`; it is not a memory
-   limit: a walk can still exhaust a small or busy heap before reaching the cap,
-   concurrent walks add up, and a single large value counts as one node (and the
-   read copies binary arrays). A callback can still stall a request. It can make
+   nodes, and the size cap stops one past 67,108,864 units; either refuses that
+   source with `SOURCE_TREE_TOO_LARGE`. Neither is a memory limit: a walk can still
+   exhaust a small or busy heap before reaching a cap, concurrent walks add up, the
+   adapter has already built its own value, and the read copies binary arrays. A
+   callback can still stall a request. It can make
    the read throw, which refuses that source, and a value it changes between reads can escape the cross-source leak
    check; it cannot release data unscrubbed. Example: a deployer's
    `ExampleOrderAdapter`, for `https://api.example.invalid`, that returns a list
@@ -642,7 +652,8 @@ all of these is in `design-review.md` under the section named.
   0.6 returned can now be refused, and surrogate-heavy text may be refused a
   little before its exact size reaches the cap. The owner has decided that 0.9
   replaces the whole-call refusal with a per-source one for a source that cannot
-  be truncated, keeping the whole-call cap as the backstop.
+  be truncated, keeping the whole-call cap as the backstop. Task 340 did this on
+  2026-12-29: with links on, a source over its own cap is cut and paged.
 - **2026-10-09 — The request limits are one `PRIVACY_CRITICAL` bean bound from
   `dataprism.limits.*` (D-070-4).** Six keys, defaults unchanged, positive only
   (`INVALID_REQUEST_LIMITS`), bean `dataPrismRequestLimits`; an application

@@ -33,6 +33,7 @@ final class ResultAggregator {
     private long transportFailures;
     private long clamped;
     private long completedAfterDeadline;
+    private final Map<String, Integer> inFlight = new TreeMap<>();
 
     void record(CallOutcome outcome) {
         record(outcome, false);
@@ -95,6 +96,7 @@ final class ResultAggregator {
             tally.failed++;
         } else if (outcome.refusalCode() != null) {
             tally.refused++;
+            tally.refusalCodes.merge(outcome.refusalCode(), 1L, Long::sum);
         }
         if (outcome.completed() || outcome.timed()) {
             tally.latency.recordValue(Math.min(Math.max(outcome.latencyMicros(), 0), HIGHEST_TRACKABLE_MICROS));
@@ -113,6 +115,7 @@ final class ResultAggregator {
                 tally.failed++;
             } else if (outcome.refusalCode() != null) {
                 tally.refused++;
+                tally.refusalCodes.merge(outcome.refusalCode(), 1L, Long::sum);
                 refusals.merge(outcome.refusalCode(), 1L, Long::sum);
             }
             if (outcome.completed() || outcome.timed()) {
@@ -128,10 +131,29 @@ final class ResultAggregator {
      * @param endSeconds seconds since the measured phase began, at the end of the interval
      */
     synchronized IntervalRow closeInterval(long endSeconds, ServerJvmProbe.Reading reading) {
+        return closeInterval(endSeconds, reading, Map.of(), 1);
+    }
+
+    /** A call of this operation was sent. */
+    synchronized void started(String operation) {
+        inFlight.merge(operation, 1, Integer::sum);
+    }
+
+    synchronized void finished(String operation) {
+        inFlight.computeIfPresent(operation, (ignored, calls) -> calls > 1 ? calls - 1 : null);
+    }
+
+    /** The calls in flight now, by operation; an operation with none is left out. */
+    synchronized Map<String, Integer> inFlight() {
+        return new TreeMap<>(inFlight);
+    }
+
+    synchronized IntervalRow closeInterval(long endSeconds, ServerJvmProbe.Reading reading,
+                                           Map<String, Integer> inFlight, int scope) {
         Map<String, OperationStats> operations = new TreeMap<>();
         current.operations.forEach((operation, tally) -> operations.put(operation, stats(tally)));
         IntervalRow row = new IntervalRow(rows.size() + 1, endSeconds, operations, new TreeMap<>(current.refusals),
-                reading.heapAfterGcBytes(), reading.liveThreads());
+                reading.heapAfterGcBytes(), reading.liveThreads(), inFlight, scope);
         rows.add(row);
         current = new OperationInterval();
         return row;
@@ -148,7 +170,7 @@ final class ResultAggregator {
 
     private static OperationStats stats(OperationTally tally) {
         boolean none = tally.latency.getTotalCount() == 0;
-        return new OperationStats(tally.calls, tally.failed, tally.refused,
+        return new OperationStats(tally.calls, tally.failed, tally.refused, new TreeMap<>(tally.refusalCodes),
                 none ? 0 : millis(tally.latency.getValueAtPercentile(50)),
                 none ? 0 : millis(tally.latency.getValueAtPercentile(95)),
                 none ? 0 : millis(tally.latency.getValueAtPercentile(99)));
@@ -159,13 +181,15 @@ final class ResultAggregator {
      * null when the driver could not read them (a target's members are not readable by it).
      */
     record IntervalRow(int interval, long endSeconds, Map<String, OperationStats> operations,
-                       Map<String, Long> refusalsByCode, Long heapAfterGcBytes, Integer liveThreads) { }
+                       Map<String, Long> refusalsByCode, Long heapAfterGcBytes, Integer liveThreads,
+                       Map<String, Integer> inFlight, int scope) { }
 
     private static final class OperationTally {
         private final Histogram latency = new Histogram(HIGHEST_TRACKABLE_MICROS, 5);
         private long calls;
         private long failed;
         private long refused;
+        private final Map<String, Long> refusalCodes = new TreeMap<>();
     }
 
     private void recordLatency(long micros) {
@@ -241,5 +265,6 @@ final class ResultAggregator {
     }
 
     /** One tool's counts and latency percentiles, in milliseconds. */
-    record OperationStats(long calls, long failed, long refused, double p50Ms, double p95Ms, double p99Ms) { }
+    record OperationStats(long calls, long failed, long refused, Map<String, Long> refusalCodes, double p50Ms,
+                          double p95Ms, double p99Ms) { }
 }

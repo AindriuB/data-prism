@@ -15,12 +15,13 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The four schema files: valid draft 2020-12, the definitions the tools serve, and the configured page bound. */
+/** The catalog tools' schema files: valid draft 2020-12, the definitions the tools serve, and the configured page bound. */
 class CatalogToolSchemaTest {
 
     private static final ObjectMapper MAPPER = DataPrismObjectMapper.create();
     private static final List<String> FILES = List.of("list_sources.input.json", "list_sources.output.json",
-            "describe_source.input.json", "describe_source.output.json");
+            "describe_source.input.json", "describe_source.output.json", "describe_entity_model.input.json",
+            "describe_entity_model.output.json");
 
     private static JsonNode file(String name) throws IOException {
         try (InputStream in = CatalogToolSchemaTest.class.getResourceAsStream("schema/" + name)) {
@@ -67,6 +68,20 @@ class CatalogToolSchemaTest {
         assertThat(canonical(list.outputSchema())).isEqualTo(canonical(file("list_sources.output.json")));
         assertThat(canonical(describe.inputSchema())).isEqualTo(canonical(file("describe_source.input.json")));
         assertThat(canonical(describe.outputSchema())).isEqualTo(canonical(file("describe_source.output.json")));
+    }
+
+    @Test
+    @DisplayName("describe_entity_model serves its two files, with every label capped at 64")
+    void entityModelSchemas() throws IOException {
+        Env env = new Env(Set.of("DESCRIBE_ENTITY_MODEL"), 1);
+        var tool = new DescribeEntityModelTool(env.queries, null_authz(), null_scopes(),
+                io.github.aindriub.dataprism.core.metrics.PrivacyMetrics.none(), env.audit,
+                ListSourcesToolTest.FIXED, null, ToolOptions.defaults().noAdmission().build())
+                .specification().tool();
+
+        assertThat(canonical(tool.inputSchema())).isEqualTo(canonical(file("describe_entity_model.input.json")));
+        assertThat(canonical(tool.outputSchema())).isEqualTo(canonical(file("describe_entity_model.output.json")));
+        assertThat(file("describe_entity_model.output.json").at("/$defs/label/maxLength").asInt()).isEqualTo(64);
     }
 
     private static String canonical(Object tree) {

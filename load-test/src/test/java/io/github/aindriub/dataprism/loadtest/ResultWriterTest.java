@@ -66,15 +66,17 @@ class ResultWriterTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    void aTargetResultSaysTargetAndHoldsNoLimitsOrSourceCounts() {
+    void aTargetResultSaysTargetHoldsNoLimitsAndHasTheSourceStatusesTheCallsReturned() {
         Scenario target = new Scenario("t", 0, null, new Scenario.Load(1, 5, 0, 0, 0, 30, 0), null, 1L, 0, null,
                 null, new Scenario.Target("http://h:1", "http://h:2/t", null, null, 0, 0));
 
-        Map<String, Object> doc = ResultWriter.document(target, Instant.EPOCH, "abc", false,
-                run(new ResultAggregator()));
+        ResultAggregator aggregator = new ResultAggregator();
+        aggregator.record(CallOutcome.completed(1000, Map.of("a", "FAILED")));
 
-        assertThat(doc).containsEntry("mode", "target").doesNotContainKeys("effectiveLimits", "sourceStatusTotals",
-                "sourcesNotAnswered", "perSourceStatus");
+        Map<String, Object> doc = ResultWriter.document(target, Instant.EPOCH, "abc", false, run(aggregator));
+
+        assertThat(doc).containsEntry("mode", "target").containsEntry("sourcesNotAnswered", 1L)
+                .containsKeys("sourceStatusTotals", "perSourceStatus").doesNotContainKey("effectiveLimits");
         assertThat(ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, run(new ResultAggregator())))
                 .containsEntry("mode", "harness-server").containsKey("effectiveLimits");
     }
@@ -106,5 +108,38 @@ class ResultWriterTest {
         assertThat(ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, withRows)).containsKey("intervals");
         assertThat(ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, run(new ResultAggregator())))
                 .doesNotContainKey("intervals");
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void aLogThatWasNotReadIsUnknownAndNeverZero() {
+        LoadDriver.Run run = run(new ResultAggregator());
+
+        assertThat((Map<String, Object>) ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, run, null, null)
+                .get("server")).containsEntry("resolvingClassRefusals", "unknown");
+        assertThat((Map<String, Object>) ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, run, null, 2)
+                .get("server")).containsEntry("resolvingClassRefusals", 2);
+    }
+
+    @Test
+    void theResultHasTheBudgetBlockTheRunJudged() {
+        BudgetLedger.Report report = BudgetLedger.forScenario(SCENARIO).report();
+        LoadDriver.Run judged = new LoadDriver.Run(new ResultAggregator().summary(Duration.ofSeconds(1)),
+                Duration.ofSeconds(1), 0, Duration.ofSeconds(1), 0, 0, null, java.util.List.of(), report);
+
+        assertThat(ResultWriter.document(SCENARIO, Instant.EPOCH, "abc", false, judged))
+                .containsEntry("budget", report);
+    }
+
+    @Test
+    void aLaterRunDoesNotOverwriteAResultOfTheSameSecond(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws java.io.IOException {
+        java.nio.file.Path first = ResultWriter.write(dir, SCENARIO, Instant.EPOCH, "first", false,
+                run(new ResultAggregator()), null, null);
+        java.nio.file.Path second = ResultWriter.write(dir, SCENARIO, Instant.EPOCH, "second", false,
+                run(new ResultAggregator()), null, null);
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(java.nio.file.Files.readString(first)).contains("\"first\"");
     }
 }

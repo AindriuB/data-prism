@@ -136,9 +136,10 @@ four-eyes), audit evidence (daily segments, external checkpoints and
 retention), audited re-identification on a separate operator port, and an
 explicit, fail-closed Hazelcast cluster membership have
 all been built and are covered by tests — see the
-full release history in [`CHANGELOG.md`](../CHANGELOG.md). Two of the four
-originally designed MCP tools, `search_entity_data` and
-`describe_entity_model`, are not implemented — see
+full release history in [`CHANGELOG.md`](../CHANGELOG.md). Of the four
+originally designed MCP tools, `describe_entity_model` comes with 0.9.0, its
+reference section following before the release, and `search_entity_data` is
+not implemented — see
 ["Not yet built"](tools.md#not-yet-built) in `tools.md` — and an
 Elasticsearch connector is deferred by design, not missing by accident. The
 oversight, audit and re-identification features support an operator's

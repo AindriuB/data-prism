@@ -98,9 +98,9 @@ public final class OperatorHarness implements AutoCloseable {
     /**
      * One member of an embedded cluster. {@code clusterArguments} replace the default cluster name,
      * join mode and member port (they are not appended, because a repeated command-line option is
-     * comma-joined). Members started from the same {@code tempDir} share one identity-server
-     * certificate, so the JVM-wide default trust works for every member; each member still has its
-     * own signing key, so a token is only valid on the member that minted it.
+     * comma-joined). Every harness of a JVM uses the same identity-server certificate, so the
+     * JVM-wide default trust works for every member; each member still has its own signing key,
+     * so a token is only valid on the member that minted it.
      */
     public static OperatorHarness startMember(Path tempDir, List<String> clusterArguments,
                                               String... extraArguments) throws Exception {
@@ -131,15 +131,10 @@ public final class OperatorHarness implements AutoCloseable {
         signingKey = new RSAKeyGenerator(2048).keyID("task-105-key").algorithm(JWSAlgorithm.RS256).generate();
         Path keyStore = tempDir.resolve("identity-server.p12");
         Path trustStore = tempDir.resolve("identity-trust.p12");
-        Path certificate = tempDir.resolve("identity-server.cer");
         if (!Files.exists(trustStore)) {
-            keytool("-genkeypair", "-alias", "identity", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
-                    "-keystore", keyStore.toString(), "-storetype", "PKCS12", "-storepass", STORE_PASSWORD,
-                    "-keypass", STORE_PASSWORD, "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1");
-            keytool("-exportcert", "-alias", "identity", "-keystore", keyStore.toString(), "-storetype", "PKCS12",
-                    "-storepass", STORE_PASSWORD, "-file", certificate.toString());
-            keytool("-importcert", "-alias", "identity", "-file", certificate.toString(), "-keystore",
-                    trustStore.toString(), "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-noprompt");
+            IdentityStores stores = identityStores();
+            Files.write(keyStore, stores.keyStore());
+            Files.write(trustStore, stores.trustStore());
         }
         synchronized (SHARED) {
             if (live++ == 0) {
@@ -445,12 +440,14 @@ public final class OperatorHarness implements AutoCloseable {
     // loopback and wildcard, then claimed with a FileLock that every test JVM on this machine honours
     // and that is held until this JVM exits. A port is therefore never handed out twice, in this build
     // or in a concurrent one. The port is drawn only among ports this JVM has not claimed (a second channel
-    // on a file it holds would drop our own lock), and that never costs an attempt. At most three attempts,
-    // each on a failed probe or a lock held by another JVM only.
+    // on a file it holds would drop our own lock), and that never costs an attempt. An attempt is spent on a
+    // failed probe or a lock held by another JVM only.
     private static final Path PORT_CLAIMS = Path.of(System.getProperty("java.io.tmpdir"), "dataprism-test-ports");
     private static final List<FileChannel> CLAIMED = new ArrayList<>();
     private static final java.util.Set<Integer> CLAIMED_PORTS = new java.util.HashSet<>();
     private static final Random PORT_CHOICE = new Random();
+    // The limit of FreePorts: high enough that another JVM's claims do not use the attempts up.
+    private static final int ATTEMPTS = 100;
 
     /**
      * The first of {@code count} consecutive ports inside {@code [low, low + range)} that this JVM has not claimed. A
@@ -479,7 +476,7 @@ public final class OperatorHarness implements AutoCloseable {
     public static synchronized int freePort() throws Exception {
         Files.createDirectories(PORT_CLAIMS);
         IOException last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             int port = pick(CLAIMED_PORTS, 20000, 12000, 1, PORT_CHOICE);
             // One after the other: Linux refuses a wildcard bind while a loopback one is open. A foreign
             // loopback listener fails the first probe; a foreign wildcard one (which on macOS the
@@ -505,12 +502,40 @@ public final class OperatorHarness implements AutoCloseable {
             }
             channel.close(); // another build holds it; this JVM holds no lock on this file
         }
-        throw new IllegalStateException("no free loopback port after 3 attempts", last);
+        throw new IllegalStateException("no free loopback port after " + ATTEMPTS + " attempts", last);
     }
 
     private static void restore(String name, String value) {
         if (value == null) System.clearProperty(name);
         else System.setProperty(name, value);
+    }
+
+    private record IdentityStores(byte[] keyStore, byte[] trustStore) { }
+
+    private static IdentityStores identityStores;
+
+    /** The identity server's stores, made by {@code keytool} once per JVM. */
+    private static synchronized IdentityStores identityStores() throws Exception {
+        if (identityStores != null) {
+            return identityStores;
+        }
+        Path work = Files.createTempDirectory("operator-harness-tls");
+        Path keyStore = work.resolve("identity-server.p12");
+        Path trustStore = work.resolve("identity-trust.p12");
+        Path certificate = work.resolve("identity-server.cer");
+        keytool("-genkeypair", "-alias", "identity", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
+                "-keystore", keyStore.toString(), "-storetype", "PKCS12", "-storepass", STORE_PASSWORD,
+                "-keypass", STORE_PASSWORD, "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1");
+        keytool("-exportcert", "-alias", "identity", "-keystore", keyStore.toString(), "-storetype", "PKCS12",
+                "-storepass", STORE_PASSWORD, "-file", certificate.toString());
+        keytool("-importcert", "-alias", "identity", "-file", certificate.toString(), "-keystore",
+                trustStore.toString(), "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-noprompt");
+        IdentityStores made = new IdentityStores(Files.readAllBytes(keyStore), Files.readAllBytes(trustStore));
+        for (Path file : List.of(keyStore, trustStore, certificate, work)) {
+            Files.delete(file);
+        }
+        identityStores = made;
+        return identityStores;
     }
 
     private static void keytool(String... arguments) throws Exception {

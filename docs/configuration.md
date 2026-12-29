@@ -741,12 +741,21 @@ apply wherever the orchestrator is built, including with
 |---|---|---|
 | `dataprism.limits.max-sources` | `8` | The most sources one request may call. A selection over it is refused as `SOURCE_SELECTION_TOO_LARGE` before any source is called; no source is silently skipped. |
 | `dataprism.limits.max-records` | `500` | The most records one request may take from sources. |
-| `dataprism.limits.max-response-size` | `512KB` | The largest compact body returned to the client for one request, as a size such as `512KB` or `1MB`. It bounds what the client receives (every returned source's tree, the source statuses and the findings, and for `compare_entity_sources` its projection too), not one source's response and not the MCP envelope. A larger body refuses the whole call with `RESPONSE_TOO_LARGE`; equality is allowed. It must fit in an `int` number of bytes. |
+| `dataprism.limits.max-response-size` | `512KB` | The largest compact body returned to the client for one request, as a size such as `512KB` or `1MB`. It bounds what the client receives (every returned source's tree, the source statuses and the findings, and for `compare_entity_sources` its projection too), not one source's response and not the MCP envelope. A larger body refuses with `RESPONSE_TOO_LARGE` (see below for one source that is too large alone); equality is allowed. It must fit in an `int` number of bytes. |
 | `dataprism.limits.per-source-timeout` | `3s` | The time allowed to one source's call, measured from the moment that call starts, after it holds a concurrency permit. A source that waits for a permit does not spend its timeout waiting; the whole request is bounded by `request-timeout`. |
 | `dataprism.limits.max-concurrency` | `4` | The most downstream calls in flight at once across one request. |
 | `dataprism.limits.scope-read-budget` | `100` | The source reads of one subject allowed within one privacy scope. The next read is refused with `SCOPE_READ_BUDGET`. With `dataprism.hazelcast.topology: single-node` the count is per process. |
 | `dataprism.limits.request-timeout` | `PT10S` | The deadline for the whole of one request, from its start. It may not be shorter than `per-source-timeout`: a deployment that raises `per-source-timeout` above `PT10S` must raise this too, or startup is refused. |
 | `dataprism.limits.scope-total-read-budget` | `50000` | The source reads allowed within one privacy scope across all subjects. The next read is refused. |
+
+In `get_entity_context` and `follow`, a source that passes `max-records` or `max-response-size` by itself is refused
+alone (its status is `REFUSED`) and the other sources still answer. The call is refused when every source that answered
+is refused, or when the assembled response is still over a cap. While `dataprism.links.enabled` is `true`, each source
+also has a cap of 60 records and 64 KiB (or the value above, where that is smaller), which cannot be configured yet. A
+source read by `get_entity_context` or a direct `follow` that is over it is cut, marked `_truncated` and continued by a
+`next` link that `follow` accepts; where it cannot be cut or the link cannot be issued, it is refused alone. An item of
+a translated `follow` over it is refused. `compare_entity_sources` is never cut, and the two whole-call caps apply to
+it as a whole.
 
 A zero or negative value, a response size that does not fit in an `int`, or a
 `request-timeout` shorter than `per-source-timeout` refuses startup with
@@ -810,7 +819,7 @@ token that names no real value. Everything below defaults to off or to a conserv
 | `dataprism.links.keys.<key-id>.environment-variable` | none | The environment variable holding that key. Exactly one of this and `provider-reference`. |
 | `dataprism.links.keys.<key-id>.provider-reference` | none | As above, resolved by the `HmacKeyReferenceResolver` (`resolveProviderReference`). |
 | `dataprism.links.lifetime` | `PT30M` | How long a link stays valid: a duration of at least one second, or `scope` (up to the scope's expiry). `INVALID_LINK_LIFETIME` otherwise. |
-| `dataprism.links.max-per-response` | `50` | The most links across one response. 1 to 500. |
+| `dataprism.links.max-per-response` | `50` | The most `_links` across one response. 1 to 500. The `next` page links of `_truncated` are not counted in it and come on top. |
 | `dataprism.links.max-length` | `1024` | The longest link, in characters, accepted or issued. 616 to 4096. It is also the length the `page` and `link` arguments allow. |
 | `dataprism.links.invalid-attempt-limit` | `20` | Counted failed attempts a caller may make within the window before it is locked, valid links included. Positive. |
 | `dataprism.links.invalid-attempt-window` | `PT10M` | The window of that count. A positive duration. |
@@ -1208,7 +1217,7 @@ operate them exist on a second port and are described in
 
 | Property | Default | Meaning |
 |---|---|---|
-| `approval-required-tools` | empty | Tools whose calls need a human approval first. Only `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` are valid |
+| `approval-required-tools` | empty | Tools whose calls need a human approval first. Only `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` are valid |
 | `approval-ttl` | `PT15M` | How long an approval request stays usable |
 | `caller-rate-limit.requests` | unset | Requests one caller may make per window; unset means no limit |
 | `caller-rate-limit.window` | `PT1M` | The rate-limit window |
@@ -1227,7 +1236,7 @@ joined one cluster. With `single-node` they are per process. See
 
 | Code | Condition |
 |---|---|
-| `UNKNOWN_OVERSIGHT_TOOL` | An approval-required tool name that is not one of `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` |
+| `UNKNOWN_OVERSIGHT_TOOL` | An approval-required tool name that is not one of `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` |
 | `FOLLOW_NOT_APPROVAL_GATED` | `dataprism.links.enabled` is `true` and `get_entity_context` or `list_sources` is in `approval-required-tools` without `follow` |
 | `INVALID_OVERSIGHT_LIMIT` | A non-positive `requests`, `window`, `approval-ttl` or `max-pending-per-requester`, here or under `dataprism.reidentification` |
 | `OVERSIGHT_REQUIRES_OPERATOR_SURFACE` | Approval-required tools or a rate limit configured without `dataprism.operator.enabled=true` |
@@ -1647,7 +1656,7 @@ value at a position declared as anything but that record.
 
 | Code | When | Set | Example |
 |---|---|---|---|
-| <a id="unknown_oversight_tool"></a>`UNKNOWN_OVERSIGHT_TOOL` | A tool name other than `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources` and `describe_source` | property `dataprism.oversight.approval-required-tools`, with only get_entity_context, compare_entity_sources, follow, list_sources or describe_source. Correct the wrong name and keep the others: a tool left out runs without approval | `dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected` |
+| <a id="unknown_oversight_tool"></a>`UNKNOWN_OVERSIGHT_TOOL` | A tool name other than `get_entity_context`, `compare_entity_sources`, `follow`, `list_sources`, `describe_source` and `describe_entity_model` | property `dataprism.oversight.approval-required-tools`, with only get_entity_context, compare_entity_sources, follow, list_sources, describe_source or describe_entity_model. Correct the wrong name and keep the others: a tool left out runs without approval | `dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected` |
 | <a id="invalid_oversight_limit"></a>`INVALID_OVERSIGHT_LIMIT` | [Set but empty](#empty-settings); or a value is zero or negative | property `dataprism.oversight.approval-ttl`, `dataprism.oversight.caller-rate-limit`, `dataprism.oversight.max-pending-per-requester`, `dataprism.reidentification.approval-ttl` or `dataprism.reidentification.max-pending-per-requester`: each must be positive | `dataprism.oversight.approval-ttl: PT15M` |
 | <a id="oversight_requires_operator_surface"></a>`OVERSIGHT_REQUIRES_OPERATOR_SURFACE` | Approval-required tools or a caller rate limit without the operator surface | property `dataprism.operator.enabled` | `dataprism.operator.enabled: true` |
 | <a id="missing_operator_security"></a>`MISSING_OPERATOR_SECURITY` | The surface is enabled without all three, or the port is outside 1 to 65535 | property `dataprism.operator.port`, `dataprism.operator.required-audience` and `dataprism.operator.required-scope` | `dataprism.operator: {port: 9443, required-audience: data-prism-operator, required-scope: operator}` |

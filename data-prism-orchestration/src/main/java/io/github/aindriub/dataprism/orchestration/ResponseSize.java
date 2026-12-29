@@ -8,8 +8,6 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +32,13 @@ public final class ResponseSize {
             SourceResult source = entry.getValue();
             List<String> keys = new ArrayList<>(List.of("status"));
             List<Long> values = new ArrayList<>(List.of(string(source.status())));
+            // A comparison names each source's status and nothing else of its entry.
+            if (comparison) {
+                sources = add(sources, (first ? 0 : 1) + string(entry.getKey()) + 1);
+                sources = add(sources, object(keys, values));
+                first = false;
+                continue;
+            }
             if (source.entity() != null) {
                 keys.add("entity");
                 values.add(tree(source.entity()));
@@ -93,8 +98,9 @@ public final class ResponseSize {
             first = false;
         }
         if (comparison) {
-            return object(List.of("entityType", "subject", "identity", "findings"),
-                    List.of(string(response.entityType()), string(response.subject()), identity(response), findings));
+            return object(List.of("entityType", "subject", "sources", "identity", "findings"),
+                    List.of(string(response.entityType()), string(response.subject()), sources, identity(response),
+                            findings));
         }
         return object(List.of("entityType", "subject", "sources", "findings"),
                 List.of(string(response.entityType()), string(response.subject()), sources, findings));
@@ -175,26 +181,10 @@ public final class ResponseSize {
         return object(keys, values);
     }
 
-    /** Mirrors CompareEntitySourcesTool's first-answer field projection without copying a tree. */
     private static long identity(ContextResponse response) {
-        Map<String, JsonNode> fields = new LinkedHashMap<>();
-        for (ConsistencyFinding finding : response.findings()) {
-            var names = new LinkedHashSet<>(response.fieldsFor(finding.namespace()));
-            names.add(finding.field());
-            for (String name : names) {
-                for (SourceResult source : response.sources().values()) {
-                    if (!source.isAnswered()) continue;
-                    JsonNode node = source.entity().get(name);
-                    if (node != null && !node.isNull() && !node.isMissingNode()) {
-                        fields.put(name, node);
-                        break;
-                    }
-                }
-            }
-        }
         long bytes = 2;
         boolean first = true;
-        for (var field : fields.entrySet()) {
+        for (var field : response.comparedValues().entrySet()) {
             bytes = add(bytes, (first ? 0 : 1) + string(field.getKey()) + 1);
             bytes = add(bytes, tree(field.getValue()));
             first = false;

@@ -9,6 +9,7 @@ import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Set;
 
@@ -117,5 +118,42 @@ class RawValueLeakValidatorTest {
         // validator. That is why the orchestrator derives the set from the
         // source rather than accepting one.
         assertThat(validator.validate(response, Set.of(), NONE, context).valid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an exact number is held by its own text")
+    void anExactNumberIsMatchedByItsOwnText() {
+        assertRefusedAtAmount("12345678901234567.89", "12345678901234567.89");
+    }
+
+    @Test
+    @DisplayName("an exact number is also held by the text a double gives it")
+    void anExactNumberIsMatchedByTheTextADoubleGivesIt() {
+        assertRefusedAtAmount("12345678901234567.89", "1.2345678901234568E16");
+    }
+
+    @Test
+    @DisplayName("an exact zero is also held as the negative zero it may have been")
+    void anExactZeroIsMatchedByNegativeZero() {
+        assertRefusedAtAmount("0", "-0.0");
+    }
+
+    @Test
+    @DisplayName("an exact number too large for a double is not held as Infinity")
+    void anExactNumberIsNeverMatchedByInfinity() {
+        ObjectNode response = mapper.createObjectNode();
+        response.put("amount", new BigDecimal("1E400"));
+        response.put("debt", new BigDecimal("-1E400"));
+
+        assertThat(validator.validate(response, Set.of("Infinity", "-Infinity"), NONE, context).valid()).isTrue();
+    }
+
+    private void assertRefusedAtAmount(String sent, String prohibited) {
+        ObjectNode response = mapper.createObjectNode();
+        response.put("amount", new BigDecimal(sent));
+
+        assertThat(validator.validate(response, Set.of(prohibited), NONE, context).violations())
+                .singleElement()
+                .satisfies(v -> assertThat(v.path()).isEqualTo("$.amount"));
     }
 }

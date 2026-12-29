@@ -3,14 +3,10 @@ package io.github.aindriub.dataprism.architecture.freeze;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -86,17 +82,7 @@ class EnumVocabularyFreezeTest {
     }
 
     private static Map<String, List<String>> enumsInMainClasses() throws IOException {
-        Path root = MainSources.repositoryRoot();
-        List<Path> directories = new ArrayList<>();
-        for (String module : MainSources.modules(root)) {
-            Path classes = root.resolve(module).resolve("target").resolve("classes");
-            if (Files.isDirectory(classes)) {
-                directories.add(classes);
-            }
-        }
-        JavaClasses classes = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(directories);
+        JavaClasses classes = MainSources.mainClasses();
         Map<String, List<String>> enums = new TreeMap<>();
         for (JavaClass type : classes) {
             if (type.isEnum() && !type.isAnonymousClass()) {

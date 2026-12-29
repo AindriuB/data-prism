@@ -118,7 +118,7 @@ class ResultAggregatorTest {
         ResultAggregator.Summary summary = aggregator.summary(Duration.ofSeconds(1));
 
         assertThat(SourceStatuses.ALL).containsExactly("ANSWERED", "NO_DATA", "TIMED_OUT", "FAILED",
-                "CIRCUIT_OPEN", "SKIPPED_OVER_LIMIT", "REFUSED", "RESOLVER_FAILED");
+                "CIRCUIT_OPEN", "REFUSED", "RESOLVER_FAILED");
         assertThat(summary.perSourceStatus().get("scope-1/s1"))
                 .containsEntry("ANSWERED", 1L).containsEntry("TIMED_OUT", 1L).containsEntry("REFUSED", 0L)
                 .containsKeys(SourceStatuses.ALL.toArray(String[]::new));
@@ -281,5 +281,36 @@ class ResultAggregatorTest {
 
         assertThat(summary.perOperation().get("follow").refused()).isZero();
         assertThat(summary.perOperation().get("invalidLink").refused()).isEqualTo(1);
+    }
+
+    @Test
+    void eachOperationHasItsOwnRefusalCodesInTheIntervalAndInTotal() {
+        ResultAggregator aggregator = new ResultAggregator();
+        aggregator.record("entityContext", CallOutcome.refused(1, "SCOPE_READ_BUDGET"), false, 1);
+        aggregator.record("describeSource", CallOutcome.refused(1, "SOURCE_NOT_AVAILABLE"), false, 1);
+        ResultAggregator.IntervalRow first = aggregator.closeInterval(60, ServerJvmProbe.Reading.NONE);
+        aggregator.record("entityContext", CallOutcome.refused(1, "SCOPE_READ_BUDGET"), false, 1);
+        ResultAggregator.IntervalRow second = aggregator.closeInterval(120, ServerJvmProbe.Reading.NONE);
+
+        assertThat(first.operations().get("describeSource").refusalCodes())
+                .containsExactly(org.assertj.core.api.Assertions.entry("SOURCE_NOT_AVAILABLE", 1L));
+        assertThat(second.operations().get("entityContext").refusalCodes()).containsEntry("SCOPE_READ_BUDGET", 1L);
+        assertThat(aggregator.summary(java.time.Duration.ofSeconds(1)).perOperation().get("entityContext")
+                .refusalCodes()).containsEntry("SCOPE_READ_BUDGET", 2L);
+    }
+
+    @Test
+    void anIntervalRowSaysWhatWasInFlightAndWhichScopeWasLive() {
+        ResultAggregator aggregator = new ResultAggregator();
+        aggregator.started("entityContext");
+        aggregator.started("entityContext");
+        aggregator.started("follow");
+        aggregator.finished("follow");
+
+        ResultAggregator.IntervalRow row = aggregator.closeInterval(60, ServerJvmProbe.Reading.NONE,
+                aggregator.inFlight(), 3);
+
+        assertThat(row.inFlight()).containsExactly(org.assertj.core.api.Assertions.entry("entityContext", 2));
+        assertThat(row.scope()).isEqualTo(3);
     }
 }

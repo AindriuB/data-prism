@@ -143,7 +143,8 @@ class RequestedIdCorrelationTest {
                 .containsExactly(ConsistencyFinding.Kind.INCONSISTENT);
         assertThat(same.findings()).extracting(ConsistencyFinding::kind)
                 .containsExactly(ConsistencyFinding.Kind.CONSISTENT);
-        assertThat(other.fieldsFor(PrivacyNamespace.PERSON_NAME))
+        assertThat(other.sources().keySet().stream()
+                .flatMap(key -> other.fieldsFor(key, PrivacyNamespace.PERSON_NAME).stream()))
                 .containsExactlyInAnyOrder("name", "applicantName");
     }
 

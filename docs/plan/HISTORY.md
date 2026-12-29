@@ -17,6 +17,70 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 368: log-leak checks that fail when nothing was captured
+Brief and Outcome: `docs/plan/tasks/retired/368-make-the-leak-checks-prove-something.md`; verified at `19de17a9`. Eleven checks that nothing leaked into the log now fail when their capture is empty or too coarse, and the follow, withheld-count and validator tests can fail for the fault they are named after. Only test files changed; the record also corrects the rows for `dataprism.links.max-per-response` and `LINK_WRONG_TOOL`.
+**Cost:** No fix round. Several classes under test log nothing, so a control has to be a line that the test logs through the captured logger. The new validator test moved no mutation score (122 of 165 before and after): it kills nothing that no other test kills, so do not judge such a control by the score. Sibling log checks outside the eleven still pass on an empty capture (f-5ew9).
+
+## 2026-12-29 — 340: an over-large source is cut and follow reads the next page
+Brief and Outcome: `docs/plan/tasks/retired/340-truncate-and-page-collections.md`; verified at `57a5c16a`. With links on, one source with a long history no longer refuses the whole call: it is cut after scrubbing and validation, marked `_truncated`, and its `next` link reads the following records through `follow`. A source that cannot be cut is refused alone and the others still answer, with links off too.
+**Cost:** Three fix rounds and a design pass. A boundary fingerprint of the last kept record, then of that record with its parents, each let a change further ahead pass, so it covers everything ahead of the boundary (OD-340-2); do not narrow it to save refusals. Hashing each node once per read keeps 80 links on a 3 MB tree at 230 ms, and 1,167 ms before the path lookup stopped walking the whole tree per link. The last round was tests only: a sweep of 163 mutations found assertions that the named mutations of AC11 had not asked for.
+
+## 2026-12-29 — 339: describe_entity_model shows which key namespaces join the sources of an entity type
+Brief and Outcome: `docs/plan/tasks/retired/339-describe-entity-model-tool.md`; verified at `53031383`. An agent can now ask, for one entity type, which sources serve it, which key namespaces connect them and which value namespaces can be compared, from declarations only and narrowed to the sources it may see. It comes with 0.9.0; its reference section is 349's.
+**Cost:** Two fix rounds. The first build could not pass a full verify inside its `Owns`: a new tool touches every exact tool list and the two places that hold the names `approval-required-tools` accepts, so list those in the brief of 342 and 344. Then two tests were missing for the audit and for real names under aliases, and `reachesAs` showed translations that no permitted source could start. The model is refused whole above 262,144 characters; paging was not built.
+
+## 2026-12-29 — 371: shorter auto-configuration and architecture tests
+Brief and Outcome: `docs/plan/tasks/retired/371-shorten-autoconfigure-and-rule-tests.md`; verified at `07560362`. The auto-configuration tests no longer wait for a cluster member that is not running, and the architecture tests import the module graph once per JVM instead of once per class, which takes them from 38.8 s to 20.2 s.
+**Cost:** No fix round. Times on a loaded shared host vary widely: the auto-configuration classes took 25.6 s in one run and 39.2 s in another, from 44.9 s. `mcpDoesNotReachSources` allows an empty set, so a module that drops out of the import is caught by `ArchitectureCoverageTest` only; do not rely on the rule alone.
+
+## 2026-12-29 — 370: shorter server, embedded and packaged-jar tests
+Brief and Outcome: `docs/plan/tasks/retired/370-shorten-server-and-embedded-tests.md`; verified at `b78ad18a`. The embedded and server tests make their certificates once per JVM and the packaged-jar tests start fewer servers, so the four modules run in 4:19 instead of 6:04 (one run each).
+**Cost:** One fix round, for one comment line. Other test classes still run keytool themselves. The brief said another test covered the example's JWT decoder after `SecurityConfigTest` was deleted, but that test backs the decoder off, so check such a claim before deleting a test.
+
+## 2026-12-29 — 369: shorter real waits in the core, orchestration and connector tests
+Brief and Outcome: `docs/plan/tasks/retired/369-shorten-waits-in-core-and-sources.md`; verified at `9ed23562`. The cancel grace and the listener close waits can be set in tests, with the production values unchanged and pinned, and the classes the task owns take 16.3 s instead of 37 to 42 s.
+**Cost:** One fix round, for two tests whose deaf adapter could time out before the call reached it; move a test clock from inside the call instead. Times on a shared host vary with load: of three before and after pairs, one saved 17.1 s only. A test that lost its real-time bound may no longer catch a request that is only late, so check which other test does.
+
+## 2026-12-29 — 367: tests for refused values, the read budget and the audit purge
+Brief and Outcome: `docs/plan/tasks/retired/367-test-refused-values-and-audit-purge.md`; verified at `d12243f5`. Tests now fail for the mutants the report found in the values of a refused source, the refund of reads that never started, the purge over unverified lines and the verifier's error exits. No main source file changed.
+**Cost:** Two fix rounds, both for tests. The mutant report was not in the repository, so each mutant was made by hand from what the line does. A comparison that assigns the same value on equality cannot be killed, so record it as equivalent and do not write a test for it.
+
+## 2026-12-29 — 356: an audit entry over the cap refuses the call and leaves a reduced entry
+Brief and Outcome: `docs/plan/tasks/retired/356-refuse-an-oversize-audit-entry.md`; verified at `c55b4b2d`. A call whose audit entry is over the recorder's cap now returns `AUDIT_ENTRY_TOO_LARGE` and no data (a denied call keeps its code), and a reduced entry with no field key is written in its place. The cap cannot be configured until 357, and no release carries this yet.
+**Cost:** Two fix rounds, both for assertions that could not fail: a field compared between two entries was empty on both sides, and a pattern for the size in the WARN also matched the cap. When a test compares two entries, give every field a value.
+
+## 2026-12-29 — 337: the caller rate limit takes several permits in one step
+Brief and Outcome: `docs/plan/tasks/retired/337-weighted-caller-rate-charge.md`; verified at `f7277262`. The caller rate limit and `ToolAdmission.admit` take a number of permits, all together or not at all. Nothing asks for more than one until 342 and 344, and no release carries this yet.
+**Cost:** No fix round. A new form beside an old one can be bypassed: a `ToolAdmission` subclass that overrides only the old `admit` is not asked for several permits, and a 0.8 cluster member charges one whatever a 0.9 member asks. Check overrides and mixed members when a method gains a parameter.
+
+## 2026-12-29 — 382: compare_entity_sources says how each source answered
+Brief and Outcome: `docs/plan/tasks/retired/382-compare-says-which-sources-answered.md`; verified at `e5d71983`. The result of `compare_entity_sources` now has `sources`, the status of every source that was asked, so a timed out or failed source shows beside findings that read `CONSISTENT`. A source that the caller may not see, or that `targetSources` leaves out, is not listed, and no release carries this yet.
+**Cost:** One fix round, for a test that made a source slow with a sleep; a latch that is never released does it without a wait. "Read `sources` before you read agreement as complete" covers only the sources that were asked, so do not describe the field as a check of the whole estate.
+
+## 2026-12-29 — 383: one source value has a size cap, not only a node cap
+Brief and Outcome: `docs/plan/tasks/retired/383-cap-the-bytes-of-one-source-value.md`; verified at `323671be`. A source value of more than 67,108,864 bytes of binary and characters of text, map keys included, is now refused with `SOURCE_TREE_TOO_LARGE`, including one whose large part would have been redacted. Numbers are not counted, neither cap is a memory limit, and no release carries this yet.
+**Cost:** One fix round, for size checks of the lenient walk that no test held and for a wrong comment. A cap checked at several sites needs a test for each site, in the lenient walk as well as the strict one. The row of the contract register and a sentence in `docs/extending.md` were outside Owns; search the pages for a limit before writing the brief that changes it.
+
+## 2026-12-29 — 380: identity shows only the record's own compared values
+Brief and Outcome: `docs/plan/tasks/retired/380-show-only-own-values-in-identity.md`; verified at `caf3bb11`. `identity` in `compare_entity_sources` holds only the record's own values that a comparison finding is about, so it no longer shows another person's pseudonym or a flagged instruction. `ContextResponse` now holds its field names per source key, a caller that passes `Map.of()` gets an empty `identity`, and no release carries this yet.
+**Cost:** No fix round. The fault came from joining each source's own field names into one list per namespace, which lost which source a name was about, and from `ResponseSize` repeating the lookup by hand. Keep the one method that both call, and do not look a name up across sources or from `finding.field()` again.
+
+## 2026-12-28 — 385: the soak harness measures what the 0.8 run could not
+Brief and Outcome: `docs/plan/tasks/retired/385-make-the-soak-harness-measure.md`; verified at `5a1042a4`. A soak result now says whether the read budgets held, which calls were refused and why, what the sources returned and what was in flight at each sample, and a script reads the members' heap. No soak has been run again, and each shipped scenario tests only some of the limits.
+**Cost:** Three fix rounds. All three patched estimates of what the server charges for a resolver call; measuring the call in the harness ended it. When a check needs a third patch to an estimate, look for a way to observe the fact.
+
+## 2026-12-28 — 379: JSON numbers are read exactly and compared by the value the source sent
+Brief and Outcome: `docs/plan/tasks/retired/379-read-json-numbers-exactly.md`; verified at `5414cc77`. A configured JSON source is read with every number exact, and one plain form per number is what gets compared, tokenised, hashed, matched as an id and charged to the read budget. Some tokens change and some responses are newly refused, and no release carries this yet.
+**Cost:** Three fix rounds. Both P1s and the budget gap were one fault: the text of a source number was also a key somewhere else (the prohibited set of a follow, the subject of the read budget), so a change of that text has to be followed to every place that compares or counts by it. Ask for that list in the brief of the next change to how a value is read. On Spring 7.0.x, `configureMessageConverters` on a client with default converters drops them all unless `registerDefaults` is called.
+
+## 2026-12-28 — 384: a second ToolAdmission or OversightPolicy bean refuses startup
+Brief and Outcome: `docs/plan/tasks/retired/384-refuse-a-second-oversight-bean.md`; verified at `db7dd59f`. An application bean can no longer replace the checks that apply the pause, the approvals and the rate limit, and every guarded type is now refused in a parent context too. No release carries this yet.
+**Cost:** Two fix rounds, for refusals that no test held and for a page that said more was refused than is. A guard that asks one bean factory does not see a parent; check ancestors. Do not try to refuse code that reaches into the bean factory: a resolvable dependency or an instance supplier gets past the check, and both are accepted as operator code. A test that mocks `ToolAdmission` with `@MockitoBean` is now refused.
+
+## 2026-12-28 — 372: MemberCardTest is split and the Hazelcast tests run in two JVMs
+Brief and Outcome: `docs/plan/tasks/retired/372-split-the-member-card-tests-and-fork.md`; verified at `63ba5b09`. `MemberCardTest` is now five classes over `MemberFixture`, with the same 99 tests, and the Hazelcast module runs in two JVMs, which took its CI time from 06:02 to 06:46 down to 03:36 to 04:18. Tests and test configuration only.
+**Cost:** The first set of five CI runs (run 52201017827, at `74cfb783`) failed on attempt 4; it was reported and not rerun, 400 fixed the cause on `main`, and all five runs started again at the new head (run 52371038805). A change to a test class under split has to be carried into the new files by hand. The script that splits the verify by hand is outside the repository and still needs the new class names.
+
 ## 2026-12-28 — 354: a source that no role pattern grants is denied
 Brief and Outcome: `docs/plan/tasks/retired/354-enforce-role-sources.md`; verified at `21aa692d`. A caller now uses a source through a tool only if one role it holds grants both, a 0.8 policy taken over unchanged refuses to start, and an approval is bound to the source grant. No release carries this yet.
 **Cost:** Two fix rounds. The brief did not see that the grant now decides what an approved call reads, so a review had to find that an approval did not cover it; when a change makes a new value decide what a call reads, add it to `ToolCalls.binding`. The next review found that no test held the sort of the patterns there. The shipped policy grants `"*"`, so container runs cannot show a denial; only the unit and Spring tests do.

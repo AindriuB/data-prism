@@ -216,7 +216,7 @@ class DeclaredSourceRoutesTest {
     @Test
     @DisplayName("timeout takes effect on both routes, and a source slower than it gets a timed-out status")
     void timeoutTakesEffect() {
-        server.delayMillis = 2500;
+        server.hold = new java.util.concurrent.CountDownLatch(1);
         for (Class<?> declared : List.of(Fixtures.RecordLoan.class, Fixtures.GetWithQueryParam.class)) {
             server.runnerFor(List.of(declared), "400ms").run(context -> {
                 DataSourceAdapter<?> adapter = context.getBean(DataSourceAdapter.class);

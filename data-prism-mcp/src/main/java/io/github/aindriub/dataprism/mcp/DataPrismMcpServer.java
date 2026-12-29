@@ -116,9 +116,9 @@ public final class DataPrismMcpServer {
     }
 
     /**
-     * As above, also serving {@code list_sources} and {@code describe_source}.
+     * As above, also serving {@code list_sources}, {@code describe_source} and {@code describe_entity_model}.
      *
-     * @param catalog       the catalog answers; {@code null} serves neither tool
+     * @param catalog       the catalog answers; {@code null} serves none of them
      * @param pageMaxLength the configured {@code dataprism.links.max-length}, the bound of the {@code page}
      *                      argument in the served schemas
      */
@@ -231,9 +231,9 @@ public final class DataPrismMcpServer {
     }
 
     /**
-     * As above, also serving {@code list_sources} and {@code describe_source}.
+     * As above, also serving {@code list_sources}, {@code describe_source} and {@code describe_entity_model}.
      *
-     * @param catalog       the catalog answers; {@code null} serves neither tool
+     * @param catalog       the catalog answers; {@code null} serves none of them
      * @param pageMaxLength the configured {@code dataprism.links.max-length}
      */
     public static HttpTransport streamableHttp(ContextOrchestrator orchestrator,
@@ -297,7 +297,7 @@ public final class DataPrismMcpServer {
      */
     record Wiring(JsonMapper mapper, McpJsonMapper json, GetEntityContextTool get,
                   CompareEntitySourcesTool compare, ListSourcesTool list, DescribeSourceTool describe,
-                  FollowTool follow) {
+                  DescribeEntityModelTool entityModel, FollowTool follow) {
 
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
@@ -306,7 +306,7 @@ public final class DataPrismMcpServer {
                     options, null, ListSourcesTool.DEFAULT_PAGE_MAX_LENGTH);
         }
 
-        /** @param catalog {@code null} serves neither catalog tool */
+        /** @param catalog {@code null} serves no catalog tool */
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
                          AuthenticatedCaller developmentCaller, ToolOptions options, CatalogQueries catalog,
@@ -332,11 +332,13 @@ public final class DataPrismMcpServer {
                             scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator),
                     catalog == null ? null : new DescribeSourceTool(catalog, authorizationService, scopeResolver,
                             mapper, metrics, audit, clock, developmentCaller, options, validator),
+                    catalog == null ? null : new DescribeEntityModelTool(catalog, authorizationService,
+                            scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator),
                     linksEnabled ? new FollowTool(orchestrator, pageMaxLength, authorizationService, scopeResolver,
                             mapper, metrics, audit, clock, developmentCaller, options, validator) : null);
         }
 
-        /** The tools to register: the two entity tools, the two catalog tools when a catalog was given, and follow when links are on. */
+        /** The tools to register: the two entity tools, the three catalog tools when a catalog was given, and follow when links are on. */
         McpServerFeatures.SyncToolSpecification[] specifications() {
             List<McpServerFeatures.SyncToolSpecification> specs = new ArrayList<>();
             specs.add(get.specification());
@@ -346,6 +348,9 @@ public final class DataPrismMcpServer {
             }
             if (describe != null) {
                 specs.add(describe.specification());
+            }
+            if (entityModel != null) {
+                specs.add(entityModel.specification());
             }
             if (follow != null) {
                 specs.add(follow.specification());

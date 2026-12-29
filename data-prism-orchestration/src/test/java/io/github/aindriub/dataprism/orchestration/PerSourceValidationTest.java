@@ -202,11 +202,11 @@ class PerSourceValidationTest {
                 ? ValidationResult.failed(List.of(new Violation("$.value", "X", "TEST"))) : ValidationResult.ok();
 
         ContextResponse response = orchestrator(new ArrayList<>(), refusesBad, counting,
-                source("alpha-api", "good"), source("beta-api", "bad"))
+                source("alpha-api", "good"), source("beta-api", "bad"), source("gamma-api", "good too"))
                 .buildContext(ContextRequest.of("THING", "1"), context(), caller());
 
         assertThat(response.sources().values()).extracting(SourceResult::status)
-                .containsExactlyInAnyOrder("ANSWERED", "REFUSED");
+                .containsExactlyInAnyOrder("ANSWERED", "ANSWERED", "REFUSED");
         assertThat(withheld).hasValue(1);
         assertThat(failClosed).as("failclosed counts refused calls only").hasValue(0);
     }

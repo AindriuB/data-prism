@@ -17,7 +17,6 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
@@ -44,7 +43,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
@@ -72,11 +70,7 @@ class ArchitectureTest {
 
     @BeforeAll
     static void importWholeGraph() throws IOException {
-        Path repositoryRoot = ModuleGraph.repositoryRoot();
-        List<String> modules = ModuleGraph.declaredModules(repositoryRoot.resolve("pom.xml"));
-        CLASSES = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPaths(ModuleGraph.mainClassesDirectories(repositoryRoot, modules));
+        CLASSES = ModuleGraph.importedMainClasses();
     }
 
     /**
@@ -211,6 +205,9 @@ class ArchitectureTest {
     private static final ArchRule SPRING_MANAGED_CLASSES_DO_NOT_INJECT_A_MAPPER = noClasses()
             .that().resideInAPackage("io.github.aindriub.dataprism..")
             .and(isManagedBySpring())
+            // OD-379-6: the exact reader copies the reading settings of the client's own mapper and writes nothing.
+            .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies")
+            .and().doNotHaveFullyQualifiedName("io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies$Reader")
             .should().dependOnClassesThat(JavaClass.Predicates.assignableTo(ObjectMapper.class))
             .because("the auto-configured mapper is not the engine's mapper");
 
@@ -406,6 +403,9 @@ class ArchitectureTest {
      * construct a {@code JsonGenerator}.
      */
     private static final Set<String> DESIGNATED_YAML_READERS = Set.of(
+            // The exact reader of configured JSON bodies, and the converter it makes: both only read.
+            "io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies",
+            "io.github.aindriub.dataprism.connectors.rest.ExactJsonBodies$Reader",
             "io.github.aindriub.dataprism.connectors.rest.RestSources",
             "io.github.aindriub.dataprism.core.model.StrictYaml");
 

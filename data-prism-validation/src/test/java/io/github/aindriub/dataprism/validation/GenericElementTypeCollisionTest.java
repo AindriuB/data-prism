@@ -22,6 +22,8 @@ import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
 import io.github.aindriub.dataprism.core.spi.SyntheticValueSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.time.Instant;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * A user generic such as {@code Envelope<Leaf>} must never be scrubbed with the type argument's
@@ -198,9 +201,44 @@ class GenericElementTypeCollisionTest {
             return new Outcome(null, e.code(), true, true, Set.of());
         }
         Set<String> prohibited = SourceValues.prohibited(source, resolver);
-        var raw = new RawValueLeakValidator().validate(result.tree(), prohibited, result.emitted(), context());
-        var pattern = new SensitivePatternValidator().validate(result.tree(), prohibited, result.emitted(), context());
-        return new Outcome(result.tree().toString(), null, raw.valid(), pattern.valid(), prohibited);
+        var verdicts = validate(result.tree(), prohibited, result.emitted());
+        return new Outcome(result.tree().toString(), null, verdicts.raw().valid(), verdicts.pattern().valid(),
+                prohibited);
+    }
+
+    private record Verdicts(ValidationResult raw, ValidationResult pattern) {
+    }
+
+    private static Verdicts validate(JsonNode tree, Set<String> prohibited, Set<String> emitted) {
+        return new Verdicts(new RawValueLeakValidator().validate(tree, prohibited, emitted, context()),
+                new SensitivePatternValidator().validate(tree, prohibited, emitted, context()));
+    }
+
+    /** Built by hand: what an engine applying the type argument's rules to the envelope would emit. */
+    private static JsonNode envelopeTree(String email) {
+        var mapper = new ObjectMapper();
+        var tree = mapper.createObjectNode().put("ref", "synthetic-ref");
+        tree.putObject("env").put("email", email).putObject("item");
+        return tree;
+    }
+
+    @Test
+    @DisplayName("each validator on its own refuses a tree holding the envelope's value unprotected")
+    void eachValidatorRefusesTheUnprotectedEnvelopeValue() {
+        var source = new SketchResponse("r-1", new Envelope<>(new Leaf(LEAF_EMAIL), ENVELOPE_EMAIL));
+        Set<String> prohibited = SourceValues.prohibited(source, new DefaultFieldMetadataResolver());
+
+        var leaking = validate(envelopeTree(ENVELOPE_EMAIL), prohibited, Set.of());
+
+        assertThat(leaking.raw().violations()).extracting(Violation::path, Violation::code)
+                .containsExactly(tuple("$.env.email", "RAW_SOURCE_VALUE"));
+        assertThat(leaking.pattern().violations()).extracting(Violation::path, Violation::code)
+                .containsExactly(tuple("$.env.email", SensitivePatternValidator.SENSITIVE_PATTERN));
+
+        // Control: the same tree with the value removed passes both.
+        var protectedTree = validate(envelopeTree("[REDACTED]"), prohibited, Set.of());
+        assertThat(protectedTree.raw().valid()).isTrue();
+        assertThat(protectedTree.pattern().valid()).isTrue();
     }
 
     /** Released only if the engine emitted it AND both validators passed the response. */

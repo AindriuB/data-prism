@@ -70,6 +70,12 @@ class AuditEventListenerTest {
                 Duration.ofHours(1), lines.logger());
     }
 
+    /** A wait that only a hung thread uses up, so it may be as short as the test likes. */
+    private static final Duration HUNG = Duration.ofMillis(10);
+
+    /** A wait for work that must finish: close() returns as soon as it has. */
+    private static final Duration FINISHES = Duration.ofSeconds(BOUND_SECONDS);
+
     private static AuditRecorder recorder(AuditSink sink, AuditEventListeners listeners) {
         return new AuditRecorder(sink, FIXED, "w", null, listeners, AuditChainMode.unkeyed());
     }
@@ -232,9 +238,12 @@ class AuditEventListenerTest {
     }
 
     @Test
-    void a_single_blocked_record_returns_well_inside_the_latency_budget() throws Exception {
+    void a_single_blocked_record_returns_while_the_listener_is_still_blocked() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try (AuditEventListeners listeners = dispatcher(new Lines(), 8, e -> {
+            started.countDown();
             try {
                 release.await();
             } catch (InterruptedException ex) {
@@ -242,11 +251,16 @@ class AuditEventListenerTest {
             }
         })) {
             AuditRecorder recorder = recorder(e -> { }, listeners);
-            recorder.record(entry());
-            long start = System.nanoTime();
-            recorder.record(entry());
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(200));
-            release.countDown();
+            try {
+                pool.submit(() -> recorder.record(entry())).get(BOUND_SECONDS, TimeUnit.SECONDS);
+                awaitStarted(started);
+                // Only the line below releases the listener, so a record that waits for it cannot finish.
+                pool.submit(() -> recorder.record(entry())).get(BOUND_SECONDS, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+        } finally {
+            pool.shutdownNow();
         }
     }
 
@@ -469,7 +483,8 @@ class AuditEventListenerTest {
         AuditEventListeners listeners = new AuditEventListeners(List.of(e -> {
             started.countDown();
             gate.acquireUninterruptibly();
-        }), 1, Duration.ofMillis(50), Duration.ofMillis(5), lines.logger());
+        }), 1, Duration.ofMillis(50), Duration.ofMillis(5), lines.logger(),
+                new AuditEventListeners.CloseWaits(HUNG, HUNG, HUNG, HUNG));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             AuditRecorder recorder = recorder(e -> { }, listeners);
@@ -512,7 +527,8 @@ class AuditEventListenerTest {
         AuditEventListeners listeners = new AuditEventListeners(List.of(e -> {
             started.countDown();
             gate.acquireUninterruptibly();
-        }), 1, Duration.ofMillis(50), Duration.ofHours(1), lines.logger());
+        }), 1, Duration.ofMillis(50), Duration.ofHours(1), lines.logger(),
+                new AuditEventListeners.CloseWaits(HUNG, HUNG, HUNG, HUNG));
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             AuditRecorder recorder = recorder(e -> { }, listeners);
@@ -607,7 +623,8 @@ class AuditEventListenerTest {
         AuditEventListeners listeners = new AuditEventListeners(List.of(e -> {
             started.countDown();
             gate.acquireUninterruptibly();
-        }), 1, Duration.ofMillis(50), Duration.ofHours(1), lines.logger());
+        }), 1, Duration.ofMillis(50), Duration.ofHours(1), lines.logger(),
+                new AuditEventListeners.CloseWaits(HUNG, FINISHES, FINISHES, FINISHES));
         try {
             AuditRecorder recorder = recorder(e -> { }, listeners);
             recorder.record(entry());
@@ -719,7 +736,8 @@ class AuditEventListenerTest {
         AuditEventListeners listeners = new AuditEventListeners(List.of(e -> {
             started.countDown();
             gate.acquireUninterruptibly();
-        }), 16, Duration.ofSeconds(Long.MIN_VALUE), Duration.ofHours(1), new Lines().logger());
+        }), 16, Duration.ofSeconds(Long.MIN_VALUE), Duration.ofHours(1), new Lines().logger(),
+                new AuditEventListeners.CloseWaits(HUNG, FINISHES, FINISHES, FINISHES));
         Set<Thread> startedThreads = startedSince(before);
         try {
             recorder(e -> { }, listeners).record(entry());
@@ -779,6 +797,12 @@ class AuditEventListenerTest {
         assertThat(startedSince(before)).isEmpty();
         assertThat(recorder(e -> { }, none).record(entry()).sequence()).isEqualTo(1);
         assertThat(none.droppedCount()).isZero();
+    }
+
+    @Test
+    void the_production_close_waits_are_unchanged() {
+        assertThat(new AuditEventListeners(List.of(), 1).closeWaits()).isEqualTo(new AuditEventListeners.CloseWaits(
+                Duration.ofMillis(1000), Duration.ofMillis(1000), Duration.ofMillis(1000), Duration.ofMillis(200)));
     }
 
     @Test

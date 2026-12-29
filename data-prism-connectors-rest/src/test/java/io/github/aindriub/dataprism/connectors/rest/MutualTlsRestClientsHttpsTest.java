@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
 import io.github.aindriub.dataprism.core.spi.DataRequest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * handshake and fetches a record; a client with no certificate at all is
  * refused by the server before any response body exists.
  *
- * <p>The key pairs and certificates are generated per test into a JUnit
+ * <p>The key pairs and certificates are generated once for the class into a JUnit
  * {@code @TempDir} using the JDK's own {@code keytool}, so nothing is added to
  * the repository. The store password below, {@link #STORE_PASSWORD}, is a
  * literal chosen for this test run only: it protects a throwaway key pair that
@@ -62,46 +63,55 @@ class MutualTlsRestClientsHttpsTest {
     private static final String TRUST_STORE_PASSWORD_ENV = "DATA_PRISM_TEST_TLS_PASSWORD";
 
     @TempDir
-    Path tempDir;
+    static Path tempDir;
+
+    private static Path serverKeyStore;
+    private static Path serverTrustStore;
+    private static Path clientKeyStore;
+    private static Path clientTrustStore;
 
     private HttpsServer server;
     private TlsSettings clientTlsSettings;
     private URI base;
 
-    @BeforeEach
-    void startServer() throws Exception {
+    /** Once for the class: two {@code keytool} processes make the key pairs, the trust stores are made in memory. */
+    @BeforeAll
+    static void makeStores() throws Exception {
         assertThat(System.getenv(KEY_STORE_PASSWORD_ENV))
                 .as("test relies on the module POM's surefire env config matching STORE_PASSWORD")
                 .isEqualTo(STORE_PASSWORD);
 
-        Path serverKeyStore = tempDir.resolve("server-keystore.p12");
-        Path serverTrustStore = tempDir.resolve("server-truststore.p12");
-        Path clientKeyStore = tempDir.resolve("client-keystore.p12");
-        Path clientTrustStore = tempDir.resolve("client-truststore.p12");
-        Path serverCert = tempDir.resolve("server.cer");
-        Path clientCert = tempDir.resolve("client.cer");
+        serverKeyStore = tempDir.resolve("server-keystore.p12");
+        serverTrustStore = tempDir.resolve("server-truststore.p12");
+        clientKeyStore = tempDir.resolve("client-keystore.p12");
+        clientTrustStore = tempDir.resolve("client-truststore.p12");
 
         keytool("-genkeypair", "-alias", "server", "-keyalg", "RSA", "-keysize", "2048",
                 "-validity", "2", "-keystore", serverKeyStore.toString(), "-storetype", "PKCS12",
                 "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
                 "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1");
-        keytool("-exportcert", "-alias", "server", "-keystore", serverKeyStore.toString(),
-                "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-file", serverCert.toString());
-
         keytool("-genkeypair", "-alias", "client", "-keyalg", "RSA", "-keysize", "2048",
                 "-validity", "2", "-keystore", clientKeyStore.toString(), "-storetype", "PKCS12",
                 "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
                 "-dname", "CN=mutual-tls-rest-clients-https-test-client");
-        keytool("-exportcert", "-alias", "client", "-keystore", clientKeyStore.toString(),
-                "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-file", clientCert.toString());
 
-        keytool("-importcert", "-alias", "server", "-file", serverCert.toString(),
-                "-keystore", clientTrustStore.toString(), "-storetype", "PKCS12",
-                "-storepass", STORE_PASSWORD, "-noprompt");
-        keytool("-importcert", "-alias", "client", "-file", clientCert.toString(),
-                "-keystore", serverTrustStore.toString(), "-storetype", "PKCS12",
-                "-storepass", STORE_PASSWORD, "-noprompt");
+        trust(serverKeyStore, "server", clientTrustStore);
+        trust(clientKeyStore, "client", serverTrustStore);
+    }
 
+    /** Writes a trust store holding the certificate of {@code alias} in {@code keyStore}. */
+    private static void trust(Path keyStore, String alias, Path trustStore)
+            throws GeneralSecurityException, IOException {
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        store.setCertificateEntry(alias, loadStore(keyStore).getCertificate(alias));
+        try (OutputStream out = Files.newOutputStream(trustStore)) {
+            store.store(out, STORE_PASSWORD.toCharArray());
+        }
+    }
+
+    @BeforeEach
+    void startServer() throws Exception {
         this.clientTlsSettings = new TlsSettings(clientKeyStore, clientTrustStore, "PKCS12",
                 KEY_STORE_PASSWORD_ENV, TRUST_STORE_PASSWORD_ENV);
 

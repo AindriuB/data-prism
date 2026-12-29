@@ -668,7 +668,8 @@ class ListSourcesToolTest {
         assertThat(mapperOf(wiring.list())).isSameAs(wiring.mapper());
         assertThat(mapperOf(wiring.describe())).isSameAs(wiring.mapper());
         assertThat(wiring.specifications()).extracting(spec -> spec.tool().name())
-                .containsExactly("get_entity_context", "compare_entity_sources", "list_sources", "describe_source");
+                .containsExactly("get_entity_context", "compare_entity_sources", "list_sources", "describe_source",
+                        "describe_entity_model");
     }
 
     @Test

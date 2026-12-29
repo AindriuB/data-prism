@@ -450,9 +450,9 @@ public final class JsonTreeScrubbingEngine implements ScrubbingEngine {
             // equality, and for a small value space it discloses the value --
             // see ValueTokenSource.
             case HASH -> SourceTree.text(run.emit(
-                    tokens.hash(value.asString(), policy.namespace(), run.context())));
+                    tokens.hash(NumberText.of(value), policy.namespace(), run.context())));
             case TOKENIZE -> SourceTree.text(run.emit(
-                    tokens.token(value.asString(), policy.namespace(), run.context())));
+                    tokens.token(NumberText.of(value), policy.namespace(), run.context())));
             case GENERALIZE -> SourceTree.text(run.emit(
                     Generalizer.generalise(value, policy.generalization(), path)));
         };
@@ -479,7 +479,7 @@ public final class JsonTreeScrubbingEngine implements ScrubbingEngine {
                     "subject field named on " + type.getName() + " does not exist");
         }
         JsonNode node = in.get(field);
-        return node == null || node.isNull() ? null : node.asString();
+        return node == null || node.isNull() ? null : NumberText.of(node);
     }
 
     private static List<String> fieldNames(ObjectNode node) {

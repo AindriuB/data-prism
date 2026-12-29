@@ -126,7 +126,7 @@ Lines in `PLAN.md` at 5beb829a that record an accepted residual, accepted risk o
 | OD-285-1 | 2026-10-27/28 (wave 5) | A release after a `forget` or `endScope` on another member, followed by scope-id reuse, can still subtract from the new scope's counters (clamped). Accepted until 226 adds stored scope generations. Whichever task first wires `forget` or `endScope` into production must close this first, or depend on 226. (OD-285-2 and -3 extend it; see the decision rows.) | Not stated beyond the dependency on 226 (also line 207). | PLAN.md@5beb829a:198 (also 207) |
 | OD-288-3 | 2026-10-27 | Trust model: adapter code is trusted deployer code. User callbacks that reach the walk through JDK objects are a documented residual: they can stall a request, exhaust memory or weaken the leak oracle, but cannot leak data. | 288 guarantees three things: no direct call on a user class; one tree built and scrubbed from; `prohibited` throws nothing but a `VirtualMachineError` and is bounded in depth. This reverses the earlier goal that the walk run no user code at all. | PLAN.md@5beb829a:176 |
 | 210 FactoryBean | not stated | A `FactoryBean` with a null object type has its product created whenever a setting is in use; if `getObject()` throws, startup fails with that exception. | Not stated in PLAN.md. | PLAN.md@5beb829a:211 |
-| 254 FactoryBean guard | not stated | The raw `FactoryBean` guard is a per-bean watcher plus a post-singleton check. A post-processor that deliberately replaces a guarded bean under its own name is a residual (operator code); Spring's own type check can create a raw factory half-wired before the guard. | Not stated in PLAN.md. | PLAN.md@5beb829a:339 |
+| 254 FactoryBean guard | not stated | The raw `FactoryBean` guard is a per-bean watcher plus a post-singleton check. A post-processor that deliberately replaces a guarded bean under its own name is a residual (operator code); Spring's own type check can create a raw factory half-wired before the guard. Extended 2026-12-28 (384, rig note n-cn3b) to two forms a review ran: `registerResolvableDependency` for a guarded type, and an instance supplier set on the framework's definition. Both are operator code inside the trust boundary, and `docs/extending.md` names them. | Not stated in PLAN.md. | PLAN.md@5beb829a:339 |
 | 272 interrupt | not stated | A forwarded interrupt does not stop an adapter blocked on a plain `java.net.Socket`, so an adapter on a blocking-socket client must set a read timeout. | The quickstart already does; 261 and 213 say so. | PLAN.md@5beb829a:293 |
 | 297 hung disk | not stated | Writes run on an internal thread, so a hung disk holds a request uninterruptibly. | Accepted as fail closed. | PLAN.md@5beb829a:300 |
 | 293 second line | not stated | A second, different line for the same instance and sequence is accepted. | That needs an operator's action, and refusing it needs a new condition. | PLAN.md@5beb829a:327 |
@@ -625,4 +625,34 @@ Each of the following was decided by the orchestrator on 2026-12-28; the owner m
 - **OD-400-2 (orchestrator, 2026-12-28, with the coordinator's agreement).** That fix lands on `main` before 372, because 372 may not change a test body.
 - **OD-354-1 (orchestrator, 2026-12-28).** The approval binding gains the sorted patterns of the source grant (354, section Amendment), because with 354 the grant decides what an approved call reads, and an approval asked for under a narrower or other grant could otherwise be used after the grant changed. An approval that waits while the grant changes, or that was given before an upgrade to 0.9, is asked for again. Rejected: a follow-up, which would ship the gap with the feature that opens it.
 
+Decided by the owner on 2026-12-28:
+
+- **OD-402-1 (owner, 2026-12-28).** A real description that names another source refuses startup with `SOURCE_DESCRIPTION_LEAKS_NAME`, as an alias description does, so some operators must reword a description when they upgrade (402). Rejected: showing the alias description instead, since the swap hints that something is hidden; a warning at startup, since the leak stays until somebody acts on it.
+
+Decided on 2026-12-28 for 379:
+
+- **OD-379-6 (owner, 2026-12-28): (a).** `ExactJsonBodies` and its converter `ExactJsonBodies$Reader` are exempt by full name from `springManagedClassesDoNotInjectAMapper`, on the condition that the review confirms before the merge that neither can write JSON. The condition is met: the review confirmed it, the read-only rule stops both from calling a mapper's write methods or making a generator, and the converter refuses every write (AC15). The inherited `getMapper()` is left open and returns the mapper that the client already had. Rejected: reading the body with Data Prism's own settings, which drops the settings of an application's own client.
+- **OD-379-7 (orchestrator, 2026-12-28).** Only Spring's own JSON converter class gets the exact reader ahead of it; a subclass or another converter reads the body as its author wrote it, and a body that then holds a `double` or `float` fails that source. A YAML body by default, `NaN` and an infinity fail it too. A passed-through number below 0.000001 is written with an exponent, a documented limit. The owner may still change this. Rejected: a warning only, since two different amounts could still agree falsely; replacing the application's converter, whose own reading code would no longer run.
+
+Decided on 2026-12-29 for 403, by the orchestrator; the owner may still change both. The tables are in `tasks/403-match-decimals-by-value.md`.
+
+- **OD-403-1 (orchestrator, 2026-12-29): (a).** A chained number is sealed in its plain form where its text has an exponent, else as the text stands, so only keys that no lookup is likely to find change; a target that expects `1.0E7` must then take `10000000`. Rejected: the plain form always, which reverses 379 and turns `1200.0` into `1200`; no change of code with a migration line, which leaves a Java-first `BigDecimal` 1200 sealed as `1.2E+3`.
+- **OD-403-2 (orchestrator, 2026-12-29): (a).** A sensitive text written as a decimal is matched by value against a number or text with a point or an exponent, not against a whole number, because a source that sends amounts as text would otherwise be refused for every count of 0. A sensitive text `1200.00` beside a whole number 1200 is therefore still shown. Rejected: matching whole numbers too.
+
 Still the owner's: accepting the result of 399; the go for each publishing step of 395; the template repository (OD-283-1).
+
+## Decisions of 2026-12-29 (339)
+
+Each was decided by the orchestrator; the owner may still change it.
+
+- **OD-339-1 (orchestrator, 2026-12-29).** The names that `dataprism.oversight.approval-required-tools` accepts include `describe_entity_model`, so an operator can require approval for it. It adds a control and relaxes nothing.
+- **OD-339-2 (orchestrator, 2026-12-29).** The model of one entity type is refused whole once its text passes the 262,144 characters of the shape scan (500 sources with 8 fields each refuse, with 7 they pass). This is accepted for 0.9, and paging can be added later without a break.
+- **OD-339-3 (orchestrator, 2026-12-29).** `reachesAs` is shown only for a namespace with a `producedBy` in the same answer, that is, where the caller may see a source that produces the key. It shows less than before, and follows the bound that `design/catalog.md` section 5 states.
+
+## Decisions of 2026-12-29 (340)
+
+Each was decided by the orchestrator; the owner may still change it.
+
+- **OD-340-2 (orchestrator, 2026-12-29).** A page link is refused when anything ahead of its boundary changed: an earlier record of the paged array, an earlier record of an outer array, or a sibling in the enclosing record. A change behind the boundary or of the root's own fields passes. AC6 asks for this, and the check of the record next to the boundary let three classes of change through. It adds refusals and relaxes nothing. The cost is that a source whose earlier records change all the time may have to be read again from the start. The owner was told the options and the cost. Rejected: the fingerprint of the last kept record alone (the old design); the enclosing records only, which misses a change further ahead. The full text is the Contract of `tasks/retired/340-truncate-and-page-collections.md`.
+- **OD-340-3 (orchestrator, 2026-12-29).** Only an `ANSWERED` page result carries `_page`, because `kept` and `last` on any other result would describe a collection nobody read. The design was corrected, not the code.
+- **OD-340-4 (orchestrator, 2026-12-29).** A page link in a marker is a sealed link, so `dataprism.links.issued` counts it.

@@ -262,14 +262,39 @@ plain digits with no exponent and no trailing zeros after the decimal point:
 1200, 1200.00 and 1.2E+3 are one value. A text is compared as it is written, so
 the text `"1200"` equals that number and the text `"1200.00"` does not. A number
 whose plain form would be longer than 64 characters keeps its short form. A
-boolean is `true` or `false`. A token is made from another text form of a
-number, so two sources can agree on a number and still show different tokens.
+boolean is `true` or `false`.
 
-A limit of this version applies to a JSON number with a decimal point or an
-exponent, which is read as a double before it is compared. Different numbers can
-be reported as agreeing, equal ones as differing, and a number outside the range
-of a double is read as infinity or as 0. A JSON integer and a Java `BigDecimal`
-are exact.
+A configured JSON source is read with every number exact, also over your own
+`RestClient`, whose mapper settings still apply, where Spring's own
+`JacksonJsonHttpMessageConverter` reads the body. A converter of your own, a
+subclass of Spring's included, reads it as you wrote it. If that leaves a
+`double` or `float` in the body, the source fails and a log line names it:
+switch on `USE_BIG_DECIMAL_FOR_FLOATS` in that converter's mapper. The plain
+form is also the text a number is tokenised and hashed as, the subject it names,
+and the way a passed-through JSON number is shown: 1200.0 is `1200`. An upgrade
+therefore changes some tokens, those of Java-first numbers with trailing zeros
+included. JSON writes a passed-through number below 0.000001 with an exponent. A
+number id matches the requested id by its plain form only: an id of 1200.0
+matches `1200` and not `1200.0`.
+
+What is left:
+
+- In a Java-first record only a `BigDecimal` or a whole-number type is exact.
+  Declare an amount as `BigDecimal`: a `double` has lost its digits by its own
+  type, and a `JsonNode`, `Object` or `Number` component is read as a double.
+- A JSON number longer than 1,000 characters is refused, and its source fails.
+- A number whose exponent is too large to hold, such as 1E2147483648, fails its
+  source. The message does not repeat the number.
+- The pattern check sees the digits. A passed-through number with a fraction or
+  an exponent can match a detector, as a long integer can, and the whole response
+  is refused: 4111111111111111.0 looks like a payment card. Declare such an
+  amount with an action that hides or generalises it.
+- A passed-through 5.0 is shown as `5`, so it is refused, with
+  `RAW_SOURCE_VALUE`, where 5 or the text "5" is sensitive. A sensitive number
+  also prohibits its plain form: a sensitive 0.0 refuses a passed-through 0.
+- A `NaN` or an infinity is not read exactly, so the source fails. By default
+  the same is true of a decimal in a YAML body; a YAML converter whose mapper
+  has `USE_BIG_DECIMAL_FOR_FLOATS` reads it exactly.
 
 ## Load the connector — no Java, no `META-INF`
 

@@ -1,7 +1,10 @@
 package io.github.aindriub.dataprism.server;
 
+import io.github.aindriub.dataprism.core.spi.DataRequest;
+import io.github.aindriub.dataprism.core.spi.DataSourceAdapter;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
 import io.github.aindriub.dataprism.core.spi.PassThroughIdentityResolver;
+import io.github.aindriub.dataprism.server.operator.FixtureCustomer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -67,9 +70,9 @@ class ConfigurationRefusalMessageIT {
     void packagedServerWithNoConfigurationPrintsAnOperatorFacingBlockAndNoStackFrame() throws Exception {
         ProcessResult result = runPackagedServer(List.of());
 
-        assertThat(result.exited()).as("packaged server did not exit: %s", result.output()).isTrue();
-        assertThat(result.exitCode()).as(result.output()).isNotZero();
-        assertThat(result.output()).as(result.output())
+        assertThat(result.exited()).as("packaged server did not exit: %s", tail(result.output())).isTrue();
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
                 .contains("APPLICATION FAILED TO START")
                 .contains("DataPrismConfigurationException: MISSING_JWT_ISSUER")
                 .contains("docs/configuration.md")
@@ -96,7 +99,52 @@ class ConfigurationRefusalMessageIT {
         // this contract requires is present, so DataPrismProperties.validate() and every other
         // refusal pass, and DataPrismContractValidator.validateIntegrations() is what's left to
         // refuse with MISSING_SOURCE_ADAPTER.
-        List<String> args = List.of(
+        List<String> args = deploymentArguments("--dataprism.hazelcast.topology=single-node");
+
+        ProcessResult result = runPackagedServer(List.of("-Dloader.path=" + identityExtension), args);
+
+        assertThat(result.exited()).as("packaged server did not exit: %s", tail(result.output())).isTrue();
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
+                .contains("APPLICATION FAILED TO START")
+                .contains("DataPrismConfigurationException: MISSING_SOURCE_ADAPTER")
+                .contains("docs/configuration.md")
+                .contains("docs/quickstart.md")
+                .doesNotContain("\tat io.github.aindriub.dataprism")
+                .doesNotContain("\tat org.springframework");
+    }
+
+    /**
+     * The one packaged cluster refusal: embedded topology with no cluster name and every other setting supplied.
+     * The source adapter is there so that the shared budget exists, or {@code MISSING_SHARED_BUDGET} is reported
+     * first. {@code ClusterConfigurationTest} asserts the other cluster codes in process.
+     */
+    @Test
+    void packagedServerRefusesAnEmbeddedClusterWithNoName() throws Exception {
+        Path extension = Files.createTempFile("cluster-refusal-extension-", ".jar");
+        tempFiles.add(extension);
+        writeExtension(extension, ClusterExtension.class, FixtureCustomer.class, FixtureAdapter.class);
+
+        ProcessResult result = runPackagedServer(List.of("-Dloader.path=" + extension), deploymentArguments(
+                "--dataprism.sources.customer.base-url=https://customer.example",
+                "--dataprism.sources.customer.timeout=2s",
+                "--dataprism.hazelcast.topology=embedded",
+                "--dataprism.hazelcast.join.mode=none"));
+
+        assertThat(result.exited()).as("packaged server did not exit: %s", tail(result.output())).isTrue();
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
+                .contains("APPLICATION FAILED TO START")
+                .contains("DataPrismConfigurationException: MISSING_CLUSTER_NAME")
+                .doesNotContain("\tat ");
+    }
+
+    /**
+     * Everything a deployment needs but its sources and its topology. A real one supplies a CaseAuthorizer bean and
+     * lists its allowed clients; this one trusts the token.
+     */
+    private static List<String> deploymentArguments(String... extra) {
+        List<String> arguments = new ArrayList<>(List.of(
                 "--server.port=0", "--spring.main.banner-mode=off",
                 "--spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example",
                 "--spring.security.oauth2.resourceserver.jwt.audiences=mcp",
@@ -104,7 +152,6 @@ class ConfigurationRefusalMessageIT {
                 "--dataprism.security.caller-claims.principal=sub",
                 "--dataprism.security.caller-claims.roles=roles",
                 "--dataprism.security.caller-claims.investigation=case_id",
-                // A real deployment supplies a CaseAuthorizer bean and lists its allowed clients; this one trusts the token.
                 "--dataprism.security-policy.case-authorisation=token-trusted",
                 "--dataprism.security-policy.client-allowlist=unrestricted",
                 "--dataprism.security-policy.purposes[0]=investigation",
@@ -114,20 +161,9 @@ class ConfigurationRefusalMessageIT {
                 "--dataprism.privacy.hmac-key.key-id=v1",
                 "--dataprism.privacy.hmac-key.environment-variable=DATAPRISM_TASK57_TEST_KEY",
                 "--dataprism.audit.sink=slf4j", "--dataprism.audit.writer-id=configuration-refusal-test",
-                "--dataprism.metrics.sink=micrometer",
-                "--dataprism.hazelcast.topology=single-node");
-
-        ProcessResult result = runPackagedServer(List.of("-Dloader.path=" + identityExtension), args);
-
-        assertThat(result.exited()).as("packaged server did not exit: %s", result.output()).isTrue();
-        assertThat(result.exitCode()).as(result.output()).isNotZero();
-        assertThat(result.output()).as(result.output())
-                .contains("APPLICATION FAILED TO START")
-                .contains("DataPrismConfigurationException: MISSING_SOURCE_ADAPTER")
-                .contains("docs/configuration.md")
-                .contains("docs/quickstart.md")
-                .doesNotContain("\tat io.github.aindriub.dataprism")
-                .doesNotContain("\tat org.springframework");
+                "--dataprism.metrics.sink=micrometer"));
+        arguments.addAll(List.of(extra));
+        return arguments;
     }
 
     @Test
@@ -144,8 +180,8 @@ class ConfigurationRefusalMessageIT {
                         identifier: true
                 """));
 
-        assertThat(result.exitCode()).as(result.output()).isNotZero();
-        assertThat(result.output()).as(result.output())
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
                 .contains("APPLICATION FAILED TO START")
                 .contains("StartupRefusalException: JSON_SOURCE_TIMEOUT_INVALID")
                 .contains("Where: customers timeout")
@@ -173,8 +209,8 @@ class ConfigurationRefusalMessageIT {
 
         ProcessResult result = runWithJsonSources(first, second);
 
-        assertThat(result.exitCode()).as(result.output()).isNotZero();
-        assertThat(result.output()).as(result.output())
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
                 .contains("StartupRefusalException: JSON_SOURCE_CONFIG_INVALID")
                 .containsPattern("Where: .*" + Pattern.quote(second.getFileName().toString())
                         + ".*, at or after line 3");
@@ -183,8 +219,8 @@ class ConfigurationRefusalMessageIT {
 
         ProcessResult twice = runWithJsonSources(first, duplicate);
 
-        assertThat(twice.exitCode()).as(twice.output()).isNotZero();
-        assertThat(twice.output()).as(twice.output())
+        assertThat(twice.exitCode()).as("the child's output ends:%n%s", tail(twice.output())).isNotZero();
+        assertThat(twice.output()).as("the child's output ends:%n%s", tail(twice.output()))
                 .contains("StartupRefusalException: DUPLICATE_CONFIG_KEY")
                 .containsPattern("Where: .*" + Pattern.quote(duplicate.getFileName().toString())
                         + ", key json-sources\\.orders\\.timeout\\R")
@@ -198,7 +234,7 @@ class ConfigurationRefusalMessageIT {
         return file;
     }
 
-    private static ProcessResult runWithJsonSources(Path... files) throws Exception {
+    private ProcessResult runWithJsonSources(Path... files) throws Exception {
         Path connector = Path.of("..", "data-prism-connectors-rest", "target",
                 "data-prism-connectors-rest-" + VERSION + ".jar").toAbsolutePath().normalize();
         assertThat(connector).isRegularFile();
@@ -209,11 +245,11 @@ class ConfigurationRefusalMessageIT {
         return runPackagedServer(jvm);
     }
 
-    private static ProcessResult runPackagedServer(List<String> extraJvmArgs) throws Exception {
+    private ProcessResult runPackagedServer(List<String> extraJvmArgs) throws Exception {
         return runPackagedServer(extraJvmArgs, List.of("--server.port=0", "--spring.main.banner-mode=off"));
     }
 
-    private static ProcessResult runPackagedServer(List<String> extraJvmArgs, List<String> programArgs)
+    private ProcessResult runPackagedServer(List<String> extraJvmArgs, List<String> programArgs)
             throws Exception {
         Path artifact = Path.of("target", "data-prism-server-" + VERSION + ".jar").toAbsolutePath();
         List<String> command = new ArrayList<>();
@@ -225,23 +261,34 @@ class ConfigurationRefusalMessageIT {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.environment().put("DATAPRISM_TASK57_TEST_KEY",
                 "configuration-refusal-test-key-material-longer-than-thirty-two-bytes");
+        Path log = Files.createTempFile("configuration-refusal-", ".log");
+        tempFiles.add(log);
         builder.redirectErrorStream(true);
+        builder.redirectOutput(log.toFile());
         Process process = builder.start();
-        boolean exited = process.waitFor(20, TimeUnit.SECONDS);
+        boolean exited = process.waitFor(30, TimeUnit.SECONDS);
         if (!exited) {
-            process.destroyForcibly();
+            process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
         }
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String output = read(log);
         return new ProcessResult(exited, exited ? process.exitValue() : -1, output);
     }
 
     private static void writeIdentityResolverExtension(Path extension) throws IOException {
+        writeExtension(extension, IdentityResolverExtension.class);
+    }
+
+    private static void writeExtension(Path extension, Class<?> configuration, Class<?>... others)
+            throws IOException {
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(extension))) {
             output.putNextEntry(new ZipEntry(
                     "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"));
-            output.write((IdentityResolverExtension.class.getName() + "\n").getBytes(StandardCharsets.UTF_8));
+            output.write((configuration.getName() + "\n").getBytes(StandardCharsets.UTF_8));
             output.closeEntry();
-            addClass(output, IdentityResolverExtension.class);
+            addClass(output, configuration);
+            for (Class<?> other : others) {
+                addClass(output, other);
+            }
         }
     }
 
@@ -266,6 +313,39 @@ class ConfigurationRefusalMessageIT {
         @Bean
         IdentityResolver identityResolver() {
             return new PassThroughIdentityResolver();
+        }
+    }
+
+    /** Not {@code Files.readString}: the child may be halfway through a character, or not write UTF-8. */
+    private static String read(Path log) throws IOException {
+        return new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+    }
+
+    /** The last lines of a child's output, for a failure message. */
+    private static String tail(String output) {
+        List<String> lines = output.lines().toList();
+        return String.join("\n", lines.subList(Math.max(0, lines.size() - 200), lines.size()));
+    }
+
+    /** A source adapter, so the shared budget bean exists. */
+    public static class FixtureAdapter implements DataSourceAdapter<FixtureCustomer> {
+        @Override public String sourceName() { return "customer"; }
+        @Override public Class<FixtureCustomer> responseType() { return FixtureCustomer.class; }
+        @Override public FixtureCustomer fetch(DataRequest request) {
+            return new FixtureCustomer(request.subjectId(), "Fixture Person", "ACTIVE");
+        }
+    }
+
+    @AutoConfiguration
+    public static class ClusterExtension {
+        @Bean
+        IdentityResolver identityResolver() {
+            return new PassThroughIdentityResolver();
+        }
+
+        @Bean
+        FixtureAdapter fixtureAdapter() {
+            return new FixtureAdapter();
         }
     }
 

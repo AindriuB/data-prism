@@ -335,10 +335,10 @@ counts them; the rest are never counted, and most can be reached only with a gen
 | `REFUSED:LINK_AUTH_FAILED` | The token does not authenticate: forged, altered or from another deployment. |
 | `REFUSED:LINK_KEY_UNAVAILABLE` | A key id this member holds, whose key the provider cannot serve (a failure, nothing, or under 32 bytes). Not counted, because a genuine user cannot cause it. |
 | `REFUSED:LINK_EXPIRED`, `REFUSED:LINK_ISSUED_IN_FUTURE` | Outside the link's lifetime, with `dataprism.links.clock-skew` applied. |
-| `REFUSED:LINK_WRONG_TOOL` | A page link given to `follow`, or the reverse. |
+| `REFUSED:LINK_WRONG_TOOL` | A link given to a tool that does not read its kind: a page link of `list_sources` given to `follow`, or a `follow` link or a page link of a cut collection (the `next` of `_truncated`) given to `list_sources` as `page`. |
 | `REFUSED:LINK_TARGET_NOT_PERMITTED` | The target is not a source this caller may use now. |
 | `REFUSED:LINK_RELATION_UNDECLARED` | No declared relation or key resolver allows this hop now, or the target is no longer eligible for the key's namespace. |
-| `REFUSED:LINK_ORIGIN_DRIFT` | The record the link was issued from has since changed or been removed, so the key it carried is no longer there. Reordering alone is not drift. |
+| `REFUSED:LINK_ORIGIN_DRIFT` | The record the link was issued from has since changed or been removed, so the key it carried is no longer there. For a link from a record, reordering alone is not drift. For a page link, anything ahead of the page's boundary that changed or moved is drift, reordering included. |
 | `REFUSED:LINK_PAYLOAD_MISMATCH` | The sealed payload is not the kind the tool expects. |
 | `REFUSED:LINK_FILTER_MISMATCH`, `REFUSED:LINK_LABELS_CHANGED`, `REFUSED:LINK_CATALOG_CHANGED` | A page link used with other filters, after the label setting changed, or after the catalog changed. |
 | `REFUSED:LINK_ATTEMPTS_LOCKED`, `REFUSED:LINK_ATTEMPTS_OVER_LIMIT`, `REFUSED:LINK_ATTEMPTS_CEILING` | The caller is locked out, has just gone over `invalid-attempt-limit`, or the limiter holds no more subjects. The client sees `LINK_ATTEMPTS_EXHAUSTED`. |

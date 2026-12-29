@@ -541,6 +541,48 @@ Beans are called in `@Order`. A listener that throws is isolated and logged by
 class name only; one that blocks delays the listeners after it, not the audited
 call.
 
+## Oversight: what you may replace
+
+The pause, the approvals and the caller rate limit are applied by `ToolAdmission`, under the rules in
+`OversightPolicy`, which is built from `dataprism.oversight.*`. You may replace the parts those checks use, not
+the checks.
+
+| Bean | May an application replace it? |
+|---|---|
+| `OversightState` | Yes: declare your own bean |
+| `ApprovalStore` | Yes |
+| `CallerRateLimiter` | Yes |
+| `ParameterFingerprinter` | Yes |
+| `ToolAdmission` | No |
+| `OversightPolicy` | No: change `dataprism.oversight.*` instead |
+
+Your `OversightState`, `ApprovalStore` or `CallerRateLimiter` also replaces the cluster-wide one, so on a cluster
+it must be shared between the members, or a pause, an approval or a limit holds on one member only.
+
+A bean of type `ToolAdmission` or `OversightPolicy`, or of a subtype, refuses startup with
+`FORBIDDEN_PRIVACY_OVERRIDE`, with or without `@Primary`, in the application context or in a parent of it. Remove
+the bean.
+
+A test that replaces `ToolAdmission` with `@MockitoBean` is refused the same way. Mock `OversightState`,
+`ApprovalStore` or `CallerRateLimiter` instead.
+
+A `@Bean` method of yours under the framework's own name, `dataPrismToolAdmission` or `dataPrismOversightPolicy`,
+does not replace the check. In a configuration class of the same context that is read before the framework's, it is
+not refused with that code: by default Spring refuses the start itself with `BeanDefinitionOverrideException`, and
+with `spring.main.allow-bean-definition-overriding=true` your bean is dropped without a message and the framework's
+is used. With overriding allowed, the same method in an auto-configuration ordered after
+`DataPrismAutoConfiguration` is refused with `FORBIDDEN_PRIVACY_OVERRIDE`, and so is one in a parent context. An
+instance that an `ApplicationContextInitializer` registers under
+`dataPrismToolAdmission` is dropped without a message too.
+
+`HttpTransport` stays replaceable. An application that builds its own transport brings its own `ToolAdmission`,
+through `ToolOptions`. Give it the framework's `ToolAdmission` bean: with `ToolAdmission.none()`, or `noAdmission()`,
+the transport has no pause, approvals or rate limit, and startup does not refuse it.
+
+The refusal looks at beans. Code of yours that reaches into the bean factory is inside the trust boundary and is not
+detected: for example `registerResolvableDependency(ToolAdmission.class, ...)`, an instance supplier set on the
+`dataPrismToolAdmission` definition, or a post-processor that replaces the bean under its own name.
+
 ## Implement `IdentityResolver`
 
 `IdentityResolver` is how a subject's per-source keys relate to one canonical
@@ -643,9 +685,10 @@ fixture source shares a single id:
     where an unreadable record is refused. Adapter code, and the objects it
     builds, are trusted: a callback in such an object can stall a request or
     exhaust memory but cannot bypass the scrub. The walk of a value is stopped,
-    and that source refused, once it exceeds 1,000,000 nodes; this is not a memory
-    limit: memory can still run out before the cap is reached, and a single large
-    value counts as one node (see the
+    and that source refused, once it exceeds 1,000,000 nodes or 67,108,864 units
+    (one byte of a binary value or one `char` of text, map keys included); neither
+    is a memory limit: memory can still run out before a cap is reached, and a
+    number is not counted in units, however large (see the
     [trust model for source adapters](architecture.md#boundaries-that-must-not-be-crossed)).
     The message names the place (`Model.component`, or the class) and the
     annotation's simple name, never a value.
