@@ -17,6 +17,14 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 356: an audit entry over the cap refuses the call and leaves a reduced entry
+Brief and Outcome: `docs/plan/tasks/retired/356-refuse-an-oversize-audit-entry.md`; verified at `c55b4b2d`. A call whose audit entry is over the recorder's cap now returns `AUDIT_ENTRY_TOO_LARGE` and no data (a denied call keeps its code), and a reduced entry with no field key is written in its place. The cap cannot be configured until 357, and no release carries this yet.
+**Cost:** Two fix rounds, both for assertions that could not fail: a field compared between two entries was empty on both sides, and a pattern for the size in the WARN also matched the cap. When a test compares two entries, give every field a value.
+
+## 2026-12-29 — 337: the caller rate limit takes several permits in one step
+Brief and Outcome: `docs/plan/tasks/retired/337-weighted-caller-rate-charge.md`; verified at `f7277262`. The caller rate limit and `ToolAdmission.admit` take a number of permits, all together or not at all. Nothing asks for more than one until 342 and 344, and no release carries this yet.
+**Cost:** No fix round. A new form beside an old one can be bypassed: a `ToolAdmission` subclass that overrides only the old `admit` is not asked for several permits, and a 0.8 cluster member charges one whatever a 0.9 member asks. Check overrides and mixed members when a method gains a parameter.
+
 ## 2026-12-29 — 382: compare_entity_sources says how each source answered
 Brief and Outcome: `docs/plan/tasks/retired/382-compare-says-which-sources-answered.md`; verified at `e5d71983`. The result of `compare_entity_sources` now has `sources`, the status of every source that was asked, so a timed out or failed source shows beside findings that read `CONSISTENT`. A source that the caller may not see, or that `targetSources` leaves out, is not listed, and no release carries this yet.
 **Cost:** One fix round, for a test that made a source slow with a sleep; a latch that is never released does it without a wait. "Read `sources` before you read agreement as complete" covers only the sources that were asked, so do not describe the field as a check of the whole estate.

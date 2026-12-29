@@ -63,3 +63,26 @@ The counts for existing classes start from their test methods at 8427d32d, or fr
 - The tools that pass more than one permit: 342 and 344.
 - `ToolCalls.admit` in `data-prism-mcp`: 342.
 - Any change to the limit, the window or their configuration keys.
+
+## Outcome
+
+Landed 2026-12-29, verified at `f7277262`. One code review at high effort, clean, with no fix round; acceptance is approved. The whole verify ran 7,063 tests with 0 failed and 42 skipped at the head.
+
+`CallerRateLimiter` has a `default tryAcquire` with a number of permits, and `ToolAdmission.admit` a form with one. Both shipped limiters take all the permits in one step or none. The permits are the last parameter of both new forms. The default passes one permit on and refuses a larger number. `admit` with zero or fewer permits throws `IllegalArgumentException` before the pauses are checked, with or without a limit.
+
+Limits:
+
+- No caller asks for more than one permit until 342 and 344.
+- In a cluster of 0.8 and 0.9 members, a 0.8 member that runs a 0.9 request charges one permit whatever the count, and a request from a 0.8 member carries no count and is charged as one (f-p1da). No page promises that such a mix works. `docs/multiple-instances.md` says old and new members must not run together, but nothing refuses it.
+- A `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for a call with several permits (f-knng). 342 and 344 say so in the migration line and move the test doubles in `data-prism-mcp`.
+- f-9wag (NOTE): one test of `WeightedCallerRateTest` covers two behaviours; both are asserted.
+
+Mutations (AC8), each in a scratch copy, and the tests each failed:
+
+- Take what fits, in both limiters: `OversightSpisTest.severalPermitsAreTakenTogetherOrNotAtAll`, `WeightedCallerRateTest.severalPermitsAreTakenTogetherOrNotAtAll` and `twoMembersAskingAtOnceCannotTogetherPassTheLimit`, and `ToolAdmissionTest.severalPermitsAreChargedTogetherOrNotAtAll`.
+- `<` for `<=` in both limiters: `OversightSpisTest.rateLimiterWindows`, `WeightedCallerRateTest.severalPermitsAreTakenTogetherOrNotAtAll` and `ToolAdmissionTest.callerRateLimit`, among others.
+- The default admits several for one: `OversightSpisTest.theDefaultRefusesSeveralPermitsWithoutCharging`.
+
+Changelog line for 281: `CallerRateLimiter` gains a `default tryAcquire` with a number of permits, and `ToolAdmission.admit` a form with one; both shipped limiters take them all or none.
+
+Migration lines for 281 and 394: a deployer's `CallerRateLimiter` that does not override the new method refuses any call that asks for more than one permit. Stop every 0.8 member before you start 0.9.

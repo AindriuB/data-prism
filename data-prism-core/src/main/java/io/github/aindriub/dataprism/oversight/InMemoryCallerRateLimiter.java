@@ -14,16 +14,24 @@ public final class InMemoryCallerRateLimiter implements CallerRateLimiter {
 
     @Override
     public boolean tryAcquire(String principalId, int limit, Duration window, Instant now) {
+        return tryAcquire(principalId, limit, window, now, 1);
+    }
+
+    @Override
+    public boolean tryAcquire(String principalId, int limit, Duration window, Instant now, int permits) {
+        if (permits <= 0) {
+            throw new IllegalArgumentException("permits must be positive");
+        }
         long index = Math.floorDiv(now.toEpochMilli(), Math.max(1L, window.toMillis()));
         boolean[] admitted = {false};
         windows.compute(principalId, (k, current) -> {
             int count = current != null && current.index() == index ? current.count() : 0;
-            if (count >= limit) {
+            if ((long) count + permits > limit) {
                 admitted[0] = false;
-                return current != null && current.index() == index ? current : new Window(index, count);
+                return current;
             }
             admitted[0] = true;
-            return new Window(index, count + 1);
+            return new Window(index, count + permits);
         });
         return admitted[0];
     }
