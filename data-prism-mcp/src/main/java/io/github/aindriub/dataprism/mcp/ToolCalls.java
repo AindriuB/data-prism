@@ -15,10 +15,15 @@ import io.github.aindriub.dataprism.core.correlation.InboundCorrelation;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -151,11 +156,7 @@ final class ToolCalls {
     static String batchBinding(List<EntityArguments> items, PrivacyContext context,
                                InvestigationContext investigation) {
         StringBuilder out = new StringBuilder();
-        for (String part : new String[] {context.purpose(), context.redactionProfile(), investigation.clientId()}) {
-            append(out, part);
-        }
-        appendSorted(out, investigation.capabilities());
-        appendSorted(out, investigation.sources().patterns());
+        appendCall(out, context, investigation);
         out.append("items:").append(items.size()).append('#');
         for (EntityArguments item : items) {
             append(out, item.entityType());
@@ -167,6 +168,36 @@ final class ToolCalls {
             }
         }
         return out.toString();
+    }
+
+    /**
+     * What a bulk follow's approval is bound to: the context and caller as {@link #batchBinding} binds them, then
+     * every link in order, then the statuses asked for, sorted. {@code exceptionStatuses} is {@code null} when the
+     * caller sent none, which no list reads as.
+     */
+    static String bulkBinding(List<String> links, List<String> exceptionStatuses, PrivacyContext context,
+                              InvestigationContext investigation) {
+        StringBuilder out = new StringBuilder();
+        appendCall(out, context, investigation);
+        out.append("links:").append(links.size()).append('#');
+        for (String link : links) {
+            append(out, link);
+        }
+        if (exceptionStatuses == null) {
+            out.append('-');
+        } else {
+            appendSorted(out, exceptionStatuses);
+        }
+        return out.toString();
+    }
+
+    /** The context and caller of a call of many entries, bound once. */
+    private static void appendCall(StringBuilder out, PrivacyContext context, InvestigationContext investigation) {
+        for (String part : new String[] {context.purpose(), context.redactionProfile(), investigation.clientId()}) {
+            append(out, part);
+        }
+        appendSorted(out, investigation.capabilities());
+        appendSorted(out, investigation.sources().patterns());
     }
 
     private static String unselectedBinding(String entityType, String subjectId, PrivacyContext context,
@@ -272,6 +303,29 @@ final class ToolCalls {
             targetSources = List.copyOf(labels);
         }
         return new EntityArguments(entityType, subjectId, targetSources);
+    }
+
+    /** A served schema kept as a resource beside the tools. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> schema(ObjectMapper mapper, String file) {
+        try (InputStream in = ToolCalls.class.getResourceAsStream("schema/" + file)) {
+            if (in == null) {
+                throw new IllegalStateException("missing schema resource " + file);
+            }
+            return mapper.readValue(in, LinkedHashMap.class);
+        } catch (IOException | JacksonException e) {
+            throw new IllegalStateException("unreadable schema resource " + file, e);
+        }
+    }
+
+    /** The object at {@code path} in a schema, to set a configured bound on it. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> member(Map<String, Object> schema, String... path) {
+        Map<String, Object> at = schema;
+        for (String name : path) {
+            at = (Map<String, Object>) at.get(name);
+        }
+        return at;
     }
 
     /** An error that no audit event of this class stands behind. */

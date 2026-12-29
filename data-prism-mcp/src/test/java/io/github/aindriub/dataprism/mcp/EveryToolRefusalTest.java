@@ -81,7 +81,8 @@ class EveryToolRefusalTest {
             "list_sources", new Expected("", "", "", UNREGISTERED, "REAL"),
             "describe_source", new Expected("", "", "", "", "REAL"),
             "describe_entity_model", new Expected(VALUE, "", "", UNREGISTERED, "REAL"),
-            "follow", new Expected(UNREGISTERED, "", "", UNREGISTERED, null));
+            "follow", new Expected(UNREGISTERED, "", "", UNREGISTERED, null),
+            "follow_bulk", new Expected(UNREGISTERED, UNREGISTERED, UNREGISTERED, UNREGISTERED, null));
 
     /** A tool not yet listed is held to the safe default. */
     private static Expected expected(String tool) {
@@ -200,8 +201,11 @@ class EveryToolRefusalTest {
         Map<String, Object> schema = spec.tool().inputSchema();
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (String name : (List<String>) schema.getOrDefault("required", List.of())) {
-            arguments.put(name, "items".equals(name)
-                    ? List.of(Map.of("entityType", VALUE, "subjectId", VALUE)) : VALUE);
+            arguments.put(name, switch (name) {
+                case "items" -> List.of(Map.of("entityType", VALUE, "subjectId", VALUE));
+                case "links" -> List.of(VALUE);
+                default -> VALUE;
+            });
         }
         assertThat(new ToolInput(ToolInput.validatorFor(DataPrismObjectMapper.create()), schema).valid(arguments))
                 .as("the made arguments of %s pass its schema", spec.tool().name()).isTrue();
@@ -209,7 +213,7 @@ class EveryToolRefusalTest {
     }
 
     @Test
-    @DisplayName("the walk reaches all seven tools, and the made arguments pass each schema")
+    @DisplayName("the walk reaches all eight tools, and the made arguments pass each schema")
     void allToolsAreWalked() {
         assertThat(toolNames()).containsAll(EXPECTED.keySet());
         for (McpServerFeatures.SyncToolSpecification spec
@@ -343,8 +347,8 @@ class EveryToolRefusalTest {
 
     // ---- AC4: what an approval is bound to ----
 
-    private static final String CAPABILITIES = "7#22:COMPARE_ENTITY_SOURCES\0"
-            + "21:DESCRIBE_ENTITY_MODEL\0" + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "18:GET_ENTITY_CONTEXT\0" + "19:GET_ENTITY_CONTEXTS\0"
+    private static final String CAPABILITIES = "8#22:COMPARE_ENTITY_SOURCES\0"
+            + "21:DESCRIBE_ENTITY_MODEL\0" + "15:DESCRIBE_SOURCE\0" + "6:FOLLOW\0" + "11:FOLLOW_BULK\0" + "18:GET_ENTITY_CONTEXT\0" + "19:GET_ENTITY_CONTEXTS\0"
             + "12:LIST_SOURCES\0";
     private static final String CONTEXT = "13:demonstration\0" + "7:DEFAULT\0" + "8:client-1\0" + CAPABILITIES
             + "1#1:*\0";
@@ -384,6 +388,16 @@ class EveryToolRefusalTest {
                         Map.of("entityType", "THING", "subjectId", "s-2"))),
                 batchContext + "2#" + "5:VALUE\0" + "5:VALUE\0" + "2#1:a\0" + "1:b\0" + "5:THING\0" + "3:s-2\0"
                         + "-"));
+
+        // A bulk binds the context once, then each link in order, then the statuses sorted, or "-".
+        String bulkContext = CONTEXT + "links:";
+        bindings.add(new Binding("follow_bulk", madeArguments(spec(made, "follow_bulk")),
+                bulkContext + "1#" + "5:VALUE\0" + "-"));
+        bindings.add(new Binding("follow_bulk", Map.of("links", List.of("b", "a"),
+                        "exceptionStatuses", List.of("NO_DATA", "FAILED")),
+                bulkContext + "2#" + "1:b\0" + "1:a\0" + "2#6:FAILED\0" + "7:NO_DATA\0"));
+        bindings.add(new Binding("follow_bulk", Map.of("links", List.of("", "a b")),
+                bulkContext + "2#" + "1:!\0" + "3:a b\0" + "-"));
 
         Map<String, Object> selected = Map.of("entityType", VALUE, "subjectId", VALUE,
                 "targetSources", List.of("b", "a"));

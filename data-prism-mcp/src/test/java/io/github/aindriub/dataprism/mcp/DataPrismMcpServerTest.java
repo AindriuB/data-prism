@@ -110,7 +110,7 @@ class DataPrismMcpServerTest {
     }
 
     @Test
-    @DisplayName("the transport's JSON mapper and every tool, follow included, share one mapper instance")
+    @DisplayName("the transport's JSON mapper and every tool, both follows included, share one mapper instance")
     void transportAndBothToolsShareOneMapper() throws Exception {
         DataPrismMcpServer.Wiring wiring = DataPrismMcpServer.Wiring.of(new NeverCalledOrchestrator(),
                 authorizationServiceGranting(Set.of("GET_ENTITY_CONTEXT")), scopeResolver(),
@@ -126,6 +126,7 @@ class DataPrismMcpServerTest {
         assertThat(mapperOf(wiring.compare())).isSameAs(wiring.mapper());
         assertThat(mapperOf(wiring.batch())).isSameAs(wiring.mapper());
         assertThat(mapperOf(linkedWiring.follow())).isSameAs(linkedWiring.mapper());
+        assertThat(mapperOf(linkedWiring.bulk())).isSameAs(linkedWiring.mapper());
         assertThat(((io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper) wiring.json()).getJsonMapper())
                 .isSameAs(wiring.mapper());
 

@@ -381,7 +381,8 @@ class ToolAdmissionEnforcementTest {
         AuthenticatedCaller sameGrant = withRoles("public-and-hr");
         List<String> names = wiredTools(ToolAdmission.none()).stream().map(spec -> spec.tool().name()).toList();
         assertThat(names).containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources",
-                "get_entity_contexts", "list_sources", "describe_source", "describe_entity_model", "follow");
+                "get_entity_contexts", "list_sources", "describe_source", "describe_entity_model", "follow",
+                "follow_bulk");
         OversightPolicy p = policy(Set.copyOf(names), OptionalInt.empty());
         for (String name : names) {
             // asked for, retried under, and the caller that then uses it
@@ -440,8 +441,11 @@ class ToolAdmissionEnforcementTest {
     private static Map<String, Object> requiredArguments(McpServerFeatures.SyncToolSpecification spec) {
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (String name : (List<String>) spec.tool().inputSchema().getOrDefault("required", List.of())) {
-            arguments.put(name, "items".equals(name)
-                    ? List.of(Map.of("entityType", "VALUE", "subjectId", "VALUE")) : "VALUE");
+            arguments.put(name, switch (name) {
+                case "items" -> List.of(Map.of("entityType", "VALUE", "subjectId", "VALUE"));
+                case "links" -> List.of("VALUE");
+                default -> "VALUE";
+            });
         }
         return arguments;
     }
@@ -535,7 +539,7 @@ class ToolAdmissionEnforcementTest {
             return new ContextResponse(request.entityType(), "SUBJ-STUB", Map.of(), List.of(),
                     Map.of(), correlationId);
         }
-    
+
         /** Only says that the batch was admitted: its events are the real orchestrator's to test. */
         @Override
         public BatchResponse buildContexts(BatchRequest request, PrivacyContext privacyContext,

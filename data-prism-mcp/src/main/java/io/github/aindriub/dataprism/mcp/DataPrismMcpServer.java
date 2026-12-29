@@ -101,6 +101,10 @@ public final class DataPrismMcpServer {
      *                                      audited entity types, delivered to both tools. A real
      *                                      admission without a fingerprinter is refused by
      *                                      {@link ToolOptions} itself
+     *
+     * <p>The link length bounds the links in results too, and must equal the {@code links.max-length} of the
+     * orchestrator. This overload uses {@link ListSourcesTool#DEFAULT_PAGE_MAX_LENGTH}.
+     *
      * @throws SecurityRefusedException with code {@code STDIO_DEVELOPMENT_ONLY} when
      *                                  {@code singlePrincipalDevelopmentMode} is {@code false} or
      *                                  {@code productionDeployment} is {@code true}
@@ -120,7 +124,8 @@ public final class DataPrismMcpServer {
      *
      * @param catalog       the catalog answers; {@code null} serves none of them
      * @param pageMaxLength the configured {@code dataprism.links.max-length}, the bound of the {@code page}
-     *                      argument in the served schemas
+     *                      argument in the served schemas. It bounds the links in results too, and must equal the
+     *                      {@code links.max-length} of the orchestrator
      */
     public static McpSyncServer stdio(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                                       ScopeResolver scopeResolver, AuthenticatedCaller developmentCaller,
@@ -133,8 +138,9 @@ public final class DataPrismMcpServer {
     }
 
     /**
-     * As above, also serving {@code follow} when {@code linksEnabled}; with {@code false} the tool is not
-     * registered at all. {@code pageMaxLength} bounds the {@code link} argument of {@code follow} too.
+     * As above, also serving {@code follow} and {@code follow_bulk} when {@code linksEnabled}; with {@code false}
+     * neither is registered. {@code pageMaxLength} bounds the links they take too, and the links in results: it
+     * must equal the {@code links.max-length} of the orchestrator.
      */
     public static McpSyncServer stdio(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                                       ScopeResolver scopeResolver, AuthenticatedCaller developmentCaller,
@@ -218,6 +224,9 @@ public final class DataPrismMcpServer {
      * @param options         admission, fingerprinter, correlation requirement, MDC and audited
      *                        entity types, delivered to both tools. A real admission without a
      *                        fingerprinter is refused by {@link ToolOptions} itself
+     *
+     * <p>The link length bounds the links in results too, and must equal the {@code links.max-length} of the
+     * orchestrator. This overload uses {@link ListSourcesTool#DEFAULT_PAGE_MAX_LENGTH}.
      */
     public static HttpTransport streamableHttp(ContextOrchestrator orchestrator,
                                                AuthorizationService authorizationService,
@@ -234,7 +243,8 @@ public final class DataPrismMcpServer {
      * As above, also serving {@code list_sources}, {@code describe_source} and {@code describe_entity_model}.
      *
      * @param catalog       the catalog answers; {@code null} serves none of them
-     * @param pageMaxLength the configured {@code dataprism.links.max-length}
+     * @param pageMaxLength the configured {@code dataprism.links.max-length}. It bounds the links in results too,
+     *                      and must equal the {@code links.max-length} of the orchestrator
      */
     public static HttpTransport streamableHttp(ContextOrchestrator orchestrator,
                                                AuthorizationService authorizationService,
@@ -247,7 +257,11 @@ public final class DataPrismMcpServer {
                 metrics, audit, clock, options, catalog, pageMaxLength, false);
     }
 
-    /** As above, also serving {@code follow} when {@code linksEnabled}; otherwise it is not registered. */
+    /**
+     * As above, also serving {@code follow} and {@code follow_bulk} when {@code linksEnabled}; otherwise neither is
+     * registered. {@code pageMaxLength} bounds the links they take and the links in results: it must equal the
+     * {@code links.max-length} of the orchestrator.
+     */
     public static HttpTransport streamableHttp(ContextOrchestrator orchestrator,
                                                AuthorizationService authorizationService,
                                                ScopeResolver scopeResolver,
@@ -297,7 +311,8 @@ public final class DataPrismMcpServer {
      */
     record Wiring(JsonMapper mapper, McpJsonMapper json, GetEntityContextTool get,
                   CompareEntitySourcesTool compare, GetEntityContextsTool batch, ListSourcesTool list,
-                  DescribeSourceTool describe, DescribeEntityModelTool entityModel, FollowTool follow) {
+                  DescribeSourceTool describe, DescribeEntityModelTool entityModel, FollowTool follow,
+                  FollowBulkTool bulk) {
 
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
@@ -315,7 +330,7 @@ public final class DataPrismMcpServer {
                     options, catalog, pageMaxLength, false);
         }
 
-        /** @param linksEnabled {@code false} registers no {@code follow} */
+        /** @param linksEnabled {@code false} registers no {@code follow} and no {@code follow_bulk} */
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
                          AuthenticatedCaller developmentCaller, ToolOptions options, CatalogQueries catalog,
@@ -337,10 +352,13 @@ public final class DataPrismMcpServer {
                     catalog == null ? null : new DescribeEntityModelTool(catalog, authorizationService,
                             scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator),
                     linksEnabled ? new FollowTool(orchestrator, pageMaxLength, authorizationService, scopeResolver,
-                            mapper, metrics, audit, clock, developmentCaller, options, validator) : null);
+                            mapper, metrics, audit, clock, developmentCaller, options, validator) : null,
+                    linksEnabled ? new FollowBulkTool(orchestrator, pageMaxLength, authorizationService,
+                            scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator)
+                            : null);
         }
 
-        /** The tools to register: the three entity tools, the three catalog tools when a catalog was given, and follow when links are on. */
+        /** The tools to register: the three entity tools, the three catalog tools when a catalog was given, and both follows when links are on. */
         McpServerFeatures.SyncToolSpecification[] specifications() {
             List<McpServerFeatures.SyncToolSpecification> specs = new ArrayList<>();
             specs.add(get.specification());
@@ -357,6 +375,9 @@ public final class DataPrismMcpServer {
             }
             if (follow != null) {
                 specs.add(follow.specification());
+            }
+            if (bulk != null) {
+                specs.add(bulk.specification());
             }
             return specs.toArray(new McpServerFeatures.SyncToolSpecification[0]);
         }

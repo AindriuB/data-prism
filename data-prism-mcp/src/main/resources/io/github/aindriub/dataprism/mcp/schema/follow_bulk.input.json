@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "follow_bulk input",
+  "type": "object",
+  "properties": {
+    "links": {
+      "description": "Links as returned in _links of earlier results. At most a fixed number per call; more is refused with BULK_TOO_LARGE and nothing is read. Each link takes one permit of the caller's limit, so CALLER_RATE_LIMITED may need a smaller call.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[A-Za-z0-9_-]+$" }
+    },
+    "exceptionStatuses": {
+      "description": "The statuses for which drill-in links are wanted. Absent: every status except ANSWERED.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
+    }
+  },
+  "required": ["links"]
+}

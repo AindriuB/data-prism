@@ -35,7 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EveryToolValidatesInputTest {
 
     static final Set<String> ALL = Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES", "LIST_SOURCES",
-            "DESCRIBE_SOURCE", "DESCRIBE_ENTITY_MODEL", "FOLLOW", "GET_ENTITY_CONTEXTS");
+            "DESCRIBE_SOURCE", "DESCRIBE_ENTITY_MODEL", "FOLLOW", "GET_ENTITY_CONTEXTS",
+            "FOLLOW_BULK");
 
     /** The wiring the server builds, over the catalog fixture of {@link ListSourcesToolTest}. */
     static final class Fixture {
@@ -100,16 +101,17 @@ class EveryToolValidatesInputTest {
         }
         assertThat(seen).contains("get_entity_context.targetSources", "compare_entity_sources.subjectId",
                 "get_entity_contexts.items", "list_sources.page", "describe_source.source",
-                "describe_entity_model.entityType", "follow.link");
+                "describe_entity_model.entityType", "follow.link", "follow_bulk.links",
+                "follow_bulk.exceptionStatuses");
     }
 
     @Test
-    @DisplayName("the wiring registers all seven tools, so the test above covers them")
-    void allSevenToolsAreCovered() {
+    @DisplayName("the wiring registers all eight tools, so the test above covers them")
+    void allEightToolsAreCovered() {
         Fixture fx = new Fixture(ALL, ListSourcesToolTest.CALLER);
 
         assertThat(List.of(fx.wiring.specifications()).stream().map(s -> s.tool().name()))
                 .containsExactly("get_entity_context", "compare_entity_sources", "get_entity_contexts", "list_sources",
-                        "describe_source", "describe_entity_model", "follow");
+                        "describe_source", "describe_entity_model", "follow", "follow_bulk");
     }
 }
