@@ -121,9 +121,11 @@ class SourceTreeByteCapTest {
             assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(MAX / 2);
         }
         // Under a refused record, where only the lenient collection reads it.
-        long before = threads.getCurrentThreadAllocatedBytes();
-        SourceRecordWalker.lenient(new Holder(new Inner(over)));
-        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(MAX / 2);
+        for (Object refused : List.of(over, Map.of(over, true))) {
+            long before = threads.getCurrentThreadAllocatedBytes();
+            SourceRecordWalker.lenient(new Holder(new Inner(refused)));
+            assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(MAX / 2);
+        }
     }
 
     /** A list of 64 Mi units, then one more unit, then a value the walk must not reach. */
@@ -181,6 +183,25 @@ class SourceTreeByteCapTest {
         assertThat(read.prohibited().contains("x")).isFalse();
         assertThat(read.prohibited().contains(AFTER)).isFalse();
         assertThat(nexts.get()).isEqualTo(65);
+    }
+
+    /** Whether {@code text} is collected from {@code extra}, under a refused record with 1 Mi units left. */
+    private static boolean collected(Object extra, String text) {
+        return SourceRecordWalker.lenient(new Holder(new Inner(new Values(FILLER, extra))))
+                .prohibited().contains(text);
+    }
+
+    @Test
+    @DisplayName("under a refused record a map key, an enum and a text leaf over the cap are not collected")
+    void lenientCollectionChecksEachSize() {
+        String fits = "k".repeat(MI);
+        String over = "k".repeat(MI + 1);
+        assertThat(collected(Map.of(fits, true), fits)).isTrue();
+        assertThat(collected(Map.of(over, true), over)).isFalse();
+        assertThat(collected(URI.create(fits), fits)).isTrue();
+        assertThat(collected(URI.create(over), over)).isFalse();
+        assertThat(collected(List.of("b".repeat(MI - 4), Colour.BLUE), "BLUE")).isTrue();
+        assertThat(collected(List.of("b".repeat(MI - 3), Colour.BLUE), "BLUE")).isFalse();
     }
 
     @Test

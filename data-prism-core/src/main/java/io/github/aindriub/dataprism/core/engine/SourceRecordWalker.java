@@ -532,7 +532,7 @@ final class SourceRecordWalker {
             return chars.length;
         }
         if (v instanceof ByteBuffer buffer) {
-            // Jackson writes a buffer with an array from its position, and any other from its start.
+            // A buffer with an array is written from its position; the leaf reader refuses any other as unreadable.
             return buffer.hasArray() ? buffer.remaining() : buffer.limit();
         }
         return -1;
