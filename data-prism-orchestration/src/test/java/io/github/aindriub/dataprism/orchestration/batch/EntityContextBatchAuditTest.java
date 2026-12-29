@@ -500,6 +500,18 @@ class EntityContextBatchAuditTest {
     }
 
     @Test
+    @DisplayName("an incomplete scan that names an item is a violation in that item, not a cut")
+    void anIncompleteScanThatNamesAnItemRefusesIt() {
+        var rig = scanning(100_000);
+        rig.validators.add((response, prohibited, emitted, context) -> response.isArray() && response.size() == 2
+                ? ValidationResult.failed(List.of(
+                        new Violation("$[0].value", SensitivePatternValidator.SCAN_INCOMPLETE, "test")))
+                : ValidationResult.ok());
+
+        assertThat(outcomes(rig.run("1", "2"))).containsExactly("REFUSED VALIDATION_FAILED", "DONE");
+    }
+
+    @Test
     @DisplayName("7: an item that shows a raw value of an item the scan deferred is refused")
     void rawValuesOfADeferredItemStayProhibited() {
         var rig = rig(r -> r.sourceNames = List.of("alpha"));
