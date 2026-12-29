@@ -51,7 +51,7 @@ The findings that matter most before 0.8 starts:
 | Tool | State | Release | Source | Arguments, capability, decision |
 |---|---|---|---|---|
 | `get_entity_context` | shipped | 0.1.0 | mcp:GetEntityContextTool.java:74; docs/tools.md:101 | Arguments `entityType`, `subjectId` (both required strings). Capability `GET_ENTITY_CONTEXT`. Result changes in 0.7.0* (D-070-1 (b), t190:7): `sources.<key>.{status, entity}`, no top-level `entity`. |
-| `compare_entity_sources` | shipped | 0.2.0 | mcp:CompareEntitySourcesTool.java:78; docs/tools.md:273 | Same two arguments. Capability `COMPARE_ENTITY_SOURCES`. D-RM-13 (a) (PLAN.md:34): kept, usage reviewed before the freeze. |
+| `compare_entity_sources` | shipped | 0.2.0 | mcp:CompareEntitySourcesTool.java:78; docs/tools.md:273 | Same two arguments. Capability `COMPARE_ENTITY_SOURCES`. D-RM-13 (a) (PLAN.md:34): kept, usage reviewed before the freeze. Reviewed in task 382 (OD-382-1): kept, and the result gains `sources`. |
 | `list_sources` | proposed | 0.8 | design/catalog.md:809 | Arguments `entityType`, `keyNamespace` (catalog), `pageSize`, `page` (batch closing table). Capability `LIST_SOURCES`. Allows all callers in 0.8 only (catalog OD-C5, docs/plan/archive/PLAN-2026-11-10.md:639). Decision: catalog OD-C1..C19 (delegated). |
 | `describe_source` | proposed | 0.8 | design/catalog.md:810 | Argument `source`. Capability `DESCRIBE_SOURCE`. Decision: catalog OD-C1..C19 (delegated). |
 | `describe_entity_model` | proposed | 0.9 | design/catalog.md:811 | Named in the specification and in `Capability.DESCRIBE_ENTITY_MODEL`; never built (docs/tools.md:612). Decision: catalog OD-C1..C19 (delegated). |
@@ -114,7 +114,7 @@ There is no schema test for tool results today (section 15). The shipped result 
 |---|---|---|---|---|---|
 | get_entity_context result | `entityType`, `subject`, `sources`, `findings` | shipped | <=0.6.0 (shape changed 0.7.0*) | docs/tools.md:122 | `sources` is keyed by scope-local alias, or real name with `EXPOSE_SOURCE_NAMES` |
 | per-source entry | `status`, `entity` | shipped* | 0.7.0* | orchestration:SourceResult.java:20; t190:7 | `entity` only when `status` is `ANSWERED`; `status` is a String so a later code does not break deserialisation |
-| compare_entity_sources result | `entityType`, `subject`, `identity`, `findings` (each with `consistent`) | shipped | 0.2.0 | docs/tools.md:292 |  |
+| compare_entity_sources result | `entityType`, `subject`, `sources`, `identity`, `findings` (each with `consistent`) | shipped | 0.2.0 (`sources` 0.9.0, unreleased) | docs/tools.md:292 | task 382: `sources` is an object from source label to `{"status": <code>}` for every source asked, ascending key order, labels and codes as in `get_entity_context`; no record |
 | finding | `field`, `namespace`, `kind`, `agreementGroups`, `distinctValues`, `detail` | shipped | <=0.6.0 | docs/tools.md:370 | never a value |
 | finding `kind` | `INCONSISTENT`, `FORMATTING_ONLY`, `ABBREVIATION`, `MISSING_IN_SOME_SOURCES`, `PARTIAL_OVERLAP` (0.9.0, task 378, OD-378-1), `SUSPECTED_INSTRUCTION_CONTENT`, `CONSISTENT` | shipped | <=0.6.0 | core:ConsistencyFinding.java:51 | seven kinds; `disagreement()` treats only the last two as agreement |
 | refusal result | `isError: true`, one text item holding the bare code (`APPROVAL_REQUIRED approvalId=<id>` for the two approval codes) | shipped | <=0.6.0 | mcp:ToolCalls.java:100 | codes in section 3 |
@@ -1115,7 +1115,7 @@ These are 0.9 items whose contract does not exist in any closing table. The free
 |---|---|---|---|
 | Per-source role authorisation: role-to-source patterns, unmatched sources denied. **Closed by tasks 350 and 354** | D-RM-11 (a); built in 0.9; replaces the allow-all `SourceVisibility` of catalog OD-C5 | specs/2026-12-25-per-source-authorisation.md; tasks 350 to 354 and 358 | nothing: `dataprism.security-policy.role-sources` (6.1), `SourceGrant` (7.3), the startup codes `MISSING_ROLE_SOURCES`, `INVALID_SOURCE_ROLE`, `INVALID_SOURCE_PATTERN` and `UNKNOWN_SOURCE_PATTERN` (3.5), and the audit reasons `CATALOG_SOURCE_NOT_PERMITTED`, `CATALOG_NO_PERMITTED_SOURCE` and `LINK_TARGET_NOT_PERMITTED` |
 | Audit-entry size handling | roadmap 0.9 ("Per-source truncation with markers, size caps, and audit-entry size handling") | docs/plan/roadmap.md:101; design/batch-and-bulk-follow.md:1027; specs/2026-12-25-audit-entry-size.md; tasks 355 to 357 and 359 | whether it changes the audit record or the disposition map; if it does it changes the format this register says tasks 206, 207 and 211 leave alone |
-| Review of `compare_entity_sources` usage | D-RM-13 (a) | PLAN.md:34 | an outcome (keep as is, change the schema, or retire) before the tool schema is frozen |
+| Review of `compare_entity_sources` usage. **Closed by task 382** | D-RM-13 (a) | PLAN.md:34; tasks/382-compare-says-which-sources-answered.md | nothing: the tool is kept with its name, capability and arguments, and its result gains `sources` (section 1; OD-382-1) |
 
 ## 7. SPI types, annotations and public API
 
@@ -1629,5 +1629,5 @@ Not allocated or numbered here (the orchestrator allocates ids). Each is outside
 | S3 | Document the shipped codes the shipped pages lack ("Docs: no" in section 3) (`CLUSTER_OPERATION_REFUSED` is already in `docs/tools.md`, t233) | docs/tools.md, docs/configuration.md, docs/multiple-instances.md | OD-200-2 |
 | S4 | Add the freeze tests of section 15 that do not need a decision: code extraction and frozen lists, golden `tools/list`, map names, operator endpoints, SPI signature snapshot | test sources, test resources | none |
 | S5 | Correct the D-070-3 line in `PLAN.md` once OD-200-1 is chosen | docs/plan/PLAN.md | owner decision 1 |
-| S6 | Design the 0.9 contract that has no name yet (section 6.5): per-source role authorisation (D-RM-11), audit-entry size handling, and the `compare_entity_sources` review | docs/plan/design/ (new document) | none; before the 0.9 briefs |
+| S6 | Design the 0.9 contract that has no name yet (section 6.5): per-source role authorisation (D-RM-11), audit-entry size handling, and the `compare_entity_sources` review (the review's part closed by task 382) | docs/plan/design/ (new document) | none; before the 0.9 briefs |
 

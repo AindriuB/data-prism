@@ -70,3 +70,23 @@ The result gains `sources`: an object from source label to `{"status": <code>}`,
 - `identity` and the findings: 378 and 380.
 - An output schema for this tool and for `get_entity_context`. Adding one later breaks no client.
 - The changelog line: put it in the Outcome for 281.
+
+## Outcome
+
+Landed 2026-12-29, verified at `e5d71983`. Two code reviews and one fix round, for a sleep in a test, then clean; acceptance is approved. The whole verify ran 7,049 tests with 0 failed and 42 skipped at `7ae356f9`. After it one test class changed (a latch in place of the sleep), and the narrow run passed at the head.
+
+`compare_entity_sources` returns `sources` between `subject` and `identity`: from source label to `{"status": <code>}`, one entry for every source that was asked, in ascending key order, with the labels and codes of `get_entity_context`. It holds no entity, link or marker, and `ResponseSize` counts it. The example in `docs/tools.md` is from a run of the stdio fixture server (`ExampleApplication`). The record change corrects the "Arguments" paragraph of `get_entity_context` in the same page, which did not name `targetSources` (f-sdye).
+
+Limits:
+
+- A source that no role of the caller grants, or that `targetSources` leaves out, is not in `sources`, and nothing marks that it is missing (the decision of 354). The sentence "read `sources` before you read agreement as complete" is therefore about the sources that were asked. 358 has a follow-up to say so (f-mrk0).
+
+Mutations (AC8), each in a scratch copy with `ResponseSizeTest`, `CompareEntitySources*Test` and `ResponseLimitRefusalTest`, and the tests each failed:
+
+- Only answered sources listed: `CompareEntitySourcesStatusTest.everyStatusIsListedAndNothingElse`, `anAgreementStillShowsTheSourceThatTimedOut` and `oneAnswerOfThreeShowsTheOtherTwo`.
+- The entity copied along: `CompareEntitySourcesStatusTest.everyStatusIsListedAndNothingElse`, `CompareEntitySourcesIdentityTest.theByteLimitCountsTheNodeThatIsSent` and `ResponseLimitRefusalTest.comparisonFindingsAreBoundedBeforeAllowIsAudited`.
+- The field not counted: `ResponseSizeTest.theComparisonBodyCountsEachSourceStatusAndNoEntity`, `CompareEntitySourcesIdentityTest.theByteLimitCountsTheNodeThatIsSent` and `ResponseLimitRefusalTest.comparisonFindingsAreBoundedBeforeAllowIsAudited`.
+
+AC3 and the source that no role grants are held by `CompareEntitySourcesStatusTest.labelsAreThoseOfGetEntityContextAndOfTheAgreementGroups` and `aSourceNoRoleGrantsIsNotListed`.
+
+Changelog line for 281, under Added: `compare_entity_sources` returns `sources`, the status of every source that was asked, so an agreement can be read against the sources that did not answer.

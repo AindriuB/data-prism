@@ -128,7 +128,9 @@ One correlated, privacy-safe view of one entity.
 | `entityType` | string | yes |
 | `subjectId` | string | yes |
 
-Nothing else is accepted. Argument names that would identify the caller,
+An optional `targetSources` is accepted too (see
+[Choosing sources](#choosing-sources-targetsources)). Nothing else is
+accepted. Argument names that would identify the caller,
 scope or purpose (`principalId`, `scopeId`, `scopeType`, `purpose`, `caseId`,
 `profile`, `capabilities`, and the correlation names `correlationId`,
 `externalCorrelationId`, `traceparent`) are reserved: sending one is ignored and audited,
@@ -312,7 +314,8 @@ rather than filter them out.
 **Arguments**
 
 Identical to `get_entity_context`: `entityType` and `subjectId`, both
-required strings, nothing else accepted.
+required strings, and an optional `targetSources` (see
+[Choosing sources](#choosing-sources-targetsources)). Nothing else is accepted.
 
 **Response**
 
@@ -320,8 +323,11 @@ required strings, nothing else accepted.
 |---|---|---|
 | `entityType` | string | echoes the request |
 | `subject` | string | the same scope-local pseudonym `get_entity_context` would return for this subject in this scope |
+| `sources` | object | from source label to `{"status": <code>}`, one entry for every source that was asked, in ascending key order. The labels and the codes are those of `get_entity_context`. No record, link or truncation marker |
 | `identity` | object | the root fields, in a namespace that a comparison finding is about, that belong to the record's own subject, keyed by field name. Each is copied as it is, already pseudonymised or redacted and never re-derived, from the first answered source, in ascending order of source key, where the field is the record's own and present. It is left out when no such source holds it, never defaulted. Another subject's field, a nested value and an instruction finding add nothing |
 | `findings` | array of finding | every finding `get_entity_context` would report, each carrying one extra field: `consistent` |
+
+Read `sources` before you read agreement as complete: a source that did not answer is in no agreement group.
 
 `identity` is keyed by the entity's own serialised field names (`customerName`,
 `holderName`, ...), not by namespace — two sources can and routinely do use
@@ -348,6 +354,11 @@ fixture launcher session:
 {
   "entityType": "CUSTOMER",
   "subject": "SUBJ-0VYFHPY9",
+  "sources": {
+    "ORGANISATION_IDENTITY-0Y97DEHB": {"status": "ANSWERED"},
+    "ORGANISATION_IDENTITY-8353AWX0": {"status": "ANSWERED"},
+    "ORGANISATION_IDENTITY-A028GD7J": {"status": "ANSWERED"}
+  },
   "identity": {
     "customerName": "Rory Vance (10JXN8GH)",
     "holderName": "Rory Vance (10JXN8GH)",

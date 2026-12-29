@@ -32,6 +32,13 @@ public final class ResponseSize {
             SourceResult source = entry.getValue();
             List<String> keys = new ArrayList<>(List.of("status"));
             List<Long> values = new ArrayList<>(List.of(string(source.status())));
+            // A comparison names each source's status and nothing else of its entry.
+            if (comparison) {
+                sources = add(sources, (first ? 0 : 1) + string(entry.getKey()) + 1);
+                sources = add(sources, object(keys, values));
+                first = false;
+                continue;
+            }
             if (source.entity() != null) {
                 keys.add("entity");
                 values.add(tree(source.entity()));
@@ -91,8 +98,9 @@ public final class ResponseSize {
             first = false;
         }
         if (comparison) {
-            return object(List.of("entityType", "subject", "identity", "findings"),
-                    List.of(string(response.entityType()), string(response.subject()), identity(response), findings));
+            return object(List.of("entityType", "subject", "sources", "identity", "findings"),
+                    List.of(string(response.entityType()), string(response.subject()), sources, identity(response),
+                            findings));
         }
         return object(List.of("entityType", "subject", "sources", "findings"),
                 List.of(string(response.entityType()), string(response.subject()), sources, findings));

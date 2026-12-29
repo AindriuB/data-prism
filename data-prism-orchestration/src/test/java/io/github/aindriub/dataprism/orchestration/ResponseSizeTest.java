@@ -48,6 +48,22 @@ class ResponseSizeTest {
         assertThat(ResponseSize.records(response)).isEqualTo(1);
     }
 
+    @Test void theComparisonBodyCountsEachSourceStatusAndNoEntity() {
+        var response = new ContextResponse("PARCEL", "SUBJ-1", Map.of(
+                "alpha", SourceResult.answered(NODES.objectNode().put("note", "n")),
+                "beta", SourceResult.of(SourceOutcome.Status.TIMED_OUT)),
+                List.of(new ConsistencyFinding("label", PrivacyNamespace.NONE, ConsistencyFinding.Kind.CONSISTENT,
+                        List.of(), 1, "synthetic agreement".repeat(4))), Map.of(), "ignored");
+        // The body compare_entity_sources sends for it, written out: statuses, no records.
+        String sent = "{\"entityType\":\"PARCEL\",\"subject\":\"SUBJ-1\","
+                + "\"sources\":{\"alpha\":{\"status\":\"ANSWERED\"},\"beta\":{\"status\":\"TIMED_OUT\"}},"
+                + "\"identity\":{},\"findings\":[{\"field\":\"label\",\"namespace\":\"NONE\",\"kind\":\"CONSISTENT\","
+                + "\"consistent\":true,\"agreementGroups\":[],\"distinctValues\":1,\"detail\":\""
+                + "synthetic agreement".repeat(4) + "\"}]}";
+
+        assertThat(ResponseSize.bytes(response, true)).isEqualTo(sent.length());
+    }
+
     @Test void itemsAndTheTruncationFlagAreCountedExactlyAndTheirEntitiesAreRecords() {
         ObjectNode one = NODES.objectNode().put("note", "alpha");
         ObjectNode two = NODES.objectNode().put("note", "beta \"q\"");
