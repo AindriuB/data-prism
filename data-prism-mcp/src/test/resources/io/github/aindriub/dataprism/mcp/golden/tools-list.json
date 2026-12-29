@@ -27,6 +27,150 @@
       "type" : "object"
     }
   }, {
+    "name" : "describe_entity_model",
+    "inputSchema" : {
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "entityType" : {
+          "pattern" : "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "type" : "string"
+        }
+      },
+      "required" : [ "entityType" ],
+      "title" : "describe_entity_model input",
+      "type" : "object"
+    },
+    "outputSchema" : {
+      "$defs" : {
+        "comparable" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "fields" : {
+              "items" : {
+                "$ref" : "#/$defs/sourceField"
+              },
+              "minItems" : 2,
+              "type" : "array"
+            },
+            "valueNamespace" : {
+              "pattern" : "^[A-Z][A-Z0-9_]{0,63}$",
+              "type" : "string"
+            }
+          },
+          "required" : [ "valueNamespace", "fields" ],
+          "type" : "object"
+        },
+        "keyNamespace" : {
+          "pattern" : "^[a-z][a-z0-9-]{0,31}$",
+          "type" : "string"
+        },
+        "keyRelation" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "acceptedBy" : {
+              "description" : "Sources that accept a key in this namespace directly.",
+              "items" : {
+                "$ref" : "#/$defs/label"
+              },
+              "type" : "array",
+              "uniqueItems" : true
+            },
+            "keyNamespace" : {
+              "$ref" : "#/$defs/keyNamespace"
+            },
+            "producedBy" : {
+              "description" : "Chainable fields, of sources serving the entity type, whose value is a key in this namespace.",
+              "items" : {
+                "$ref" : "#/$defs/sourceField"
+              },
+              "type" : "array"
+            },
+            "reachesAs" : {
+              "description" : "Namespaces this one can be translated into, and the sources that accept each.",
+              "items" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "acceptedBy" : {
+                    "items" : {
+                      "$ref" : "#/$defs/label"
+                    },
+                    "minItems" : 1,
+                    "type" : "array",
+                    "uniqueItems" : true
+                  },
+                  "keyNamespace" : {
+                    "$ref" : "#/$defs/keyNamespace"
+                  }
+                },
+                "required" : [ "keyNamespace", "acceptedBy" ],
+                "type" : "object"
+              },
+              "type" : "array"
+            }
+          },
+          "required" : [ "keyNamespace", "acceptedBy" ],
+          "type" : "object"
+        },
+        "label" : {
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "sourceField" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "field" : {
+              "maxLength" : 64,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "source" : {
+              "$ref" : "#/$defs/label"
+            }
+          },
+          "required" : [ "source", "field" ],
+          "type" : "object"
+        }
+      },
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties" : false,
+      "properties" : {
+        "comparableValues" : {
+          "items" : {
+            "$ref" : "#/$defs/comparable"
+          },
+          "type" : "array"
+        },
+        "correlationId" : {
+          "type" : "string"
+        },
+        "entityType" : {
+          "pattern" : "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "type" : "string"
+        },
+        "keyNamespaces" : {
+          "items" : {
+            "$ref" : "#/$defs/keyRelation"
+          },
+          "type" : "array"
+        },
+        "labels" : {
+          "enum" : [ "ALIAS", "REAL" ]
+        },
+        "sources" : {
+          "description" : "Labels of the permitted sources that serve this entity type.",
+          "items" : {
+            "$ref" : "#/$defs/label"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        }
+      },
+      "required" : [ "correlationId", "labels", "entityType", "sources", "keyNamespaces" ],
+      "title" : "describe_entity_model output",
+      "type" : "object"
+    }
+  }, {
     "name" : "describe_source",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",

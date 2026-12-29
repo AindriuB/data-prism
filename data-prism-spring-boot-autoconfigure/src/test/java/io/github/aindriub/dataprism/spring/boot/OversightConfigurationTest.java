@@ -138,7 +138,7 @@ class OversightConfigurationTest {
     }
     @Test void accepts_every_tool_that_passes_through_admission_as_approval_required() {
         for (String tool : List.of("get_entity_context", "compare_entity_sources", "follow", "list_sources",
-                "describe_source")) {
+                "describe_source", "describe_entity_model")) {
             runner("single-node", concat(OPERATOR, "dataprism.oversight.approval-required-tools[0]=" + tool))
                     .run(result -> assertThat(result).as(tool).hasNotFailed());
         }
@@ -266,6 +266,15 @@ class OversightConfigurationTest {
         });
     }
 
+    @Test void describe_entity_model_can_require_approval() {
+        run(concat(OPERATOR, "dataprism.oversight.approval-required-tools[0]=describe_entity_model",
+                "dataprism.security-policy.roles.investigator[0]=DESCRIBE_ENTITY_MODEL"), context -> {
+            McpSchema.CallToolResult result = call(context, "describe_entity_model", Map.of("entityType", "CUSTOMER"));
+            assertThat(result.isError()).isTrue();
+            assertThat(text(result)).startsWith("APPROVAL_REQUIRED approvalId=");
+        });
+    }
+
     @Test void a_paused_tool_is_refused_through_the_spring_built_server() {
         run(new String[0], context -> {
             context.getBean(OversightState.class).pauseTool("get_entity_context");
@@ -287,10 +296,11 @@ class OversightConfigurationTest {
         });
     }
 
-    @Test void the_tool_list_is_the_four_tools() {
+    @Test void the_tool_list_is_the_five_tools() {
         run(new String[0], context -> assertThat(context.getBean(McpSyncServer.class).listTools())
                 .extracting(McpSchema.Tool::name)
-                .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources", "describe_source"));
+                .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources", "describe_source",
+                        "describe_entity_model"));
     }
 
     // ---- the oversight checks cannot be replaced ------------------------------------------------

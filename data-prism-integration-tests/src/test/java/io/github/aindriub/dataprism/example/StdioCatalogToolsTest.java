@@ -12,18 +12,18 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The stdio launcher serves {@code list_sources} and {@code describe_source} beside the two entity tools. */
+/** The stdio launcher serves the three catalog tools beside the two entity tools. */
 class StdioCatalogToolsTest {
 
     @Test
-    @DisplayName("the stdio server lists the entity tools and both catalog tools")
+    @DisplayName("the stdio server lists the entity tools and the catalog tools")
     void stdioListsTheCatalogTools() throws Exception {
         withPipedStdin(1, () -> {
             McpSyncServer server = ExampleApplication.buildServer(null);
             try {
                 assertThat(server.listTools()).extracting(McpSchema.Tool::name)
                         .containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources", "list_sources",
-                                "describe_source");
+                                "describe_source", "describe_entity_model");
             } finally {
                 server.closeGracefully();
             }
