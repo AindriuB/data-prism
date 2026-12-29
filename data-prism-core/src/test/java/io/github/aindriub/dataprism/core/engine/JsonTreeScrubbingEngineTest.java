@@ -199,8 +199,8 @@ class JsonTreeScrubbingEngineTest {
             Map.entry("Generalizer.java", Set.of("path")),
             // "field" is the subject field a model names, a field name and not a model name.
             Map.entry("JsonTreeScrubbingEngine.java", Set.of("\"$\"", "path", "fieldPath", "field")),
-            // The caller's own entity type, the word "link", or the same positions as above.
-            Map.entry("DefaultContextOrchestrator.java", Set.of("\"$\"", "path", "\"link\"",
+            // The caller's own entity type, the fixed words "link" and "items" (the batch argument), or positions.
+            Map.entry("DefaultContextOrchestrator.java", Set.of("\"$\"", "path", "\"link\"", "\"items\"",
                     "request.entityType()",
                     "RefusalPaths.redact(withoutSourceIndex(violations.get(0).path()), declared)",
                     "RefusalPaths.redact(violations.get(0).path(), s.result().dispositions().keySet())")),
