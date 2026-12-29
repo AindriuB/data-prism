@@ -88,8 +88,8 @@ import java.util.Locale;
 public final class SourceTree {
 
     /**
-     * The refusal code for a source value with more than 1,000,000 nodes. It counts positions, not bytes, so it
-     * is not a memory limit.
+     * The refusal code for a source value with more than 1,000,000 nodes, or more than 67,108,864 bytes of
+     * binary and characters of text. Neither cap is a memory limit.
      */
     public static final String SOURCE_TREE_TOO_LARGE = "SOURCE_TREE_TOO_LARGE";
 
