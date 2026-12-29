@@ -402,6 +402,7 @@ orchestration.ContextOrchestrator | method | public abstract orchestration.Conte
 orchestration.ContextOrchestrator | method | public default java.util.Optional<core.model.ModelDescription> orchestration.ContextOrchestrator.describe(java.lang.String,core.model.PrivacyContext,boolean)
 orchestration.ContextOrchestrator | method | public default orchestration.ContextResponse orchestration.ContextOrchestrator.follow(orchestration.FollowRequest,core.model.PrivacyContext,core.model.InvestigationContext)
 orchestration.ContextOrchestrator | method | public default orchestration.batch.BatchResponse orchestration.ContextOrchestrator.buildContexts(orchestration.batch.BatchRequest,core.model.PrivacyContext,core.model.InvestigationContext)
+orchestration.ContextOrchestrator | method | public default orchestration.bulk.BulkFollowResponse orchestration.ContextOrchestrator.followBulk(orchestration.bulk.BulkFollowRequest,core.model.PrivacyContext,core.model.InvestigationContext)
 orchestration.ContextOrchestrator | type | public abstract interface orchestration.ContextOrchestrator
 oversight.ApprovalStore | method | public abstract java.util.List<oversight.ApprovalRequest> oversight.ApprovalStore.pending(java.time.Instant)
 oversight.ApprovalStore | method | public abstract java.util.Optional<oversight.ApprovalRequest> oversight.ApprovalStore.consumeApproved(oversight.ApprovalRequest$Kind,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.time.Instant)

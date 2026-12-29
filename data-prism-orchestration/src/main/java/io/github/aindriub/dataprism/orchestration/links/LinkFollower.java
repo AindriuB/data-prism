@@ -5,6 +5,7 @@ import io.github.aindriub.dataprism.core.link.FollowPayload;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.link.LinkBinding;
 import io.github.aindriub.dataprism.core.link.LinkKeys;
+import io.github.aindriub.dataprism.core.link.LinkOpenResult;
 import io.github.aindriub.dataprism.core.link.LinkReason;
 import io.github.aindriub.dataprism.core.link.LinkRelation;
 import io.github.aindriub.dataprism.core.spi.KeyNamespace;
@@ -15,6 +16,7 @@ import io.github.aindriub.dataprism.orchestration.catalog.SourceLabels;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -49,9 +51,14 @@ public final class LinkFollower {
 
     /**
      * A refusal: {@code clientCode} and {@code message} go to the client, {@code auditValue} to the audit under
-     * the {@code link} disposition key.
+     * the {@code link} disposition key. {@code exhausted} says the gate refused the caller, not this link alone.
      */
-    public record Refused(String clientCode, String message, String auditValue) implements Verdict {
+    public record Refused(String clientCode, String message, String auditValue,
+                          boolean exhausted) implements Verdict {
+        public Refused(String clientCode, String message, String auditValue) {
+            this(clientCode, message, auditValue, false);
+        }
+
         public Refused {
             Objects.requireNonNull(clientCode, "clientCode");
             Objects.requireNonNull(message, "message");
@@ -72,10 +79,12 @@ public final class LinkFollower {
      * @param key             the sealed key
      * @param labels          the labels of this call
      * @param entityType      the entity type the read carries, from the target's declaration
+     * @param expiry          when the link that was opened expires
      */
     public record Authorised(SourceCatalog.Entry target, String label, LinkRelation relation,
                              KeyNamespace keyNamespace, KeyNamespace targetNamespace, KeyResolver resolver,
-                             String key, SourceLabels labels, String entityType) implements Verdict {
+                             String key, SourceLabels labels, String entityType,
+                             Instant expiry) implements Verdict {
         @Override
         public String toString() {
             return "Authorised[redacted]";
@@ -125,14 +134,37 @@ public final class LinkFollower {
      *               from a failure to build them
      */
     public Verdict authorise(String token, LinkBinding binding, Supplier<SourceLabels> labels) {
-        LinkAttemptGate.GateDecision decision = gate.open(token, binding,
+        return authorise(token, binding, labels,
                 Set.of(LinkRelation.DIRECT, LinkRelation.TRANSLATED, LinkRelation.COLLECTION_PAGE));
+    }
+
+    /**
+     * As {@link #authorise(String, LinkBinding, Supplier)} for a follow link alone: the gate refuses a page link,
+     * uncounted.
+     */
+    public Verdict authoriseFollow(String token, LinkBinding binding, Supplier<SourceLabels> labels) {
+        return authorise(token, binding, labels, Set.of(LinkRelation.DIRECT, LinkRelation.TRANSLATED));
+    }
+
+    /** The lock check before any link is looked at; empty when the caller may proceed. Counts nothing. */
+    public Optional<Refused> lockRefusal(LinkBinding binding) {
+        return gate.lockRefusal(binding).map(LinkFollower::gateRefusal);
+    }
+
+    private static Refused gateRefusal(LinkAttemptGate.Refusal refusal) {
+        return new Refused(refusal.clientCode(), textFor(refusal.clientCode()), refusal.auditValue(),
+                refusal instanceof LinkAttemptGate.Exhausted);
+    }
+
+    private Verdict authorise(String token, LinkBinding binding, Supplier<SourceLabels> labels,
+                              Set<LinkRelation> accepted) {
+        LinkAttemptGate.GateDecision decision = gate.open(token, binding, accepted);
         if (decision instanceof LinkAttemptGate.Refusal refusal) {
-            return new Refused(refusal.clientCode(), textFor(refusal.clientCode()), refusal.auditValue());
+            return gateRefusal(refusal);
         }
         if (decision instanceof LinkAttemptGate.Proceed proceed
                 && proceed.opened().payload() instanceof CollectionPagePayload page) {
-            return authorisePage(page, proceed.opened().keyId(), labels);
+            return authorisePage(page, proceed.opened(), labels);
         }
         if (!(decision instanceof LinkAttemptGate.Proceed proceed)
                 || !(proceed.opened().payload() instanceof FollowPayload payload)) {
@@ -160,7 +192,7 @@ public final class LinkFollower {
         String key = new String(payload.chainedKey(), StandardCharsets.UTF_8);
         if (payload.relation() == LinkRelation.DIRECT) {
             return new Authorised(entry, payload.target(), LinkRelation.DIRECT, keyNamespace, keyNamespace, null,
-                    key, live, declared.get().entityType());
+                    key, live, declared.get().entityType(), proceed.opened().expiry());
         }
         KeyNamespace to = declared.get().toNamespace();
         Optional<KeyResolver> resolver = resolvers.from(keyNamespace).stream()
@@ -169,11 +201,12 @@ public final class LinkFollower {
             return refused(LinkReason.RELATION_UNDECLARED);
         }
         return new Authorised(entry, payload.target(), LinkRelation.TRANSLATED, keyNamespace, to, resolver.get(),
-                key, live, declared.get().entityType());
+                key, live, declared.get().entityType(), proceed.opened().expiry());
     }
 
     /** The same live checks as a follow link: the target is still permitted and still declares the read. */
-    private Verdict authorisePage(CollectionPagePayload page, String keyId, Supplier<SourceLabels> labels) {
+    private Verdict authorisePage(CollectionPagePayload page, LinkOpenResult.Opened opened,
+                                  Supplier<SourceLabels> labels) {
         KeyNamespace namespace = null;
         if (!page.keyNamespace().isEmpty()) {
             try {
@@ -195,8 +228,8 @@ public final class LinkFollower {
             return refused(LinkReason.RELATION_UNDECLARED);
         }
         Authorised read = new Authorised(entry, page.target(), LinkRelation.COLLECTION_PAGE, namespace, namespace,
-                null, new String(page.key(), StandardCharsets.UTF_8), live, page.entityType());
-        return new Paged(read, page, keyId);
+                null, new String(page.key(), StandardCharsets.UTF_8), live, page.entityType(), opened.expiry());
+        return new Paged(read, page, opened.keyId());
     }
 
     private static String textFor(String clientCode) {

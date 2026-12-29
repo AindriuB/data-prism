@@ -68,7 +68,17 @@ class PrivacyMetricsTest {
                 "dataprism.catalog.descriptions.generated",
                 "dataprism.batch.items.done",
                 "dataprism.batch.items.refused",
-                "dataprism.batch.items.deferred");
+                "dataprism.batch.items.deferred",
+                "dataprism.bulk.links.answered",
+                "dataprism.bulk.links.no_data",
+                "dataprism.bulk.links.timed_out",
+                "dataprism.bulk.links.failed",
+                "dataprism.bulk.links.circuit_open",
+                "dataprism.bulk.links.refused",
+                "dataprism.bulk.links.resolver_failed",
+                "dataprism.bulk.links.scope_read_budget",
+                "dataprism.bulk.links.deferred",
+                "dataprism.bulk.links.invalid");
 
         Set<String> actual = Arrays.stream(Metric.values())
                 .map(Metric::metricName)

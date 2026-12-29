@@ -4,9 +4,14 @@ import io.github.aindriub.dataprism.orchestration.batch.BatchCap;
 import io.github.aindriub.dataprism.orchestration.batch.BatchDispatch;
 import io.github.aindriub.dataprism.orchestration.batch.BatchRequest;
 import io.github.aindriub.dataprism.orchestration.batch.BatchResponse;
+import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowRequest;
+import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowResponse;
+import io.github.aindriub.dataprism.orchestration.bulk.BulkTally;
 import io.github.aindriub.dataprism.orchestration.links.CollectionPages;
+import io.github.aindriub.dataprism.orchestration.truncation.SourceTruncation;
 import io.github.aindriub.dataprism.orchestration.truncation.TruncationMarker;
 import java.util.Arrays;
+import java.util.Collections;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -82,6 +87,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -113,6 +119,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
     private static final String BATCH_TOOL = "get_entity_contexts";
     private static final String BATCH_DEFERRED = "BATCH_DEFERRED";
+    private static final String BULK_TOOL = "follow_bulk";
+    private static final String BULK_DEFERRED = "BULK_DEFERRED";
+    /** The longest a page link can be, as {@code CollectionPages} sizes a marker with it. */
+    private static final int LONGEST_PAGE_LINK = 768;
     /** The start of a path into an assembled array. What follows is payload keys, which may hold a line break. */
     private static final Pattern TREE_INDEX = Pattern.compile("\\$\\[(\\d+)]");
 
@@ -893,20 +903,27 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     private RuntimeException refuseBatch(BatchRequest request, Set<String> rejected, Read envelope,
                                          PrivacyContext context, InvestigationContext caller, List<Item> items,
                                          RuntimeException failure) {
+        return refuseWhole(BATCH_TOOL, failure, envelope.correlationId, decision -> {
+            for (Item item : items) {
+                writeBatchEvent(item.request, item,
+                        item.deferred() ? "DENY:" + BATCH_DEFERRED
+                                : item.failure != null ? denyDecision(item.failure) : decision);
+            }
+            writeEnvelope(request, rejected, envelope, context, caller, decision);
+        });
+    }
+
+    /** A many-item call refused whole: {@code events} writes every event under the call's decision. */
+    private RuntimeException refuseWhole(String tool, RuntimeException failure, String correlationId,
+                                         Consumer<String> events) {
         if (failure instanceof PrivacyRefusedException) {
             metrics.increment(Metric.PRIVACY_FAILCLOSED);
         }
-        String decision = denyDecision(failure);
-        for (Item item : items) {
-            writeBatchEvent(item.request, item,
-                    item.deferred() ? "DENY:" + BATCH_DEFERRED
-                            : item.failure != null ? denyDecision(item.failure) : decision);
-        }
-        writeEnvelope(request, rejected, envelope, context, caller, decision);
+        events.accept(denyDecision(failure));
         if (failure instanceof PrivacyRefusedException refused) {
-            return new AuditedRefusalException(refused, envelope.correlationId);
+            return new AuditedRefusalException(refused, correlationId);
         }
-        return new AuditedRefusalException(failure, BATCH_TOOL, envelope.correlationId);
+        return new AuditedRefusalException(failure, tool, correlationId);
     }
 
     /**
@@ -928,21 +945,29 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
     private AuditEntry writeEnvelope(BatchRequest request, Set<String> rejected, Read envelope,
                                      PrivacyContext context, InvestigationContext caller, String decision) {
+        return writeEnvelope(BATCH_TOOL, rejected, request.approvalId(), request.approverId(),
+                request.externalCorrelationId(), envelope, context, caller, decision);
+    }
+
+    /** The one event of a many-item call as a whole: no subject and no sources. */
+    private AuditEntry writeEnvelope(String tool, Set<String> rejected, String approvalId, String approverId,
+                                     Optional<ExternalCorrelationId> externalId, Read envelope,
+                                     PrivacyContext context, InvestigationContext caller, String decision) {
         try {
-            return audit(BATCH_TOOL, AuditedEntityTypes.UNREGISTERED, rejected, request.approvalId(),
-                    request.approverId(), request.externalCorrelationId(), "", envelope.fingerprint, context, caller,
-                    decision, List.of(), envelope.correlationId, envelope.dispositions);
+            return audit(tool, AuditedEntityTypes.UNREGISTERED, rejected, approvalId, approverId, externalId, "",
+                    envelope.fingerprint, context, caller, decision, List.of(), envelope.correlationId,
+                    envelope.dispositions);
         } catch (RuntimeException failure) {
             throw unwritten(failure);
         }
     }
 
-    /** An event of a batch that could not be written: the call is refused and nothing is returned. */
+    /** An event of a many-item call that could not be written: the call is refused and nothing is returned. */
     private static DenialAuditFailedException unwritten(RuntimeException failure) {
         if (failure instanceof DenialAuditFailedException already) {
             return already;
         }
-        LOG.error("a batch audit event could not be written; refusing the call", failure);
+        LOG.error("an audit event of a many-item call could not be written; refusing the call", failure);
         return new DenialAuditFailedException(failure);
     }
 
@@ -1159,7 +1184,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
     }
 
     /**
-     * What {@link #fetchAndScrub} produces: the raw records {@code correlate} needs,
+     * What {@link #scrubAndValidate} produces: the raw records {@code correlate} needs,
      * the scrubbed tree of every source that was not refused, and what was refused.
      */
     private record FetchOutcome(List<EntityCorrelationService.SourceRecord> raw, Map<String, ObjectNode> trees,
@@ -1330,18 +1355,36 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      */
     private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
                                                     String idOrKey, String path, Instant deadline) {
+        return fetchPlanned(plan, context, idOrKey, path, deadline, null, () -> { }, () -> { });
+    }
+
+    /**
+     * As the shorter form, on shared {@code permits} (see {@link SourceFanOut#execute}). {@code reserved} runs
+     * once the reads are granted and before any source is called.
+     */
+    private List<SourceFanOut.Fetched> fetchPlanned(SourceFanOut.Plan plan, PrivacyContext context,
+                                                    String idOrKey, String path, Instant deadline,
+                                                    Semaphore permits, Runnable queued, Runnable reserved) {
         ReadReservation reservation = reserveFor(plan, context, idOrKey, path);
-        Duration window = limits.requestTimeout();
-        if (deadline != null) {
-            window = Duration.between(clock.instant(), deadline);
-            if (window.isNegative() || window.isZero()) {
-                // The reservation outlasted the follow: nothing is called, and every unused read goes back.
+        boolean executing = false;
+        try {
+            reserved.run();
+            Duration window = limits.requestTimeout();
+            if (deadline != null) {
+                window = Duration.between(clock.instant(), deadline);
+                if (window.isNegative() || window.isZero()) {
+                    // The reservation outlasted the deadline: nothing is called, and every unused read goes back.
+                    return null;
+                }
+            }
+            executing = true;
+            return executePlanned(plan, reservation, window, permits, queued);
+        } finally {
+            if (!executing) {
                 fanOut.abandon(plan);
                 settle(reservation, plan.callable().size());
-                return null;
             }
         }
-        return executePlanned(plan, reservation, window, null, () -> { });
     }
 
     /**
@@ -1543,104 +1586,39 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         if (direct) {
             keys = List.of(target.key());
         } else {
-            LinkKeys.ScopeKeys scopeKeys = follower.scopeKeys(context.scopeId());
-            chargeResolver(context, target.key(), entityType);
-            ResolutionContext resolution = new ResolutionContext(context.scopeId(), caller.principalId(),
-                    context.purpose(), deadline);
-            ResolverOutcome outcome = follower.resolve(target, resolution);
-            if (outcome instanceof ResolverOutcome.Keys resolved) {
-                keys = LinkFollower.ordered(scopeKeys, resolved.keys());
-                truncated = resolved.more();
-            } else {
-                // A failure never falls back to a direct read, another resolver or the untranslated key.
-                SourceOutcome.Status status = outcome instanceof ResolverOutcome.Empty
-                        ? SourceOutcome.Status.NO_DATA : SourceOutcome.Status.RESOLVER_FAILED;
-                state.sources.add(new SourceOutcome(name, status, Duration.ZERO, null));
-                return FollowPending.statusOnly(entityType, label, SourceResult.of(status));
+            Translation translation = translate(target, context, caller, deadline, () -> { });
+            if (translation.ended() != null) {
+                state.sources.add(new SourceOutcome(name, translation.ended(), Duration.ZERO, null));
+                return FollowPending.statusOnly(entityType, label, SourceResult.of(translation.ended()));
             }
+            keys = translation.keys();
+            truncated = translation.more();
         }
 
-        Set<String> prohibited = new LinkedHashSet<>();
-        // The chained key and every key the resolver returned are raw values a target record must not echo.
-        SourceValues.addForms(target.key(), prohibited);
-        keys.forEach(key -> SourceValues.addForms(key, prohibited));
-        Set<String> emitted = new LinkedHashSet<>();
-        Set<String> declared = new LinkedHashSet<>();
-        List<FollowItem> items = new ArrayList<>();
-        PrivacyRefusedException firstRefusal = null;
-        for (int i = 0; i < keys.size(); i++) {
-            if (!direct && !clock.instant().isBefore(deadline)) {
-                // Past the follow's deadline no further read is started.
-                if (i == 0) {
-                    // Nothing was read, so this is not NO_DATA: the client sees the timeout the fan-out reports.
-                    state.sources.add(new SourceOutcome(name, SourceOutcome.Status.TIMED_OUT, Duration.ZERO, null));
-                    return FollowPending.statusOnly(entityType, label,
-                            SourceResult.ofItems(SourceOutcome.Status.TIMED_OUT, List.of(), true));
-                }
-                truncated = true;
-                break;
-            }
-            DataRequest read = DataRequest.of(entityType, keys.get(i))
-                    .withContext(new SourceCallContext(request.externalCorrelationId()))
-                    .withKeyNamespace(target.targetNamespace());
-            List<SourceFanOut.Fetched> fetched;
-            try {
-                // Charged to the key's own subject counter and to the scope total, before the read.
-                fetched = fetchPlanned(fanOut.plan(List.of(adapter), Map.of(name, read), limits), context,
-                        keys.get(i), entityType, direct ? null : deadline);
-            } catch (PrivacyRefusedException refused) {
-                if (i > 0 && "SCOPE_READ_BUDGET".equals(refused.code())) {
-                    truncated = true;
-                    break;
-                }
-                throw refused;
-            }
-            if (fetched == null) {
-                // The reservation took the rest of the follow's time; no read was started.
-                if (i == 0) {
-                    state.sources.add(new SourceOutcome(name, SourceOutcome.Status.TIMED_OUT, Duration.ZERO, null));
-                    return FollowPending.statusOnly(entityType, label,
-                            SourceResult.ofItems(SourceOutcome.Status.TIMED_OUT, List.of(), true));
-                }
-                truncated = true;
-                break;
-            }
-            List<SourceOutcome> itemSources = new ArrayList<>();
-            Map<String, String> itemDispositions = new LinkedHashMap<>();
-            // A direct read is cut like any other; a page link would have to seal a key the resolver returned.
-            Shaper shaper;
-            if (pages == null) {
-                shaper = (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(), limits.maxRecords(),
-                        limits.maxResponseBytes());
-            } else if (direct) {
-                shaper = (source, record, scrubbed) -> pages.cut(scrubbed.tree(), () -> rawTree(source, record),
-                        new CollectionPages.Reread(label, entityType, target.key(),
-                                target.targetNamespace().value()),
-                        binding, caps(scrubbed, prohibited, context));
-            } else {
-                shaper = (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(),
-                        limits.maxRecordsPerSource(), limits.maxSourceResponseBytes());
-            }
-            FetchOutcome done = scrubAndValidate(fetched, Map.of(name, read), context, labels, itemSources,
-                    prohibited, itemDispositions, shaper);
-            String auditName = direct ? name : name + "[" + i + "]";
-            itemDispositions.forEach((path, action) -> state.dispositions.put(
-                    path.equals(name + ":<refused>") ? auditName + ":<refused>" : path, action));
-            SourceOutcome outcome = itemSources.get(0);
-            state.sources.add(outcome);
-            if (outcome.status() == SourceOutcome.Status.REFUSED && firstRefusal == null) {
-                firstRefusal = firstRefusal(done);
-            }
-            items.add(new FollowItem(i, outcome, done.trees().get(name),
-                    done.raw().isEmpty() ? null : done.raw().get(0).record(), done.shaped().get(name)));
-            emitted.addAll(done.emitted());
-            declared.addAll(done.declared());
+        KeyReads reads = readKeys(target, adapter, keys, truncated, deadline, context,
+                request.externalCorrelationId(),
+                (i, key, plan) -> fetchPlanned(plan, context, key, entityType, direct ? null : deadline),
+                prohibited -> {
+                    // A direct read is cut like any other; a page link would have to seal a key the resolver returned.
+                    if (pages == null) {
+                        return wholeCallCaps();
+                    }
+                    if (!direct) {
+                        return sourceCaps();
+                    }
+                    return (source, record, scrubbed) -> pages.cut(scrubbed.tree(), () -> rawTree(source, record),
+                            new CollectionPages.Reread(label, entityType, target.key(),
+                                    target.targetNamespace().value()),
+                            binding, caps(scrubbed, prohibited, context));
+                }, state);
+        if (reads.timedOut()) {
+            return FollowPending.statusOnly(entityType, label,
+                    SourceResult.ofItems(SourceOutcome.Status.TIMED_OUT, List.of(), true));
         }
-        if (items.stream().noneMatch(item -> item.outcome().answered()) && firstRefusal != null) {
-            // Every answer there was is refused: the call is refused, with the first code (D-070-2).
-            state.refusalAudited = true;
-            throw firstRefusal;
-        }
+        List<FollowItem> items = reads.items();
+        Set<String> prohibited = reads.prohibited();
+        Set<String> emitted = reads.emitted();
+        Set<String> declared = reads.declared();
 
         List<LinkBuilder.Origin> origins = new ArrayList<>();
         for (FollowItem item : items) {
@@ -1674,10 +1652,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         // A marker's next is a sealed link too.
         state.issuedLinks = linkResult.issued() + markers.size();
 
-        SourceResult result;
+        SourceResult result = resultOf(direct, label, reads, linkResult, markers);
+        return new FollowPending(entityType, label, result, assembled, prohibited, emitted, declared);
+    }
+
+    /** The one source entry of a follow's answer: the record of a direct read, or the items of a translated one. */
+    private static SourceResult resultOf(boolean direct, String label, KeyReads reads, LinkBuilder.Result linkResult,
+                                         List<TruncationMarker> markers) {
         List<SourceResult.Item> resultItems = new ArrayList<>();
         List<String> statuses = new ArrayList<>();
-        for (FollowItem item : items) {
+        for (FollowItem item : reads.items()) {
             if (item.outcome().status() == SourceOutcome.Status.REFUSED) {
                 continue; // omitted (D-070-2); audited under <target>[<i>]:<refused>
             }
@@ -1694,14 +1678,137 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
         if (direct) {
             SourceResult.Item only = resultItems.get(0);
-            result = only.entity() == null ? SourceResult.of(SourceOutcome.Status.valueOf(only.status()))
+            return only.entity() == null ? SourceResult.of(SourceOutcome.Status.valueOf(only.status()))
                     : new SourceResult(only.status(), only.entity(), only.links(), only.linksOmitted(), List.of(),
                             null, markers, null);
-        } else {
-            result = SourceResult.ofItems(SourceOutcome.Status.valueOf(LinkFollower.outerStatus(statuses)),
-                    resultItems, truncated);
         }
-        return new FollowPending(entityType, label, result, assembled, prohibited, emitted, declared);
+        return SourceResult.ofItems(SourceOutcome.Status.valueOf(LinkFollower.outerStatus(statuses)),
+                resultItems, reads.truncated());
+    }
+
+    /** The keys a translated link reads; or, when the resolver gave none, the status the link ends with. */
+    private record Translation(List<String> keys, boolean more, SourceOutcome.Status ended) {
+    }
+
+    /** Charges and calls the resolver of a translated link; {@code charged} runs once it is paid for. */
+    private Translation translate(LinkFollower.Authorised target, PrivacyContext context, InvestigationContext caller,
+                                  Instant deadline, Runnable charged) {
+        LinkKeys.ScopeKeys scopeKeys = follower.scopeKeys(context.scopeId());
+        chargeResolver(context, target.key(), target.entityType());
+        charged.run();
+        ResolutionContext resolution = new ResolutionContext(context.scopeId(), caller.principalId(),
+                context.purpose(), deadline);
+        ResolverOutcome outcome = follower.resolve(target, resolution);
+        if (outcome instanceof ResolverOutcome.Keys resolved) {
+            return new Translation(LinkFollower.ordered(scopeKeys, resolved.keys()), resolved.more(), null);
+        }
+        // A failure never falls back to a direct read, another resolver or the untranslated key.
+        return new Translation(List.of(), false, outcome instanceof ResolverOutcome.Empty
+                ? SourceOutcome.Status.NO_DATA : SourceOutcome.Status.RESOLVER_FAILED);
+    }
+
+    /** Charges and runs the read of one key; null when the deadline left no time to start it. */
+    @FunctionalInterface
+    private interface KeyFetch {
+        List<SourceFanOut.Fetched> fetch(int index, String key, SourceFanOut.Plan plan);
+    }
+
+    /** The shaper of the keys' reads, given the set their raw values are collected in. */
+    @FunctionalInterface
+    private interface KeyShaper {
+        Shaper with(Set<String> prohibited);
+    }
+
+    /** What the reads of a link's keys gave. {@code timedOut}: the deadline passed before the first one. */
+    private record KeyReads(List<FollowItem> items, Set<String> prohibited, Set<String> emitted, Set<String> declared,
+                            boolean truncated, boolean timedOut) {
+    }
+
+    private Shaper wholeCallCaps() {
+        return (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(), limits.maxRecords(),
+                limits.maxResponseBytes());
+    }
+
+    private Shaper sourceCaps() {
+        return (source, record, scrubbed) -> CollectionPages.limit(scrubbed.tree(), limits.maxRecordsPerSource(),
+                limits.maxSourceResponseBytes());
+    }
+
+    /**
+     * The read step of a follow, shared with {@code follow_bulk}: each key is read, scrubbed and validated in
+     * order, its outcome and dispositions go to {@code state}, and a link with nothing but refusals is refused.
+     */
+    private KeyReads readKeys(LinkFollower.Authorised target, DataSourceAdapter<?> adapter, List<String> keys,
+                              boolean truncated, Instant deadline, PrivacyContext context,
+                              Optional<ExternalCorrelationId> externalId, KeyFetch fetch, KeyShaper shaping,
+                              FollowState state) {
+        String name = target.target().name();
+        boolean direct = target.relation() == LinkRelation.DIRECT;
+        Set<String> prohibited = new LinkedHashSet<>();
+        // The chained key and every key the resolver returned are raw values a target record must not echo.
+        SourceValues.addForms(target.key(), prohibited);
+        keys.forEach(key -> SourceValues.addForms(key, prohibited));
+        Set<String> emitted = new LinkedHashSet<>();
+        Set<String> declared = new LinkedHashSet<>();
+        List<FollowItem> items = new ArrayList<>();
+        PrivacyRefusedException firstRefusal = null;
+        for (int i = 0; i < keys.size(); i++) {
+            if (!direct && !clock.instant().isBefore(deadline)) {
+                // Past the follow's deadline no further read is started.
+                if (i == 0) {
+                    // Nothing was read, so this is not NO_DATA: the client sees the timeout the fan-out reports.
+                    state.sources.add(new SourceOutcome(name, SourceOutcome.Status.TIMED_OUT, Duration.ZERO, null));
+                    return new KeyReads(items, prohibited, emitted, declared, true, true);
+                }
+                truncated = true;
+                break;
+            }
+            DataRequest read = DataRequest.of(target.entityType(), keys.get(i))
+                    .withContext(new SourceCallContext(externalId))
+                    .withKeyNamespace(target.targetNamespace());
+            List<SourceFanOut.Fetched> fetched;
+            try {
+                // Charged to the key's own subject counter and to the scope total, before the read.
+                fetched = fetch.fetch(i, keys.get(i), fanOut.plan(List.of(adapter), Map.of(name, read), limits));
+            } catch (PrivacyRefusedException refused) {
+                if (i > 0 && "SCOPE_READ_BUDGET".equals(refused.code())) {
+                    truncated = true;
+                    break;
+                }
+                throw refused;
+            }
+            if (fetched == null) {
+                // The reservation took the rest of the follow's time; no read was started.
+                if (i == 0) {
+                    state.sources.add(new SourceOutcome(name, SourceOutcome.Status.TIMED_OUT, Duration.ZERO, null));
+                    return new KeyReads(items, prohibited, emitted, declared, true, true);
+                }
+                truncated = true;
+                break;
+            }
+            List<SourceOutcome> itemSources = new ArrayList<>();
+            Map<String, String> itemDispositions = new LinkedHashMap<>();
+            FetchOutcome done = scrubAndValidate(fetched, Map.of(name, read), context, target.labels(),
+                    itemSources, prohibited, itemDispositions, shaping.with(prohibited));
+            String auditName = direct ? name : name + "[" + i + "]";
+            itemDispositions.forEach((path, action) -> state.dispositions.put(
+                    path.equals(name + ":<refused>") ? auditName + ":<refused>" : path, action));
+            SourceOutcome outcome = itemSources.get(0);
+            state.sources.add(outcome);
+            if (outcome.status() == SourceOutcome.Status.REFUSED && firstRefusal == null) {
+                firstRefusal = firstRefusal(done);
+            }
+            items.add(new FollowItem(i, outcome, done.trees().get(name),
+                    done.raw().isEmpty() ? null : done.raw().get(0).record(), done.shaped().get(name)));
+            emitted.addAll(done.emitted());
+            declared.addAll(done.declared());
+        }
+        if (items.stream().noneMatch(item -> item.outcome().answered()) && firstRefusal != null) {
+            // Every answer there was is refused: the call is refused, with the first code (D-070-2).
+            state.refusalAudited = true;
+            throw firstRefusal;
+        }
+        return new KeyReads(items, prohibited, emitted, declared, truncated, false);
     }
 
     private static PrivacyRefusedException firstRefusal(FetchOutcome done) {
@@ -1840,6 +1947,323 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
     }
 
+    // ---- follow in bulk ----
+
+    /**
+     * One link of a bulk call: a whole {@code follow} without its links and markers, the record dropped.
+     *
+     * <p>Invariants: a link is evaluated alone, against its own raw values only, so its status is what a single
+     * follow reports. Everything that costs or leaves a trace (the breaker trial, the reservation, the pseudonym,
+     * the resolver) happens once dispatch has started the link: a deferred link holds nothing and has nothing to
+     * give back. Dispatch starts a link only once the one before holds its permits, so reads are reserved in
+     * input order, and which link gets {@code SCOPE_READ_BUDGET} does not depend on timing. No record is held
+     * after {@link #fetch} returns. The fields are read only after dispatch has joined the link's thread.
+     */
+    private final class BulkLink implements BatchDispatch.Item {
+        final int index;
+        final String link;
+        final PrivacyContext context;
+        final InvestigationContext caller;
+        final String correlationId;
+        final Optional<ExternalCorrelationId> externalId;
+        final FollowState state = new FollowState();
+        /** Set once the link passed every check; null for an invalid one. */
+        LinkFollower.Authorised target;
+        DataSourceAdapter<?> adapter;
+        /** Why an invalid link is one; null for a valid link, and for one never decided. */
+        LinkFollower.Refused invalid;
+        RuntimeException failure;
+        boolean started;
+        boolean overBudget;
+        /** A translated link's key was read, so it is counted by item. */
+        boolean expanded;
+
+        BulkLink(int index, String link, BulkFollowRequest request, PrivacyContext context,
+                 InvestigationContext caller, String correlationId, Map<String, String> callDispositions) {
+            this.index = index;
+            this.link = link;
+            this.context = context;
+            this.caller = caller;
+            this.correlationId = correlationId;
+            this.externalId = request.externalCorrelationId();
+            state.dispositions.putAll(callDispositions);
+        }
+
+        void invalidate(LinkFollower.Refused refused) {
+            invalid = refused;
+            state.dispositions.put("link", refused.auditValue());
+        }
+
+        @Override
+        public boolean reads() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            started = true;
+        }
+
+        @Override
+        public void fetch(Instant deadline, Semaphore permits, Runnable queued) {
+            try {
+                Duration window = Duration.between(fanOut.now(), deadline);
+                if (limits.requestTimeout().compareTo(window) < 0) {
+                    window = limits.requestTimeout();
+                }
+                read(clock.instant().plus(window), permits, queued);
+            } catch (RuntimeException refused) {
+                failure = refused;
+                if (refused instanceof PrivacyRefusedException privacy && !state.refusalAudited) {
+                    if ("SCOPE_READ_BUDGET".equals(privacy.code())) {
+                        overBudget = true;
+                    } else {
+                        state.dispositions.put("merged:<refused>", "REFUSED");
+                    }
+                }
+            }
+        }
+
+        private void read(Instant deadline, Semaphore permits, Runnable queued) {
+            String name = target.target().name();
+            String entityType = target.entityType();
+            String label = target.label();
+            boolean direct = target.relation() == LinkRelation.DIRECT;
+            Runnable derive = () -> {
+                if (state.subject.isEmpty()) {
+                    state.subject = synthetics.syntheticValue(target.key(), PrivacyNamespace.NONE, context);
+                }
+            };
+            List<String> keys = List.of(target.key());
+            boolean truncated = false;
+            if (!direct) {
+                Translation translation = translate(target, context, caller, deadline, derive);
+                if (translation.ended() != null) {
+                    state.sources.add(new SourceOutcome(name, translation.ended(), Duration.ZERO, null));
+                    finish(FollowPending.statusOnly(entityType, label, SourceResult.of(translation.ended())));
+                    return;
+                }
+                keys = translation.keys();
+                truncated = translation.more();
+            }
+            int last = keys.size() - 1;
+            KeyReads reads = readKeys(target, adapter, keys, truncated, deadline, context, externalId,
+                    // Only the last read lets the next link start: every reservation of this one comes first.
+                    (i, key, plan) -> {
+                        List<SourceFanOut.Fetched> fetched = fetchPlanned(plan, context, key, entityType, deadline,
+                                permits, i == last ? queued : () -> { }, derive);
+                        expanded |= !direct && fetched != null;
+                        return fetched;
+                    },
+                    prohibited -> {
+                        if (pages == null) {
+                            return wholeCallCaps();
+                        }
+                        return direct ? cutUnsealed(label, prohibited, context) : sourceCaps();
+                    }, state);
+            if (reads.timedOut()) {
+                return;
+            }
+            ArrayNode assembled = JsonNodeFactory.instance.arrayNode();
+            reads.items().stream().filter(item -> item.tree() != null).forEach(item -> assembled.add(item.tree()));
+            finish(new FollowPending(entityType, label,
+                    resultOf(direct, label, reads, LinkBuilder.Result.NONE, List.of()), assembled,
+                    reads.prohibited(), reads.emitted(), reads.declared()));
+        }
+
+        /** The single follow's finishing step, for its refusals alone: the response is dropped. */
+        private void finish(FollowPending pending) {
+            followFinish(pending, context, correlationId, state);
+        }
+
+        /** The budget refusal and the deferral of a link have no subject and no disposition of their own. */
+        AuditEntry writeEvent(BulkFollowRequest request, String fingerprint, String decision) {
+            FollowState audited = state;
+            if (overBudget || !started && invalid == null) {
+                audited = new FollowState();
+                audited.dispositions.put(AuditEvent.NAMES_KEY, state.dispositions.get(AuditEvent.NAMES_KEY));
+            }
+            try {
+                return audit(BULK_TOOL, AuditedEntityTypes.UNREGISTERED, Set.of(), request.approvalId(),
+                        request.approverId(), externalId, audited.subject, fingerprint, context, caller, decision,
+                        audited.sources, correlationId, audited.dispositions);
+            } catch (RuntimeException broken) {
+                throw unwritten(broken);
+            }
+        }
+
+        /** This link's decision in a call that returns. */
+        String decision() {
+            if (invalid != null) {
+                return "DENY:" + invalid.clientCode();
+            }
+            if (!started) {
+                return "DENY:" + BULK_DEFERRED;
+            }
+            return failure != null ? denyDecision(failure) : "ALLOW";
+        }
+
+        /** What the link counts as: one status per key read, or the one status of a link that read none. */
+        List<String> statuses() {
+            if (!started) {
+                return List.of(BulkTally.DEFERRED);
+            }
+            if (overBudget) {
+                return List.of(BulkTally.SCOPE_READ_BUDGET);
+            }
+            // A link whose every answer is refused keeps each item's status; any other failure refuses them all.
+            if (failure != null && !(state.refusalAudited && !state.sources.isEmpty())) {
+                return Collections.nCopies(Math.max(1, state.sources.size()), SourceOutcome.Status.REFUSED.name());
+            }
+            if (state.sources.isEmpty()) {
+                return List.of(SourceOutcome.Status.NO_DATA.name());
+            }
+            return state.sources.stream().map(source -> source.status().name()).toList();
+        }
+    }
+
+    /**
+     * A direct read of a bulk call: a record over its caps is answered if a follow could page it, though no
+     * page link is sealed here.
+     */
+    private Shaper cutUnsealed(String label, Set<String> prohibited, PrivacyContext context) {
+        return (source, record, scrubbed) -> {
+            CollectionPages.Caps caps = caps(scrubbed, prohibited, context);
+            SourceTruncation.Result cut = SourceTruncation.cut(scrubbed.tree(), new SourceTruncation.Bounds(
+                    caps.maxRecords(), caps.maxBytes(), label, LONGEST_PAGE_LINK, caps.mayShow()));
+            if (cut instanceof SourceTruncation.CannotCut cannot) {
+                return CollectionPages.Shaped.refused(cannot.code());
+            }
+            return CollectionPages.Shaped.whole(cut instanceof SourceTruncation.Truncated truncated
+                    ? truncated.entity() : scrubbed.tree());
+        };
+    }
+
+    @Override
+    public BulkFollowResponse followBulk(BulkFollowRequest request, PrivacyContext context,
+                                         InvestigationContext investigationContext) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(investigationContext, "investigationContext");
+        if (!request.rejectedArguments().isEmpty()) {
+            LOG.warn("caller supplied reserved argument name(s), ignored: {}", request.rejectedArguments());
+        }
+        Read envelope = newRead(UUID.randomUUID().toString(), context, investigationContext);
+        envelope.fingerprint = fingerprinter.fingerprint(BULK_TOOL, context);
+
+        List<BulkLink> links = new ArrayList<>();
+        try {
+            Instant scopeExpiry = context.expiresAt();
+            LinkBinding binding = follower == null || scopeExpiry == null ? null : new LinkBinding(
+                    context.scopeId(), investigationContext.principalId(), scopeExpiry, scopeExpiry);
+            admit(request, binding);
+            verify(request, context, investigationContext, envelope, binding, links);
+            new BatchDispatch(fanOut::now, options.bulk().deadline(), limits.maxConcurrency())
+                    .run(links.stream().filter(link -> link.invalid == null).toList());
+        } catch (RuntimeException failure) {
+            throw refuseWhole(BULK_TOOL, failure, envelope.correlationId, decision -> {
+                for (BulkLink link : links) {
+                    link.writeEvent(request, envelope.fingerprint,
+                            link.invalid != null ? "DENY:" + link.invalid.clientCode()
+                                    : link.failure != null ? denyDecision(link.failure) : decision);
+                }
+                writeBulkEnvelope(request, envelope, context, investigationContext, decision);
+            });
+        }
+
+        // An event that does not fit refuses its link, as it refuses a single follow: count after this.
+        for (BulkLink link : links) {
+            String decision = link.decision();
+            AuditEntry recorded = link.writeEvent(request, envelope.fingerprint, decision);
+            if ("ALLOW".equals(decision) && !"ALLOW".equals(recorded.policyDecision())) {
+                link.failure = new PrivacyRefusedException(ENTRY_TOO_LARGE, "$",
+                        "the audit entry for this link is too large; it is refused");
+            }
+        }
+        requireAllowed(writeBulkEnvelope(request, envelope, context, investigationContext, "ALLOW"));
+
+        BulkTally tally = new BulkTally(request.exceptionStatuses());
+        links.forEach(link -> count(link, tally));
+        return tally.answer(envelope.correlationId, request.links().size(), options.bulk().maxExceptionLinks());
+    }
+
+    /** A locked caller first, then the size: nothing has been looked at yet. */
+    private void admit(BulkFollowRequest request, LinkBinding binding) {
+        if (binding != null) {
+            follower.lockRefusal(binding).ifPresent(refused -> {
+                throw new PrivacyRefusedException(refused.clientCode(), "link", refused.message());
+            });
+        }
+        if (request.links().size() > options.bulk().maxLinks()) {
+            throw new PrivacyRefusedException("BULK_TOO_LARGE", "links",
+                    "a bulk follow has at most " + options.bulk().maxLinks() + " links");
+        }
+    }
+
+    /**
+     * Every link through the gate, in input order, before anything is read. Each link looked at is added to
+     * {@code links}; a gate that refuses the caller refuses the call.
+     */
+    private void verify(BulkFollowRequest request, PrivacyContext context, InvestigationContext caller,
+                        Read envelope, LinkBinding binding, List<BulkLink> links) {
+        for (String token : request.links()) {
+            BulkLink link = new BulkLink(links.size(), token, request, context, caller, envelope.correlationId,
+                    envelope.dispositions);
+            links.add(link);
+            if (binding == null) {
+                link.invalidate(LinkFollower.refused(
+                        follower == null ? LinkReason.RELATION_UNDECLARED : LinkReason.MALFORMED));
+                continue;
+            }
+            LinkFollower.Verdict verdict = follower.authoriseFollow(token, binding, () -> SourceLabels.forRequest(
+                    catalog, options.visibility(), aliasing, options.realNames(), caller, context));
+            if (verdict instanceof LinkFollower.Refused refused) {
+                link.invalidate(refused);
+                if (refused.exhausted()) {
+                    // Whatever its client code: the gate will answer no further link.
+                    throw new PrivacyRefusedException(refused.clientCode(), "link", refused.message());
+                }
+                continue;
+            }
+            LinkFollower.Authorised target = (LinkFollower.Authorised) verdict;
+            Optional<DataSourceAdapter<?>> adapter = adapters.stream()
+                    .filter(a -> a.sourceName().equals(target.target().name())).findFirst();
+            if (adapter.isEmpty()) {
+                link.invalidate(LinkFollower.refused(LinkReason.TARGET_NOT_PERMITTED));
+                continue;
+            }
+            link.target = target;
+            link.adapter = adapter.get();
+        }
+    }
+
+    private AuditEntry writeBulkEnvelope(BulkFollowRequest request, Read envelope, PrivacyContext context,
+                                         InvestigationContext caller, String decision) {
+        return writeEnvelope(BULK_TOOL, request.rejectedArguments(), request.approvalId(), request.approverId(),
+                request.externalCorrelationId(), envelope, context, caller, decision);
+    }
+
+    /** The counts and metrics of one link of a response that leaves. */
+    private void count(BulkLink link, BulkTally tally) {
+        if (link.invalid != null) {
+            tally.invalid();
+            metrics.increment(Metric.BULK_LINKS_INVALID);
+            return;
+        }
+        if (link.failure instanceof PrivacyRefusedException) {
+            metrics.increment(Metric.PRIVACY_FAILCLOSED);
+        } else if (link.failure == null) {
+            link.state.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
+                    .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
+        }
+        List<String> statuses = link.statuses();
+        for (int i = 0; i < statuses.size(); i++) {
+            metrics.increment(Metric.valueOf("BULK_LINKS_" + statuses.get(i)));
+            tally.add(link.index, link.expanded ? i : null, statuses.get(i), link.target.label(), link.link,
+                    link.target.expiry().toString());
+        }
+    }
+
     /** The one charge to the read budget: every spelling of a decimal id or key is one subject. */
     private ReadReservation reserve(PrivacyContext context, String idOrKey, int reads) {
         return budget.reserve(context.scopeId(), SourceValues.chargedSubject(idOrKey), reads,
@@ -1900,15 +2324,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     .withContext(new SourceCallContext(request.externalCorrelationId())));
         }
         return requests;
-    }
-
-    private AuditEntry audit(ContextRequest request, String subjectToken, String fingerprint,
-                       PrivacyContext context, InvestigationContext investigationContext,
-                       String decision, List<SourceOutcome> sources, String correlationId,
-                       Map<String, String> dispositions) {
-        return audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
-                request.approverId(), request.externalCorrelationId(), subjectToken, fingerprint, context,
-                investigationContext, decision, sources, correlationId, dispositions);
     }
 
     private AuditEntry audit(String toolName, String auditedEntityType, Set<String> rejectedArguments,

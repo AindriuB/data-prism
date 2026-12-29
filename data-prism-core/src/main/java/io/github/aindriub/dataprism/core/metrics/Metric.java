@@ -63,7 +63,18 @@ public enum Metric {
     CATALOG_DESCRIPTIONS_GENERATED("dataprism.catalog.descriptions.generated"),
     BATCH_ITEMS_DONE("dataprism.batch.items.done"),
     BATCH_ITEMS_REFUSED("dataprism.batch.items.refused"),
-    BATCH_ITEMS_DEFERRED("dataprism.batch.items.deferred");
+    BATCH_ITEMS_DEFERRED("dataprism.batch.items.deferred"),
+    // follow_bulk, one constant per status a link or item can be counted as.
+    BULK_LINKS_ANSWERED("dataprism.bulk.links.answered"),
+    BULK_LINKS_NO_DATA("dataprism.bulk.links.no_data"),
+    BULK_LINKS_TIMED_OUT("dataprism.bulk.links.timed_out"),
+    BULK_LINKS_FAILED("dataprism.bulk.links.failed"),
+    BULK_LINKS_CIRCUIT_OPEN("dataprism.bulk.links.circuit_open"),
+    BULK_LINKS_REFUSED("dataprism.bulk.links.refused"),
+    BULK_LINKS_RESOLVER_FAILED("dataprism.bulk.links.resolver_failed"),
+    BULK_LINKS_SCOPE_READ_BUDGET("dataprism.bulk.links.scope_read_budget"),
+    BULK_LINKS_DEFERRED("dataprism.bulk.links.deferred"),
+    BULK_LINKS_INVALID("dataprism.bulk.links.invalid");
 
     private final String metricName;
 

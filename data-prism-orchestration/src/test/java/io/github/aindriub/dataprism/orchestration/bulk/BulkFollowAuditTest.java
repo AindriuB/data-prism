@@ -1,0 +1,294 @@
+package io.github.aindriub.dataprism.orchestration.bulk;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
+import io.github.aindriub.dataprism.audit.AuditEvent;
+import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
+import io.github.aindriub.dataprism.core.metrics.Metric;
+import io.github.aindriub.dataprism.core.model.Capability;
+import io.github.aindriub.dataprism.core.refusal.PrivacyRefusedException;
+import io.github.aindriub.dataprism.orchestration.AuditedRefusalException;
+import io.github.aindriub.dataprism.orchestration.DenialAuditFailedException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.groups.Tuple.tuple;
+
+/** The audit events, metrics and logs of {@code follow_bulk} (task 343). */
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class BulkFollowAuditTest {
+
+    private static BulkFollowRequest request(List<String> links) {
+        return new BulkFollowRequest(links, Set.of(), "approval-1", "approver-1", Set.of("scopeId"),
+                CorrelationIdPolicy.opaque("ext-[a-z0-9-]{1,40}").validate("ext-1"));
+    }
+
+    private static List<AuditEvent> links(BulkRig rig) {
+        return rig.events.subList(0, rig.events.size() - 1);
+    }
+
+    private static AuditEvent envelope(BulkRig rig) {
+        return rig.events.get(rig.events.size() - 1);
+    }
+
+    @Test
+    void thereIsOneEventPerLinkInInputOrderThenTheEnvelopeAllUnderOneCorrelationId() {
+        BulkRig rig = new BulkRig();
+        List<String> sent = List.of(rig.direct("parcel-api", "P-0"), rig.forged(1),
+                rig.direct("depot-api", "nodata-2"));
+
+        BulkFollowResponse response = rig.run(request(sent));
+
+        assertThat(rig.events).hasSize(4);
+        assertThat(rig.events).allSatisfy(event -> {
+            assertThat(event.tool()).isEqualTo("follow_bulk");
+            assertThat(event.correlationId()).isEqualTo(response.correlationId());
+        });
+        assertThat(links(rig)).extracting(AuditEvent::subjectPseudonym, AuditEvent::policyDecision)
+                .containsExactly(tuple("SUBJ-" + Integer.toHexString("P-0".hashCode()), "ALLOW"),
+                        tuple("", "DENY:LINK_INVALID"),
+                        tuple("SUBJ-" + Integer.toHexString("nodata-2".hashCode()), "ALLOW"));
+        assertThat(rig.events.get(0).sourceSystems()).containsExactly("parcel-api:ANSWERED");
+        assertThat(rig.events.get(1).sourceSystems()).isEmpty();
+        assertThat(rig.events.get(1).fieldDispositions()).containsEntry("link", "REFUSED:LINK_AUTH_FAILED");
+        assertThat(rig.events.get(2).sourceSystems()).containsExactly("depot-api:NO_DATA");
+        assertThat(envelope(rig).subjectPseudonym()).isEmpty();
+        assertThat(envelope(rig).sourceSystems()).isEmpty();
+        assertThat(envelope(rig).policyDecision()).isEqualTo("ALLOW");
+        assertThat(envelope(rig).rejectedArguments()).containsExactly("scopeId");
+    }
+
+    @Test
+    void aFollowedLinksEventHasTheFieldsOfASingleFollows() {
+        BulkRig followed = new BulkRig();
+        followed.follow(followed.direct("parcel-api", "P-0"));
+        AuditEvent single = followed.events.get(0);
+        BulkRig rig = new BulkRig();
+
+        rig.run(request(List.of(rig.direct("parcel-api", "P-0"))));
+
+        AuditEvent event = rig.events.get(0);
+        assertThat(event.principalId()).isEqualTo(single.principalId()).isNotEmpty();
+        assertThat(event.clientId()).isEqualTo(single.clientId()).isNotEmpty();
+        assertThat(event.entityType()).isEqualTo(single.entityType()).isNotEmpty();
+        assertThat(event.subjectPseudonym()).isEqualTo(single.subjectPseudonym()).isNotEmpty();
+        assertThat(event.privacyProfile()).isEqualTo(single.privacyProfile()).isNotEmpty();
+        assertThat(event.scopeId()).isEqualTo(single.scopeId()).isNotEmpty();
+        assertThat(event.purpose()).isEqualTo(single.purpose()).isNotEmpty();
+        assertThat(event.caseId()).isEqualTo(single.caseId()).isNotEmpty();
+        assertThat(event.policyDecision()).isEqualTo(single.policyDecision());
+        assertThat(event.sourceSystems()).isEqualTo(single.sourceSystems()).isNotEmpty();
+        assertThat(event.fieldDispositions()).isEqualTo(single.fieldDispositions()).hasSizeGreaterThan(1);
+        assertThat(event.approvalId()).isEqualTo("approval-1");
+        assertThat(event.approverId()).isEqualTo("approver-1");
+        assertThat(event.externalCorrelationId()).isEqualTo("ext-1");
+        assertThat(event.parameterFingerprint()).isNotEmpty().isNotEqualTo(single.parameterFingerprint());
+    }
+
+    @Test
+    void aRefusedTargetIsDeniedWithItsCodeAndTheCallStillReturns() {
+        BulkRig rig = new BulkRig();
+        rig.noteFor = key -> key.startsWith("scrub") ? "refuse" : key.startsWith("boom") ? "broken" : "invalid";
+        String scrubbed = rig.direct("parcel-api", "scrub-0");
+
+        rig.run(scrubbed, rig.direct("parcel-api", "check-1"), rig.direct("parcel-api", "boom-2"));
+
+        assertThat(links(rig)).extracting(AuditEvent::policyDecision).containsExactly(
+                "DENY:UNCLASSIFIED_FIELD", "DENY:VALIDATION_FAILED", "DENY:REQUEST_FAILED");
+        assertThat(rig.events.get(0).fieldDispositions())
+                .containsEntry("parcel-api:<refused>", "REFUSED:UNCLASSIFIED_FIELD");
+        assertThat(envelope(rig).policyDecision()).isEqualTo("ALLOW");
+        assertThat(rig.count(Metric.BULK_LINKS_REFUSED)).isEqualTo(3);
+        assertThat(rig.count(Metric.PRIVACY_FAILCLOSED)).isEqualTo(2);
+    }
+
+    @Test
+    void aBudgetRefusalAndADeferralHaveNoSubjectAndNoDisposition() {
+        BulkRig rig = new BulkRig();
+        rig.scopeTotalBudget = 1;
+        rig.maxConcurrency = 1;
+        rig.bulk = new BulkSettings(100, 20, Duration.ofSeconds(5));
+        rig.onFetch = (source, key) -> rig.clock.advance(Duration.ofSeconds(5));
+
+        rig.run(rig.direct("parcel-api", "P-0"), rig.direct("parcel-api", "P-1"));
+
+        AuditEvent deferred = rig.events.get(1);
+        assertThat(deferred.policyDecision()).isEqualTo("DENY:BULK_DEFERRED");
+        assertThat(deferred.subjectPseudonym()).isEmpty();
+        assertThat(deferred.sourceSystems()).isEmpty();
+        assertThat(deferred.fieldDispositions()).containsOnlyKeys(AuditEvent.NAMES_KEY);
+        assertThat(rig.pseudonyms).containsExactly("P-0");
+
+        BulkRig poor = new BulkRig();
+        poor.scopeTotalBudget = 1;
+        poor.run(poor.direct("parcel-api", "P-0"), poor.direct("parcel-api", "P-1"));
+        AuditEvent budget = poor.events.get(1);
+        assertThat(budget.policyDecision()).isEqualTo("DENY:SCOPE_READ_BUDGET");
+        assertThat(budget.subjectPseudonym()).isEmpty();
+        assertThat(budget.sourceSystems()).isEmpty();
+        assertThat(budget.fieldDispositions()).containsOnlyKeys(AuditEvent.NAMES_KEY);
+    }
+
+    @Test
+    void aRefusalInVerificationHasAnEventForEachLinkLookedAtAndTheEnvelope() {
+        BulkRig rig = new BulkRig();
+        rig.limiter = new io.github.aindriub.dataprism.core.link.InMemoryLinkAttemptLimiter(2,
+                Duration.ofMinutes(10), java.time.Clock.fixed(BulkRig.START, java.time.ZoneOffset.UTC));
+        List<String> sent = List.of(rig.direct("parcel-api", "P-0"), rig.forged(1), rig.forged(2),
+                rig.direct("parcel-api", "P-3"), rig.direct("parcel-api", "P-4"));
+
+        Throwable thrown = catchThrowable(() -> rig.run(request(sent)));
+
+        assertThat(thrown).isInstanceOf(AuditedRefusalException.class);
+        assertThat(rig.events).extracting(AuditEvent::policyDecision).containsExactly(
+                "DENY:LINK_ATTEMPTS_EXHAUSTED", "DENY:LINK_INVALID", "DENY:LINK_INVALID",
+                "DENY:LINK_ATTEMPTS_EXHAUSTED", "DENY:LINK_ATTEMPTS_EXHAUSTED");
+        assertThat(rig.events.get(3).fieldDispositions())
+                .containsEntry("link", "REFUSED:LINK_ATTEMPTS_LOCKED");
+        assertThat(rig.events).extracting(AuditEvent::subjectPseudonym).containsOnly("");
+        assertThat(rig.events).extracting(AuditEvent::correlationId).containsOnly(rig.events.get(0).correlationId());
+        assertThat(rig.events).extracting(AuditEvent::approvalId).containsOnly("approval-1");
+        assertThat(envelope(rig).rejectedArguments()).containsExactly("scopeId");
+        assertThat(rig.count(Metric.PRIVACY_FAILCLOSED)).isEqualTo(1);
+        assertThat(rig.count(Metric.BULK_LINKS_INVALID)).isZero();
+    }
+
+    @Test
+    void aWholeRefusalAtAdmissionHasTheEnvelopeAlone() {
+        BulkRig rig = new BulkRig();
+        rig.bulk = new BulkSettings(1, 1, Duration.ofSeconds(30));
+
+        catchThrowable(() -> rig.run(rig.direct("parcel-api", "P-0"), rig.direct("parcel-api", "P-1")));
+
+        assertThat(rig.events).extracting(AuditEvent::policyDecision, AuditEvent::tool, AuditEvent::subjectPseudonym)
+                .containsExactly(tuple("DENY:BULK_TOO_LARGE", "follow_bulk", ""));
+    }
+
+    @Test
+    void anEventThatCannotBeWrittenRefusesTheCall() {
+        for (String target : List.of("parcel-api:ANSWERED", "envelope")) {
+            BulkRig rig = new BulkRig();
+            rig.auditFails = event -> target.equals("envelope") ? event.sourceSystems().isEmpty()
+                    : event.sourceSystems().contains(target);
+
+            Throwable thrown = catchThrowable(() -> rig.run(rig.direct("parcel-api", "P-0")));
+
+            assertThat(thrown).as(target).isInstanceOf(DenialAuditFailedException.class);
+            assertThat(rig.count(Metric.BULK_LINKS_ANSWERED)).isZero();
+        }
+    }
+
+    @Test
+    void aLinkWhoseEventIsTooLargeIsCountedRefused() {
+        BulkRig rig = new BulkRig();
+        rig.maxAuditEntryBytes = 3000;
+        rig.noteFor = key -> key.startsWith("fat") ? "fat" : "fine";
+
+        BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-0"), rig.direct("depot-api", "fat-1"));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("ANSWERED", 1));
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 1));
+        assertThat(rig.events.get(1).policyDecision()).isEqualTo("DENY:AUDIT_ENTRY_TOO_LARGE");
+        assertThat(response.exceptions()).extracting(BulkFollowResponse.DrillIn::index).containsExactly(1);
+        assertThat(rig.count(Metric.BULK_LINKS_ANSWERED)).isEqualTo(1);
+        assertThat(rig.count(Metric.BULK_LINKS_REFUSED)).isEqualTo(1);
+    }
+
+    @Test
+    void eachStatusBudgetRefusalDeferralAndInvalidLinkHasItsOwnCounter() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> {
+            throw new IllegalStateException("down");
+        });
+        rig.noteFor = key -> key.startsWith("scrub") ? "refuse" : "fine";
+        rig.onFetch = (source, key) -> {
+            if (key.startsWith("down")) {
+                throw new IllegalStateException("down");
+            }
+        };
+
+        rig.run(rig.direct("parcel-api", "ok"), rig.direct("parcel-api", "nodata"),
+                rig.direct("parcel-api", "down"), rig.direct("parcel-api", "scrub"),
+                rig.translated("depot-api", "routes", "O-1"), rig.forged(1));
+
+        for (Metric metric : List.of(Metric.BULK_LINKS_ANSWERED, Metric.BULK_LINKS_NO_DATA,
+                Metric.BULK_LINKS_FAILED, Metric.BULK_LINKS_REFUSED, Metric.BULK_LINKS_RESOLVER_FAILED,
+                Metric.BULK_LINKS_INVALID)) {
+            assertThat(rig.count(metric)).as(metric.name()).isEqualTo(1);
+        }
+        assertThat(rig.count(Metric.PRIVACY_SOURCE_WITHHELD)).isZero();
+
+        BulkRig poor = new BulkRig();
+        poor.scopeTotalBudget = 1;
+        poor.run(poor.direct("parcel-api", "P-0"), poor.direct("parcel-api", "P-1"));
+        assertThat(poor.count(Metric.BULK_LINKS_SCOPE_READ_BUDGET)).isEqualTo(1);
+
+        BulkRig slow = new BulkRig();
+        slow.maxConcurrency = 1;
+        slow.bulk = new BulkSettings(100, 20, Duration.ofSeconds(5));
+        slow.onFetch = (source, key) -> slow.clock.advance(Duration.ofSeconds(5));
+        slow.run(slow.direct("parcel-api", "P-0"), slow.direct("parcel-api", "P-1"));
+        assertThat(slow.count(Metric.BULK_LINKS_DEFERRED)).isEqualTo(1);
+    }
+
+    @Test
+    void followBulkIsACapabilityOfItsOwn() {
+        assertThat(Capability.KNOWN).contains(Capability.FOLLOW_BULK);
+        assertThat(Capability.FOLLOW_BULK).isEqualTo("FOLLOW_BULK");
+    }
+
+    @Test
+    void noTokenKeyValueOrCountIsInAnyEventLogMetricOrException() {
+        Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        Level before = root.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        root.addAppender(appender);
+        root.setLevel(Level.TRACE);
+        try {
+            BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("secretkey-R"));
+            rig.noteFor = key -> key.startsWith("secretkey-b") ? "broken secretvalue"
+                    : key.startsWith("secretkey-s") ? "refuse secretvalue" : "secretvalue";
+            List<String> sent = List.of(rig.direct("parcel-api", "secretkey-a"),
+                    rig.direct("parcel-api", "secretkey-b"), rig.direct("parcel-api", "secretkey-s"),
+                    rig.translated("depot-api", "routes", "secretkey-O"), rig.forged(1));
+            BulkFollowResponse response = rig.run(request(sent));
+            rig.bulk = new BulkSettings(1, 1, Duration.ofSeconds(30));
+            BulkRig small = new BulkRig();
+            small.bulk = rig.bulk;
+            Throwable thrown = catchThrowable(() -> small.run(sent));
+
+            List<String> seen = new ArrayList<>();
+            rig.events.forEach(event -> seen.add(event.toString()));
+            small.events.forEach(event -> seen.add(event.toString()));
+            appender.list.forEach(event -> seen.add(event.getFormattedMessage()
+                    + (event.getThrowableProxy() == null ? ""
+                    : ThrowableProxyUtil.asString(event.getThrowableProxy()))));
+            seen.add(thrown.getMessage());
+            seen.add(((PrivacyRefusedException) thrown).path());
+            seen.add(request(sent).toString());
+            seen.add(response.exceptions().toString());
+            rig.metrics.keySet().forEach(metric -> seen.add(metric.metricName()));
+
+            assertThat(appender.list).isNotEmpty();
+            assertThat(seen).allSatisfy(text -> {
+                assertThat(text).doesNotContain("secretkey", "secretvalue");
+                sent.forEach(token -> assertThat(text).doesNotContain(token));
+            });
+        } finally {
+            root.detachAppender(appender);
+            root.setLevel(before);
+        }
+    }
+}
