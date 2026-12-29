@@ -600,6 +600,49 @@ class SourceRecordProhibitedValuesTest {
         assertThat(within(new Any("r", map))).contains("stored-under-no-key");
     }
 
+    private static Object nested(int levels, java.util.function.UnaryOperator<Object> wrap) {
+        Object value = "nested-leaf";
+        for (int i = 0; i < levels; i++) {
+            value = wrap.apply(value);
+        }
+        return value;
+    }
+
+    @Test
+    @DisplayName("an array under a refused position is not followed past the depth limit")
+    void refusedArraysStopAtTheDepthLimit() {
+        assertThat(refused(nested(SourceRecordWalker.MAX_DEPTH + 5, v -> new Object[]{v})))
+                .doesNotContain("nested-leaf");
+    }
+
+    @Test
+    @DisplayName("a list under a refused position is not followed past the depth limit")
+    void refusedListsStopAtTheDepthLimit() {
+        assertThat(refused(nested(SourceRecordWalker.MAX_DEPTH + 5, v -> List.of(v))))
+                .doesNotContain("nested-leaf");
+    }
+
+    @Test
+    @DisplayName("a map under a refused position is not followed past the depth limit")
+    void refusedMapsStopAtTheDepthLimit() {
+        assertThat(refused(nested(SourceRecordWalker.MAX_DEPTH + 5, v -> Map.of("k", v))))
+                .doesNotContain("nested-leaf");
+    }
+
+    @Test
+    @DisplayName("the value under a refused map key is followed up to the depth limit and no further")
+    void theValueUnderARefusedKeyKeepsItsDepth() {
+        // The map is at depth 1, so its value is at depth 2.
+        int levels = SourceRecordWalker.MAX_DEPTH - 2;
+        Map<Object, Object> atTheLimit = new LinkedHashMap<>();
+        atTheLimit.put(null, nested(levels, Optional::of));
+        Map<Object, Object> pastTheLimit = new LinkedHashMap<>();
+        pastTheLimit.put(null, nested(levels + 1, Optional::of));
+
+        assertThat(within(new Any("r", atTheLimit))).contains("nested-leaf");
+        assertThat(within(new Any("r", pastTheLimit))).doesNotContain("nested-leaf");
+    }
+
     @Test
     @DisplayName("the scalars of a JSON node under a refused position are prohibited")
     void aRefusedJsonNodeIsCollected() {
