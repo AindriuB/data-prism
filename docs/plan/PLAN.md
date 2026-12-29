@@ -42,10 +42,10 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 is being built, and 344 waits for 343. 402, 403 and 404 landed 2026-12-29. The next wave is 386, 281, 344 and 345, once 343 has landed too. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 landed 2026-12-29, so 344 can start. 402, 403 and 404 landed 2026-12-29. The next wave is 386, 281, 344 and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
-- Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (being built), 344 (waits for 343), 345, 348.
+- Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344, 345, 348.
 - Truncation and size caps (D-RM-12 (a)): 338, 340, 345.
 - `describe_entity_model`: 339 (landed 2026-12-29).
 - Reference example: 347.
@@ -58,7 +58,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 must merge before wave 8 |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341 (landed 2026-12-29), 386 |
-| 7 | 342 (landed 2026-12-29), 343 (being built) |
+| 7 | 342 (landed 2026-12-29), 343 (landed 2026-12-29) |
 | 8 | 344, 345, 358 |
 | 9 | 346, 347, 357 |
 | 10 | 348, 359 |
@@ -140,7 +140,6 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 
 The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 349 need are in the Outcome of `tasks/retired/341-run-a-batch-of-entity-contexts.md`.
 
-- 341 f-n6h6 (P3, for 343, which changes the same class): an unused private `audit` overload and a Javadoc link to the removed `fetchAndScrub` in `DefaultContextOrchestrator`.
 - 341 f-cr6r (NOTE, for 345 and 388): a cut by the final scan runs after the batch deadline no longer applies; one measured call ran the validators 32 times and took 2.9 s.
 - 341 f-ymp4 (NOTE): no batch test covers an already refused item whose audit event is over the cap (AC15).
 - 341 (P3, from round 1): `withoutSourceIndex` of the single call keeps the source index for a path with a line break; it fails closed.
@@ -157,6 +156,12 @@ The limits and the changelog and migration lines that 281 and 349 need are in th
 - f-08bh: trailing whitespace in `ToolAdmissionEnforcementTest`.
 - 349-1: a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more items; refuse such a subclass, or say so in the Javadoc of `admit`.
 - 349-2: the description and the input schema of the batch tool promise `BATCH_TOO_LARGE` and do not say that each item takes a permit, so `CALLER_RATE_LIMITED` may need a smaller batch.
+
+##### 343 follow-ups (2026-12-29)
+
+The limits (f-xsqq included) and the changelog and migration lines that 281 and 349 need are in the Outcome of `tasks/retired/343-run-a-status-only-bulk-follow.md`.
+
+- f-7edp (decide before the freeze, 389): several `REFUSED` items of one link give the same exception more than once, and each takes a place under `max-exception-links`.
 
 ##### 402 follow-ups (2026-12-29)
 

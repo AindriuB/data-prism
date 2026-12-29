@@ -5,6 +5,8 @@ import io.github.aindriub.dataprism.core.model.ModelDescription;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.orchestration.batch.BatchRequest;
 import io.github.aindriub.dataprism.orchestration.batch.BatchResponse;
+import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowRequest;
+import io.github.aindriub.dataprism.orchestration.bulk.BulkFollowResponse;
 
 import java.util.Optional;
 
@@ -36,6 +38,17 @@ public interface ContextOrchestrator {
     default BatchResponse buildContexts(BatchRequest request, PrivacyContext privacyContext,
                                         InvestigationContext investigationContext) {
         throw new UnsupportedOperationException("this orchestrator does not run batches");
+    }
+
+    /**
+     * Follows many sealed links, each as {@link #follow} follows it, and returns only how each ended: counts per
+     * target and a drill-in link for the exceptions. No record, field or size of a record is returned.
+     *
+     * <p>The default refuses: an orchestrator that does not implement this follows nothing.
+     */
+    default BulkFollowResponse followBulk(BulkFollowRequest request, PrivacyContext privacyContext,
+                                          InvestigationContext investigationContext) {
+        throw new UnsupportedOperationException("this orchestrator does not follow links in bulk");
     }
 
     /**

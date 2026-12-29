@@ -687,3 +687,11 @@ Each was decided by the orchestrator; each may still be changed.
 
 - **OD-404-1 (orchestrator, 2026-12-29): (b).** A list entry in an environment variable that the binder drops is refused with `INVALID_CONFIG_SHAPE`, for every list of plain values that `DataPrismProperties` binds at a fixed name. A later release could not start refusing it. The cost is that a deployment with a gap in its numbers no longer starts, also where the gap did no harm. Rejected: the approval tool list only, which leaves the audit and client lists; documenting it, which switches approval off in silence; reading the entries past the gap, which replaces the binding of Spring.
 - **404, the fourth cause, f-sne3 (orchestrator, 2026-12-29).** The same entry, or the list as one value, in two spellings with different values also counts as not read, and refuses; with the same value it starts. The contract table of the brief asked for the refusal and its definition left the case out. Rejected: accepting the case, where one of two named tools ran without approval.
+
+## Decisions of 2026-12-29 (343)
+
+Each was decided by the orchestrator; each may still be changed.
+
+- **343, reads of a bulk call (orchestrator, 2026-12-29).** OD-B22 is kept: every read of a bulk call is reserved in input order whatever the state of its source, and given back only when the dispatch has ended. A concurrent call of the same scope can therefore be refused for the while. Rejected: amending the rule, which relaxes a decided rule, and reserving all links up front, when the keys of a translated link are not known.
+- **343, position of an item (orchestrator, 2026-12-29).** `item` is the position in the items that a follow returns. A `REFUSED` item, and a link that a follow refuses whole, has none. Rejected: the position of the key, which points at another item of the follow response.
+- **343, a link cut short (orchestrator, 2026-12-29).** `TargetCounts.truncatedLinks` counts the one-to-many links that were cut short, because truncation has to be visible.
