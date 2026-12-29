@@ -292,6 +292,7 @@ Surface: the tool result text and the audit `policyDecision` `DENY:<code>` (docs
 | `GENERALIZE_TYPE_MISMATCH` | shipped | 0.1.0 | core:Generalizer.java:36 | no |  |
 | `INVALID_REFUSAL_CODE` | shipped | 0.4.0 | core:RefusalCodes.java:17 | yes |  |
 | `NO_TOKEN_SOURCE` | shipped | 0.1.0 | core:ValueTokenSource.java:49 | no |  |
+| `AUDIT_ENTRY_TOO_LARGE` | shipped | 0.9.0 | orchestration:DefaultContextOrchestrator.java | no | task 356; call refusal, path `$`: an allowed call whose audit entry is over the recorder's cap returns no data; audited `DENY:AUDIT_ENTRY_TOO_LARGE` in a reduced entry (4.3). A call already denied keeps its own code. A reduced entry that cannot be written is `AUDIT_UNAVAILABLE` |
 | `AUDIT_UNAVAILABLE` | shipped | 0.3.0 | mcp:AuditUnavailableException.java:29 | yes | the audit could not be written, so the call is refused |
 | `EXTERNAL_CORRELATION_ID_REQUIRED` | shipped | 0.5.0 | mcp:DataPrismMcpServer.java:61 | yes |  |
 | `EXTERNAL_CORRELATION_ID_INVALID` | shipped | 0.5.0 | mcp:DataPrismMcpServer.java:64 | yes |  |
@@ -792,6 +793,7 @@ A consumer classifies by prefix and treats an unrecognised value as a denial (do
 | `<source>:<pointer>` | key | shipped | 0.4.0 | orchestration:DefaultContextOrchestrator.java:418 | value is a `PrivacyAction` name (`PASS_THROUGH`, `REDACT`, `REMOVE`, `HASH`, `SYNTHESIZE`, `TOKENIZE`, `GENERALIZE`); never a value |
 | `<source>:<refused>` | key | shipped* | 0.7.0* | orchestration:DefaultContextOrchestrator.java:380 | value `REFUSED:<code>` (before 0.7 plain `REFUSED`; D-070-13 (a), docs/plan/archive/PLAN-2026-11-10.md:661); also written for a source whose adapter refused the call before sending, with that code (task 326) |
 | `merged:<refused>` | key | shipped | 0.4.0 | orchestration:DefaultContextOrchestrator.java:265 | value `REFUSED`; marks every refusal that is not a per-source refusal |
+| `entry` | key | shipped | 0.9.0 (unreleased) | orchestration:DefaultContextOrchestrator.java | value `REFUSED:AUDIT_ENTRY_TOO_LARGE`; marks a reduced entry, which holds the colon-free keys, the keys ending in `:<refused>` and no field key (task 356) |
 | `REFUSED`, `REFUSED:<code>` | value | shipped / shipped* | 0.4.0 / 0.7.0* | core:AuditEvent.java:74 | `<code>` matches `[A-Z][A-Z0-9_]{0,63}` |
 
 Proposed disposition keys and values, taken from the closing tables:
@@ -810,7 +812,7 @@ Proposed disposition keys and values, taken from the closing tables:
 | `CLUSTER_STATE_TAMPER` | proposed; withdrawn by cluster-security OD-215-6 (b) | 0.8 | design/cluster-security.md (withdrawn in the status list and in 4.4) | OD-215-6 (b), owner, 2026-10-20 | audit event. Tamper is the metric `dataprism.cluster.seal.tamper` plus a rate-bounded WARN log line; no audit record. The audit trail records data-access decisions and a tamper burst is attacker-driven. Section 10 |
 | `<target>[<i>]:<refused>` | proposed | 0.8 | design/sealed-links.md:256; design/key-resolvers.md:114 | D-070-13 (a) | A refused one-to-many item; `<i>` is the position in the sorted order. Not in any closing table |
 
-**Rule the freeze must pin.** Every fixed disposition key is either colon-free (`link`, `catalog`, `names`) or ends in `:<refused>`; no fixed key has the shape `<word>:<word>`, because `<source>:<pointer>` is already that shape and a source may be named `link`, `links` or `resolver` (grammar `[a-z][a-z0-9-]{0,63}`, catalog OD-C18). The withdrawn rows `link:id`, `link:attempts`, `links:issued`, `links:omitted` and `resolver:<name>` would have broken the rule; `merged:<refused>` follows it because `<refused>` cannot be a pointer.
+**Rule the freeze must pin.** Every fixed disposition key is either colon-free (`link`, `catalog`, `names`, `entry`) or ends in `:<refused>`; no fixed key has the shape `<word>:<word>`, because `<source>:<pointer>` is already that shape and a source may be named `link`, `links` or `resolver` (grammar `[a-z][a-z0-9-]{0,63}`, catalog OD-C18). The withdrawn rows `link:id`, `link:attempts`, `links:issued`, `links:omitted` and `resolver:<name>` would have broken the rule; `merged:<refused>` follows it because `<refused>` cannot be a pointer.
 
 ### 4.4 Other audit-format names
 
@@ -1115,7 +1117,7 @@ These are 0.9 items whose contract does not exist in any closing table. The free
 |---|---|---|---|
 | Per-source role authorisation: role-to-source patterns, unmatched sources denied. **Closed by tasks 350 and 354** | D-RM-11 (a); built in 0.9; replaces the allow-all `SourceVisibility` of catalog OD-C5 | specs/2026-12-25-per-source-authorisation.md; tasks 350 to 354 and 358 | nothing: `dataprism.security-policy.role-sources` (6.1), `SourceGrant` (7.3), the startup codes `MISSING_ROLE_SOURCES`, `INVALID_SOURCE_ROLE`, `INVALID_SOURCE_PATTERN` and `UNKNOWN_SOURCE_PATTERN` (3.5), and the audit reasons `CATALOG_SOURCE_NOT_PERMITTED`, `CATALOG_NO_PERMITTED_SOURCE` and `LINK_TARGET_NOT_PERMITTED` |
 | Audit-entry size handling | roadmap 0.9 ("Per-source truncation with markers, size caps, and audit-entry size handling") | docs/plan/roadmap.md:101; design/batch-and-bulk-follow.md:1027; specs/2026-12-25-audit-entry-size.md; tasks 355 to 357 and 359 | whether it changes the audit record or the disposition map; if it does it changes the format this register says tasks 206, 207 and 211 leave alone |
-| Review of `compare_entity_sources` usage. **Closed by task 382** | D-RM-13 (a) | PLAN.md:34; tasks/382-compare-says-which-sources-answered.md | nothing: the tool is kept with its name, capability and arguments, and its result gains `sources` (section 1; OD-382-1) |
+| Review of `compare_entity_sources` usage. **Closed by task 382** | D-RM-13 (a) | PLAN.md:34; tasks/retired/382-compare-says-which-sources-answered.md | nothing: the tool is kept with its name, capability and arguments, and its result gains `sources` (section 1; OD-382-1) |
 
 ## 7. SPI types, annotations and public API
 

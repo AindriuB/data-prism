@@ -5,6 +5,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.audit.AuditEntry;
+import io.github.aindriub.dataprism.audit.AuditEntryTooLargeException;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
 import io.github.aindriub.dataprism.core.spi.RecordView;
@@ -96,6 +97,8 @@ import java.util.UUID;
 public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
     private static final Logger LOG = LoggerFactory.getLogger(DefaultContextOrchestrator.class);
+
+    private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
 
     private final List<DataSourceAdapter<?>> adapters;
     private final int sourceCount;
@@ -349,6 +352,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 audit(request, subjectToken, fingerprint, context, investigationContext, denyDecision(failure),
                         sources, correlationId, dispositions);
+            } catch (DenialAuditFailedException unrecorded) {
+                throw unrecorded;
             } catch (RuntimeException auditFailure) {
                 // Full detail, which can name the sink's own file path, stays in the server's log;
                 // the exception that leaves here carries only its stable code.
@@ -365,6 +370,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             throw new AuditedRefusalException(failure, request.entityType(), correlationId);
         }
 
+        requireAllowed(audit(request, subjectToken, fingerprint, context, investigationContext, "ALLOW", sources,
+                correlationId, dispositions));
+        // Everything below is counted after the write: a call refused by it released and withheld nothing.
         // A withheld source leaves no other trace on a dashboard when the call goes on to succeed.
         // failclosed counts refused calls only; this counts each source withheld from a returned response.
         sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
@@ -376,8 +384,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         for (int i = 0; i < omittedLinks[0]; i++) {
             metrics.increment(Metric.LINKS_OMITTED);
         }
-        audit(request, subjectToken, fingerprint, context, investigationContext, "ALLOW", sources,
-                correlationId, dispositions);
         return response;
     }
 
@@ -796,6 +802,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 auditFollow(request, state, fingerprint, context, investigationContext, denyDecision(failure),
                         correlationId);
+            } catch (DenialAuditFailedException unrecorded) {
+                throw unrecorded;
             } catch (RuntimeException auditFailure) {
                 LOG.error("audit record failed for a denial with code {}; refusing the call without an "
                         + "audit event", denyCode(failure), auditFailure);
@@ -806,6 +814,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             throw new AuditedRefusalException(failure, request.toolName(), correlationId);
         }
+        requireAllowed(auditFollow(request, state, fingerprint, context, investigationContext, "ALLOW",
+                correlationId));
         state.sources.stream().filter(o -> o.status() == SourceOutcome.Status.REFUSED)
                 .forEach(o -> metrics.increment(Metric.PRIVACY_SOURCE_WITHHELD));
         for (int i = 0; i < state.issuedLinks; i++) {
@@ -814,13 +824,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         for (int i = 0; i < state.omittedLinks; i++) {
             metrics.increment(Metric.LINKS_OMITTED);
         }
-        auditFollow(request, state, fingerprint, context, investigationContext, "ALLOW", correlationId);
         return response;
     }
 
-    private void auditFollow(FollowRequest request, FollowState state, String fingerprint, PrivacyContext context,
+    private AuditEntry auditFollow(FollowRequest request, FollowState state, String fingerprint, PrivacyContext context,
                              InvestigationContext investigationContext, String decision, String correlationId) {
-        audit(request.toolName(), AuditedEntityTypes.UNREGISTERED, request.rejectedArguments(), request.approvalId(),
+        return audit(request.toolName(), AuditedEntityTypes.UNREGISTERED, request.rejectedArguments(), request.approvalId(),
                 request.approverId(), request.externalCorrelationId(), state.subject, fingerprint, context,
                 investigationContext, decision, state.sources, correlationId, state.dispositions);
     }
@@ -1101,16 +1110,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         return requests;
     }
 
-    private void audit(ContextRequest request, String subjectToken, String fingerprint,
+    private AuditEntry audit(ContextRequest request, String subjectToken, String fingerprint,
                        PrivacyContext context, InvestigationContext investigationContext,
                        String decision, List<SourceOutcome> sources, String correlationId,
                        Map<String, String> dispositions) {
-        audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
+        return audit(request.toolName(), request.auditedEntityType(), request.rejectedArguments(), request.approvalId(),
                 request.approverId(), request.externalCorrelationId(), subjectToken, fingerprint, context,
                 investigationContext, decision, sources, correlationId, dispositions);
     }
 
-    private void audit(String toolName, String auditedEntityType, Set<String> rejectedArguments,
+    private AuditEntry audit(String toolName, String auditedEntityType, Set<String> rejectedArguments,
                        String approvalId, String approverId, Optional<ExternalCorrelationId> externalId,
                        String subjectToken, String fingerprint, PrivacyContext context,
                        InvestigationContext investigationContext, String decision, List<SourceOutcome> sources,
@@ -1121,11 +1130,63 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         Set<String> names = sources.stream()
                 .map(outcome -> outcome.sourceName() + ":" + outcome.status())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        audit.record(new AuditEntry(investigationContext.principalId(), investigationContext.clientId(),
+        return record(new AuditEntry(investigationContext.principalId(), investigationContext.clientId(),
                 toolName, auditedEntityType, subjectToken, fingerprint,
                 context.redactionProfile(), context.scopeId(), context.purpose(),
                 investigationContext.caseId(), decision, names, rejectedArguments,
                 correlationId, dispositions, approvalId, approverId,
                 externalId.map(ExternalCorrelationId::value).orElse("")));
+    }
+
+    /**
+     * Writes the entry, or, when it is over the recorder's cap, the reduced one in its place, and says what was
+     * recorded. The reduced entry drops every field key and keeps a denial's own code; an allowed call's becomes
+     * a denial.
+     *
+     * @throws DenialAuditFailedException if the reduced entry cannot be written
+     */
+    private AuditEntry record(AuditEntry entry) {
+        try {
+            audit.record(entry);
+            return entry;
+        } catch (AuditEntryTooLargeException tooLarge) {
+            LOG.warn("{}: the audit entry is {} bytes, over the cap of {} bytes; writing a reduced entry, "
+                    + "correlationId {}", ENTRY_TOO_LARGE, tooLarge.size(), tooLarge.cap(), entry.correlationId());
+            AuditEntry reduced = reduce(entry);
+            try {
+                audit.record(reduced);
+            } catch (RuntimeException failure) {
+                LOG.error("the reduced audit entry could not be written; refusing the call without an audit event, "
+                        + "correlationId {}", entry.correlationId(), failure);
+                throw new DenialAuditFailedException(failure);
+            }
+            metrics.increment(Metric.AUDIT_ENTRY_TOO_LARGE);
+            return reduced;
+        }
+    }
+
+    private static AuditEntry reduce(AuditEntry entry) {
+        Map<String, String> kept = new LinkedHashMap<>();
+        entry.fieldDispositions().forEach((key, value) -> {
+            // Field keys are <source>:<pointer>; the keys of the whole call have no colon.
+            if (key.indexOf(':') < 0 || key.endsWith(":<refused>")) {
+                kept.put(key, value);
+            }
+        });
+        kept.put("entry", "REFUSED:" + ENTRY_TOO_LARGE);
+        String decision = "ALLOW".equals(entry.policyDecision()) ? "DENY:" + ENTRY_TOO_LARGE : entry.policyDecision();
+        return new AuditEntry(entry.principalId(), entry.clientId(), entry.tool(), entry.entityType(),
+                entry.subjectPseudonym(), entry.parameterFingerprint(), entry.privacyProfile(), entry.scopeId(),
+                entry.purpose(), entry.caseId(), decision, entry.sourceSystems(), entry.rejectedArguments(),
+                entry.correlationId(), kept, entry.approvalId(), entry.approverId(), entry.externalCorrelationId());
+    }
+
+    /** Refuses a call that was about to be allowed and whose entry was recorded as a denial. */
+    private void requireAllowed(AuditEntry recorded) {
+        if (!"ALLOW".equals(recorded.policyDecision())) {
+            metrics.increment(Metric.PRIVACY_FAILCLOSED);
+            throw new AuditedRefusalException(new PrivacyRefusedException(ENTRY_TOO_LARGE, "$",
+                    "the audit entry for this call is too large; the response is withheld"), recorded.correlationId());
+        }
     }
 }
