@@ -144,6 +144,31 @@ final class ToolCalls {
         return out.toString();
     }
 
+    /**
+     * What a batch's approval is bound to: what {@link #binding} binds of the context and caller, once, then
+     * every item in order with its effective source selection.
+     */
+    static String batchBinding(List<EntityArguments> items, PrivacyContext context,
+                               InvestigationContext investigation) {
+        StringBuilder out = new StringBuilder();
+        for (String part : new String[] {context.purpose(), context.redactionProfile(), investigation.clientId()}) {
+            append(out, part);
+        }
+        appendSorted(out, investigation.capabilities());
+        appendSorted(out, investigation.sources().patterns());
+        out.append("items:").append(items.size()).append('#');
+        for (EntityArguments item : items) {
+            append(out, item.entityType());
+            append(out, item.subjectId());
+            if (item.targetSources() == null) {
+                out.append('-');
+            } else {
+                appendSorted(out, item.targetSources());
+            }
+        }
+        return out.toString();
+    }
+
     private static String unselectedBinding(String entityType, String subjectId, PrivacyContext context,
                                             InvestigationContext investigation) {
         StringBuilder out = new StringBuilder();
@@ -227,7 +252,7 @@ final class ToolCalls {
      * The conversion, and the one check the schema cannot express: a blank {@code entityType} or
      * {@code subjectId}. {@code null} refuses the call as invalid. Never logged.
      */
-    private static EntityArguments parseEntityArguments(Map<String, Object> arguments) {
+    static EntityArguments parseEntityArguments(Map<String, Object> arguments) {
         if (!(arguments.get("entityType") instanceof String entityType) || entityType.isBlank()
                 || !(arguments.get("subjectId") instanceof String subjectId) || subjectId.isBlank()) {
             return null;

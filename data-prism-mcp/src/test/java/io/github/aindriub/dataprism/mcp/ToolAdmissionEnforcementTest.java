@@ -18,6 +18,8 @@ import io.github.aindriub.dataprism.orchestration.ContextOrchestrator;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
 import io.github.aindriub.dataprism.orchestration.ContextResponse;
 import io.github.aindriub.dataprism.orchestration.ParameterFingerprinter;
+import io.github.aindriub.dataprism.orchestration.batch.BatchRequest;
+import io.github.aindriub.dataprism.orchestration.batch.BatchResponse;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog;
 import io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider;
@@ -379,7 +381,7 @@ class ToolAdmissionEnforcementTest {
         AuthenticatedCaller sameGrant = withRoles("public-and-hr");
         List<String> names = wiredTools(ToolAdmission.none()).stream().map(spec -> spec.tool().name()).toList();
         assertThat(names).containsExactlyInAnyOrder("get_entity_context", "compare_entity_sources",
-                "list_sources", "describe_source", "describe_entity_model", "follow");
+                "get_entity_contexts", "list_sources", "describe_source", "describe_entity_model", "follow");
         OversightPolicy p = policy(Set.copyOf(names), OptionalInt.empty());
         for (String name : names) {
             // asked for, retried under, and the caller that then uses it
@@ -410,7 +412,7 @@ class ToolAdmissionEnforcementTest {
         return new AuthenticatedCaller("principal-1", "client-1", Set.of(roles), "demonstration", "case-1", null);
     }
 
-    /** All five tools, under roles that hold the same capabilities and differ only in their sources. */
+    /** All the tools, under roles that hold the same capabilities and differ only in their sources. */
     private List<McpServerFeatures.SyncToolSpecification> wiredTools(ToolAdmission admission) {
         Set<String> all = EveryToolValidatesInputTest.ALL;
         SecurityPolicy security = new SecurityPolicy(Set.of("demonstration"),
@@ -438,7 +440,8 @@ class ToolAdmissionEnforcementTest {
     private static Map<String, Object> requiredArguments(McpServerFeatures.SyncToolSpecification spec) {
         Map<String, Object> arguments = new LinkedHashMap<>();
         for (String name : (List<String>) spec.tool().inputSchema().getOrDefault("required", List.of())) {
-            arguments.put(name, "VALUE");
+            arguments.put(name, "items".equals(name)
+                    ? List.of(Map.of("entityType", "VALUE", "subjectId", "VALUE")) : "VALUE");
         }
         return arguments;
     }
@@ -531,6 +534,14 @@ class ToolAdmissionEnforcementTest {
                     request.approverId()));
             return new ContextResponse(request.entityType(), "SUBJ-STUB", Map.of(), List.of(),
                     Map.of(), correlationId);
+        }
+    
+        /** Only says that the batch was admitted: its events are the real orchestrator's to test. */
+        @Override
+        public BatchResponse buildContexts(BatchRequest request, PrivacyContext privacyContext,
+                                           InvestigationContext investigationContext) {
+            return new BatchResponse("corr-batch", new BatchResponse.Limits(16), new BatchResponse.Summary(0, 1, 0),
+                    List.of(BatchResponse.ItemResult.refused(0, "NO_SOURCE_DATA")));
         }
     }
 

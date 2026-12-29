@@ -325,6 +325,288 @@
       "type" : "object"
     }
   }, {
+    "name" : "get_entity_contexts",
+    "inputSchema" : {
+      "$defs" : {
+        "item" : {
+          "properties" : {
+            "entityType" : {
+              "type" : "string"
+            },
+            "subjectId" : {
+              "type" : "string"
+            },
+            "targetSources" : {
+              "$ref" : "#/$defs/targetSources"
+            }
+          },
+          "required" : [ "entityType", "subjectId" ],
+          "type" : "object"
+        },
+        "targetSources" : {
+          "items" : {
+            "maxLength" : 64,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array",
+          "uniqueItems" : true
+        }
+      },
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "properties" : {
+        "items" : {
+          "description" : "The entities to ask about. At most the batch size of the scope; more is refused with BATCH_TOO_LARGE and nothing is read.",
+          "items" : {
+            "$ref" : "#/$defs/item"
+          },
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "targetSources" : {
+          "$ref" : "#/$defs/targetSources",
+          "description" : "Source labels as returned by list_sources, applied to every item that does not carry its own targetSources."
+        }
+      },
+      "required" : [ "items" ],
+      "title" : "get_entity_contexts input",
+      "type" : "object"
+    },
+    "outputSchema" : {
+      "$defs" : {
+        "code" : {
+          "pattern" : "^[A-Z][A-Z0-9_]{0,63}$",
+          "type" : "string"
+        },
+        "itemResult" : {
+          "additionalProperties" : false,
+          "allOf" : [ {
+            "if" : {
+              "properties" : {
+                "outcome" : {
+                  "const" : "DONE"
+                }
+              }
+            },
+            "then" : {
+              "not" : {
+                "anyOf" : [ {
+                  "required" : [ "code" ]
+                }, {
+                  "required" : [ "deferredBy" ]
+                } ]
+              },
+              "required" : [ "entityType", "subject", "sources", "findings" ]
+            }
+          }, {
+            "if" : {
+              "properties" : {
+                "outcome" : {
+                  "const" : "REFUSED"
+                }
+              }
+            },
+            "then" : {
+              "not" : {
+                "anyOf" : [ {
+                  "required" : [ "sources" ]
+                }, {
+                  "required" : [ "deferredBy" ]
+                } ]
+              },
+              "required" : [ "code" ]
+            }
+          }, {
+            "if" : {
+              "properties" : {
+                "outcome" : {
+                  "const" : "DEFERRED"
+                }
+              }
+            },
+            "then" : {
+              "not" : {
+                "anyOf" : [ {
+                  "required" : [ "sources" ]
+                }, {
+                  "required" : [ "code" ]
+                } ]
+              },
+              "required" : [ "deferredBy" ]
+            }
+          } ],
+          "properties" : {
+            "code" : {
+              "$ref" : "#/$defs/code"
+            },
+            "deferredBy" : {
+              "enum" : [ "DEADLINE", "RESPONSE_CAP" ]
+            },
+            "entityType" : {
+              "type" : "string"
+            },
+            "findings" : {
+              "items" : {
+                "type" : "object"
+              },
+              "type" : "array"
+            },
+            "index" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "outcome" : {
+              "enum" : [ "DONE", "REFUSED", "DEFERRED" ]
+            },
+            "sources" : {
+              "additionalProperties" : {
+                "$ref" : "#/$defs/sourceResult"
+              },
+              "type" : "object"
+            },
+            "subject" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "index", "outcome" ],
+          "type" : "object"
+        },
+        "link" : {
+          "properties" : {
+            "expiresAt" : {
+              "format" : "date-time",
+              "type" : "string"
+            },
+            "field" : {
+              "type" : "string"
+            },
+            "link" : {
+              "maxLength" : 1024,
+              "type" : "string"
+            },
+            "namespace" : {
+              "type" : "string"
+            },
+            "rel" : {
+              "enum" : [ "direct", "translated", "page" ]
+            },
+            "target" : {
+              "type" : "string"
+            },
+            "toNamespace" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "rel", "target", "link", "expiresAt" ],
+          "type" : "object"
+        },
+        "sourceResult" : {
+          "properties" : {
+            "_links" : {
+              "items" : {
+                "$ref" : "#/$defs/link"
+              },
+              "type" : "array"
+            },
+            "_linksOmitted" : {
+              "minimum" : 1,
+              "type" : "integer"
+            },
+            "_truncated" : {
+              "items" : {
+                "$ref" : "#/$defs/truncation"
+              },
+              "minItems" : 1,
+              "type" : "array"
+            },
+            "entity" : {
+              "type" : "object"
+            },
+            "status" : {
+              "$ref" : "#/$defs/code"
+            }
+          },
+          "required" : [ "status" ],
+          "type" : "object"
+        },
+        "truncation" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "kept" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "next" : {
+              "$ref" : "#/$defs/link"
+            },
+            "omitted" : {
+              "minimum" : 1,
+              "type" : "integer"
+            },
+            "path" : {
+              "maxLength" : 64,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "reason" : {
+              "enum" : [ "RECORD_CAP", "SIZE_CAP" ]
+            }
+          },
+          "required" : [ "path", "kept", "omitted", "reason", "next" ],
+          "type" : "object"
+        }
+      },
+      "$schema" : "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties" : false,
+      "properties" : {
+        "correlationId" : {
+          "type" : "string"
+        },
+        "limits" : {
+          "additionalProperties" : false,
+          "description" : "The batch size in force for this scope (OD-B9).",
+          "properties" : {
+            "batchSize" : {
+              "minimum" : 1,
+              "type" : "integer"
+            }
+          },
+          "required" : [ "batchSize" ],
+          "type" : "object"
+        },
+        "results" : {
+          "items" : {
+            "$ref" : "#/$defs/itemResult"
+          },
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "summary" : {
+          "additionalProperties" : false,
+          "properties" : {
+            "deferred" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "done" : {
+              "minimum" : 0,
+              "type" : "integer"
+            },
+            "refused" : {
+              "minimum" : 0,
+              "type" : "integer"
+            }
+          },
+          "required" : [ "done", "refused", "deferred" ],
+          "type" : "object"
+        }
+      },
+      "required" : [ "correlationId", "limits", "summary", "results" ],
+      "title" : "get_entity_contexts output",
+      "type" : "object"
+    }
+  }, {
     "name" : "list_sources",
     "inputSchema" : {
       "$schema" : "https://json-schema.org/draft/2020-12/schema",
