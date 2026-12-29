@@ -176,6 +176,8 @@ class BulkFollowTest {
         assertThat(rig.reads).containsExactly("parcel-api P-4");
         assertThat(response.targets()).containsOnlyKeys(rig.label("parcel-api"));
         assertThat(response.exceptions()).isEmpty();
+        // The gate refuses the page link itself, before any target check.
+        assertThat(rig.events.get(1).fieldDispositions()).containsEntry("link", "REFUSED:LINK_WRONG_TOOL");
     }
 
     @Test
@@ -491,12 +493,26 @@ class BulkFollowTest {
     @Test
     void aSourceOverItsCapThatCannotBeCutIsRefused() {
         BulkRig rig = new BulkRig();
-        rig.maxResponseBytes = 2000;
+        // Under the whole-call cap, so only the per-source cap can refuse it.
+        rig.bytesPerSource = 2000;
         rig.noteFor = key -> "x".repeat(3000);
 
         BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-1"));
 
         assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("REFUSED", 1));
+    }
+
+    @Test
+    void anItemOverThePerSourceCapIsRefusedAsASingleFollowRefusesIt() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1"));
+        rig.recordsPerSource = 4;
+        rig.noteFor = key -> "list-4";
+        String link = rig.translated("depot-api", "routes", "O-1");
+        assertThat(code(catchThrowable(() -> rig.follow(link)))).isEqualTo("TOO_MANY_RECORDS");
+
+        BulkFollowResponse response = rig.run(link);
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 1));
     }
 
     @Test

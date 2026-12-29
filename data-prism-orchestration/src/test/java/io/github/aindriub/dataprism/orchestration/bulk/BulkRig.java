@@ -146,6 +146,7 @@ final class BulkRig {
     int maxRecords = 500;
     int maxResponseBytes = 512 * 1024;
     int recordsPerSource = 60;
+    int bytesPerSource = 64 * 1024;
     int maxConcurrency = 4;
     Duration requestTimeout = Duration.ofSeconds(10);
     private DefaultContextOrchestrator orchestrator;
@@ -319,7 +320,7 @@ final class BulkRig {
         };
         RequestLimits limits = new RequestLimits(8, maxRecords, maxResponseBytes, requestTimeout, maxConcurrency,
                 subjectBudget, requestTimeout, scopeTotalBudget, Math.min(recordsPerSource, maxRecords),
-                Math.min(64 * 1024, maxResponseBytes));
+                Math.min(bytesPerSource, maxResponseBytes));
         OrchestrationOptions options = OrchestrationOptions.defaults().withBulk(bulk)
                 .withVisibility((caller, source) -> !hidden.contains(source));
         KeyResolvers declared = new KeyResolvers(resolvers);
