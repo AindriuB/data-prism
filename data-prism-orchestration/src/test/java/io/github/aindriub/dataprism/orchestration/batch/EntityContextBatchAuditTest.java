@@ -138,6 +138,45 @@ class EntityContextBatchAuditTest {
     }
 
     @Test
+    @DisplayName("an item refused before the deadline cut and deferred by it keeps nothing of its refusal")
+    void deferredItemHasNoTraceOfItsPreparation() {
+        var rig = rig(r -> {
+            r.maxConcurrency = 1;
+            r.sourceNames = List.of("alpha");
+        });
+        rig.onFetch = (source, id) -> rig.clock.advance(Duration.ofSeconds(31));
+        var unknownLabel = ContextRequest.of("THING", "2").withTargetSources(List.of("no-such-label"));
+
+        // The third item reads, so it waits for the first one's permit, and the second is looked at before it.
+        BatchResponse response = rig.run(List.of(ContextRequest.of("THING", "1"), ContextRequest.of("THING", "3"),
+                unknownLabel));
+
+        assertThat(outcomes(response)).containsExactly("REFUSED NO_SOURCE_DATA", "DEFERRED DEADLINE",
+                "DEFERRED DEADLINE");
+        AuditEvent deferred = rig.events.get(2);
+        assertThat(deferred.sourceSystems()).isEmpty();
+        assertThat(deferred.fieldDispositions()).containsOnlyKeys("names");
+        assertThat(deferred.parameterFingerprint()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("a refused item's event has the fields the refused single call's event has")
+    void refusedItemEventHasTheSingleCallsFields() {
+        var batched = rig();
+        var single = rig();
+        var item = ContextRequest.of("THING", "nodata-1");
+
+        batched.orchestrator().buildContexts(BatchRequest.of(List.of(item)), context("S"), caller());
+        assertThatThrownBy(() -> single.orchestrator().buildContext(item, context("S"), caller()))
+                .isInstanceOf(AuditedRefusalException.class);
+
+        assertThat(batched.events.get(0)).usingRecursiveComparison()
+                .ignoringFields("eventId", "timestamp", "tool", "correlationId", "instanceId", "sequence",
+                        "previousHash", "eventHash")
+                .isEqualTo(single.events.get(0));
+    }
+
+    @Test
     @DisplayName("an item read and then deferred by the cap is audited with its subject, sources and dispositions")
     void capDeferredItemKeepsItsRead() {
         int whole = bytes(rig().run("1", "2"));
@@ -380,6 +419,6 @@ class EntityContextBatchAuditTest {
 
         assertThatThrownBy(() -> rig.orchestrator().buildContexts(
                 new BatchRequest(items("1"), rejected, "", "", null), context("S"), caller()))
-                .isInstanceOfAny(DenialAuditFailedException.class, AuditedRefusalException.class);
+                .isInstanceOf(DenialAuditFailedException.class);
     }
 }

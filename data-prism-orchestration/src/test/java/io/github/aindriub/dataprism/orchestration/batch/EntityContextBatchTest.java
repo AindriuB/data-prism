@@ -298,6 +298,8 @@ class EntityContextBatchTest {
         var never = new CountDownLatch(1);
         var rig = rig(r -> {
             r.fanOutClock = Clock.systemUTC();
+            // Only the batch deadline can end the call that never answers.
+            r.perSourceTimeout = Duration.ofHours(1);
             r.batch = new BatchSettings(16, 64, List.of(), OptionalInt.empty(), Duration.ofSeconds(2));
         });
         rig.onFetch = (source, id) -> {
@@ -310,6 +312,23 @@ class EntityContextBatchTest {
 
         assertThat(outcomes(response)).containsExactly("DONE");
         assertThat(statuses(response.results().get(0))).containsExactly("ANSWERED", "TIMED_OUT");
+    }
+
+    @Test
+    @DisplayName("an item that fails past the point of being refused gives back what it reserved")
+    void errorBetweenStartAndFetchReleasesTheReads() {
+        var rig = rig();
+        rig.onPseudonym = id -> {
+            if (id.equals("2")) {
+                throw new AssertionError("broken");
+            }
+        };
+
+        assertThatThrownBy(() -> rig.run("1", "2", "3")).isInstanceOf(AssertionError.class);
+
+        assertThat(rig.reads("2")).isZero();
+        assertThat(rig.reads("3")).isZero();
+        assertThat(rig.reads("1")).isEqualTo(2);
     }
 
     @Test

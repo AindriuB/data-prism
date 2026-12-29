@@ -23,6 +23,8 @@ class BatchDispatchTest {
         final List<String> journal;
         final String name;
         Body body = permits -> { };
+        Runnable queuedAfter = () -> { };
+        boolean reads = true;
         volatile boolean ended;
 
         Item(List<String> journal, String name) {
@@ -36,7 +38,7 @@ class BatchDispatchTest {
 
         @Override
         public boolean reads() {
-            return true;
+            return reads;
         }
 
         @Override
@@ -50,6 +52,7 @@ class BatchDispatchTest {
                 permits.acquire();
                 try {
                     journal.add("permit " + name);
+                    queuedAfter.run();
                     queued.run();
                     body.run(permits);
                 } finally {
@@ -76,6 +79,23 @@ class BatchDispatchTest {
         assertThat(dispatch(1).run(items)).isEqualTo(3);
 
         assertThat(journal).containsExactly("start a", "permit a", "start b", "permit b", "start c", "permit c");
+    }
+
+    @Test
+    @DisplayName("an item with nothing to read is not started after the deadline either")
+    void nothingIsStartedAfterTheDeadline() {
+        List<String> journal = Collections.synchronizedList(new ArrayList<>());
+        var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.EPOCH);
+        var first = new Item(journal, "a");
+        // Moved before the call is reported queued, so the dispatch cannot look at the clock too early.
+        first.queuedAfter = () -> now.set(Instant.EPOCH.plusSeconds(30));
+        var idle = new Item(journal, "b");
+        idle.reads = false;
+
+        int started = new BatchDispatch(now::get, Duration.ofSeconds(20), 1).run(List.of(first, idle));
+
+        assertThat(started).isEqualTo(1);
+        assertThat(journal).doesNotContain("start b");
     }
 
     @Test

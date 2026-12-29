@@ -176,6 +176,8 @@ final class BatchRig {
     /** Run on the source call's own thread, with source name and subject id, before it answers. */
     BiConsumer<String, String> onFetch = (source, id) -> { };
     Predicate<AuditEvent> auditFails = event -> false;
+    /** Run when a subject's pseudonym is derived. */
+    Consumer<String> onPseudonym = id -> { };
     List<String> sourceNames = List.of("alpha", "beta");
     List<LlmResponseValidator> validators = new ArrayList<>(List.of(BatchRig::refuseBadRecords));
     BatchSettings batch = BatchSettings.defaults();
@@ -292,6 +294,7 @@ final class BatchRig {
         orchestrator = new DefaultContextOrchestrator(adapters, scrubber, resolver, validators,
                 (subjectId, namespace, context) -> {
                     synthetics.incrementAndGet();
+                    onPseudonym.accept(subjectId);
                     return "SUBJ-" + subjectId;
                 },
                 new ParameterFingerprinter(keys), recorder, new PassThroughIdentityResolver(), fanOut, budget, limits,
