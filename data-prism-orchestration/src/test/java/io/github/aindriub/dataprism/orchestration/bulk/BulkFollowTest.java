@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
@@ -177,6 +179,31 @@ class BulkFollowTest {
     }
 
     @Test
+    void aGateThatCannotCheckStopsTheCallWhateverItsCode() {
+        for (boolean open : List.of(true, false)) {
+            BulkRig rig = new BulkRig();
+            rig.limiter = new LinkAttemptLimiter() {
+                @Override
+                public LockState lockState(AttemptSubject subject) {
+                    return LockState.UNLOCKED;
+                }
+
+                @Override
+                public Admission recordFailure(AttemptSubject subject) {
+                    if (open) {
+                        return Admission.UNAVAILABLE;
+                    }
+                    throw new IllegalStateException("down");
+                }
+            };
+            List<String> links = List.of(rig.forged(1), rig.direct("parcel-api", "P-1"));
+
+            assertThat(code(catchThrowable(() -> rig.run(links)))).isEqualTo("LINK_CHECK_UNAVAILABLE");
+            assertThat(rig.reads).isEmpty();
+        }
+    }
+
+    @Test
     void withFollowOffEveryLinkIsInvalidAndNothingIsRead() {
         BulkRig rig = new BulkRig();
         String link = rig.direct("parcel-api", "P-1");
@@ -187,6 +214,8 @@ class BulkFollowTest {
         assertThat(response.invalidLinks()).isEqualTo(2);
         assertThat(response.targets()).isEmpty();
         assertThat(rig.reads).isEmpty();
+        // The reason a single follow records.
+        assertThat(rig.events.get(0).fieldDispositions()).containsEntry("link", "REFUSED:LINK_RELATION_UNDECLARED");
     }
 
     @Test
@@ -197,6 +226,7 @@ class BulkFollowTest {
 
         assertThat(rig.run(link).invalidLinks()).isEqualTo(1);
         assertThat(rig.reads).isEmpty();
+        assertThat(rig.events.get(0).fieldDispositions()).containsEntry("link", "REFUSED:LINK_MALFORMED");
     }
 
     // ---- reading ----
@@ -297,6 +327,85 @@ class BulkFollowTest {
         assertThat(response.deferredBy()).isNull();
     }
 
+    @Test
+    void aOneToManyLinkStopsAtTheReadThatDoesNotFitAndCountsTheOnesRead() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("nodata-1", "nodata-2"));
+        rig.scopeTotalBudget = 2;
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("NO_DATA", 1));
+    }
+
+    @Test
+    void aOneToManyLinkWhoseFirstReadDoesNotFitIsABudgetRefusal() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1"));
+        rig.scopeTotalBudget = 1;
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+        assertThat(rig.events.get(0).subjectPseudonym()).isEmpty();
+    }
+
+    @Test
+    void everyReadOfALinkIsReservedBeforeTheNextLinkReservesAny() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2"));
+        rig.scopeTotalBudget = 3;
+        CountDownLatch nextLinkRead = new CountDownLatch(1);
+        rig.onFetch = (source, key) -> {
+            if (key.startsWith("P-")) {
+                nextLinkRead.countDown();
+            } else if (rig.reads.size() == 1) {
+                // Holds the first read open: the next link must not overtake the second reservation.
+                await(nextLinkRead);
+            }
+        };
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"),
+                rig.direct("parcel-api", "P-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("ANSWERED", 2));
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("SCOPE_READ_BUDGET", 1));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            // A bound, not a delay the result depends on: in the correct order the latch is never released.
+            latch.await(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    void aResolverThatUsesUpTheTimeLeavesTheLinkTimedOutWithNoItem() {
+        BulkRig rig = new BulkRig();
+        rig.resolver("routes", key -> {
+            rig.clock.advance(Duration.ofSeconds(5));
+            return BulkRig.keys("R-1");
+        });
+        rig.bulk = new BulkSettings(100, 20, Duration.ofSeconds(5));
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.reads).isEmpty();
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("TIMED_OUT", 1));
+        assertThat(response.exceptions()).extracting(DrillIn::item).containsOnlyNulls();
+    }
+
+    @Test
+    void theReadsOfALinkEndWithTheBulkDeadline() {
+        BulkRig rig = new BulkRig();
+        rig.bulk = new BulkSettings(100, 20, Duration.ofSeconds(2));
+        // Longer than what is left of the bulk deadline, shorter than the request timeout.
+        rig.onFetch = (source, key) -> rig.clock.advance(Duration.ofSeconds(3));
+
+        BulkFollowResponse response = rig.run(rig.direct("parcel-api", "P-1"));
+
+        assertThat(rig.counts(response, "parcel-api")).containsExactlyEntriesOf(Map.of("TIMED_OUT", 1));
+    }
+
     // ---- status ----
 
     @Test
@@ -329,8 +438,20 @@ class BulkFollowTest {
 
         assertThat(rig.counts(response, "depot-api")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("ANSWERED", 1, "NO_DATA", 1, "REFUSED", 1));
+        assertThat(rig.count(io.github.aindriub.dataprism.core.metrics.Metric.PRIVACY_SOURCE_WITHHELD)).isEqualTo(1);
         assertThat(response.requested()).isEqualTo(1);
         assertThat(total(response)).isEqualTo(3);
+    }
+
+    @Test
+    void aOneToManyLinkWithNothingButRefusalsAndNoDataKeepsEachItemsStatus() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("nodata-1", "scrub-1"));
+        rig.noteFor = key -> "refuse";
+
+        BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+        assertThat(rig.counts(response, "depot-api")).containsExactlyInAnyOrderEntriesOf(
+                Map.of("NO_DATA", 1, "REFUSED", 1));
     }
 
     @Test

@@ -98,6 +98,48 @@ class BulkFollowAuditTest {
     }
 
     @Test
+    void theEventOfAnyFollowedLinkHoldsWhatASingleFollowOfItRecords() {
+        for (String kind : List.of("translated", "refusedItem", "allRefused", "resolverFailed", "scrubRefused",
+                "tooLarge")) {
+            BulkRig followed = parityRig(kind);
+            catchThrowable(() -> followed.follow(parityLink(followed, kind)));
+            AuditEvent single = followed.events.get(0);
+            BulkRig rig = parityRig(kind);
+
+            rig.run(parityLink(rig, kind));
+
+            AuditEvent event = rig.events.get(0);
+            assertThat(event.policyDecision()).as(kind).isEqualTo(single.policyDecision());
+            assertThat(event.subjectPseudonym()).as(kind).isEqualTo(single.subjectPseudonym()).isNotEmpty();
+            assertThat(event.sourceSystems()).as(kind).isEqualTo(single.sourceSystems()).isNotEmpty();
+            assertThat(event.fieldDispositions()).as(kind).isEqualTo(single.fieldDispositions());
+        }
+    }
+
+    private static BulkRig parityRig(String kind) {
+        BulkRig rig = new BulkRig().resolver("routes", key -> {
+            if (kind.equals("resolverFailed")) {
+                throw new IllegalStateException("down");
+            }
+            return kind.equals("allRefused") ? BulkRig.keys("scrub-1", "scrub-2") : BulkRig.keys("ok-1", "scrub-2");
+        });
+        if (kind.equals("translated")) {
+            rig.noteFor = key -> "fine";
+        } else if (kind.equals("tooLarge")) {
+            rig.maxResponseBytes = 100;
+            rig.noteFor = key -> "x".repeat(60);
+        } else {
+            rig.noteFor = key -> key.startsWith("scrub") ? "refuse" : "fine";
+        }
+        return rig;
+    }
+
+    private static String parityLink(BulkRig rig, String kind) {
+        return kind.equals("scrubRefused") ? rig.direct("depot-api", "scrub-0")
+                : rig.translated("depot-api", "routes", "O-1");
+    }
+
+    @Test
     void aRefusedTargetIsDeniedWithItsCodeAndTheCallStillReturns() {
         BulkRig rig = new BulkRig();
         rig.noteFor = key -> key.startsWith("scrub") ? "refuse" : key.startsWith("boom") ? "broken" : "invalid";
