@@ -24,6 +24,8 @@ Line numbers are at 8427d32d.
 - `ToolCalls.binding` length-prefixes each part and sorts the target labels, and `ToolCalls.admit` calls `ToolAdmission.admit`; 337 adds the form with a number of permits.
 - `ListSourcesTool.schema` loads a schema and sets the served link length.
 - Oversized batches: the schema has no `maxItems`, so that `BATCH_TOO_LARGE` is what the agent sees.
+- `DEFERRED` with `RESPONSE_CAP` can also come from the final scan, when the items together hold more text than one scan can read (OD-341-2 in 341).
+- An item can be `REFUSED` with `VALIDATION_FAILED` because it shows a value that is protected in another item of the same batch; a call for that item alone would answer (OD-341-2). The tool description or the reference (349) says so.
 
 ## Where the code differs from the design
 - Labels and `targetSources` entries are capped at 64 (331).
