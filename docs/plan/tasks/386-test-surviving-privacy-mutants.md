@@ -2,7 +2,7 @@
 
 **Repo:** .
 **Release:** 0.9.0
-**Depends on:** 380, 383
+**Depends on:** 380, 383, 403 (it counts the open mutants of `RawValueLeakValidator`)
 **Owns:**
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/ScannerDetectorsTest.java *(new)*
 - data-prism-validation/src/test/java/io/github/aindriub/dataprism/validation/ScannerWalkTest.java *(new)*
