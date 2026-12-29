@@ -152,9 +152,8 @@ public final class RawValueLeakValidator implements LlmResponseValidator {
         /** Whether an exact number is prohibited in the text a double gave it, as another source may hold it. */
         private boolean heldAsDouble(JsonNode number) {
             String read = NumberText.asDouble(number.decimalValue());
-            // A BigDecimal holds no sign of zero. A match on "Infinity" is no match on anything a source sent.
-            return number.decimalValue().signum() == 0 && texts.contains("-0.0")
-                    || !read.endsWith("Infinity") && texts.contains(read);
+            // A match on "Infinity" is no match on anything a source sent.
+            return !read.endsWith("Infinity") && texts.contains(read);
         }
     }
 }
