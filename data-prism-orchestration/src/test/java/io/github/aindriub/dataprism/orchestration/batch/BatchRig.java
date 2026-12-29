@@ -67,6 +67,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 
 /**
@@ -184,6 +185,9 @@ final class BatchRig {
     /** The person a source's record names, by source and subject id. */
     BinaryOperator<String> person = (source, id) -> "Invented Person";
     IdentityResolver identities = new PassThroughIdentityResolver();
+    /** What the field resolver throws on its n-th call after the first fetch, from 1; null for none. */
+    IntFunction<RuntimeException> resolveFailure = call -> null;
+    private final AtomicInteger resolves = new AtomicInteger();
     /** What source aliases are made of; null for the keyed default. */
     ValueTokenSource aliasTokens;
     /** Run when a subject's pseudonym is derived. */
@@ -277,7 +281,15 @@ final class BatchRig {
                 return new Thing(id, id.startsWith("leaks-") ? "clean" : "ok", person.apply(name, id));
             }));
         }
-        FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
+        FieldMetadataResolver declared = new DefaultFieldMetadataResolver();
+        // Every record here is flat, so resolve is the only method the walk needs.
+        FieldMetadataResolver resolver = type -> {
+            RuntimeException broken = fetches() == 0 ? null : resolveFailure.apply(resolves.incrementAndGet());
+            if (broken != null) {
+                throw broken;
+            }
+            return declared.resolve(type);
+        };
         StaticSecretKeyProvider keys = StaticSecretKeyProvider.of("development-only-key-not-for-any-real-data");
         ScrubbingEngine scrubber = (record, context) -> scrub(record);
         AuditRecorder recorder = new AuditRecorder(event -> {

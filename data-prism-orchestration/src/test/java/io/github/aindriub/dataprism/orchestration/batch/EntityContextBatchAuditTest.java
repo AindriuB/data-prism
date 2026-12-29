@@ -21,15 +21,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -351,6 +357,118 @@ class EntityContextBatchAuditTest {
 
         assertThat(outcomes(rig.run("broken-1", "leaks-nothing")))
                 .containsExactly("REFUSED REQUEST_FAILED", "REFUSED VALIDATION_FAILED");
+    }
+
+    // ---- AC9: a record that was read and whose raw values cannot be collected ----
+
+    /** The beta record of "first" names "clean", which "leaks-x" shows; the resolver breaks on one call. */
+    private static BatchRig uncollectable(int brokenCall, RuntimeException broken) {
+        var rig = rig(r -> r.person = (source, id) -> source.equals("beta") && id.equals("first")
+                ? "clean" : "Invented Person");
+        rig.validators.add(new RawValueLeakValidator());
+        rig.resolveFailure = call -> call == brokenCall ? broken : null;
+        return rig;
+    }
+
+    static Stream<Arguments> uncollectableRecords() {
+        return Stream.of(
+                Arguments.of(List.of("first", "leaks-x"), 1, new IllegalStateException("secret detail"),
+                        "REQUEST_FAILED"),
+                Arguments.of(List.of("leaks-x", "first"), 3, new IllegalStateException("secret detail"),
+                        "REQUEST_FAILED"),
+                // The first item's own refusal is not decided yet: its event has the call's code.
+                Arguments.of(List.of("scrubrefused", "first"), 3, new IllegalStateException("secret detail"),
+                        "REQUEST_FAILED"),
+                Arguments.of(List.of("first", "leaks-x"), 1,
+                        new PrivacyRefusedException("UNKNOWN_FIELD_TYPE", "$", "refused"), "UNKNOWN_FIELD_TYPE"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("uncollectableRecords")
+    @DisplayName("raw values that cannot be collected refuse the whole call with the single call's code")
+    void uncollectableRawValuesRefuseTheCall(List<String> ids, int brokenCall, RuntimeException broken,
+                                             String expected) {
+        var single = uncollectable(1, broken);
+        assertThatThrownBy(() -> single.orchestrator().buildContext(ContextRequest.of("THING", "first"),
+                context("S"), caller()))
+                .satisfies(t -> assertThat(code(t)).isEqualTo(expected));
+        var rig = uncollectable(brokenCall, broken);
+
+        assertThatThrownBy(() -> rig.run(ids.toArray(String[]::new))).satisfies(t -> {
+            assertThat(code(t)).isEqualTo(expected);
+            assertThat(t.getMessage()).doesNotContain("secret detail");
+        });
+
+        assertThat(decisions(rig)).containsExactly("DENY:" + expected, "DENY:" + expected, "DENY:" + expected);
+        assertThat(subjects(rig)).containsExactly("SUBJ-" + ids.get(0), "SUBJ-" + ids.get(1), "");
+        assertThat(ids).allSatisfy(id -> assertThat(rig.reads(id)).isEqualTo(2));
+        assertThat(rig.count(Metric.BATCH_ITEMS_DONE)).isZero();
+        assertThat(rig.count(Metric.BATCH_ITEMS_REFUSED)).isZero();
+    }
+
+    @Test
+    @DisplayName("raw values that cannot be collected refuse the call although their item would be deferred")
+    void uncollectableRawValuesOfADeferredItemRefuseTheCall() {
+        BatchSettings onlyOne = capped(100 + bytes(rig().run("1")));
+        assertThat(outcomes(rig(r -> r.batch = onlyOne).run("1", "2")))
+                .containsExactly("DONE", "DEFERRED RESPONSE_CAP");
+        var rig = rig(r -> r.batch = onlyOne);
+        rig.resolveFailure = call -> call == 3 ? new IllegalStateException("secret detail") : null;
+
+        assertThatThrownBy(() -> rig.run("1", "2"))
+                .satisfies(t -> assertThat(code(t)).isEqualTo("REQUEST_FAILED"));
+
+        assertThat(decisions(rig)).containsExactly("DENY:REQUEST_FAILED", "DENY:REQUEST_FAILED",
+                "DENY:REQUEST_FAILED");
+    }
+
+    @Test
+    @DisplayName("a fan-out that breaks loses records it read, so the whole call is refused")
+    void brokenFanOutRefusesTheCall() {
+        var rig = rig();
+        var armed = new AtomicBoolean();
+        var broke = new CountDownLatch(1);
+        // Throws once, on the thread that waits for the calls, while a call of the second item is open.
+        rig.fanOutClock = new Clock() {
+            @Override
+            public Instant instant() {
+                if (StackWalker.getInstance().walk(frames -> frames.anyMatch(
+                        frame -> frame.getClassName().endsWith(".SourceFanOut")
+                                && frame.getMethodName().equals("run")))
+                        && armed.compareAndSet(true, false)) {
+                    broke.countDown();
+                    throw new IllegalStateException("secret detail");
+                }
+                return rig.clock.instant();
+            }
+
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+        };
+        rig.onFetch = (source, id) -> {
+            if (source.equals("beta") && id.equals("2")) {
+                armed.set(true);
+                try {
+                    broke.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+
+        assertThatThrownBy(() -> rig.run("1", "2"))
+                .satisfies(t -> assertThat(code(t)).isEqualTo("REQUEST_FAILED"));
+
+        assertThat(decisions(rig)).containsExactly("DENY:REQUEST_FAILED", "DENY:REQUEST_FAILED",
+                "DENY:REQUEST_FAILED");
+        assertThat(rig.count(Metric.BATCH_ITEMS_DONE)).isZero();
     }
 
     // ---- AC16: the final scan ----

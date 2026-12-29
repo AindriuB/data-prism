@@ -494,6 +494,10 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * {@code DEFERRED} is a suffix: dispatch stops at the first item it does not start, and a cut of the cap or
      * of the scan takes every later item. The events, the summary and the metrics are all read from the outcomes
      * after the last change.
+     *
+     * <p>Raw values: what every record of every item holds is collected, all of it, before any item is
+     * evaluated, so no refusal or failure of one item can leave a value out of the final scan. If that cannot
+     * be done, a fetch that broke after reading included, the whole call is refused.
      */
     private final class Item implements BatchDispatch.Item, BatchCap.Entry {
         final int index;
@@ -509,6 +513,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         boolean fetchBegun;
         List<SourceFanOut.Fetched> fetched;
         RuntimeException failure;
+        /** A fetch that broke: what its sources had read is gone, raw values included. */
+        RuntimeException lost;
         ContextResponse response;
         boolean started;
         boolean cappedOff;
@@ -565,7 +571,18 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             try {
                 fetched = executePlanned(plan, reservation, window, permits, queued);
             } catch (RuntimeException broken) {
-                refuse(broken);
+                lost = broken;
+            }
+        }
+
+        /** Every raw value of every record this item read, or a throw, which refuses the call. */
+        void collectRawValues() {
+            if (lost != null) {
+                throw lost;
+            }
+            if (fetched != null) {
+                fetched.stream().map(SourceFanOut.Fetched::record).filter(Objects::nonNull)
+                        .forEach(record -> read.prohibited.addAll(SourceValues.prohibited(record, resolver)));
             }
         }
 
@@ -589,9 +606,6 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                     fetchBegun = true;
                     fetched = executePlanned(plan, reservation, limits.requestTimeout(), null, () -> { });
                 }
-                // All of them now: a scrub that breaks must not leave a later record out of the final scan.
-                fetched.stream().map(SourceFanOut.Fetched::record).filter(Objects::nonNull)
-                        .forEach(record -> read.prohibited.addAll(SourceValues.prohibited(record, resolver)));
                 Shaper shaper = shaperFor(request, context, caller, selection.labels(), read);
                 response = answer(request, context, caller, selection.labels(), requests, fetched, shaper, read);
             } catch (RuntimeException refused) {
@@ -702,6 +716,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 // Every item that was not fetched: not started, refused after its plan, or nothing to call.
                 items.stream().filter(item -> !item.started).forEach(Item::giveBack);
             }
+            // All of them before any item is decided: see Item.
+            items.stream().filter(item -> item.started).forEach(Item::collectRawValues);
             items.stream().filter(item -> item.started).forEach(Item::evaluate);
             applyCap(items, envelope.correlationId, batchLimits);
             scanBatch(items, context);
