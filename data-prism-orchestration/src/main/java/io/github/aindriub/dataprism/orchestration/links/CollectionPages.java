@@ -400,12 +400,15 @@ public final class CollectionPages {
                 if (path.equals(wanted)) {
                     found.add(new Located(value, List.copyOf(steps)));
                 }
-                for (int i = 0; i < value.size(); i++) {
-                    steps.add(i);
-                    find(value.get(i), path + "[" + i + "]", wanted, steps, found);
-                    steps.remove(steps.size() - 1);
+                // Only down the branch the path names, so that a link does not cost a walk of the whole tree.
+                for (int i = 0; wanted.startsWith(path + "[") && i < value.size(); i++) {
+                    if (wanted.startsWith(path + "[" + i + "].")) {
+                        steps.add(i);
+                        find(value.get(i), path + "[" + i + "]", wanted, steps, found);
+                        steps.remove(steps.size() - 1);
+                    }
                 }
-            } else if (value.isObject()) {
+            } else if (value.isObject() && wanted.startsWith(path + ".")) {
                 find(value, path, wanted, steps, found);
             }
             steps.remove(steps.size() - 1);
