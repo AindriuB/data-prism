@@ -8,6 +8,8 @@ import io.github.aindriub.dataprism.annotations.PrivacyAction;
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.annotations.SensitiveData;
 import io.github.aindriub.dataprism.annotations.SubjectIdentifier;
+import io.github.aindriub.dataprism.core.model.FieldMetadata;
+import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -56,6 +58,57 @@ class ComparableValuesMutantsTest {
 
         assertThat(compared(own, Optional.empty())).isEmpty();
         assertThat(compared(stated, Optional.of(" "))).isEmpty();
+    }
+
+    @LlmExposedModel
+    record Plain(@InternalIdentifier String id, @NonSensitive(reason = "reviewed") String note) {
+    }
+
+    @Test
+    void theTreeIsNotBuiltForARecordWithNoSubjectFieldAndNoNesting() {
+        var fields = ComparableValues.ownRootFields(() -> {
+            throw new AssertionError("the tree was read");
+        }, Plain.class, RESOLVER, Optional.empty(), Optional.empty());
+
+        assertThat(fields).extracting(FieldMetadata::fieldName).containsExactly("id", "note");
+    }
+
+    // A nested field is left out when this record holds an object in it, also where no field names a subject.
+    @Test
+    void aRecordWhoseEveryFieldIsNestedStillHasItsTreeRead() {
+        var fields = ComparableValues.ownRootFields(
+                () -> JsonMapper.shared().readTree("{\"inner\":{}}"), Outer.class, RESOLVER,
+                Optional.empty(), Optional.empty());
+
+        assertThat(fields).isEmpty();
+    }
+
+    @LlmExposedModel
+    record Outer(Plain inner) {
+    }
+
+    // The resolver is an extension point: a name it gives twice is still a declared field.
+    @Test
+    void aFieldThatAResolverNamesTwiceStillSaysWhoseAValueIs() {
+        FieldMetadataResolver twice = new FieldMetadataResolver() {
+            @Override
+            public List<FieldMetadata> resolve(Class<?> type) {
+                List<FieldMetadata> fields = new java.util.ArrayList<>(RESOLVER.resolve(type));
+                fields.add(fields.get(1));
+                return fields;
+            }
+
+            @Override
+            public String internalIdentifierField(Class<?> type) {
+                return RESOLVER.internalIdentifierField(type);
+            }
+        };
+
+        var values = ComparableValues.of(
+                JsonMapper.shared().readTree("{\"customerId\":\"C-1\",\"guarantorId\":\"C-1\",\"guarantorName\":\"Ann\"}"),
+                Loan.class, twice, Optional.empty(), Optional.empty());
+
+        assertThat(values).extracting(ComparableValues.Value::compared).contains("Ann");
     }
 
     /** {@code lines} held in this many arrays, under this many objects. */
