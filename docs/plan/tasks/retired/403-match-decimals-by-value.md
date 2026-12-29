@@ -155,3 +155,41 @@ The tables follow (a) of both decisions.
 - The changelog and migration lines: put them in the Outcome for 281. New refusals: a text, a `double` or a map key that is another form of a sensitive number, such as `2.0` beside a sensitive 2. And the key text of OD-403-1.
 - For 389: name in the Outcome what became public in core.
 - Not beside this task, as they share files: 281, 306, 340, 348, 349, 358, 359, 395, 398, 402. Not beside 386, which counts the open mutants of `RawValueLeakValidator`.
+
+## Outcome
+
+Landed 2026-12-29, verified at `f0fe2ae2` after one fix round. The whole verify at that head ran 7,640 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved. Where the two implementer reports differ, this section follows the later one.
+
+**What changed.** The leak check matches a sensitive decimal by its value, whatever form either side is written in: a text, a `double` or `float`, a `BigDecimal` or a property name. A text with digits on one side of its point only, such as `.50` or `1200.`, is a decimal too (f-1by1). Both validators keep the same property names out of their paths. A chained number is sealed without an exponent. The forms of the raw values are made only once a decimal is met. A key such as `1200.` or `.5` is charged and held as its number, as `1200.0` already was.
+
+**Choices beyond the brief.** A sensitive decimal text of more than 1,100 characters refuses every decimal beside it, because its value is not known (detection method `number-too-long`). `addForms` also holds a whole-number key of more than 15 digits as its `double` text, so that a key with an exponent that is now sealed plain does not let through a target showing that `double`.
+
+**Mutations** (scratch copies; every one below failed a named test unless it is listed as equivalent).
+
+- The five of AC7: the plain form of a text, the plain form of a `double`, the property name, the redaction of the pattern check and `asString()` in `LinkBuilder`.
+- Long and unread values: a raw value or a response text too long to read being forgotten, ignored or taken as its own form, and the length limit in `addForms`.
+- Matching and keys: canonical text on both sides, the `double` text of an exact number, long whole-number keys, leading zeros and `Infinity`, sealing every number key plain, blank values and the charged subject.
+- The fix round: each branch of the wider pattern, and forms made at once or never.
+- Equivalent: removing the exact-text comparison of a decimal node; not returning after a decimal in `addForms`; `isBigDecimal()` in place of `isFloatingPointNumber()`. One surviving clause was dead code and was removed.
+
+Not tested: an error thrown while a form is made, because no test can inject one. By reading, it leaves `validate` and the forms unmade, so the response is refused.
+
+**Cost of the fix round's case.** 40 orders of 250 lines with 10,000 sensitive `BigDecimal`s, default caps, 12 cuts, no decimal in the response, best of 3, with 2, 200 and 990 decimals: 0.64, 5.1 and 25.4 s before the fix; 0.37, 1.1 and 4.0 s after it; 0.67, 1.7 and 5.5 s on `main`. A response that holds a decimal still makes the forms once per validator call. The pattern is possessive and matched or refused 10 to 20 million characters in under 0.2 s.
+
+**Public in core (389).** `NumberText.writtenAsDecimal(String)` and `NumberText.matchForm(String)`.
+
+**Tests and fixtures.** No frozen list changed, no new refusal path, and no existing test was removed or weakened.
+
+**Limits.**
+
+1. OD-403-2: a sensitive text written with a point or an exponent is not matched against a whole number.
+2. A number inside a longer text, rounded, or written with a plus sign, a comma or a currency sign is not matched.
+3. An exponent too large for a `BigDecimal` matches as its own text.
+4. A whole number of more than 64 digits and the same number written with an exponent or a point are not always matched, whichever is sensitive (f-0nwe).
+5. A whole number written as a text with a leading zero or as `-0` is not matched by value (f-7ne3).
+
+**CHANGELOG (281).** A sensitive number now refuses every written form of itself (a text, a double or float, a map key, for example 2.0 beside a sensitive 2); a decimal text over 1100 characters is refused. A text such as `.50` or `1200.` is matched too, and a text such as `5.` counts as the number 5, so it is refused where 5 is sensitive (f-y40f). "Every written form" holds only with limits 1 to 5, so 281 states them with it.
+
+**MIGRATION (281).** A followed number is no longer asked for with an exponent; a target or key resolver that expected 1.0E7 has to take 10000000, and a Java-first BigDecimal 1200 is asked for as 1200, not 1.2E+3.
+
+**Follow-ups** are in `PLAN.md`. The decisions are in `DECISIONS.md`.

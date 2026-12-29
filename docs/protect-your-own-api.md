@@ -277,9 +277,10 @@ included. JSON writes a passed-through number below 0.000001 with an exponent. A
 number id matches the requested id by its plain form only: an id of 1200.0
 matches `1200` and not `1200.0`.
 
-A sensitive number refuses every written form of itself in a response: 1200,
-`1200.00`, `12E2` and a map key `1200.0` where 1200 is sensitive, whether the
-response holds it as a number, a text or a property name. A sensitive text such
+A sensitive number is refused in a response also when it is written another
+way, apart from the cases under "What is left" below: 1200, `1200.00`, `12E2`
+and a map key `1200.0` where 1200 is sensitive, whether the response holds it as
+a number, a text or a property name. A sensitive text such
 as `1200` refuses each form of the number it spells. A sensitive text written
 with a point or an exponent, such as `1200.00`, refuses the number or text that
 has a point or an exponent and the same value. A decimal text longer than 1,100
@@ -300,8 +301,11 @@ What is left:
   number 1200 and the text `1200` through. A number inside a longer text, or
   rounded, or written with a plus sign, a comma or a currency sign, is not
   matched.
-- A whole number of more than 64 digits is not matched with a sensitive number
-  that is written with an exponent.
+- A whole number of more than 64 digits, and the same number written with an
+  exponent or a point, are not always matched with each other, whichever of the
+  two is the sensitive one.
+- A whole number written as a text with a leading zero, or as `-0`, is not
+  matched by its value: where 1200 is sensitive, the text `01200` gets through.
 - In a Java-first record only a `BigDecimal` or a whole-number type is exact.
   Declare an amount as `BigDecimal`: a `double` has lost its digits by its own
   type, and a `JsonNode`, `Object` or `Number` component is read as a double.

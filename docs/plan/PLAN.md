@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 403 are being built, and 344 waits for 343. 402 and 404 landed 2026-12-29, and 281 waits for 403 now. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 is being built, and 344 waits for 343. 402, 403 and 404 landed 2026-12-29. The next wave is 386, 281, 344 and 345, once 343 has landed too. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (being built), 344 (waits for 343), 345, 348.
@@ -54,8 +54,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| after 402 | 403 (being built), before 281 and 386; 404 landed 2026-12-29 |
-| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (after 403) must merge before wave 8 |
+| after 402 | 403 and 404 landed 2026-12-29 |
+| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 must merge before wave 8 |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341 (landed 2026-12-29), 386 |
 | 7 | 342 (landed 2026-12-29), 343 (being built) |
@@ -195,7 +195,6 @@ From a code quality review of the production code; 377 comes from the owner's an
 
 - 379 f-151z (P3): `docs/tools.md` does not say that the read budget counts a decimal id by its plain form.
 - 379 f-zdr2 (NOTE): no test scrubs a Java-first record with a tokenised `BigDecimal` end to end.
-- 379: `LinkBuilder` sealing a Java-first `BigDecimal` key of 1200 as `1.2E+3` is 403's.
 - 344 has its gate (376).
 - 337 f-knng (for 344 and 281): a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more permits (342; `DECISIONS.md`).
 - 357 has what it needs from 356.
@@ -233,7 +232,7 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty; landed 2026-12-29), 404 (a dropped list entry, and the case 381 did not notice; landed 2026-12-29), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. Being built (340, 379, 402 and 404 landed). Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
+- 403 follow-up (403 landed 2026-12-29, and 386 no longer waits for it): no test covers an error thrown while the form of a raw value is made; by reading, it leaves the check and refuses.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
