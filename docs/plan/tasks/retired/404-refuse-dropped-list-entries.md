@@ -122,3 +122,26 @@ The code is `INVALID_CONFIG_SHAPE`, which exists and which 381 uses for the empt
 - An entry past the first in a source that cannot be listed: nothing shows that it is there.
 - A composite that Boot itself cannot list. It stops the start with or without an empty list.
 - The changelog and migration lines: put them in the Outcome for 281. A 0.8 configuration with a gap in the numbers of a list no longer starts.
+
+## Outcome
+
+Landed 2026-12-29, verified at `db28c8e1` after one fix round. The whole verify at that head ran 7,595 tests, 0 failed, 42 skipped. The closing full review at high effort was clean and acceptance was approved.
+
+**What changed.** An empty approval list asks each source inside a composite, and reads no unrelated value. A list entry in an environment variable that the binder does not read refuses with `INVALID_CONFIG_SHAPE`: a lower index is missing, the same source also has the list as one value, the index has a leading zero, or two spellings of one entry (or of the one value) hold different values. The text for two spellings is "... is not read from every variable that spells it, and their values differ: keep one spelling". A dropped entry whose placeholder cannot be resolved refuses too, and no message holds a value.
+
+**Mutations.** All were killed by `EmptySettingRefusalTest`: 20 in the first build and 8 in the fix round. The reviewer of the criteria repeated the four of AC7 at the head. The closing review compared the check with the real binder on 150,000 random environments: no value was dropped in silence, and no complete configuration was refused.
+
+**Search of AC8.** It went over tracked YAML, shell, Python, PowerShell, properties, JSON and TOML files and Dockerfiles. The only numbered entries are the roles 0, 1 and 2 in `load-test/soak/compose.soak.yaml`, with no gap. Example files for environments were not searched.
+
+**Limits.**
+
+1. Only environment variable sources are checked for dropped entries, and one that cannot be listed is not checked.
+2. Lists inside maps are not covered.
+3. `hazelcast.join.members` and `reidentification.purposes` are covered too, so a gap there now has the code.
+4. Two spellings are compared as text, so values that differ only in spaces refuse as well (f-psbk).
+
+**CHANGELOG (281).** Startup now refuses an empty approval tool list that hides a tool inside a merged property source, and a list entry in an environment variable that would be dropped.
+
+**MIGRATION (281).** A 0.8 configuration with a gap, a leading zero, numbered entries beside the one-value form, or two spellings with different values in environment variables no longer starts (`INVALID_CONFIG_SHAPE`). Number the entries from 0 without a gap, or write the list as one value, and keep one spelling.
+
+**Follow-ups** are in `PLAN.md` (f-kynn, f-7hnk). The decisions are in `DECISIONS.md`.

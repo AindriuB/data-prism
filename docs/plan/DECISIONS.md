@@ -678,3 +678,10 @@ Each was decided by the orchestrator; the owner may still change it.
 ## Decisions of 2026-12-29 (342)
 
 - **342, permits and `ToolAdmission` (orchestrator, 2026-12-29; may still be changed).** `ToolGate` asks the four-argument `ToolAdmission.admit` for one permit, and the form with a number of permits only for two or more. A subclass that overrides only the four-argument form therefore keeps being asked for every other tool, and is not asked for a batch of two or more items; the base checks still run. Rejected: asking the longer form for every call, which silently stops asking such a subclass at all.
+
+## Decisions of 2026-12-29 (404)
+
+Each was decided by the orchestrator; each may still be changed.
+
+- **OD-404-1 (orchestrator, 2026-12-29): (b).** A list entry in an environment variable that the binder drops is refused with `INVALID_CONFIG_SHAPE`, for every list of plain values that `DataPrismProperties` binds at a fixed name. A later release could not start refusing it. The cost is that a deployment with a gap in its numbers no longer starts, also where the gap did no harm. Rejected: the approval tool list only, which leaves the audit and client lists; documenting it, which switches approval off in silence; reading the entries past the gap, which replaces the binding of Spring.
+- **404, the fourth cause, f-sne3 (orchestrator, 2026-12-29).** The same entry, or the list as one value, in two spellings with different values also counts as not read, and refuses; with the same value it starts. The contract table of the brief asked for the refusal and its definition left the case out. Rejected: accepting the case, where one of two named tools ran without approval.

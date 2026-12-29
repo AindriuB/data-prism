@@ -42,7 +42,7 @@ Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343, 403 and 404 are being built, and 344 waits for 343. 402 landed 2026-12-29; 403 and 404 go one at a time where they share files, and 281 follows both. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29; 343 is still to come), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 403 are being built, and 344 waits for 343. 402 and 404 landed 2026-12-29, and 281 waits for 403 now. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (being built), 344 (waits for 343), 345, 348.
@@ -54,8 +54,8 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 
 | Wave | Tasks |
 |---|---|
-| after 402 | 403 and 404 (both being built), one at a time where they share files; both before 281; 403 also before 386, 404 before 345 |
-| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (after 403 and 404) must merge before wave 8 |
+| after 402 | 403 (being built), before 281 and 386; 404 landed 2026-12-29 |
+| 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (after 403) must merge before wave 8 |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 any time after 281 |
 | 6 | 341 (landed 2026-12-29), 386 |
 | 7 | 342 (landed 2026-12-29), 343 (being built) |
@@ -120,9 +120,9 @@ The first three are in `load-test/soak/README.md` and are wanted before 392.
 
 ##### 381 follow-ups (2026-12-29)
 
-- 381 f-ajk6 (note): no test row sets the value below an empty section from the `systemProperties` source (`EmptySettingRefusalTest.java:171`); add one when 404 touches the class.
-- 381 f-r3qq (note; 404 does not close it): one `.properties` file that sets the tool list twice, the last time empty, starts with no tool, because only the last value of a file reaches Spring.
-- 404 research (fails closed): a map under a name with a dash, such as `DATAPRISM_SECURITY_POLICY_ROLES_ANALYST_0`, is never read in that spelling; it needs a check of its own.
+- 381 f-ajk6 (note): no test row sets the value below an empty section from the `systemProperties` source (`EmptySettingRefusalTest.java:171`); 404 touched the class and did not add one.
+- 381 f-r3qq (note; 404 did not close it): one `.properties` file that sets the tool list twice, the last time empty, starts with no tool, because only the last value of a file reaches Spring.
+- 404, for the follow-up on maps: a map under a name with a dash, such as `DATAPRISM_SECURITY_POLICY_ROLES_ANALYST_0`, is never read in that spelling and needs a check of its own (fails closed). Names that the binder never reads also bind nothing and pass the list check, such as `DATAPRISM_SECURITYPOLICY_ALLOWED_CLIENTS_0`, lower case with underscores and an index, or a doubled underscore (f-kynn, f-7hnk).
 
 ##### 368 and 340 follow-ups (2026-12-29)
 
@@ -149,12 +149,14 @@ The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 
 
 ##### 342 follow-ups (2026-12-29)
 
-The limits and the changelog and migration lines that 281 and 349 need are in the Outcome of `tasks/retired/342-get-entity-contexts-tool.md`. All four are P3.
+The limits and the changelog and migration lines that 281 and 349 need are in the Outcome of `tasks/retired/342-get-entity-contexts-tool.md`. The first four are P3. The last two are from the outside review of PR 349. All six are for 344, which changes the same files.
 
-- f-qjjs: the overloads of `DataPrismMcpServer.stdio` and `streamableHttp` without a link length serve a batch output schema of 1024; the Javadoc must say that it equals the links max-length of the orchestrator. A hand-wired server with longer links gets an SDK error after the batch was read.
-- f-8c5t: the output schema shows clients the text "(OD-B9)". Drop it and update `tools-list.json`, with 344, which changes that golden file as well, and before the freeze.
-- f-zwqd: the test of the description still passes without the words that say how to send deferred items again.
+- f-qjjs (349-3): the overloads of `DataPrismMcpServer.stdio` and `streamableHttp` without a link length serve a batch output schema of 1024; the Javadoc must say that it equals the links max-length of the orchestrator. A hand-wired server with longer links gets an SDK error after the batch was read.
+- f-8c5t (349-5): the output schema shows clients the text "(OD-B9)". Drop it and update `tools-list.json`, with 344, which changes that golden file as well, and before the freeze.
+- f-zwqd (349-4): the test of the description still passes without the words that say how to send deferred items again.
 - f-08bh: trailing whitespace in `ToolAdmissionEnforcementTest`.
+- 349-1: a `ToolAdmission` subclass that overrides only the four-argument `admit` is not asked for two or more items; refuse such a subclass, or say so in the Javadoc of `admit`.
+- 349-2: the description and the input schema of the batch tool promise `BATCH_TOO_LARGE` and do not say that each item takes a permit, so `CALLER_RATE_LIMITED` may need a smaller batch.
 
 ##### 402 follow-ups (2026-12-29)
 
@@ -230,9 +232,8 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain
 
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
-- New refusals: 381 (a setting that is present but empty; landed 2026-12-29), 404 (a dropped list entry, and the case 381 does not notice), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- 404 (`tasks/404-refuse-dropped-list-entries.md`): refuse a list entry that the binder drops, and the empty tool list in merged files (f-chxh, f-d4nj, f-6303), because a later release could not start refusing them. Being built; before 281 and 345.
-- 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. Being built (340, 379 and 402 landed); one at a time with 404 where they share files. Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
+- New refusals: 381 (a setting that is present but empty; landed 2026-12-29), 404 (a dropped list entry, and the case 381 did not notice; landed 2026-12-29), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
+- 403 (`tasks/403-match-decimals-by-value.md`, filing approved by the owner on 2026-12-29): match a sensitive decimal by its value in the leak check and seal a chained number without an exponent (336-1 to 336-3), because such a value gets out when it is written another way. Being built (340, 379, 402 and 404 landed). Decisions OD-403-1 and OD-403-2 are in `DECISIONS.md`.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
 - Mutation testing: 386 (tests for the open mutants), 387 (the gate).
@@ -240,7 +241,7 @@ Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed 
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
 - Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
 - Release: 394 (operations and upgrade guides), 395 (the cut). After publication: 396 (a check against the published API), 397 (hostile member, clock, capture; before 1.0.0).
-- Edges: 281 depends on 381 to 384 and 402 to 404; 345 and 357 on 381, and 345 also waits for 404; 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
+- Edges: 281 depends on 381 to 384 and 402 to 404; 345 and 357 on 381, and 345 also waited for 404 (landed); 348 on 382; 214 on 389 and 398. 322 gave its load-test row to 385.
 
 ##### Standing: Central File Count limit (D1, 2026-11-13)
 

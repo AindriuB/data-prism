@@ -84,6 +84,11 @@ Settings: `max-links` 100, `max-exception-links` 20, deadline `PT30S`, as a valu
 
 **Reading of AC4 and the Status row (orchestrator, 2026-12-29):** nothing is sealed, so whether an over-large source is `ANSWERED` is decided with `SourceTruncation.cut`. The two rare cases that then differ from a single `follow` are stated as limits (Context).
 
+**Amended (orchestrator, 2026-12-29, the owner may still change it), after the first review:**
+- **Budget order (f-ax8z).** OD-B22 stays as it is: which link gets `SCOPE_READ_BUDGET` depends on the request, the budget and the keys the resolvers return, never on timing. So each read is reserved in input order whatever the state of its source, an open breaker or a busy source included, and what turns out not to be read is given back only when the dispatch has ended, never while a later link can still reserve. After the call the budget holds what single follows would have charged. A link that does not fit is `SCOPE_READ_BUDGET` also where its source would not have been called.
+- **Position of an item (f-9wj8).** `item` is the position in the `items` that a `follow` of the link returns, as the design defines it. A follow leaves out a `REFUSED` item, so that exception has the link and no `item`. The audit name `target[i]` keeps the position of the key, as in a follow.
+- **A link cut short (f-zx3c).** `TargetCounts` gains `truncatedLinks`: how many followed one-to-many links of this target had more keys than were read, because the resolver had more, the budget ended or the deadline passed. Null when there are none. It is where a follow sets `itemsTruncated`, and it is in no sum of AC2. Truncation is visible by design (`key-resolvers.md`).
+
 ## Acceptance
 - [ ] AC1 Each row of the contract table has a test, at the limit and one over where there is one.
 - [ ] AC2 Counts are per target label and never added across targets: one target that fails every link and one that answers every link both show. All counts plus `invalidLinks` equal `requested`, or the number of items when a link expands.
@@ -96,6 +101,7 @@ Settings: `max-links` 100, `max-exception-links` 20, deadline `PT30S`, as a valu
 - [ ] AC9 No token, key, record value or count is in any audit event, log line, metric or exception (every logger at TRACE).
 - [ ] AC10 `Capability.FOLLOW_BULK` exists and no default grants it. There is one counter under `dataprism.bulk.links` for each status, each budget refusal, each deferral and each invalid link.
 - [ ] AC11 The frozen lists gain only `BULK_TOO_LARGE`, `BULK_DEFERRED`, the bulk enums if any, the metrics and the one interface method. `follow` is unchanged.
+- [ ] AC11a The three amended rules have a test each that fails at 2adcf712: the same request and budget give the same `SCOPE_READ_BUDGET` links whether a breaker opens before or after the next link starts; `item` of `[REFUSED, NO_DATA, ANSWERED]` points at the item that a follow of the link returns at that position; two resolved keys with room for one give `truncatedLinks` 1.
 - [ ] AC12 In a scratch copy each mutation fails a named test: skip validation because the record is dropped; add counts across targets; a new expiry on the drill-in; `REFUSED` left out; go on after `Exhausted`.
 - [ ] AC13 `./mvnw -B verify` passes.
 

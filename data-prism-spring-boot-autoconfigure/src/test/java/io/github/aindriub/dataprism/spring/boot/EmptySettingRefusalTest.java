@@ -21,12 +21,16 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -37,7 +41,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Period;
+import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -312,7 +319,7 @@ class EmptySettingRefusalTest {
             "dataprism.limits | DATAPRISM_LIMITS_REQUESTTIMEOUT | map",
             "dataprism.oversight | DATAPRISM_OVERSIGHT_APPROVALREQUIREDTOOLS | list"})
     void an_empty_map_or_list_value_for_a_section_refuses(String section, String variable, String form) {
-        Object empty = form.equals("map") ? Map.of() : java.util.List.of();
+        Object empty = form.equals("map") ? Map.of() : List.of();
         assertSectionRefused(fromEnvironment(Map.of(variable, "5")).withInitializer(context -> context.getEnvironment()
                 .getPropertySources().addLast(new MapPropertySource("json", Map.of(section, empty)))), section);
     }
@@ -516,6 +523,14 @@ class EmptySettingRefusalTest {
                         ordered("APP2_" + PLAIN, "APP2_" + UNDERSCORED + "_1", true)))));
     }
 
+    // The digit of the prefix is no index: the variable is still the list written as one value.
+    @Test
+    void a_tool_written_as_one_value_is_found_under_a_prefix_with_a_digit() {
+        assertToolsRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(
+                        ordered("APP2_" + PLAIN, "APP2_" + UNDERSCORED, true)))));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {PLAIN, UNDERSCORED, CAMEL, SNAKE})
     void an_empty_list_under_one_spelling_with_no_tool_named_starts(String name) {
@@ -586,8 +601,294 @@ class EmptySettingRefusalTest {
     void an_empty_list_value_for_a_key_of_the_table_refuses() {
         String key = "dataprism.oversight.caller-rate-limit.requests";
         assertRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
-                .addFirst(new MapPropertySource("json", Map.of(key, java.util.List.of())))),
+                .addFirst(new MapPropertySource("json", Map.of(key, List.of())))),
                 "INVALID_OVERSIGHT_LIMIT", key);
+    }
+
+    // ---- a composite, and sources that fail (f-chxh, f-d4nj) -------------------------------------------------
+
+    @ParameterizedTest(name = "an empty list in a composite, written {0}, refuses over the tool below it")
+    @ValueSource(strings = {"''", "${NOT_SET_ANYWHERE:}"})
+    void an_empty_list_over_a_tool_of_the_same_composite_refuses(String empty) {
+        assertToolsRefused(with(composite("shared", yaml("higher", TOOLS + ": " + empty),
+                yaml("lower", TOOLS + ": get_entity_context"))));
+    }
+
+    @Test
+    void an_empty_list_over_a_tool_in_a_composite_inside_a_composite_refuses() {
+        assertToolsRefused(with(composite("outer", composite("inner", yaml("higher", TOOLS + ": ''"),
+                yaml("lower", TOOLS + ": follow")))));
+    }
+
+    @Test
+    void an_empty_list_in_a_composite_with_no_tool_starts() {
+        assertStarts(with(composite("shared", yaml("higher", TOOLS + ": ''"), yaml("lower", TOOLS + ": []"))));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @org.springframework.context.annotation.PropertySource(name = "shared",
+            value = "file:${test.tools-directory}/tools.properties")
+    @org.springframework.context.annotation.PropertySource(name = "shared",
+            value = "file:${test.tools-directory}/empty.properties")
+    @Import(Bound.class)
+    static class TwoFilesUnderOneName {
+    }
+
+    @Test
+    void a_started_application_refuses_two_files_under_one_name_that_empty_the_list(@TempDir Path directory)
+            throws IOException {
+        Files.writeString(directory.resolve("tools.properties"), TOOLS + "=get_entity_context\n");
+        Files.writeString(directory.resolve("empty.properties"), TOOLS + "=\n");
+        SpringApplication application = new SpringApplication(TwoFilesUnderOneName.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        Assertions.assertThatThrownBy(() -> application.run("--test.tools-directory=" + directory))
+                .rootCause().isInstanceOf(DataPrismConfigurationException.class)
+                .hasMessageStartingWith("INVALID_CONFIG_SHAPE: " + TOOLS + " is set but empty, and a tool");
+    }
+
+    @ParameterizedTest(name = "a source that fails for another property, tool named: {0}")
+    @ValueSource(booleans = {false, true})
+    void a_source_that_fails_for_another_property_is_not_asked_for_it(boolean named) {
+        Map<String, Object> values = new LinkedHashMap<>(Map.of(TOOLS, "", "other", "x"));
+        if (named) {
+            values.put(TOOLS + "[0]", "follow");
+        }
+        assertToolsRefusedOnlyIf(named, with(new MapPropertySource("failing", values) {
+            @Override
+            public Object getProperty(String name) {
+                if (name.equals("other")) {
+                    throw new IllegalStateException("not readable");
+                }
+                return super.getProperty(name);
+            }
+        }));
+    }
+
+    @ParameterizedTest(name = "a map that cannot be listed, tool named: {0}")
+    @ValueSource(booleans = {false, true})
+    void a_map_that_cannot_be_listed_is_asked_by_name(boolean named) {
+        Map<String, Object> values = named ? Map.of(TOOLS, "follow") : Map.of("other", "x");
+        Map<String, Object> unlistable = new AbstractMap<>() {
+            @Override
+            public Object get(Object key) {
+                return values.get(key);
+            }
+
+            @Override
+            public boolean containsKey(Object key) {
+                return values.containsKey(key);
+            }
+
+            @Override
+            public Set<Map.Entry<String, Object>> entrySet() {
+                throw new UnsupportedOperationException("cannot be listed");
+            }
+        };
+        assertToolsRefusedOnlyIf(named, fromEnvironment(Map.of(TOOLS_VARIABLE, "")).withInitializer(context -> context
+                .getEnvironment().getPropertySources().addLast(new MapPropertySource("unlistable", unlistable))));
+    }
+
+    private static CompositePropertySource composite(String name, PropertySource<?>... sources) {
+        CompositePropertySource composite = new CompositePropertySource(name);
+        for (PropertySource<?> source : sources) {
+            composite.addPropertySource(source);
+        }
+        return composite;
+    }
+
+    private static void assertToolsRefusedOnlyIf(boolean refused, WebApplicationContextRunner runner) {
+        if (refused) {
+            assertToolsRefused(runner);
+        } else {
+            assertStarts(runner);
+        }
+    }
+
+    // ---- an entry that the binder drops (OD-404-1) -----------------------------------------------------------
+
+    private static final String TYPES = "dataprism.audit.entity-types";
+    private static final String TYPES_VARIABLE = "DATAPRISM_AUDIT_ENTITY_TYPES";
+
+    // Only a name with a dash has a spelling with underscores that the binder cannot match to it.
+    static List<String> dashedLists() {
+        List<String> lists = new ArrayList<>();
+        lists(DataPrismProperties.class, "dataprism", lists);
+        lists.removeIf(list -> !list.contains("-"));
+        assertThat(lists).hasSize(7);
+        return lists;
+    }
+
+    private static void lists(Class<?> type, String prefix, List<String> found) {
+        for (Method method : type.getMethods()) {
+            String name = method.getName();
+            if (method.getDeclaringClass() == Object.class || method.getParameterCount() != 0
+                    || !name.startsWith("get")) {
+                continue;
+            }
+            String property = prefix + "." + dashed(name.substring(3));
+            if (method.getGenericReturnType() instanceof ParameterizedType generic) {
+                if (generic.getRawType() == List.class && generic.getActualTypeArguments()[0] == String.class) {
+                    found.add(property);
+                }
+            } else if (method.getReturnType().getPackageName().startsWith("io.github.aindriub.")
+                    && !method.getReturnType().isEnum()) {
+                lists(method.getReturnType(), property, found);
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "the second entry of {0} alone refuses")
+    @MethodSource("dashedLists")
+    void an_entry_without_the_one_before_it_refuses(String list) {
+        Map<String, String> others = required();
+        others.keySet().removeIf(key -> key.startsWith(list));
+        String variable = list.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT) + "_1";
+        assertDropped(runner(others).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment",
+                        new SystemEnvironmentPropertySource("systemEnvironment", Map.of(variable, "x")))), list + "[1]");
+    }
+
+    @Test
+    void an_entry_over_a_list_in_a_file_refuses() {
+        PropertySource<?> file = yaml(TOOLS + ": [get_entity_context]");
+        assertDropped(fromEnvironment(Map.of(UNDERSCORED + "_1", "follow")).withInitializer(
+                context -> context.getEnvironment().getPropertySources().addLast(file)), TOOLS + "[1]");
+    }
+
+    @ParameterizedTest(name = "{0} beside {1} refuses the entry {2}")
+    @CsvSource({
+            UNDERSCORED + "_0, " + UNDERSCORED + "_2, 2",
+            PLAIN + ", " + UNDERSCORED + "_1, 1",
+            PLAIN + ", " + UNDERSCORED + "_0, 0",
+            UNDERSCORED + "_0, " + UNDERSCORED + "_01, 1",
+            UNDERSCORED + "_0, " + UNDERSCORED + "_00, 0"})
+    void an_entry_that_is_not_read_refuses(String read, String dropped, int index) {
+        assertDropped(fromEnvironment(Map.of(read, "follow", dropped, "get_entity_context")), TOOLS + "[" + index + "]");
+    }
+
+    @Test
+    void an_entry_under_an_environment_prefix_refuses() {
+        assertDropped(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(Map.of("APP2_" + TYPES_VARIABLE + "_1", "LOAN")))),
+                TYPES + "[1]");
+    }
+
+    @ParameterizedTest(name = "a blank entry, {0}, loses nothing")
+    @ValueSource(strings = {"", "  ", "${NOT_SET_ANYWHERE:}"})
+    void a_blank_entry_that_is_not_read_starts(String blank) {
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", blank, TYPES_VARIABLE + "_FILE", "x",
+                TYPES_VARIABLE + "_1_FILE", "x")), List.of());
+    }
+
+    @Test
+    void an_entry_below_a_list_from_a_higher_source_starts() {
+        for (String higher : new String[] {TYPES + "[0]=CUSTOMER", TYPES + "=CUSTOMER"}) {
+            assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", "LOAN")).withPropertyValues(higher),
+                    List.of("CUSTOMER"));
+        }
+    }
+
+    @Test
+    void entries_from_zero_in_both_spellings_are_all_bound() {
+        assertBinds(fromEnvironment(Map.of("DATAPRISM_AUDIT_ENTITYTYPES_0", "CUSTOMER", TYPES_VARIABLE + "_1", "LOAN",
+                "DATAPRISM_AUDIT_ENTITYTYPES_2", "ACCOUNT")), List.of("CUSTOMER", "LOAN", "ACCOUNT"));
+    }
+
+    @Test
+    void a_gap_in_the_spelling_without_underscores_still_refuses() {
+        assertDropped(fromEnvironment(Map.of("DATAPRISM_AUDIT_ENTITYTYPES_1", "LOAN")), TYPES + "[1]");
+    }
+
+    // Both orders: which variable comes first must not decide anything.
+    @ParameterizedTest(name = "two spellings of an entry of {0}, or of the list as one value")
+    @MethodSource("dashedLists")
+    void two_spellings_with_two_values_refuse_and_with_one_value_start(String list) {
+        String underscored = list.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT);
+        String plain = list.replace('.', '_').replace("-", "").toUpperCase(Locale.ROOT);
+        for (String suffix : new String[] {"_0", ""}) {
+            String named = suffix.isEmpty() ? list : list + "[0]";
+            for (List<String> order : List.of(List.of(plain + suffix, underscored + suffix),
+                    List.of(underscored + suffix, plain + suffix))) {
+                Assertions.assertThatThrownBy(() -> refuse(order.get(0), "one", order.get(1), "two"))
+                        .isInstanceOf(DataPrismConfigurationException.class)
+                        .hasMessage("INVALID_CONFIG_SHAPE: " + named + SPELLINGS);
+                Assertions.assertThatCode(() -> refuse(order.get(0), "one", order.get(1), "one"))
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
+
+    @Test
+    void a_tool_in_a_second_spelling_is_not_silently_left_out() {
+        assertRefusedWith(fromEnvironment(Map.of(UNDERSCORED + "_0", "get_entity_context", PLAIN + "_0", "follow")),
+                "INVALID_CONFIG_SHAPE: " + TOOLS + "[0]" + SPELLINGS);
+    }
+
+    @Test
+    void two_spellings_of_the_one_value_refuse_under_a_prefix_with_a_digit() {
+        assertRefusedWith(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(Map.of("APP2_" + TYPES_VARIABLE, "LOAN",
+                        "APP2_DATAPRISM_AUDIT_ENTITYTYPES", "CUSTOMER")))),
+                "INVALID_CONFIG_SHAPE: " + TYPES + SPELLINGS);
+    }
+
+    @Test
+    void the_same_entry_in_both_spellings_starts() {
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_0", "LOAN", "DATAPRISM_AUDIT_ENTITYTYPES_0", "LOAN",
+                "SAME", "LOAN")), List.of("LOAN"));
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_0", "${SAME}", "DATAPRISM_AUDIT_ENTITYTYPES_0", "LOAN",
+                "SAME", "LOAN")), List.of("LOAN"));
+    }
+
+    // The exception for a circular placeholder repeats the value, so none may be kept as a cause.
+    @ParameterizedTest(name = "a circular placeholder in {2} beside {0}={1}")
+    @CsvSource({
+            PLAIN + "_0, follow, " + UNDERSCORED + "_2, [2] is not read",
+            PLAIN + "_0, follow, " + UNDERSCORED + "_0, [0] is not read from every",
+            PLAIN + ", follow, " + UNDERSCORED + ", tools is not read from every",
+            PLAIN + ", '', " + UNDERSCORED + "_1, tools is set but empty"})
+    void a_dropped_entry_that_cannot_be_resolved_refuses_without_its_value(String read, String value,
+            String circular, String text) {
+        fromEnvironment(Map.of(read, value, circular, "${LOOP_VALUE}",
+                "LOOP_VALUE", "${LOOP_VALUE}")).run(result -> {
+                    Throwable failure = result.getStartupFailure();
+                    assertThat(root(failure)).isInstanceOf(DataPrismConfigurationException.class)
+                            .hasMessageStartingWith("INVALID_CONFIG_SHAPE: ");
+                    assertThat(failure).hasStackTraceContaining(text)
+                            .satisfies(thrown -> assertThat(stackTrace(thrown)).doesNotContain("LOOP_VALUE"));
+                });
+    }
+
+    private static final String SPELLINGS =
+            " is not read from every variable that spells it, and their values differ: keep one spelling";
+
+    private static void refuse(String first, String one, String second, String two) {
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put(first, one);
+        variables.put(second, two);
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().replace("systemEnvironment",
+                new SystemEnvironmentPropertySource("systemEnvironment", variables));
+        EmptySettings.refuse(environment);
+    }
+
+    private static String stackTrace(Throwable thrown) {
+        StringWriter text = new StringWriter();
+        thrown.printStackTrace(new PrintWriter(text));
+        return text.toString();
+    }
+
+    private static void assertDropped(WebApplicationContextRunner runner, String entry) {
+        assertRefusedWith(runner, "INVALID_CONFIG_SHAPE: " + entry + " is not read: number the entries from 0 "
+                + "without a gap, or write the list as one value");
+    }
+
+    private static void assertBinds(WebApplicationContextRunner runner, List<String> entityTypes) {
+        runner.run(result -> {
+            assertThat(result).hasNotFailed();
+            assertThat(result.getBean(DataPrismProperties.class).getAudit().getEntityTypes())
+                    .isEqualTo(entityTypes);
+        });
     }
 
     // ---- what an operator reads ------------------------------------------------------------------------------
@@ -639,7 +940,7 @@ class EmptySettingRefusalTest {
             return null;
         }
 
-        public java.util.List<Nested> getListed() {
+        public List<Nested> getListed() {
             return null;
         }
 
