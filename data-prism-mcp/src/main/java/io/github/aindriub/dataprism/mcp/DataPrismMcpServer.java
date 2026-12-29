@@ -296,8 +296,8 @@ public final class DataPrismMcpServer {
      * keeps every byte a model sees on the engine's mapper.
      */
     record Wiring(JsonMapper mapper, McpJsonMapper json, GetEntityContextTool get,
-                  CompareEntitySourcesTool compare, ListSourcesTool list, DescribeSourceTool describe,
-                  DescribeEntityModelTool entityModel, FollowTool follow) {
+                  CompareEntitySourcesTool compare, GetEntityContextsTool batch, ListSourcesTool list,
+                  DescribeSourceTool describe, DescribeEntityModelTool entityModel, FollowTool follow) {
 
         static Wiring of(ContextOrchestrator orchestrator, AuthorizationService authorizationService,
                          ScopeResolver scopeResolver, PrivacyMetrics metrics, AuditRecorder audit, Clock clock,
@@ -328,6 +328,8 @@ public final class DataPrismMcpServer {
                             audit, clock, developmentCaller, options, validator),
                     new CompareEntitySourcesTool(orchestrator, authorizationService, scopeResolver, mapper, metrics,
                             audit, clock, developmentCaller, options, validator),
+                    new GetEntityContextsTool(orchestrator, pageMaxLength, authorizationService, scopeResolver,
+                            mapper, metrics, audit, clock, developmentCaller, options, validator),
                     catalog == null ? null : new ListSourcesTool(catalog, pageMaxLength, authorizationService,
                             scopeResolver, mapper, metrics, audit, clock, developmentCaller, options, validator),
                     catalog == null ? null : new DescribeSourceTool(catalog, authorizationService, scopeResolver,
@@ -338,11 +340,12 @@ public final class DataPrismMcpServer {
                             mapper, metrics, audit, clock, developmentCaller, options, validator) : null);
         }
 
-        /** The tools to register: the two entity tools, the three catalog tools when a catalog was given, and follow when links are on. */
+        /** The tools to register: the three entity tools, the three catalog tools when a catalog was given, and follow when links are on. */
         McpServerFeatures.SyncToolSpecification[] specifications() {
             List<McpServerFeatures.SyncToolSpecification> specs = new ArrayList<>();
             specs.add(get.specification());
             specs.add(compare.specification());
+            specs.add(batch.specification());
             if (list != null) {
                 specs.add(list.specification());
             }

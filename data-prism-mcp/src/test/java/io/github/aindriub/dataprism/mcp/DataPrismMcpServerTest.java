@@ -102,7 +102,8 @@ class DataPrismMcpServerTest {
                 developmentCaller(Set.of()), true, false, PrivacyMetrics.none(), audit(), FIXED, ToolOptions.defaults().noAdmission().build());
         try {
             assertThat(server.listTools()).extracting(McpSchema.Tool::name)
-                    .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME);
+                    .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME,
+                            GetEntityContextsTool.NAME);
         } finally {
             server.closeGracefully();
         }
@@ -123,6 +124,7 @@ class DataPrismMcpServerTest {
 
         assertThat(mapperOf(wiring.get())).isSameAs(wiring.mapper());
         assertThat(mapperOf(wiring.compare())).isSameAs(wiring.mapper());
+        assertThat(mapperOf(wiring.batch())).isSameAs(wiring.mapper());
         assertThat(mapperOf(linkedWiring.follow())).isSameAs(linkedWiring.mapper());
         assertThat(((io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper) wiring.json()).getJsonMapper())
                 .isSameAs(wiring.mapper());
@@ -299,7 +301,8 @@ class DataPrismMcpServerTest {
         assertThat(transport.server()).isNotNull();
         assertThat(transport.transportProvider()).isNotNull();
         assertThat(transport.server().listTools()).extracting(McpSchema.Tool::name)
-                .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME);
+                .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME,
+                            GetEntityContextsTool.NAME);
     }
 
     @Test
@@ -323,8 +326,8 @@ class DataPrismMcpServerTest {
     }
 
     @Test
-    @DisplayName("the admission overloads still list exactly the two tools")
-    void admissionOverloadsListExactlyTwoTools() {
+    @DisplayName("the admission overloads still list exactly the three entity tools")
+    void admissionOverloadsListExactlyTheEntityTools() {
         io.github.aindriub.dataprism.orchestration.ParameterFingerprinter fingerprinter =
                 new io.github.aindriub.dataprism.orchestration.ParameterFingerprinter(
                         io.github.aindriub.dataprism.pseudonymisation.StaticSecretKeyProvider.of(
@@ -334,7 +337,8 @@ class DataPrismMcpServerTest {
                 developmentCaller(Set.of()), true, false, PrivacyMetrics.none(), audit(), FIXED, ToolOptions.defaults().admission(io.github.aindriub.dataprism.security.ToolAdmission.none(), fingerprinter).build());
         try {
             assertThat(stdio.listTools()).extracting(McpSchema.Tool::name)
-                    .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME);
+                    .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME,
+                            GetEntityContextsTool.NAME);
         } finally {
             stdio.closeGracefully();
         }
@@ -343,7 +347,8 @@ class DataPrismMcpServerTest {
                 scopeResolver(), request -> McpTransportContext.EMPTY, "/mcp",
                 PrivacyMetrics.none(), audit(), FIXED, ToolOptions.defaults().admission(io.github.aindriub.dataprism.security.ToolAdmission.none(), fingerprinter).build());
         assertThat(http.server().listTools()).extracting(McpSchema.Tool::name)
-                .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME);
+                .containsExactly(GetEntityContextTool.NAME, CompareEntitySourcesTool.NAME,
+                            GetEntityContextsTool.NAME);
     }
 
     private static McpSyncServerExchange emptyExchange() {

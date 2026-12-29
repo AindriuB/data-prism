@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 342: an agent can ask for many entity contexts in one call
+Brief and Outcome: `docs/plan/tasks/retired/342-get-entity-contexts-tool.md`; verified at `32e86eb9`. The server serves `get_entity_contexts` under its own capability: a batch takes one permit of the caller's limit per item, and an approval covers exactly the same items and sources in the same order. It cannot be listed in `approval-required-tools` until 345.
+**Cost:** No fix round. Having `ToolGate` always call the form of `ToolAdmission.admit` that takes a number of permits, as the brief implied, broke two test classes outside `Owns` that override or mock the four-argument form; the gate calls the longer form only for two or more permits. A subclass that overrides only the short form is therefore not asked for a batch.
+
 ## 2026-12-29 — 402: a caller no longer learns a source name from a description or a refusal path
 Brief and Outcome: `docs/plan/tasks/retired/402-keep-source-names-from-callers.md`; verified at `f8bb393a`. A real description that names another source now refuses startup, and a refusal path starts at `$` where it started with the name of a configured JSON source or of a model class. The audit entry still names the source.
 **Cost:** Two fix rounds. The first build excused another source's name wherever it touched the own name, the adapter class or the host, which let a host tell a caller that a source of the same name exists, and let an accidental partial overlap pass. Excuse only a find that lies whole inside the own name, and do not add the class or host back (OD-402-2). A test that reads the source tree must walk the main sources only, or it can flake.

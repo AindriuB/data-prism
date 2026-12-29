@@ -43,3 +43,19 @@ Owner decisions that change behaviour and belong in `docs/migration-0.8.md`: the
 ## Block 8: branch protection on `main`, resolved
 
   - Resolved 2026-09-09: `main` is protected and requires the `build` check (`docs/workflow.md`, Phase 4).
+
+## Added when 342 was recorded: landed wave rows 3a to 3c
+
+| Wave | Tasks |
+|---|---|
+| 3a | 402 (landed 2026-12-29) |
+| 3b | 380, alone (landed 2026-12-29) |
+| 3c | 381 (landed 2026-12-29), 382 (landed 2026-12-29), 383 (landed 2026-12-29), 384 (landed 2026-12-28), 385 (landed 2026-12-28) |
+
+## Added when 342 was recorded: done items
+
+- 341, outside review of PR 347: both findings are settled in the briefs (347-1 is a limit that 349 states, 347-2 is in the description of 342).
+- Speed: 369 to 372, all landed (372 on 2026-12-28, the others on 2026-12-29).
+- A changed result: 382 (landed 2026-12-29) adds the status of each source to `compare_entity_sources`. It closes the usage review of D-RM-13 (a).
+- 354: a second security review at high effort on 2026-12-28 found that the source grant holds (a differential test, 19,656 calls over 120 random estates), with no P1; its two P2 were 402 (landed 2026-12-29). From that date security-related reviews run at high effort (owner).
+- Paging: 336, 338, 340 (all landed).
