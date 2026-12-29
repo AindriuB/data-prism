@@ -354,6 +354,26 @@ class EntityModelTest {
     }
 
     @Test
+    @DisplayName("under aliases the audit names the real sources, and not one the caller may not see")
+    void theAuditNamesRealSourcesUnderAliases() {
+        CatalogQueries.Outcome outcome =
+                new Fixture(estate()).model("PARCEL", false, "ledger-src", "route-src", "depot-src");
+
+        assertThat(outcome.body().get("labels").asString()).isEqualTo("ALIAS");
+        assertThat(outcome.sourceSystems()).containsExactlyInAnyOrder("depot-src", "ledger-src", "route-src");
+    }
+
+    @Test
+    @DisplayName("a real name that has a sensitive shape is scanned and refuses the whole model")
+    void aShapedRealNameIsRefused() {
+        // A PPSN shape with a deliberately wrong check character.
+        List<Source> shaped = List.of(source("org-1234567a", Set.of("PARCEL"), List.of("parcel-ref")),
+                source("other-src", Set.of("PARCEL"), List.of("parcel-ref")));
+
+        assertRefused(new Fixture(shaped).model("PARCEL", true), "CATALOG_DESCRIPTION_REFUSED");
+    }
+
+    @Test
     @DisplayName("an unknown type and a type only hidden sources serve are one refusal; only the audit differs")
     void unknownAndHiddenTypesAreRefusedAlike() {
         CatalogQueries.Outcome unknown = new Fixture(estate()).model("VEHICLE", true);
