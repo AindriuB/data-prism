@@ -748,7 +748,9 @@ class EmptySettingRefusalTest {
     @CsvSource({
             UNDERSCORED + "_0, " + UNDERSCORED + "_2, 2",
             PLAIN + ", " + UNDERSCORED + "_1, 1",
-            UNDERSCORED + "_0, " + UNDERSCORED + "_01, 1"})
+            PLAIN + ", " + UNDERSCORED + "_0, 0",
+            UNDERSCORED + "_0, " + UNDERSCORED + "_01, 1",
+            UNDERSCORED + "_0, " + UNDERSCORED + "_00, 0"})
     void an_entry_that_is_not_read_refuses(String read, String dropped, int index) {
         assertDropped(fromEnvironment(Map.of(read, "follow", dropped, "get_entity_context")), TOOLS + "[" + index + "]");
     }
@@ -763,13 +765,16 @@ class EmptySettingRefusalTest {
     @ParameterizedTest(name = "a blank entry, {0}, loses nothing")
     @ValueSource(strings = {"", "  ", "${NOT_SET_ANYWHERE:}"})
     void a_blank_entry_that_is_not_read_starts(String blank) {
-        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", blank, TYPES_VARIABLE + "_FILE", "x")), List.of());
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", blank, TYPES_VARIABLE + "_FILE", "x",
+                TYPES_VARIABLE + "_1_FILE", "x")), List.of());
     }
 
     @Test
     void an_entry_below_a_list_from_a_higher_source_starts() {
-        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", "LOAN"))
-                .withPropertyValues(TYPES + "[0]=CUSTOMER"), List.of("CUSTOMER"));
+        for (String higher : new String[] {TYPES + "[0]=CUSTOMER", TYPES + "=CUSTOMER"}) {
+            assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_1", "LOAN")).withPropertyValues(higher),
+                    List.of("CUSTOMER"));
+        }
     }
 
     @Test

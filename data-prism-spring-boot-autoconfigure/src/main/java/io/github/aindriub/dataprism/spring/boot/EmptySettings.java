@@ -34,8 +34,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 /**
  * Refuses a setting that is present but empty or blank, a section that is empty above a setting, an empty list
@@ -162,8 +160,12 @@ final class EmptySettings {
         Object underlying = source.getUnderlyingSource();
         // Each inner source by itself: a composite returns only the first value of a name.
         if (underlying instanceof CompositePropertySource composite) {
-            return composite.getPropertySources().stream().flatMap(EmptySettings::adapted)
-                    .anyMatch(inner -> namesATool(inner, environment));
+            for (ConfigurationPropertySource inner : ConfigurationPropertySources.from(composite.getPropertySources())) {
+                if (namesATool(inner, environment)) {
+                    return true;
+                }
+            }
+            return false;
         }
         String[] names = underlying instanceof EnumerablePropertySource<?> listed ? names(listed) : null;
         if (names == null) {
@@ -205,12 +207,6 @@ final class EmptySettings {
                 : new MapPropertySource(source.getName(), only);
         ConfigurationPropertySource adapted = ConfigurationPropertySources.from(narrowed).iterator().next();
         return source instanceof PropertySourceInfo info ? adapted.withPrefix(info.getPrefix()) : adapted;
-    }
-
-    private static Stream<ConfigurationPropertySource> adapted(PropertySource<?> source) {
-        return StreamSupport.stream(ConfigurationPropertySources.from(source).spliterator(), false)
-                .map(adapted -> source instanceof PropertySourceInfo info
-                        ? adapted.withPrefix(info.getPrefix()) : adapted);
     }
 
     /**
