@@ -1077,7 +1077,10 @@ refuses.
 
 An empty `dataprism.oversight.approval-required-tools` refuses with the same
 code where any property source also names a tool in it, under any spelling of
-the name, so an unset variable cannot switch approval off. A file for one environment therefore cannot empty
+the name, so an unset variable cannot switch approval off. One case is not
+noticed: two `@PropertySource` files that an application loads under one `name`,
+where the file that wins empties the list. Give each file its own name, or none.
+A file for one environment therefore cannot empty
 the list of a base file: put the list in the files of the environments that need
 it. Any other list of plain values is a setting: an empty one replaces the list
 of a source with lower precedence.
