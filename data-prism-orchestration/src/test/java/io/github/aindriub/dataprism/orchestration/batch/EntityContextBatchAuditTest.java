@@ -2,6 +2,8 @@ package io.github.aindriub.dataprism.orchestration.batch;
 
 import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
 import io.github.aindriub.dataprism.audit.AuditEvent;
+import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
+import io.github.aindriub.dataprism.core.correlation.ExternalCorrelationId;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
@@ -33,6 +35,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -371,21 +374,59 @@ class EntityContextBatchAuditTest {
     }
 
     static Stream<Arguments> uncollectableRecords() {
+        var broken = new IllegalStateException("secret detail");
         return Stream.of(
-                Arguments.of(List.of("first", "leaks-x"), 1, new IllegalStateException("secret detail"),
-                        "REQUEST_FAILED"),
-                Arguments.of(List.of("leaks-x", "first"), 3, new IllegalStateException("secret detail"),
-                        "REQUEST_FAILED"),
-                // The first item's own refusal is not decided yet: its event has the call's code.
-                Arguments.of(List.of("scrubrefused", "first"), 3, new IllegalStateException("secret detail"),
-                        "REQUEST_FAILED"),
-                Arguments.of(List.of("first", "leaks-x"), 1,
+                Arguments.of(List.of("first", "leaks-x", "scrubrefused-3"), 1, broken, "REQUEST_FAILED"),
+                Arguments.of(List.of("leaks-x", "first", "scrubrefused-3"), 3, broken, "REQUEST_FAILED"),
+                // Refused by itself, it still has the call's decision.
+                Arguments.of(List.of("scrubrefused", "first", "3"), 3, broken, "REQUEST_FAILED"),
+                Arguments.of(List.of("first", "scrubrefused-2", "3"), 5, broken, "REQUEST_FAILED"),
+                Arguments.of(List.of("first", "leaks-x", "scrubrefused-3"), 1,
                         new PrivacyRefusedException("UNKNOWN_FIELD_TYPE", "$", "refused"), "UNKNOWN_FIELD_TYPE"));
+    }
+
+    private static final Optional<ExternalCorrelationId> EXTERNAL = CorrelationIdPolicy
+            .opaque(CorrelationIdPolicy.DEFAULT_OPAQUE_PATTERN).validate("abcdefabcdef0001");
+
+    /** An item with a value in everything a caller can put into its audit event. */
+    private static ContextRequest annotated(String id) {
+        return new ContextRequest("THING", id, Set.of("purpose"), "x", false, "A-1", "second", EXTERNAL, "THING");
+    }
+
+    private static BatchResponse runAnnotated(BatchRig rig, List<String> ids) {
+        return rig.orchestrator().buildContexts(new BatchRequest(
+                ids.stream().map(EntityContextBatchAuditTest::annotated).toList(), Set.of(), "A-1", "second",
+                EXTERNAL), context("S"), caller());
+    }
+
+    /** The event of the single call for an item, which may be refused. */
+    private static AuditEvent singleEvent(BatchRig single, String id) {
+        try {
+            single.orchestrator().buildContext(annotated(id), context("S"), caller());
+        } catch (AuditedRefusalException refused) {
+            // Its event is what is asked for.
+        }
+        assertThat(single.events).hasSize(1);
+        return single.events.get(0);
+    }
+
+    /** Every field of the single call's event, but the decision, which is the refusal of the whole call. */
+    private static void assertReadAsASingleCall(AuditEvent batched, AuditEvent single, String decision) {
+        assertThat(batched).usingRecursiveComparison()
+                .ignoringFields("eventId", "timestamp", "tool", "correlationId", "instanceId", "sequence",
+                        "previousHash", "eventHash", "policyDecision")
+                .isEqualTo(single);
+        assertThat(batched.policyDecision()).isEqualTo(decision);
+        assertThat(List.of(batched.subjectPseudonym(), batched.parameterFingerprint(), batched.approvalId(),
+                batched.approverId(), batched.externalCorrelationId(), batched.principalId(),
+                batched.clientId(), batched.caseId(), batched.purpose(), batched.scopeId(),
+                batched.entityType())).allSatisfy(value -> assertThat(value).isNotBlank());
+        assertThat(batched.rejectedArguments()).isNotEmpty();
     }
 
     @ParameterizedTest
     @MethodSource("uncollectableRecords")
-    @DisplayName("raw values that cannot be collected refuse the whole call with the single call's code")
+    @DisplayName("raw values that cannot be collected refuse the whole call, each read audited as a single call")
     void uncollectableRawValuesRefuseTheCall(List<String> ids, int brokenCall, RuntimeException broken,
                                              String expected) {
         var single = uncollectable(1, broken);
@@ -394,16 +435,59 @@ class EntityContextBatchAuditTest {
                 .satisfies(t -> assertThat(code(t)).isEqualTo(expected));
         var rig = uncollectable(brokenCall, broken);
 
-        assertThatThrownBy(() -> rig.run(ids.toArray(String[]::new))).satisfies(t -> {
+        assertThatThrownBy(() -> runAnnotated(rig, ids)).satisfies(t -> {
             assertThat(code(t)).isEqualTo(expected);
             assertThat(t.getMessage()).doesNotContain("secret detail");
         });
 
-        assertThat(decisions(rig)).containsExactly("DENY:" + expected, "DENY:" + expected, "DENY:" + expected);
-        assertThat(subjects(rig)).containsExactly("SUBJ-" + ids.get(0), "SUBJ-" + ids.get(1), "");
+        assertThat(rig.events).hasSize(4);
+        for (int i = 0; i < ids.size(); i++) {
+            AuditEvent event = rig.events.get(i);
+            assertReadAsASingleCall(event, singleEvent(uncollectable(0, broken), ids.get(i)), "DENY:" + expected);
+            assertThat(event.subjectPseudonym()).isEqualTo("SUBJ-" + ids.get(i));
+            assertThat(event.sourceSystems()).hasSize(2);
+            assertThat(event.fieldDispositions()).hasSizeGreaterThan(1);
+        }
+        assertThat(rig.events.get(3).policyDecision()).isEqualTo("DENY:" + expected);
+        assertThat(rig.events.get(3).subjectPseudonym()).isEmpty();
         assertThat(ids).allSatisfy(id -> assertThat(rig.reads(id)).isEqualTo(2));
+        assertNoItemCounted(rig);
+        assertThat(rig.count(Metric.PRIVACY_FAILCLOSED))
+                .isEqualTo(broken instanceof PrivacyRefusedException ? 1 : 0);
+    }
+
+    private static void assertNoItemCounted(BatchRig rig) {
         assertThat(rig.count(Metric.BATCH_ITEMS_DONE)).isZero();
         assertThat(rig.count(Metric.BATCH_ITEMS_REFUSED)).isZero();
+        assertThat(rig.count(Metric.BATCH_ITEMS_DEFERRED)).isZero();
+    }
+
+    @Test
+    @DisplayName("an item refused before its fetch keeps its own code when the raw values refuse the call")
+    void anItemThatReadNothingKeepsItsOwnCode() {
+        var unknownLabel = ContextRequest.of("THING", "2").withTargetSources(List.of("no-such-label"));
+        var rig = uncollectable(1, new IllegalStateException("secret detail"));
+
+        assertThatThrownBy(() -> rig.run(List.of(ContextRequest.of("THING", "first"), unknownLabel)))
+                .satisfies(t -> assertThat(code(t)).isEqualTo("REQUEST_FAILED"));
+
+        assertThat(decisions(rig)).containsExactly("DENY:REQUEST_FAILED", "DENY:SOURCE_NOT_AVAILABLE",
+                "DENY:REQUEST_FAILED");
+        assertNoItemCounted(rig);
+    }
+
+    @Test
+    @DisplayName("of several records that cannot be collected, the first gives the call its code")
+    void theFirstUncollectableRecordGivesTheCode() {
+        var rig = rig();
+        rig.resolveFailure = call -> call == 1
+                ? new PrivacyRefusedException("UNKNOWN_FIELD_TYPE", "$", "refused")
+                : call <= 3 ? new IllegalStateException("secret detail") : null;
+
+        assertThatThrownBy(() -> rig.run("1", "2"))
+                .satisfies(t -> assertThat(code(t)).isEqualTo("UNKNOWN_FIELD_TYPE"));
+
+        assertThat(decisions(rig)).containsOnly("DENY:UNKNOWN_FIELD_TYPE").hasSize(3);
     }
 
     @Test
@@ -422,13 +506,15 @@ class EntityContextBatchAuditTest {
                 "DENY:REQUEST_FAILED");
     }
 
-    @Test
-    @DisplayName("a fan-out that breaks loses records it read, so the whole call is refused")
-    void brokenFanOutRefusesTheCall() {
-        var rig = rig();
+    /**
+     * A fan-out clock that throws once, on the thread that waits for the calls, while the beta call of
+     * {@code id} is open and after {@code earlier} other calls are over.
+     */
+    private static void breakFanOut(BatchRig rig, String id, int earlier) {
         var armed = new AtomicBoolean();
         var broke = new CountDownLatch(1);
-        // Throws once, on the thread that waits for the calls, while a call of the second item is open.
+        var over = new CountDownLatch(earlier);
+        rig.onLatency = over::countDown;
         rig.fanOutClock = new Clock() {
             @Override
             public Instant instant() {
@@ -452,23 +538,45 @@ class EntityContextBatchAuditTest {
                 return this;
             }
         };
-        rig.onFetch = (source, id) -> {
-            if (source.equals("beta") && id.equals("2")) {
-                armed.set(true);
+        rig.onFetch = (source, asked) -> {
+            if (source.equals("beta") && asked.equals(id)) {
                 try {
+                    over.await();
+                    armed.set(true);
                     broke.await();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             }
         };
+    }
 
-        assertThatThrownBy(() -> rig.run("1", "2"))
+    @Test
+    @DisplayName("a fan-out that breaks refuses the whole call, each read audited as a single call")
+    void brokenFanOutRefusesTheCall() {
+        var ids = List.of("1", "scrubrefused-2", "3");
+        var rig = rig();
+        breakFanOut(rig, "3", 4);
+
+        assertThatThrownBy(() -> runAnnotated(rig, ids))
                 .satisfies(t -> assertThat(code(t)).isEqualTo("REQUEST_FAILED"));
 
-        assertThat(decisions(rig)).containsExactly("DENY:REQUEST_FAILED", "DENY:REQUEST_FAILED",
-                "DENY:REQUEST_FAILED");
-        assertThat(rig.count(Metric.BATCH_ITEMS_DONE)).isZero();
+        assertThat(rig.events).hasSize(4);
+        for (int i = 0; i < ids.size(); i++) {
+            var single = rig();
+            if (ids.get(i).equals("3")) {
+                breakFanOut(single, "3", 0);
+            }
+            assertReadAsASingleCall(rig.events.get(i), singleEvent(single, ids.get(i)), "DENY:REQUEST_FAILED");
+        }
+        assertThat(rig.events.get(0).sourceSystems()).containsExactlyInAnyOrder("alpha:ANSWERED",
+                "beta:ANSWERED");
+        assertThat(rig.events.get(1).sourceSystems()).containsExactlyInAnyOrder("alpha:REFUSED", "beta:REFUSED");
+        assertThat(rig.events.get(2).sourceSystems()).isEmpty();
+        assertThat(rig.events.get(0).fieldDispositions()).containsKey("alpha:/value");
+        assertThat(rig.events.get(1).fieldDispositions()).containsKey("alpha:<refused>");
+        assertThat(rig.events.get(3).policyDecision()).isEqualTo("DENY:REQUEST_FAILED");
+        assertNoItemCounted(rig);
     }
 
     // ---- AC16: the final scan ----

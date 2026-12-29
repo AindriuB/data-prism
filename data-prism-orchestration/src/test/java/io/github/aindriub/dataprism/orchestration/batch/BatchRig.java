@@ -180,6 +180,8 @@ final class BatchRig {
     /** Run on the source call's own thread, with source name and subject id, before it answers. */
     BiConsumer<String, String> onFetch = (source, id) -> { };
     Predicate<AuditEvent> auditFails = event -> false;
+    /** Run when a source call's latency is recorded, after which its fan-out reads the clock no more. */
+    Runnable onLatency = () -> { };
     /** Run when a subject's reads are reserved. */
     Consumer<String> onReserve = id -> { };
     /** The person a source's record names, by source and subject id. */
@@ -311,11 +313,12 @@ final class BatchRig {
 
             @Override
             public void record(Metric metric, String sourceName, Duration duration) {
+                onLatency.run();
             }
         };
         RequestLimits limits = new RequestLimits(maxSources, maxRecords, maxResponseBytes, perSourceTimeout,
                 maxConcurrency, subjectBudget, perSourceTimeout, scopeTotalBudget);
-        fanOut = new SourceFanOut(breaker, fanOutClock, SourceFanOutOptions.defaults());
+        fanOut = new SourceFanOut(breaker, fanOutClock, SourceFanOutOptions.defaults().withMetrics(counting));
         orchestrator = new DefaultContextOrchestrator(adapters, scrubber, resolver, validators,
                 (subjectId, namespace, context) -> {
                     synthetics.incrementAndGet();

@@ -497,7 +497,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      *
      * <p>Raw values: what every record of every item holds is collected, all of it, before any item is
      * evaluated, so no refusal or failure of one item can leave a value out of the final scan. If that cannot
-     * be done, a fetch that broke after reading included, the whole call is refused.
+     * be done, a fetch that broke after reading included, the whole call is refused: after every item is
+     * evaluated, so that its event has a single call's fields, and before the cap and the final scan. An item
+     * not already refused at that point has the call's decision, and no item outcome is counted.
      */
     private final class Item implements BatchDispatch.Item, BatchCap.Entry {
         final int index;
@@ -575,15 +577,24 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
         }
 
-        /** Every raw value of every record this item read, or a throw, which refuses the call. */
-        void collectRawValues() {
-            if (lost != null) {
-                throw lost;
-            }
+        /**
+         * Collects every raw value of every record this item read. Returns the first failure, which refuses
+         * the call, or null if nothing is missing.
+         */
+        RuntimeException collectRawValues() {
+            RuntimeException first = lost;
             if (fetched != null) {
-                fetched.stream().map(SourceFanOut.Fetched::record).filter(Objects::nonNull)
-                        .forEach(record -> read.prohibited.addAll(SourceValues.prohibited(record, resolver)));
+                for (SourceFanOut.Fetched source : fetched) {
+                    try {
+                        if (source.record() != null) {
+                            read.prohibited.addAll(SourceValues.prohibited(source.record(), resolver));
+                        }
+                    } catch (RuntimeException broken) {
+                        first = first == null ? broken : first;
+                    }
+                }
             }
+            return first;
         }
 
         /** Gives back what an item that reads nothing holds: its breaker trial and its reserved reads. */
@@ -597,7 +608,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
         /** Scrubs, validates and assembles what a started item fetched. */
         void evaluate() {
-            if (failure != null) {
+            if (failure != null || lost != null) {
                 return;
             }
             try {
@@ -708,6 +719,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         }
 
         BatchResponse.Limits batchLimits = new BatchResponse.Limits(batchSize);
+        RuntimeException uncollected = null;
         try {
             try {
                 items.forEach(Item::prepare);
@@ -717,8 +729,19 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                 items.stream().filter(item -> !item.started).forEach(Item::giveBack);
             }
             // All of them before any item is decided: see Item.
-            items.stream().filter(item -> item.started).forEach(Item::collectRawValues);
+            for (Item item : items) {
+                if (item.started) {
+                    RuntimeException broken = item.collectRawValues();
+                    uncollected = uncollected == null ? broken : uncollected;
+                }
+            }
+            List<Item> undecided = items.stream().filter(item -> item.failure == null).toList();
             items.stream().filter(item -> item.started).forEach(Item::evaluate);
+            if (uncollected != null) {
+                // Evaluated for the fields of their events only: the call's refusal is their decision.
+                undecided.forEach(item -> item.failure = null);
+                throw uncollected;
+            }
             applyCap(items, envelope.correlationId, batchLimits);
             scanBatch(items, context);
         } catch (RuntimeException failure) {
