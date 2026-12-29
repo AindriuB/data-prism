@@ -24,10 +24,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.CompositePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -794,6 +797,77 @@ class EmptySettingRefusalTest {
     @Test
     void a_gap_in_the_spelling_without_underscores_still_refuses() {
         assertDropped(fromEnvironment(Map.of("DATAPRISM_AUDIT_ENTITYTYPES_1", "LOAN")), TYPES + "[1]");
+    }
+
+    // Both orders: which variable comes first must not decide anything.
+    @ParameterizedTest(name = "two spellings of an entry of {0}, or of the list as one value")
+    @MethodSource("dashedLists")
+    void two_spellings_with_two_values_refuse_and_with_one_value_start(String list) {
+        String underscored = list.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT);
+        String plain = list.replace('.', '_').replace("-", "").toUpperCase(Locale.ROOT);
+        for (String suffix : new String[] {"_0", ""}) {
+            String named = suffix.isEmpty() ? list : list + "[0]";
+            for (List<String> order : List.of(List.of(plain + suffix, underscored + suffix),
+                    List.of(underscored + suffix, plain + suffix))) {
+                Assertions.assertThatThrownBy(() -> refuse(order.get(0), "one", order.get(1), "two"))
+                        .isInstanceOf(DataPrismConfigurationException.class)
+                        .hasMessage("INVALID_CONFIG_SHAPE: " + named + SPELLINGS);
+                Assertions.assertThatCode(() -> refuse(order.get(0), "one", order.get(1), "one"))
+                        .doesNotThrowAnyException();
+            }
+        }
+    }
+
+    @Test
+    void a_tool_in_a_second_spelling_is_not_silently_left_out() {
+        assertRefusedWith(fromEnvironment(Map.of(UNDERSCORED + "_0", "get_entity_context", PLAIN + "_0", "follow")),
+                "INVALID_CONFIG_SHAPE: " + TOOLS + "[0]" + SPELLINGS);
+    }
+
+    @Test
+    void the_same_entry_in_both_spellings_starts() {
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_0", "LOAN", "DATAPRISM_AUDIT_ENTITYTYPES_0", "LOAN",
+                "SAME", "LOAN")), List.of("LOAN"));
+        assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_0", "${SAME}", "DATAPRISM_AUDIT_ENTITYTYPES_0", "LOAN",
+                "SAME", "LOAN")), List.of("LOAN"));
+    }
+
+    // The exception for a circular placeholder repeats the value, so none may be kept as a cause.
+    @ParameterizedTest(name = "a circular placeholder in {2} beside {0}={1}")
+    @CsvSource({
+            PLAIN + "_0, follow, " + UNDERSCORED + "_2, [2] is not read",
+            PLAIN + "_0, follow, " + UNDERSCORED + "_0, [0] is not read from every",
+            PLAIN + ", follow, " + UNDERSCORED + ", tools is not read from every",
+            PLAIN + ", '', " + UNDERSCORED + "_1, tools is set but empty"})
+    void a_dropped_entry_that_cannot_be_resolved_refuses_without_its_value(String read, String value,
+            String circular, String text) {
+        fromEnvironment(Map.of(read, value, circular, "${LOOP_VALUE}",
+                "LOOP_VALUE", "${LOOP_VALUE}")).run(result -> {
+                    Throwable failure = result.getStartupFailure();
+                    assertThat(root(failure)).isInstanceOf(DataPrismConfigurationException.class)
+                            .hasMessageStartingWith("INVALID_CONFIG_SHAPE: ");
+                    assertThat(failure).hasStackTraceContaining(text)
+                            .satisfies(thrown -> assertThat(stackTrace(thrown)).doesNotContain("LOOP_VALUE"));
+                });
+    }
+
+    private static final String SPELLINGS =
+            " is not read from every variable that spells it, and their values differ: keep one spelling";
+
+    private static void refuse(String first, String one, String second, String two) {
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put(first, one);
+        variables.put(second, two);
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().replace("systemEnvironment",
+                new SystemEnvironmentPropertySource("systemEnvironment", variables));
+        EmptySettings.refuse(environment);
+    }
+
+    private static String stackTrace(Throwable thrown) {
+        StringWriter text = new StringWriter();
+        thrown.printStackTrace(new PrintWriter(text));
+        return text.toString();
     }
 
     private static void assertDropped(WebApplicationContextRunner runner, String entry) {

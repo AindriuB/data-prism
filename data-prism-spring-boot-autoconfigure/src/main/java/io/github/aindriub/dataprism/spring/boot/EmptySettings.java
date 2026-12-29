@@ -4,6 +4,7 @@ import io.github.aindriub.dataprism.core.model.StrictYaml;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationProperty;
 import org.springframework.boot.context.properties.source.ConfigurationPropertyName;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySource;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -233,6 +234,11 @@ final class EmptySettings {
         String[] names = names(variables);
         // A source that cannot be listed shows no entry that the binder did not ask for.
         for (String variable : names == null ? new String[0] : names) {
+            // The list as one value first: a digit in an environment prefix is no index.
+            if (alone(variables, variable, "").getConfigurationProperty(list) != null) {
+                refuseOtherSpelling(list, source, variables.getProperty(variable), placeholders);
+                continue;
+            }
             Matcher number = LAST_NUMBER.matcher(variable);
             if (!number.find()) {
                 continue;
@@ -244,12 +250,39 @@ final class EmptySettings {
                 continue;
             }
             // A leading zero, the list as one value in the same source, or a lower index that is missing.
-            boolean dropped = !canonical.equals(variable) || source.getConfigurationProperty(list) != null
+            boolean unread = !canonical.equals(variable) || source.getConfigurationProperty(list) != null
                     || !hasAllBelow(source, list, index);
-            if (dropped && !blankValue(placeholders.resolvePlaceholders(variables.getProperty(variable)))) {
+            if (!unread) {
+                refuseOtherSpelling(entry, source, variables.getProperty(variable), placeholders);
+            } else if (lost(variables.getProperty(variable), null, placeholders)) {
                 throw new DataPrismConfigurationException(StrictYaml.INVALID_SHAPE, entry + " is not read: number "
                         + "the entries from 0 without a gap, or write the list as one value");
             }
+        }
+    }
+
+    /** Of two spellings of {@code name} in one source the binder reads one, so the other must not differ. */
+    private static void refuseOtherSpelling(ConfigurationPropertyName name, ConfigurationPropertySource source,
+            Object value, PropertySourcesPlaceholdersResolver placeholders) {
+        ConfigurationProperty read = source.getConfigurationProperty(name);
+        if (lost(value, read == null ? null : read.getValue(), placeholders)) {
+            throw new DataPrismConfigurationException(StrictYaml.INVALID_SHAPE, name + " is not read from every "
+                    + "variable that spells it, and their values differ: keep one spelling");
+        }
+    }
+
+    /** Whether {@code value} is not blank and differs from {@code read}, what the binder reads, or null. */
+    private static boolean lost(Object value, Object read, PropertySourcesPlaceholdersResolver placeholders) {
+        if (value.equals(read)) {
+            return false;
+        }
+        try {
+            Object resolved = placeholders.resolvePlaceholders(value);
+            return !blankValue(resolved)
+                    && (read == null || !resolved.equals(placeholders.resolvePlaceholders(read)));
+        } catch (RuntimeException e) {
+            // Not blank. The exception repeats the value, so it is not kept as a cause.
+            return true;
         }
     }
 
@@ -271,10 +304,17 @@ final class EmptySettings {
     private static boolean namesATool(ConfigurationPropertySource source, ConfigurationPropertyName name,
             Environment environment) {
         // Asked first: binding a list from a source that only has a later element of it fails.
-        return source.getConfigurationProperty(name) != null
-                && new Binder(List.of(source), new PropertySourcesPlaceholdersResolver(environment))
-                        .bind(name, Bindable.listOf(String.class)).orElse(List.of()).stream()
-                        .anyMatch(tool -> !tool.isBlank());
+        if (source.getConfigurationProperty(name) == null) {
+            return false;
+        }
+        try {
+            return new Binder(List.of(source), new PropertySourcesPlaceholdersResolver(environment))
+                    .bind(name, Bindable.listOf(String.class)).orElse(List.of()).stream()
+                    .anyMatch(tool -> !tool.isBlank());
+        } catch (RuntimeException e) {
+            // A value that cannot be resolved is not blank. The exception repeats it.
+            return true;
+        }
     }
 
     /** What {@code DataPrismProperties} binds: its sections, its settings, and its maps and lists. */

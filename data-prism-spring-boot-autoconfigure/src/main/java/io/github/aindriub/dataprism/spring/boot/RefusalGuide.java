@@ -1011,7 +1011,8 @@ final class RefusalGuide {
                     + "that is set but empty above other settings or that cannot be empty, or an empty list "
                     + "of tools that another value names: remove the empty value, or write the values under it. "
                     + "A list entry in an environment variable that is not read: number the entries from 0 "
-                    + "without a gap, or write the list as one value",
+                    + "without a gap, or write the list as one value. Where two spellings of it differ, keep "
+                    + "one spelling",
                 "# remove a key that has nothing after it, or write its entries under it"));
         jsonKey(hints, "NULL_LIKE_CONFIG_SCALAR", "the value that the refusal names", "model-version: \"1\"");
         sourceCode(hints, "LEADING_ZERO_CONFIG_NUMBER",
