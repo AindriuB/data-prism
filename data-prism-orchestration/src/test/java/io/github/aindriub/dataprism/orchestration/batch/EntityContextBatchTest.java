@@ -210,6 +210,35 @@ class EntityContextBatchTest {
         assertThat(JsonMapper.builder().build().writeValueAsString(response)).doesNotContain("secret detail");
     }
 
+    @Test
+    @DisplayName("an item whose sources are all cut out by their breakers is refused as a single call is")
+    void itemWithNothingToCallIsRefused() {
+        var breaker = new SourceCircuitBreaker(1, Duration.ofMinutes(5), new BatchRig.SteppedClock());
+        breaker.record(new SourceOutcome("alpha", SourceOutcome.Status.FAILED, Duration.ZERO, null));
+        var rig = rig(r -> {
+            r.sourceNames = List.of("alpha");
+            r.breaker = breaker;
+        });
+
+        BatchResponse response = rig.run("1", "2");
+
+        assertThat(outcomes(response)).containsExactly("REFUSED NO_SOURCE_DATA", "REFUSED NO_SOURCE_DATA");
+        assertThat(rig.fetches()).isZero();
+        assertThat(rig.budget.delegate.scopeReads("S")).isZero();
+    }
+
+    @Test
+    @DisplayName("an item runs as get_entity_context does, whatever flavour its request has: no agreement findings")
+    void itemIsNeverAComparison() {
+        var rig = rig();
+        var comparison = ContextRequest.comparison("THING", "1", java.util.Set.of(), "compare_entity_sources");
+
+        BatchResponse response = rig.run(List.of(comparison));
+
+        assertThat(response.results().get(0).findings()).isEmpty();
+        assertThat(rig.events.get(0).tool()).isEqualTo("get_entity_contexts");
+    }
+
     // ---- AC4: reservations ----
 
     @Test

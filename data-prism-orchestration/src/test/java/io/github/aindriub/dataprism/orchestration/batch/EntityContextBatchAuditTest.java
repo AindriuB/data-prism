@@ -220,6 +220,27 @@ class EntityContextBatchAuditTest {
     }
 
     @Test
+    @DisplayName("a value one item's scrubbing emitted does not refuse the assembled body")
+    void emittedValuesAreExemptInTheAssembledBody() {
+        var rig = rig();
+        rig.validators.add(new io.github.aindriub.dataprism.validation.SensitivePatternValidator());
+
+        assertThat(outcomes(rig.run("mail-1", "2"))).containsExactly("DONE", "DONE");
+    }
+
+    @Test
+    @DisplayName("a validator that reports one violation at a time still refuses every item that breaks its rule")
+    void theAssembledBodyIsCheckedUntilItIsClean() {
+        var rig = rig();
+        rig.validators.add((response, prohibited, emitted, context) -> response.size() >= 4
+                ? ValidationResult.failed(List.of(new Violation("$[0].value", "COMBINATION", "test")))
+                : ValidationResult.ok());
+
+        assertThat(outcomes(rig.run("1", "2", "3")))
+                .containsExactly("REFUSED VALIDATION_FAILED", "REFUSED VALIDATION_FAILED", "DONE");
+    }
+
+    @Test
     @DisplayName("a violation that belongs to no item refuses the call, and every read is still audited")
     void violationOfNoItemRefusesTheCall() {
         var rig = rig();
@@ -283,6 +304,20 @@ class EntityContextBatchAuditTest {
         assertThat(rig.count(Metric.BATCH_ITEMS_REFUSED)).isEqualTo(1);
         assertThat(rig.count(Metric.BATCH_ITEMS_DEFERRED)).isEqualTo(3);
         assertThat(rig.count(Metric.PRIVACY_FAILCLOSED)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a source withheld from a DONE item is counted as in a single call")
+    void withheldSourceOfADoneItemIsCounted() {
+        var rig = rig();
+        rig.onFetch = (source, id) -> {
+            if (source.equals("beta")) {
+                throw new io.github.aindriub.dataprism.core.spi.SourceCallRefusedException("NOT_SENT", "beta");
+            }
+        };
+
+        assertThat(outcomes(rig.run("1", "2"))).containsExactly("DONE", "DONE");
+        assertThat(rig.count(Metric.PRIVACY_SOURCE_WITHHELD)).isEqualTo(2);
     }
 
     // ---- AC15 ----

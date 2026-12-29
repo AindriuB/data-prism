@@ -112,7 +112,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
     private static final String ENTRY_TOO_LARGE = "AUDIT_ENTRY_TOO_LARGE";
     private static final String BATCH_TOOL = "get_entity_contexts";
-    private static final String BATCH_DEFERRED = "DENY:BATCH_DEFERRED";
+    private static final String BATCH_DEFERRED = "BATCH_DEFERRED";
     private static final Pattern TREE_INDEX = Pattern.compile("^\\$\\[(\\d+)].*");
 
     private final List<DataSourceAdapter<?>> adapters;
@@ -620,21 +620,17 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             if (deferred()) {
                 return deferredBytes();
             }
-            ObjectNode entry = entry(BatchResponse.Outcome.DONE);
             if (failure != null) {
-                entry = entry(BatchResponse.Outcome.REFUSED);
-                entry.put("code", denyCode(failure));
-                return ResponseSize.tree(entry);
+                return ResponseSize.tree(entry(BatchResponse.Outcome.REFUSED).put("code", denyCode(failure)));
             }
             // The single call's body and this entry's two members, as one object.
-            return ResponseSize.add(ResponseSize.bytes(response, false), ResponseSize.tree(entry) - 1);
+            return ResponseSize.add(ResponseSize.bytes(response, false),
+                    ResponseSize.tree(entry(BatchResponse.Outcome.DONE)) - 1);
         }
 
         @Override
         public long deferredBytes() {
-            ObjectNode entry = entry(BatchResponse.Outcome.DEFERRED);
-            entry.put("deferredBy", deferredBy().name());
-            return ResponseSize.tree(entry);
+            return ResponseSize.tree(entry(BatchResponse.Outcome.DEFERRED).put("deferredBy", deferredBy().name()));
         }
 
         private ObjectNode entry(BatchResponse.Outcome as) {
@@ -702,7 +698,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
         // Outcomes are final only here: an event that does not fit withholds its item.
         for (Item item : items) {
-            String decision = item.deferred() ? BATCH_DEFERRED
+            String decision = item.deferred() ? "DENY:" + BATCH_DEFERRED
                     : item.failure != null ? denyDecision(item.failure) : "ALLOW";
             AuditEntry recorded = writeBatchEvent(item.request, item, decision);
             if ("ALLOW".equals(decision) && !"ALLOW".equals(recorded.policyDecision())) {
@@ -819,7 +815,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         String decision = denyDecision(failure);
         for (Item item : items) {
             writeBatchEvent(item.request, item,
-                    item.deferred() ? BATCH_DEFERRED
+                    item.deferred() ? "DENY:" + BATCH_DEFERRED
                             : item.failure != null ? denyDecision(item.failure) : decision);
         }
         writeEnvelope(request, rejected, envelope, context, caller, decision);
@@ -834,13 +830,12 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
      * pseudonym was derived.
      */
     private AuditEntry writeBatchEvent(ContextRequest request, Item item, String decision) {
-        Read read = item.read;
-        if (!item.started) {
-            Read empty = newRead(read.correlationId, item.context, item.caller);
-            empty.fingerprint = fingerprint(request, item.context);
-            read = empty;
-        }
         try {
+            Read read = item.read;
+            if (!item.started) {
+                read = newRead(item.read.correlationId, item.context, item.caller);
+                read.fingerprint = fingerprint(request, item.context);
+            }
             return audit(request, read, item.context, item.caller, decision);
         } catch (RuntimeException failure) {
             throw unwritten(failure);

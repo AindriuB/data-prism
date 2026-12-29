@@ -1,8 +1,11 @@
 package io.github.aindriub.dataprism.orchestration.batch;
 
+import io.github.aindriub.dataprism.annotations.DataClassification;
 import io.github.aindriub.dataprism.annotations.InternalIdentifier;
 import io.github.aindriub.dataprism.annotations.LlmExposedModel;
 import io.github.aindriub.dataprism.annotations.PrivacyAction;
+import io.github.aindriub.dataprism.annotations.PrivacyNamespace;
+import io.github.aindriub.dataprism.annotations.SensitiveData;
 import io.github.aindriub.dataprism.audit.AuditChainMode;
 import io.github.aindriub.dataprism.audit.AuditEvent;
 import io.github.aindriub.dataprism.audit.AuditRecorder;
@@ -96,7 +99,9 @@ final class BatchRig {
     }
 
     @LlmExposedModel
-    record Thing(@InternalIdentifier String id, String value) {
+    record Thing(@InternalIdentifier String id, String value,
+                 @SensitiveData(classifications = DataClassification.PII,
+                         namespace = PrivacyNamespace.PERSON_NAME) String person) {
     }
 
     /** Records every reservation and release, and delegates to a real budget. */
@@ -215,10 +220,15 @@ final class BatchRig {
             throw new IllegalStateException("secret detail of " + id);
         }
         ObjectNode tree = JsonMapper.builder().build().createObjectNode();
+        Set<String> emitted = new java.util.LinkedHashSet<>();
         Map<String, PrivacyAction> dispositions = new LinkedHashMap<>();
         dispositions.put("/value", PrivacyAction.PASS_THROUGH);
         if (id.startsWith("invalid")) {
             tree.put("value", "forbidden-word");
+        } else if (id.startsWith("mail")) {
+            // A synthetic address: it looks like an email, and only its being emitted lets it leave.
+            tree.put("value", "synthetic@example.invalid");
+            emitted.add("synthetic@example.invalid");
         } else if (id.startsWith("big")) {
             tree.put("value", "x".repeat(2000));
         } else if (id.startsWith("fat")) {
@@ -234,7 +244,7 @@ final class BatchRig {
         } else {
             tree.put("value", ((Thing) record).value());
         }
-        return new ScrubResult(tree, Set.of(), dispositions);
+        return new ScrubResult(tree, emitted, dispositions);
     }
 
     DefaultContextOrchestrator orchestrator() {
@@ -249,7 +259,7 @@ final class BatchRig {
                 if (id.startsWith("nodata")) {
                     return null;
                 }
-                return new Thing(id, id.startsWith("leaks-") ? "clean" : "ok");
+                return new Thing(id, id.startsWith("leaks-") ? "clean" : "ok", "Invented Person");
             }));
         }
         FieldMetadataResolver resolver = new DefaultFieldMetadataResolver();
