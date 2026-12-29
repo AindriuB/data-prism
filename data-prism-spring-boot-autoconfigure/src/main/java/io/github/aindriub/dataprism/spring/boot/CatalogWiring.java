@@ -23,6 +23,7 @@ import io.github.aindriub.dataprism.orchestration.catalog.RealNamesPolicy;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceCatalog;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceHosts;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceVisibility;
+import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
 import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import org.slf4j.Logger;
@@ -50,7 +51,7 @@ import java.util.stream.Collectors;
 
 /**
  * The source catalog, the options that carry it into every orchestrator, the link key that page links need, and the
- * queries behind {@code list_sources} and {@code describe_source}.
+ * queries behind {@code list_sources}, {@code describe_source} and {@code describe_entity_model}.
  *
  * <p>The catalog is built once from every {@link DataSourceAdapter} bean and the base-url host of every configured
  * source, and is the one catalog of the context: the orchestrator, configured or not, and the queries use it. A
@@ -213,7 +214,7 @@ class CatalogWiring {
     }
 
     /**
-     * {@code list_sources} and {@code describe_source}. It asks the context's orchestrator (299), which holds the
+     * {@code list_sources}, {@code describe_source} and {@code describe_entity_model}. It asks the context's orchestrator (299), which holds the
      * scrubber that really scrubs a configured source. With a link key configured it pages through sealed page links
      * and opens them only through the one {@link LinkAttemptGate}; without one, a call returns the whole visible list
      * (startup refuses an estate larger than one page then). Only {@code dataprism.links.enabled} adds
@@ -231,7 +232,10 @@ class CatalogWiring {
                 new PagingSettings(paging.getListSources().pageSizeValue(), paging.getListSources().maxPageSizeValue(),
                         paging.lifetimeValue()),
                 pageLinks(codec.getIfAvailable(), keys.getIfAvailable(), gate.getIfAvailable()),
-                properties.getLinks().isEnabled(), metrics, clock);
+                properties.getLinks().isEnabled(), metrics, clock,
+                // The registry follow translates with; there is none while links are off.
+                options.links().map(OrchestrationOptions.LinkIssuing::resolvers)
+                        .orElseGet(() -> new KeyResolvers(List.of())));
     }
 
     /** All three or none: the gate exists exactly when a link key is configured. */

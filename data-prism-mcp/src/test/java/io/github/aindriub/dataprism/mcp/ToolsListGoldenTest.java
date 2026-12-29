@@ -66,7 +66,7 @@ class ToolsListGoldenTest {
 
     private static List<McpSchema.Tool> servedTools() {
         Env env = new Env(Set.of("GET_ENTITY_CONTEXT", "COMPARE_ENTITY_SOURCES", "LIST_SOURCES",
-                "DESCRIBE_SOURCE", "FOLLOW"), 1);
+                "DESCRIBE_SOURCE", "DESCRIBE_ENTITY_MODEL", "FOLLOW"), 1);
         SecurityPolicy policy = new SecurityPolicy(Set.of("demonstration"), Map.of("developer", Set.of("FOLLOW")),
                 Map.of("developer", Set.of("*")));
         AuthorizationService authorization = new AuthorizationService(policy, "DEFAULT",
