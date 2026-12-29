@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-29 — 340: an over-large source is cut and follow reads the next page
+Brief and Outcome: `docs/plan/tasks/retired/340-truncate-and-page-collections.md`; verified at `57a5c16a`. With links on, one source with a long history no longer refuses the whole call: it is cut after scrubbing and validation, marked `_truncated`, and its `next` link reads the following records through `follow`. A source that cannot be cut is refused alone and the others still answer, with links off too.
+**Cost:** Three fix rounds and a design pass. A boundary fingerprint of the last kept record, then of that record with its parents, each let a change further ahead pass, so it covers everything ahead of the boundary (OD-340-2); do not narrow it to save refusals. Hashing each node once per read keeps 80 links on a 3 MB tree at 230 ms, and 1,167 ms before the path lookup stopped walking the whole tree per link. The last round was tests only: a sweep of 163 mutations found assertions that the named mutations of AC11 had not asked for.
+
 ## 2026-12-29 — 339: describe_entity_model shows which key namespaces join the sources of an entity type
 Brief and Outcome: `docs/plan/tasks/retired/339-describe-entity-model-tool.md`; verified at `53031383`. An agent can now ask, for one entity type, which sources serve it, which key namespaces connect them and which value namespaces can be compared, from declarations only and narrowed to the sources it may see. It comes with 0.9.0; its reference section is 349's.
 **Cost:** Two fix rounds. The first build could not pass a full verify inside its `Owns`: a new tool touches every exact tool list and the two places that hold the names `approval-required-tools` accepts, so list those in the brief of 342 and 344. Then two tests were missing for the audit and for real names under aliases, and `reachesAs` showed translations that no permitted source could start. The model is refused whole above 262,144 characters; paging was not built.
