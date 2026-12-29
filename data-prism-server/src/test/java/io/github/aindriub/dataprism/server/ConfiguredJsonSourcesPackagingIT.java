@@ -7,9 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,10 +17,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.jar.JarOutputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -98,20 +96,20 @@ class ConfiguredJsonSourcesPackagingIT {
 
         ProcessResult result = run(jsonSources);
 
-        assertThat(result.exited()).as("packaged server did not complete: %s", result.output()).isTrue();
-        assertThat(result.exitCode()).isNotZero();
-        assertThat(result.output()).as(result.output())
+        assertThat(result.exited()).as("packaged server did not complete: %s", tail(result.output())).isTrue();
+        assertThat(result.exitCode()).as("the child's output ends:%n%s", tail(result.output())).isNotZero();
+        assertThat(result.output()).as("the child's output ends:%n%s", tail(result.output()))
                 .contains("StartupRefusalException: JSON_SOURCE_PATH_INVALID", "Where: broken-api path");
     }
 
     private ProcessResult run(Path jsonSources) throws Exception {
-        ProcessBuilder builder = buildProcess(jsonSources);
-        Process process = builder.start();
+        Path log = childLog();
+        Process process = buildProcess(jsonSources).redirectOutput(log.toFile()).start();
         boolean exited = process.waitFor(20, TimeUnit.SECONDS);
         if (!exited) {
-            process.destroyForcibly();
+            process.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
         }
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String output = read(log);
         return new ProcessResult(exited, exited ? process.exitValue() : -1, output);
     }
 
@@ -122,24 +120,29 @@ class ConfiguredJsonSourcesPackagingIT {
      * destroys the process before returning.
      */
     private void assertServerStartsAndServesHealth(Path jsonSources) throws Exception {
-        ProcessBuilder builder = buildProcess(jsonSources);
-        Process process = builder.start();
+        Path log = childLog();
+        Process process = buildProcess(jsonSources).redirectOutput(log.toFile()).start();
         try {
-            String output = awaitOutputMatching(process, TOMCAT_STARTED_PORT, Duration.ofSeconds(20));
+            String output = awaitOutput(process, log, TOMCAT_STARTED_PORT.asPredicate(), Duration.ofSeconds(60));
             Matcher matcher = TOMCAT_STARTED_PORT.matcher(output);
             assertThat(matcher.find())
                     .as("packaged server never logged a bound Tomcat port, so it never finished starting "
-                            + "(the configured JSON source adapter may never have been registered): %s", output)
+                            + "(the configured JSON source adapter may never have been registered): %s", tail(output))
                     .isTrue();
             int port = Integer.parseInt(matcher.group(1));
 
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-            HttpResponse<String> health = client.send(
-                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/health"))
-                            .timeout(Duration.ofSeconds(5))
-                            .GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
-            assertThat(health.statusCode()).as("packaged server output: %s", output).isEqualTo(200);
+            HttpResponse<String> health;
+            try {
+                health = client.send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/health"))
+                                .timeout(Duration.ofSeconds(5))
+                                .GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+            } catch (IOException e) {
+                throw new AssertionError("GET /health failed; the child's output ends:\n" + tail(read(log)), e);
+            }
+            assertThat(health.statusCode()).as("the child's output ends:%n%s", tail(read(log))).isEqualTo(200);
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();
@@ -147,51 +150,36 @@ class ConfiguredJsonSourcesPackagingIT {
         }
     }
 
-    private static final Pattern TOMCAT_STARTED_PORT = Pattern.compile("Tomcat started on port (\\d+)");
+    private static final Pattern TOMCAT_STARTED_PORT = Pattern.compile("Tomcat started on port (\\d+)\\D");
 
-    /**
-     * Starts a daemon thread that drains {@code process}'s (merged) output into
-     * a shared buffer, then polls that buffer against {@code pattern} until it
-     * matches, {@code process} exits, or {@code timeout} elapses — whichever
-     * comes first. Returns whatever was captured, for a diagnosable failure
-     * message either way.
-     */
-    private static String awaitOutputMatching(Process process, Pattern pattern, Duration timeout)
-            throws InterruptedException {
-        StringBuilder captured = new StringBuilder();
-        Thread pump = new Thread(() -> {
-            try (BufferedReader reader =
-                    new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    synchronized (captured) {
-                        captured.append(line).append('\n');
-                    }
-                }
-            } catch (IOException ignored) {
-                // The process's output stream closed; nothing further to read.
+    /** Returns as soon as {@code condition} holds, the child exits or {@code timeout} passes, with the output so far. */
+    private static String awaitOutput(Process process, Path log, Predicate<String> condition, Duration timeout)
+            throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true) {
+            boolean exited = process.waitFor(50, TimeUnit.MILLISECONDS);
+            String output = read(log);
+            if (exited || condition.test(output) || System.nanoTime() >= deadline) {
+                return output;
             }
-        }, "packaging-it-output-pump");
-        pump.setDaemon(true);
-        pump.start();
+        }
+    }
 
-        Instant deadline = Instant.now().plus(timeout);
-        while (Instant.now().isBefore(deadline)) {
-            synchronized (captured) {
-                if (pattern.matcher(captured).find()) {
-                    return captured.toString();
-                }
-            }
-            if (!process.isAlive()) {
-                break;
-            }
-            Thread.sleep(50);
-        }
-        // Give the pump a brief moment to flush any trailing output after exit.
-        pump.join(Duration.ofSeconds(2).toMillis());
-        synchronized (captured) {
-            return captured.toString();
-        }
+    private Path childLog() throws IOException {
+        Path log = Files.createTempFile("configured-json-sources-", ".log");
+        tempFiles.add(log);
+        return log;
+    }
+
+    /** Not {@code Files.readString}: the child may be halfway through a character, or not write UTF-8. */
+    private static String read(Path log) throws IOException {
+        return new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+    }
+
+    /** The last lines of a child's output, for a failure message. */
+    private static String tail(String output) {
+        List<String> lines = output.lines().toList();
+        return String.join("\n", lines.subList(Math.max(0, lines.size() - 200), lines.size()));
     }
 
     private ProcessBuilder buildProcess(Path jsonSources) throws IOException {

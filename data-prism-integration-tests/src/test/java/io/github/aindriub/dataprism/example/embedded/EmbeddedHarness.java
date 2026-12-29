@@ -55,6 +55,9 @@ final class EmbeddedHarness implements AutoCloseable {
     static final String STORE_PASSWORD = "dp-test-only-not-a-real-secret";
     static final String TLS_PASSWORD_ENV = "TASK61_TLS_PASSWORD";
     static final String LOCATION_PROPERTY = "dataprism.json-sources.config-location";
+    private static final String SERVER_KEY_STORE = "upstream-server-keystore.p12";
+    private static final String CLIENT_KEY_STORE = "upstream-client-keystore.p12";
+    private static final String CLIENT_TRUST_STORE = "upstream-client-truststore.p12";
 
     /** Upstream bodies by subject id. */
     final Map<String, String> upstreamBodies = new ConcurrentHashMap<>();
@@ -240,12 +243,19 @@ final class EmbeddedHarness implements AutoCloseable {
         return jwt.serialize();
     }
 
-    private void startUpstream() throws Exception {
-        Path serverKeyStore = dir.resolve("upstream-server-keystore.p12");
-        Path serverCert = dir.resolve("upstream-server.cer");
-        Path clientCert = dir.resolve("upstream-client.cer");
-        clientKeyStore = dir.resolve("upstream-client-keystore.p12");
-        clientTrustStore = dir.resolve("upstream-client-truststore.p12");
+    private static Map<String, byte[]> certificates;
+
+    /** The stores of the fixture, made by {@code keytool} once per JVM: no test needs a certificate of its own. */
+    private static synchronized Map<String, byte[]> certificates() throws Exception {
+        if (certificates != null) {
+            return certificates;
+        }
+        Path work = Files.createTempDirectory("embedded-harness-tls");
+        Path serverKeyStore = work.resolve(SERVER_KEY_STORE);
+        Path serverCert = work.resolve("upstream-server.cer");
+        Path clientCert = work.resolve("upstream-client.cer");
+        Path clientKeys = work.resolve(CLIENT_KEY_STORE);
+        Path clientTrust = work.resolve(CLIENT_TRUST_STORE);
 
         keytool("-genkeypair", "-alias", "upstream-server", "-keyalg", "RSA", "-keysize", "2048",
                 "-validity", "2", "-keystore", serverKeyStore.toString(), "-storetype", "PKCS12",
@@ -254,14 +264,32 @@ final class EmbeddedHarness implements AutoCloseable {
         keytool("-exportcert", "-alias", "upstream-server", "-keystore", serverKeyStore.toString(),
                 "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-file", serverCert.toString());
         keytool("-genkeypair", "-alias", "upstream-client", "-keyalg", "RSA", "-keysize", "2048",
-                "-validity", "2", "-keystore", clientKeyStore.toString(), "-storetype", "PKCS12",
+                "-validity", "2", "-keystore", clientKeys.toString(), "-storetype", "PKCS12",
                 "-storepass", STORE_PASSWORD, "-keypass", STORE_PASSWORD,
                 "-dname", "CN=embedded-harness-client");
-        keytool("-exportcert", "-alias", "upstream-client", "-keystore", clientKeyStore.toString(),
+        keytool("-exportcert", "-alias", "upstream-client", "-keystore", clientKeys.toString(),
                 "-storetype", "PKCS12", "-storepass", STORE_PASSWORD, "-file", clientCert.toString());
         keytool("-importcert", "-alias", "upstream-server", "-file", serverCert.toString(),
-                "-keystore", clientTrustStore.toString(), "-storetype", "PKCS12",
+                "-keystore", clientTrust.toString(), "-storetype", "PKCS12",
                 "-storepass", STORE_PASSWORD, "-noprompt");
+
+        Map<String, byte[]> made = Map.of(SERVER_KEY_STORE, Files.readAllBytes(serverKeyStore),
+                CLIENT_KEY_STORE, Files.readAllBytes(clientKeys),
+                CLIENT_TRUST_STORE, Files.readAllBytes(clientTrust));
+        for (Path file : List.of(serverKeyStore, serverCert, clientCert, clientKeys, clientTrust, work)) {
+            Files.delete(file);
+        }
+        certificates = made;
+        return certificates;
+    }
+
+    private void startUpstream() throws Exception {
+        for (Map.Entry<String, byte[]> store : certificates().entrySet()) {
+            Files.write(dir.resolve(store.getKey()), store.getValue());
+        }
+        Path serverKeyStore = dir.resolve(SERVER_KEY_STORE);
+        clientKeyStore = dir.resolve(CLIENT_KEY_STORE);
+        clientTrustStore = dir.resolve(CLIENT_TRUST_STORE);
 
         SSLContext serverContext = SSLContext.getInstance("TLS");
         KeyManagerFactory keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());

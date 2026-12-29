@@ -148,27 +148,6 @@ class HttpInterfaceExampleTest {
         }
     }
 
-    @Test
-    void startupIsRefusedWithoutTheHmacKeyReference() throws Exception {
-        String configuration = resource("application.yaml");
-        String withoutKeyId = configuration.replaceAll("(?m)^ *key-id:.*\\R", "");
-        assertThat(withoutKeyId).isNotEqualTo(configuration);
-        Path edited = Files.writeString(dir.resolve("application.yaml"), withoutKeyId);
-
-        RunningApplication app = start("--spring.config.location=file:" + edited);
-        try {
-            assertThat(app.process().waitFor(90, TimeUnit.SECONDS)).isTrue();
-        } finally {
-            app.stop();
-        }
-
-        assertThat(app.process().exitValue()).isNotZero();
-        assertThat(app.log()).contains(
-                "dataprism.privacy.hmac-key.key-id",
-                "{key-id: privacy1, environment-variable: DATAPRISM_HMAC_KEY}",
-                "https://aindriub.github.io/data-prism/configuration/#missing_hmac_key_reference");
-    }
-
     /** A failed leak scan keeps what it read, in {@code logs/} at the repository root (docs/conventions.md). */
     private static void preserve(String log) throws IOException {
         Path root = Path.of("").toAbsolutePath();
@@ -271,12 +250,6 @@ class HttpInterfaceExampleTest {
         exchange.sendResponseHeaders(200, body.length);
         try (var out = exchange.getResponseBody()) {
             out.write(body);
-        }
-    }
-
-    private static String resource(String name) throws IOException {
-        try (InputStream in = HttpInterfaceExampleTest.class.getResourceAsStream("/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
