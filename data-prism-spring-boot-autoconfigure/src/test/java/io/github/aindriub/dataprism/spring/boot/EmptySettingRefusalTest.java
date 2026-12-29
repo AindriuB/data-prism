@@ -520,6 +520,14 @@ class EmptySettingRefusalTest {
                         ordered("APP2_" + PLAIN, "APP2_" + UNDERSCORED + "_1", true)))));
     }
 
+    // The digit of the prefix is no index: the variable is still the list written as one value.
+    @Test
+    void a_tool_written_as_one_value_is_found_under_a_prefix_with_a_digit() {
+        assertToolsRefused(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(
+                        ordered("APP2_" + PLAIN, "APP2_" + UNDERSCORED, true)))));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {PLAIN, UNDERSCORED, CAMEL, SNAKE})
     void an_empty_list_under_one_spelling_with_no_tool_named_starts(String name) {
