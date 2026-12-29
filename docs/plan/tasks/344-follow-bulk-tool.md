@@ -81,12 +81,14 @@ Read at 0583141c (`main`) and 4d16ee28 (343). Find a place by its name.
 
 ## OD-344-1 (settled as (a) with this brief, 2026-12-29; the owner may still change it): a `ToolAdmission` subclass that overrides only the four-argument `admit` (349-1, f-knng)
 `ToolGate` asks the four-argument form for one permit and the five-argument form for more. Such a subclass is therefore skipped for a batch or a bulk of two or more: its own refusal is lost, which fails open.
-- **(a), chosen:** the base five-argument `admit` refuses `OVERSIGHT_UNAVAILABLE` when `permits` is 2 or more and the object's class overrides the four-argument form below its last override of the five-argument one. It does so before the pause check, the limiter and the approvals, so nothing is used up. If the class cannot be inspected, it refuses too. One WARN for each instance says which form to override. A call with one permit is as before. The check is in the base class, so it also holds behind a proxy.
+- **(a), chosen:** the base five-argument `admit` refuses `OVERSIGHT_UNAVAILABLE` when `permits` is 2 or more and any class between the object and `ToolAdmission` overrides the four-argument form without overriding the five-argument one in the same class. It does so before the pause check, the limiter and the approvals, so nothing is used up. If the class cannot be inspected, it refuses too. One WARN for each instance says which form to override. A call with one permit is as before. The check is in the base class, so it also holds behind a proxy, one that delegates and one that is a generated subclass.
 - (b) Refuse such a subclass when `ToolOptions` is built: it stops a server that never sends two items, and the test doubles that override one form.
 - (c) Ask the four-argument form once for each permit: n approvals, and not all or none.
 - (d) Say it in the Javadoc only: it still fails open.
 
-Limit: a class that overrides both forms and never calls `super` decides for itself, also for a subclass of it.
+Limit: a class that overrides the five-argument form and never calls `super` decides for itself, also for a subclass of it.
+
+Amended 2026-12-29 after the first review (f-6ked, f-sydp; orchestrator). The rule was "overrides the four-argument form below its last override of the five-argument one". It let two cases through: a five-argument override that calls `super` below a parent that overrides only the four-argument form, and a generated subclass that overrides both forms by calling `super`. The new rule refuses more and admits nothing that the old one refused.
 
 ## Acceptance
 - [ ] AC1 The tool is registered exactly when `follow` is (links on) and needs `FOLLOW_BULK`. A caller with only `FOLLOW` gets `TOOL_NOT_PERMITTED`. Targets are checked under the grant of `FOLLOW_BULK`: a link to a source that only a `FOLLOW` role grants is counted in `invalidLinks` (354).
@@ -101,7 +103,7 @@ Limit: a class that overrides both forms and never calls `super` decides for its
 - [ ] AC10 `tools-list.json` gains this tool only, apart from the texts of AC15, and `EveryToolValidatesInputTest` expects eight tools.
 - [ ] AC11 No token appears in a log line, an exception or a refusal text of this tool (every logger at TRACE).
 - [ ] AC12 `./mvnw -B verify` passes.
-- [ ] AC13 (OD-344-1) With an admission that overrides only the four-argument form, a batch of two items and a bulk of two links each answer `OVERSIGHT_UNAVAILABLE` with one `DENY` event; no permit is used and nothing runs. One item and one link still ask it. A subclass that overrides both forms, or only the longer one, is asked for both sizes. The Javadoc of both forms says it. `spi-signatures.txt` does not change.
+- [ ] AC13 (OD-344-1) With an admission that overrides only the four-argument form, a batch of two items and a bulk of two links each answer `OVERSIGHT_UNAVAILABLE` with one `DENY` event; no permit is used and nothing runs. One item and one link still ask it. The same holds for a subclass of it that overrides the five-argument form, or both, and calls `super`. A subclass that overrides both forms, or only the longer one, is asked for both sizes. The Javadoc of both forms says it. `spi-signatures.txt` does not change.
 - [ ] AC14 (f-qjjs) The Javadoc of every public overload of `stdio` and `streamableHttp` says that the link length bounds the links in results too, and must equal the `links.max-length` of the orchestrator. The overloads without the argument name the value that they use.
 - [ ] AC15 (f-8c5t, 349-2) No served text holds `(OD-`, which a test checks over all tools. The descriptions of both tools, and those of `items` and `links`, say that each item or link takes one permit of the caller's limit, so that `CALLER_RATE_LIMITED` may need a smaller call.
 - [ ] AC16 (f-zwqd, f-08bh) `theDescription` of `GetEntityContextsToolTest` fails when the words on sending `DEFERRED` items again are taken out. `git diff --check` is clean over `ToolAdmissionEnforcementTest`, and its blank line before `buildContexts` has no spaces.
