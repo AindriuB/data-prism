@@ -114,12 +114,15 @@ Upgraders: [Migrating to 0.9.0](docs/migration-0.9.md) has an example for each o
   the audit-only code `CATALOG_UNKNOWN_ENTITY_TYPE`. It can be named in
   `dataprism.oversight.approval-required-tools`.
 - The `get_entity_contexts` tool (capability `GET_ENTITY_CONTEXTS`, granted by no default): up to `limits.batchSize`
-  `get_entity_context` items in one call, one permit of the caller limit per item, and an approval that covers the same
-  items, in order, with the same sources. Metrics `dataprism.batch.items.done`, `.refused` and `.deferred`. A batch with
-  more text than one scan reads is cut, not refused.
+  `get_entity_context` items in one call, one permit of the caller limit per item. Metrics
+  `dataprism.batch.items.done`, `.refused` and `.deferred`. A batch with more text than one scan reads is cut, not
+  refused. `dataprism.oversight.approval-required-tools` cannot name this tool, and an approval on `get_entity_context`
+  does not cover it: where that tool needs approval, do not grant `GET_ENTITY_CONTEXTS`. An approval policy built in
+  plain Java that names `get_entity_contexts` covers the same items, in order, with the same sources.
 - Bulk follow (`ContextOrchestrator.followBulk`, capability `FOLLOW_BULK`, granted by no default), served by the
   `follow_bulk` tool when links are on, with one permit per link. Metrics `dataprism.bulk.links.<status>`, audit codes
-  `BULK_TOO_LARGE` and `BULK_DEFERRED`.
+  `BULK_TOO_LARGE` and `BULK_DEFERRED`. `dataprism.oversight.approval-required-tools` cannot name `follow_bulk`, and an
+  approval on `follow` does not cover it: where `follow` needs approval, do not grant `FOLLOW_BULK`.
 - `compare_entity_sources` returns `sources`, the status of every source that was asked, so an agreement can be read
   against the sources that did not answer.
 - A call whose audit entry is over the cap of 4 MiB answers `AUDIT_ENTRY_TOO_LARGE` with no data and writes a reduced
@@ -167,7 +170,8 @@ Upgraders: [Migrating to 0.9.0](docs/migration-0.9.md) has an example for each o
   TLS environment variable name, the store paths, the URL scheme or a refused `subject-json-path`.
 - The path of base-url is now sent as configured: a percent-encoding is no longer encoded a second time (%20 went out as %2520), and an interface source with such a base-url now starts. A %XX in the path of a record or JSON source is sent as written; a path that relied on it arriving as %25XX must now say %25XX.
 - One source over its caps that cannot be cut is refused alone (`REFUSED:TOO_MANY_RECORDS` or
-  `REFUSED:RESPONSE_TOO_LARGE` in the audit) instead of refusing the whole call, also with links off.
+  `REFUSED:RESPONSE_TOO_LARGE` in the audit) instead of refusing the whole call, also with links off. With links on, a
+  source that cannot be cut and is over a per-source cap (60 records, 64 KiB) is refused even where 0.8.0 answered it.
 - A configured JSON source is read with every number exact, also over an application's own `RestClient`, where Spring's
   own JSON converter reads the body, so a comparison can now give `INCONSISTENT` for numbers that agreed as doubles, and
   the reverse.

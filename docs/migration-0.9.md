@@ -6,15 +6,16 @@ description: What changes when upgrading from 0.8.0 to 0.9.0, from startup refus
 # Migrating from 0.8.0 to 0.9.0
 
 This page lists changes in 0.9.0 that can stop something working, and new behaviour you will meet when you upgrade. A
-section marked Breaking needs action from some deployments; the others say what is different. The
-[CHANGELOG](changelog.md) lists the changes in release order.
+section marked Breaking or Action needed needs action from some deployments; the others say what is different. Breaking
+sections are the changes that the [CHANGELOG](changelog.md) lists under Breaking; it lists the Action needed ones under
+other headings.
 
 The page is written before 0.9.0 is released and does not cover every change of that release yet. In particular, it
 does not cover per-source authorisation: see
 [`dataprism.security-policy`: role sources](configuration.md#dataprismsecurity-policy-role-sources), because a 0.8
 security policy is refused until it has `role-sources`.
 
-## Stop every 0.8 member before you start 0.9
+## Action needed: stop every 0.8 member before you start 0.9
 
 Stop all members of a cluster, then start the 0.9 ones. A mix of 0.8 and 0.9 members is not supported.
 
@@ -43,6 +44,9 @@ spring:
           jwk-set-uri: https://issuer.example/jwks   # optional
 ```
 
+`issuer-discovery-uri` has no replacement. Leave `jwk-set-uri` unset, and the discovery document is read from
+`issuer-uri` followed by `/.well-known/openid-configuration`.
+
 The starter auto-configures the JWT decoder; a decoder that your application defines wins over it. The audit writer id
 is taken from `spring.application.name` when `dataprism.audit.writer-id` is unset.
 
@@ -50,28 +54,23 @@ is taken from `spring.application.name` when `dataprism.audit.writer-id` is unse
 
 `dataprism.hazelcast.topology` now defaults to `single-node`, and the `MISSING_CLUSTER_TOPOLOGY` refusal is gone. A
 cluster setting, or your own `PrivacyCluster` bean, without an explicit `topology: embedded` is refused with
-`CLUSTER_SETTINGS_IGNORED`.
+`CLUSTER_SETTINGS_IGNORED`. 0.8.0 refused cluster settings with no topology, or with `single-node`, too. What is new is
+the refusal of your own bean:
 
 ```yaml
-# 0.8.0, or 0.9.0 before the fix: refused in 0.9.0
+# 0.8.0 with your own PrivacyCluster bean: starts. 0.9.0: CLUSTER_SETTINGS_IGNORED
 dataprism:
   hazelcast:
-    cluster-name: prod
-    join:
-      mode: tcp-ip
-      members: ["10.0.1.11", "10.0.1.12"]
+    topology: single-node
 
-# 0.9.0
+# 0.9.0, with the same bean
 dataprism:
   hazelcast:
     topology: embedded
-    cluster-name: prod
-    join:
-      mode: tcp-ip
-      members: ["10.0.1.11", "10.0.1.12"]
 ```
 
-(A multi-member cluster also needs the settings in [Running multiple instances](multiple-instances.md).)
+Cluster settings that you give without a bean need `topology: embedded` and the settings in
+[Running multiple instances](multiple-instances.md).
 
 **What the default costs.** Replicas with no `dataprism.hazelcast` settings each run alone. Read budgets, link limits
 and the pseudonym state each keeps (the identity cache) are per replica, not shared, and so are pauses, approvals and
@@ -110,7 +109,7 @@ dataprism:
 
 Otherwise supply an `IdentityResolver` bean.
 
-## JSON source fields are paths
+## Breaking: JSON source fields are paths
 
 Fields of a `json-sources:` catalogue are keyed by restricted JSONPath. A bare name still works as `$.<name>`.
 `nested:` and `nested-catalogues:` are refused with `JSON_SOURCE_NESTED_CATALOGUE_RETIRED`. See
@@ -150,7 +149,7 @@ base-url: https://loans.example/api
 path: /loans/{subject}
 ```
 
-## The path of `base-url` is sent as configured
+## Action needed: the path of `base-url` is sent as configured
 
 A percent-encoding in `base-url` is no longer encoded a second time. A `%XX` in the `path` of a record or JSON source
 is sent as written.
@@ -190,14 +189,14 @@ spring.autoconfigure.exclude=\
   io.github.aindriub.dataprism.spring.boot.McpSecurityWiring
 ```
 
-## The starter brings more
+## Action needed: the starter brings more
 
 The starter brings `data-prism-connectors-rest`, which does nothing until `dataprism.json-sources.config-location` is
 set; that key now works from `application.yaml`. Where it is set and its sources are not served, for example through
 `@PropertySource`, startup refuses with `JSON_SOURCES_NOT_SERVED`. The starter also brings a Micrometer registry and no
 Actuator.
 
-## Refusal blocks and refusal types
+## Action needed: refusal blocks and refusal types
 
 A refused startup prints `Refusal: <exception name>: <CODE>`, for a connector refusal a `Where:` line, then `Set:`,
 `Example:` and `Read:`. It never prints the exception's message, so a script that reads the message from the block must
@@ -237,13 +236,11 @@ timeout: PT2S        # 0.9.0
 A source name must match `[a-z][a-z0-9-]{0,63}` on every route, or startup refuses with `INVALID_SOURCE_NAME`, also on a
 lazy start.
 
-```yaml
-# 0.8.0
-json-sources:
-  Loan_API: { ... }
-# 0.9.0
-json-sources:
-  loan-api: { ... }
+```java
+// 0.8.0: starts, with a warning
+public String sourceName() { return "LoanApi"; }
+// 0.9.0
+public String sourceName() { return "loan-api"; }
 ```
 
 A rename changes the configuration keys (`dataprism.sources.<name>` and the `json-sources:` key), the name in the audit
@@ -348,7 +345,7 @@ stay replaceable.
 @MockitoBean CallerRateLimiter rateLimiter;    // 0.9.0
 ```
 
-## Custom rate limiters and admission in plain Java
+## Action needed: custom rate limiters and admission in plain Java
 
 A `CallerRateLimiter` of your own that does not override the new `tryAcquire` with a number of permits refuses any call
 that asks for more than one. In a custom `ToolAdmission` (plain Java, or an application that builds its own
@@ -356,7 +353,7 @@ that asks for more than one. In a custom `ToolAdmission` (plain Java, or an appl
 `admit(caller, tool, scopeId, bindingFingerprint, permits)` in the same class; otherwise any call of 2 or more permits
 is refused `OVERSIGHT_UNAVAILABLE`, with one WARN that names the class.
 
-## Numbers
+## Breaking: numbers
 
 A configured JSON source is read with every number exact, and tokens, hashes and subjects are made from one plain form
 of a number.
@@ -374,11 +371,16 @@ of a number.
   infinity, or a decimal in a YAML body.
 
 ```text
-0.8.0:  a passed-through 1200.0 is shown as 1200.0
-0.9.0:  it is shown as 1200
+a body {"balance": 12.5} that your own converter reads into a double
+0.8.0:  answered
+0.9.0:  that source fails; set DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS on the converter's mapper
+
+a passed-through 1200.0
+0.8.0:  shown as 1200.0
+0.9.0:  shown as 1200
 ```
 
-## Source values that are sensitive in one source
+## Action needed: source values that are sensitive in one source
 
 If a source is `REFUSED` with `VALIDATION_FAILED` after the upgrade, two sources may declare one value differently. Ask it alone with `targetSources`; if it answers, declare the field alike in both. Short values count too: a sensitive `true`, `1` or country code refuses every source of the call that shows the same one.
 
@@ -386,14 +388,15 @@ If you have a `ScrubbingEngine` of your own that wraps `ConfiguredJsonScrubbingE
 `prohibitedValues` on, or calls to configured sources are refused with `RAW_VALUES_UNKNOWN`. A configured response over
 the size caps now refuses the whole call. See [Extending Data Prism](extending.md).
 
-## Sources over their caps
+## Action needed: sources over their caps
 
 A source over its caps that cannot be cut is refused alone (`REFUSED:TOO_MANY_RECORDS` or
-`REFUSED:RESPONSE_TOO_LARGE` in the audit) instead of refusing the whole call. This applies with links off too, to one
-source that alone passes a whole-call cap. With links on, a source over a per-source cap (60 records, 64 KiB) is cut,
-marked `_truncated` and continued by a `next` link.
+`REFUSED:RESPONSE_TOO_LARGE` in the audit). With links off, the caps are those of the whole call (500 records, 512 KiB
+by default), and 0.8.0 refused the whole call for such a source. With links on, each source also has caps of its own (60
+records, 64 KiB). A source over them is cut, marked `_truncated` and continued by a `next` link. One that cannot be cut,
+for example one with a single 100 KiB text field, is refused even where 0.8.0 answered it. Return less from that source.
 
-## Findings, comparisons and custom correlation
+## Action needed: findings, comparisons and custom correlation
 
 - Answers with configured JSON sources can now carry findings, so they are larger; the maximum response size applies.
 - Handle `PARTIAL_OVERLAP` where you switch on `ConsistencyFinding.Kind`, and expect new findings.
@@ -405,7 +408,7 @@ marked `_truncated` and continued by a `next` link.
   passing `Map.of()` compiles but gets an empty `identity`. `identity` of `compare_entity_sources` shows only the
   record's own values that a finding is about.
 
-## New tools and capabilities
+## Action needed: new tools and capabilities
 
 No role holds the new capabilities until you grant them.
 
@@ -417,6 +420,12 @@ dataprism:
     role-sources:
       investigator: ["loans", "customers"]
 ```
+
+**An approval on `get_entity_context` or `follow` does not cover the new tools.** `get_entity_contexts` reads what
+`get_entity_context` reads, and `follow_bulk` follows what `follow` follows, but
+`dataprism.oversight.approval-required-tools` matches the exact tool name and cannot name either: startup refuses with
+`UNKNOWN_OVERSIGHT_TOOL`. So a caller with these capabilities reads without approval. If `get_entity_context` needs
+approval, do not grant `GET_ENTITY_CONTEXTS`; if `follow` needs approval, do not grant `FOLLOW_BULK`.
 
 - `get_entity_contexts` needs `GET_ENTITY_CONTEXTS` with its own sources. `tools/list` now always has the tool.
 - `follow_bulk` needs `FOLLOW_BULK`, and is served only while links are on. It takes one permit for each link.
