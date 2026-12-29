@@ -193,6 +193,27 @@ class FanOutMutantsTest {
         assertThat(permits.availablePermits()).isEqualTo(1);
     }
 
+    // Another execution holds every permit, so only the interrupt can end the wait before its window does.
+    @Test
+    void aQueuedCallThatIsCancelledAtTheDeadlineStopsWaitingForItsPermit() throws Exception {
+        var fanOut = fanOut(Duration.ZERO);
+        List<DataSourceAdapter<?>> adapters = List.of(new Deaf());
+        var permits = new Semaphore(0);
+        var ended = ends(fanOut);
+        var running = TestAsync.supply(() -> fanOut.execute(fanOut.plan(adapters, ask(adapters), limits(1)),
+                limits(1), Duration.ofMinutes(10), permits, () -> { }));
+        long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (!permits.hasQueuedThreads() && System.nanoTime() < giveUp) {
+            Thread.onSpinWait();
+        }
+        assertThat(permits.hasQueuedThreads()).isTrue();
+
+        clock.advance(Duration.ofMinutes(11));
+        running.get(WAIT_SECONDS, TimeUnit.SECONDS);
+
+        next(ended);
+    }
+
     @Test
     void aPlanWithNothingToCallTellsACallerThatWaitsForItsTurn() {
         var queued = new AtomicInteger();
@@ -404,7 +425,8 @@ class FanOutMutantsTest {
                     limits(2)));
             await(source.entered);
             clock.advance(Duration.ofMinutes(11));
-            running.get(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertThat(running.get(WAIT_SECONDS, TimeUnit.SECONDS).results()).singleElement().satisfies(f ->
+                    assertThat(f.outcome().detail()).isEqualTo("no answer within 600000ms before the request deadline"));
         }
         assertThat(fanOut.leftovers("s")).isEqualTo(2);
 
