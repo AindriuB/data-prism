@@ -332,7 +332,8 @@ public final class LinkBuilder {
      */
     private static String keyText(JsonNode value) {
         String text = value.asString();
-        return value.isNumber() && text.indexOf('E') >= 0 ? NumberText.of(value) : text;
+        // Only a number's text changes here: NumberText keeps any other text as it is.
+        return text.indexOf('E') >= 0 ? NumberText.of(value) : text;
     }
 
     private Optional<IssuedLink> seal(Candidate candidate, LinkBinding binding, Instant now) {

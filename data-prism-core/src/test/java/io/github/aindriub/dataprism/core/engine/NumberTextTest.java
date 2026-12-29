@@ -81,6 +81,9 @@ class NumberTextTest {
         assertThat(NumberText.matchForm(longest)).isEqualTo("1");
         assertThat(NumberText.matchForm(tooLong)).isNull();
         assertThat(SourceValues.chargedSubject(tooLong)).isEqualTo(tooLong);
+        Set<String> out = new HashSet<>();
+        SourceValues.addForms(tooLong, out);
+        assertThat(out).containsExactly(tooLong);
         assertThat(NumberText.matchForm("7".repeat(2_000))).isEqualTo("7".repeat(2_000));
     }
 

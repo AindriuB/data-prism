@@ -182,9 +182,9 @@ class RawValueLeakValidatorTest {
     void aSensitiveDecimalTextRefusesNoWholeNumberAndNoOtherValue() {
         ObjectNode response = mapper.createObjectNode().put("count", 1).put("zero", 0).put("text", "1")
                 .put("big", java.math.BigInteger.ZERO).put("near", new BigDecimal("1200.51"))
-                .put("written", "1200.51");
+                .put("written", "1200.51").put("blank", " ");
 
-        assertThat(validator.validate(response, Set.of("1.0", "0.00", "1200.5"), NONE, context).violations())
+        assertThat(validator.validate(response, Set.of("1.0", "0.00", "1200.5", " "), NONE, context).violations())
                 .isEmpty();
     }
 
