@@ -401,7 +401,7 @@ class ConfiguredJsonNestedHttpTest {
 
             assertThat(result.isError()).isEqualTo(Boolean.TRUE);
             String body = text(result);
-            assertThat(body).contains("NESTED_LEAF_NOT_SCALAR")
+            assertThat(body).isEqualTo("refused: NESTED_LEAF_NOT_SCALAR at $.address.ssn")
                     .doesNotContain("Raw Full Name")
                     .doesNotContain("123 Main St")
                     .doesNotContain("unexpected")
@@ -426,7 +426,7 @@ class ConfiguredJsonNestedHttpTest {
 
             assertThat(result.isError()).isEqualTo(Boolean.TRUE);
             String body = text(result);
-            assertThat(body).contains("NESTED_FIELD_NOT_STRUCTURED")
+            assertThat(body).isEqualTo("refused: NESTED_FIELD_NOT_STRUCTURED at $.address")
                     .doesNotContain("Raw Full Name")
                     .doesNotContain("raw-scalar-address-not-for-any-real-data");
         } finally {
