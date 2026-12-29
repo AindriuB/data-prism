@@ -1363,7 +1363,7 @@ Each named entry under `json-sources:` states, and only states:
   | `input-keys` | a list of key namespaces (`[a-z][a-z0-9-]{0,31}`) the source accepts as a subject key; at most eight, no duplicates |
   | `namespace-types` | a map from an `input-keys` namespace to one of the `entity-types`. Needed for a link target when there are several entity types and any input key |
   | `alias-description` | the neutral text shown under an alias. Written for the model, so it must not name the system |
-  | `real-description` | the text shown under real names; the alias text is used when absent. It may name its own source, adapter class and host, never another source |
+  | `real-description` | the text shown under real names; the alias text is used when absent. It may name its own source, adapter class and host, but may not contain the name of another source, even as part of its adapter class or host |
   | `cost`, `freshness` | advisory hints: `cost` is `LOW`, `MEDIUM` or `HIGH`; `freshness` is `LIVE`, `NEAR_LIVE`, `HOURLY`, `DAILY` or `PERIODIC` |
 
   Description text must be one line of at most 240 characters made of letters,
@@ -1375,8 +1375,11 @@ Each named entry under `json-sources:` states, and only states:
   contain the name of another source: a role may be granted this source and not
   that one (task 354). Names are compared after lower-casing and dropping every
   character that is not a letter or a digit, so `hr pay` and `HR_Pay` both name
-  `hr-pay`, and a short source name is also found inside a longer word. The
-  source's own name, adapter class and host are taken out of the real text first.
+  `hr-pay`, and a short source name is also found inside a longer word. In the
+  real text, another source's name is excused only where it lies whole inside the
+  source's own name, as `parcel` does in `parcel-service`. The adapter class and
+  the host excuse nothing: the text may name them only if they hold no other
+  source's name.
   A text that breaks one of these refuses startup with
   `INVALID_SOURCE_DESCRIPTION`, or `SOURCE_DESCRIPTION_LEAKS_NAME`; the message
   names the source and the rule and never the text. See

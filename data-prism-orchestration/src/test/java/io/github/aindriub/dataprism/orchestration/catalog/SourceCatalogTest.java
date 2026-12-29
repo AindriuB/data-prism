@@ -339,15 +339,29 @@ class SourceCatalogTest {
         assertThat(build(real("parcel-service", "The parcel service. The Parcel_Service."), parcel).entries())
                 .hasSize(2);
         assertRefusedBeside("parcel-service", "The parcel service holds one parcel each.", parcel);
+        // At the end of the own name as well as at its start.
+        assertThat(build(real("parcel-service", "The parcel service."), new OldStyleAdapter("service")).entries())
+                .hasSize(2);
     }
 
     @Test
-    @DisplayName("rule 5: the same holds for a part of the own adapter class or host")
-    void ownClassAndHostAreTakenOut() {
+    @DisplayName("rule 5: the own adapter class and host excuse nothing (OD-402-2)")
+    void ownClassAndHostExcuseNothing() {
+        assertThatThrownBy(() -> build(
+                new WidgetLedgerAdapter("alpha", texts("Neutral text.", "Read by WidgetLedgerAdapter.")),
+                new OldStyleAdapter("ledger"))).hasMessage(LEAKS + "source alpha rule 5");
+        assertThatThrownBy(() -> SourceCatalog.build(
+                List.of(real("public-news", "A nightly copy of hr-pay."), new OldStyleAdapter("hr-pay")),
+                Map.of("public-news", "hr-pay"))).hasMessage(LEAKS + "source public-news rule 5");
+    }
+
+    @Test
+    @DisplayName("rule 5: a text that names its own class or host and no other source starts")
+    void ownClassAndHostWithoutAnotherName() {
         assertThat(build(new WidgetLedgerAdapter("alpha", texts("Neutral text.", "Read by WidgetLedgerAdapter.")),
-                new OldStyleAdapter("ledger")).entries()).hasSize(2);
+                new OldStyleAdapter("hr-pay")).entries()).hasSize(2);
         assertThat(SourceCatalog.build(List.of(real("alpha", "Served by thing gateway."),
-                new OldStyleAdapter("gateway")), Map.of("alpha", "thing-gateway")).entries()).hasSize(2);
+                new OldStyleAdapter("hr-pay")), Map.of("alpha", "thing-gateway")).entries()).hasSize(2);
     }
 
     @Test
@@ -370,17 +384,18 @@ class SourceCatalogTest {
     void everyOccurrenceIsLookedAt() {
         assertRefusedBeside("parcel-service", "The parcel service. Not the parcel depot.",
                 new OldStyleAdapter("parcel"));
-        // The first find of "aa" shares a letter with the own name; the one after it, overlapping, does not.
-        assertRefusedBeside("xa", "An xaaa box.", new OldStyleAdapter("aa"));
+        // The first find of "aa" lies inside the own name; the next one, overlapping it, does not.
+        assertRefusedBeside("xaa", "An xaaa box.", new OldStyleAdapter("aa"));
     }
 
     @Test
-    @DisplayName("rule 5: a name that only starts inside the own name is taken out with it (OD-402-1)")
-    void halfInsideTheOwnName() {
-        assertThat(build(real("parcel-service", "The parcel service desk."), new OldStyleAdapter("service-desk"))
-                .entries()).hasSize(2);
-        assertRefusedBeside("parcel-service", "The parcel service and the service desk.",
+    @DisplayName("rule 5: a name that lies only partly inside the own name is still found (OD-402-2)")
+    void partlyInsideTheOwnName() {
+        assertRefusedBeside("parcel-service", "The parcel service desk.", new OldStyleAdapter("service-desk"));
+        assertRefusedBeside("parcel-service", "Takes each parcel; service-desk owns it.",
                 new OldStyleAdapter("service-desk"));
+        assertRefusedBeside("ap", "Invoices, matched to a payroll run.", new OldStyleAdapter("payroll"));
+        assertRefusedBeside("it", "Fed by the wiki tickets export.", new OldStyleAdapter("tickets"));
     }
 
     @Test
@@ -391,21 +406,12 @@ class SourceCatalogTest {
     }
 
     @Test
-    @DisplayName("rule 5: a host with no letter or digit takes nothing out")
-    void emptyOwnString() {
-        assertThatThrownBy(() -> SourceCatalog.build(
-                List.of(real("alpha", "A copy of hr-pay."), new OldStyleAdapter("hr-pay")), Map.of("alpha", "-")))
-                .hasMessage(LEAKS + "source alpha rule 5");
-    }
-
-    @Test
-    @DisplayName("rule 5: a find that is all inside the own name is part of it, whatever else it holds")
+    @DisplayName("rule 5: a find that is all inside the own name is part of it")
     void findInsideTheOwnName() {
         // Two names that compare alike: naming itself is allowed.
         assertThat(build(real("hr-pay", "The hr-pay ledger."), new OldStyleAdapter("hrpay")).entries()).hasSize(2);
-        // The other name lies inside the own name and itself holds the own host.
-        assertThat(SourceCatalog.build(List.of(real("parcel-box-service", "The parcel box service."),
-                new OldStyleAdapter("parcel-box")), Map.of("parcel-box-service", "box")).entries()).hasSize(2);
+        assertThat(build(real("parcel-box-service", "The parcel box service."),
+                new OldStyleAdapter("box")).entries()).hasSize(2);
     }
 
     private static void assertRefusedBeside(String source, String realText, DataSourceAdapter<?> other) {

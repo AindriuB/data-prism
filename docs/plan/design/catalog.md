@@ -159,7 +159,7 @@ Checks run in this order at startup, on the alias description (all checks) and t
 | 2 | Only printable characters: letters, digits, space and `. , ; : ( ) - _ / ' "`. No control characters, no angle brackets, braces, square brackets, backticks or backslashes, no `@` | both | `INVALID_SOURCE_DESCRIPTION` |
 | 3 | Passes the same key-shape scan that response validation runs (D-070-7), so a description cannot carry an identifier-shaped value, a URL or a host name | both | `INVALID_SOURCE_DESCRIPTION` |
 | 4 | Entity types and input namespaces match their grammars; no duplicates; `inputKeys` has at most 8 entries | the whole description | `INVALID_SOURCE_DESCRIPTION` |
-| 5 | Does not contain, after lower-casing and removing every character that is not a letter or digit: the source's real name, the simple name of its adapter class, the host of its configured `base-url`, or the real name of any other source in the estate | alias description; the real description for the names of other sources only, its own names taken out first | `SOURCE_DESCRIPTION_LEAKS_NAME` |
+| 5 | Does not contain, after lower-casing and removing every character that is not a letter or digit: the source's real name, the simple name of its adapter class, the host of its configured `base-url`, or the real name of any other source in the estate | alias description; the real description for the names of other sources only, except a find that lies whole inside the source's own name | `SOURCE_DESCRIPTION_LEAKS_NAME` |
 | 6 | The alias description is not identical to the real description | alias description, when both are present | `INVALID_SOURCE_DESCRIPTION` |
 
 Notes on the rules:
@@ -169,7 +169,7 @@ Notes on the rules:
 - Rule 6 catches the accident of copying one text into both fields.
 - Two sources with the same alias description are allowed (a regional estate may have a hundred depots that read alike) and counted in the metric of section 3.
 
-The real description is allowed to name its own system: it is shown only under real names (section 3), and the audit already carries the real name. It may not name another source (OD-402-1). The reason is task 354: a role may be allowed some sources and not others, so the real text of a permitted source must not tell its reader that another one exists. A find of another name that lies inside the source's own name, adapter class or host is part of that and does not count, nor does one that only overlaps it, since the own name is taken out first; nothing is rejoined across the gap. A longer name around the whole own name, such as `hr-pay` around `pay`, still refuses.
+The real description is allowed to name its own system: it is shown only under real names (section 3), and the audit already carries the real name. It may not name another source (OD-402-1). The reason is task 354: a role may be allowed some sources and not others, so the real text of a permitted source must not tell its reader that another one exists. A find of another name is excused only where it lies whole inside the source's own name, such as `parcel` inside `parcel-service` (OD-402-2). One that overlaps the own name only in part still refuses, and the adapter class and host excuse nothing: a text may name them only if they hold no other source's name.
 
 ### Generated fallback
 

@@ -8,7 +8,6 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -65,7 +64,7 @@ final class SourceDescriptionChecks {
             }
         }
         // A role may see this source and not another (task 354), so the real text may not name another either.
-        if (real != null && namesAnother(normalise(real), ownNames, otherNames)) {
+        if (real != null && namesAnother(normalise(real), normalise(sourceName), otherNames)) {
             throw refuse(LEAKS_NAME, sourceName, 5);
         }
         if (alias != null && alias.equals(real)) {
@@ -74,35 +73,18 @@ final class SourceDescriptionChecks {
     }
 
     /**
-     * Whether {@code text} holds another source's name once its own names are taken out. A find inside an own
-     * name is part of that name. One that only overlaps an own name is taken out with it, unless it covers the
-     * whole own name: then it is a longer name, such as {@code hr-pay} around {@code pay}. Nothing is cut and
-     * rejoined, so no name can be read across a gap.
+     * Whether {@code text} holds another source's name anywhere but whole inside the source's own name. The
+     * adapter class and host excuse nothing: a host may be another source's name (OD-402-2).
      */
-    private static boolean namesAnother(String text, List<String> ownNames, List<String> otherNames) {
-        List<Span> own = ownNames.stream().flatMap(name -> finds(text, name)).toList();
-        return otherNames.stream().flatMap(name -> finds(text, name)).anyMatch(other ->
-                own.stream().noneMatch(span -> span.covers(other))
-                        && (own.stream().anyMatch(other::covers) || own.stream().noneMatch(other::overlaps)));
+    private static boolean namesAnother(String text, String ownName, List<String> otherNames) {
+        List<Integer> own = finds(text, ownName).toList();
+        return otherNames.stream().anyMatch(other -> finds(text, other).anyMatch(at ->
+                own.stream().noneMatch(from -> from <= at && at + other.length() <= from + ownName.length())));
     }
 
-    /** Every place {@code name} is found, overlapping ones too. */
-    private static Stream<Span> finds(String text, String name) {
-        if (name.isEmpty()) {
-            return Stream.empty();
-        }
-        return IntStream.iterate(text.indexOf(name), at -> at >= 0, at -> text.indexOf(name, at + 1))
-                .mapToObj(at -> new Span(at, at + name.length()));
-    }
-
-    private record Span(int from, int to) {
-        boolean covers(Span other) {
-            return from <= other.from && other.to <= to;
-        }
-
-        boolean overlaps(Span other) {
-            return from < other.to && other.from < to;
-        }
+    /** Every index {@code name} is found at, overlapping finds too. A source name is never empty. */
+    private static Stream<Integer> finds(String text, String name) {
+        return Stream.iterate(text.indexOf(name), at -> at >= 0, at -> text.indexOf(name, at + 1));
     }
 
     /** NFKC-normalises and lower-cases, so fullwidth and other compatibility forms read as plain text. */

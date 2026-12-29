@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -216,11 +217,18 @@ class JsonTreeScrubbingEngineTest {
         }
         Path root = start;
         Map<String, Set<String>> found = new TreeMap<>();
-        List<Path> sources;
-        try (Stream<Path> files = Files.walk(root)) {
-            sources = files.filter(file -> file.toString().endsWith(".java"))
-                    .filter(file -> root.relativize(file).toString().matches("(?!\\.)([^/]+/)+src/main/java/.+"))
-                    .toList();
+        // Only the main sources of each module: a walk of the whole checkout meets folders other builds delete.
+        List<String> modules = new ArrayList<>(Pattern.compile("<module>([^<]+)</module>")
+                .matcher(Files.readString(root.resolve("pom.xml"))).results().map(m -> m.group(1).strip()).toList());
+        modules.add("load-test"); // a standalone project, not a module of the root pom
+        List<Path> sources = new ArrayList<>();
+        for (String module : modules) {
+            Path main = root.resolve(module).resolve("src/main/java");
+            if (Files.isDirectory(main)) {
+                try (Stream<Path> files = Files.walk(main)) {
+                    files.filter(file -> file.toString().endsWith(".java")).forEach(sources::add);
+                }
+            }
         }
         Pattern subclass = Pattern.compile("(final )?(?:static final )?class \\w+ extends PrivacyRefusedException");
         for (Path file : sources) {
