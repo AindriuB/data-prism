@@ -825,6 +825,14 @@ class EmptySettingRefusalTest {
     }
 
     @Test
+    void two_spellings_of_the_one_value_refuse_under_a_prefix_with_a_digit() {
+        assertRefusedWith(runner(required()).withInitializer(context -> context.getEnvironment().getPropertySources()
+                .replace("systemEnvironment", new Prefixed(Map.of("APP2_" + TYPES_VARIABLE, "LOAN",
+                        "APP2_DATAPRISM_AUDIT_ENTITYTYPES", "CUSTOMER")))),
+                "INVALID_CONFIG_SHAPE: " + TYPES + SPELLINGS);
+    }
+
+    @Test
     void the_same_entry_in_both_spellings_starts() {
         assertBinds(fromEnvironment(Map.of(TYPES_VARIABLE + "_0", "LOAN", "DATAPRISM_AUDIT_ENTITYTYPES_0", "LOAN",
                 "SAME", "LOAN")), List.of("LOAN"));
