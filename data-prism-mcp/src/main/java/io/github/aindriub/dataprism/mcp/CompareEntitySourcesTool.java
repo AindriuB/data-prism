@@ -27,6 +27,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +46,7 @@ import java.util.Objects;
  * not — see the task-42 record for why.
  *
  * <p>Every value in the response is either a constant, the entity type, the
- * pseudonym {@link ContextResponse#subject()}, or a node copied unmodified out
+ * pseudonym {@link ContextResponse#subject()}, a source label or status code, or a node copied unmodified out
  * of the {@code ContextResponse} the orchestrator returned. {@code identity} is
  * {@link ContextResponse#comparedValues()}, copied verbatim: the root fields, in a
  * namespace a comparison finding is about, that belong to the record's own subject,
@@ -153,7 +154,8 @@ public final class CompareEntitySourcesTool {
                     targetSources == null ? contextRequest : contextRequest.withTargetSources(targetSources),
                     session.privacyContext(), session.investigationContext());
             ComparisonResponse comparison = new ComparisonResponse(
-                    response.entityType(), response.subject(), identity(response), findings(response));
+                    response.entityType(), response.subject(), sources(response), identity(response),
+                    findings(response));
             return ToolCalls.withCorrelation(McpSchema.CallToolResult.builder()
                     .structuredContent(mapper.convertValue(comparison, Map.class))
                     .addTextContent(mapper.writeValueAsString(comparison)), response.correlationId())
@@ -192,6 +194,13 @@ public final class CompareEntitySourcesTool {
         return response.findings().stream().map(ComparisonFinding::of).toList();
     }
 
+    /** The status of every source that was asked, under its label and in the response's order; no record. */
+    private static Map<String, SourceStatus> sources(ContextResponse response) {
+        Map<String, SourceStatus> sources = new LinkedHashMap<>();
+        response.sources().forEach((label, result) -> sources.put(label, new SourceStatus(result.status())));
+        return sources;
+    }
+
     /** The nodes {@link ContextResponse#comparedValues()} chose, copied and never re-derived. */
     private ObjectNode identity(ContextResponse response) {
         ObjectNode identity = mapper.createObjectNode();
@@ -201,11 +210,15 @@ public final class CompareEntitySourcesTool {
 
     /**
      * The tool's whole response: entity type, the scope-local pseudonym under
-     * the same name {@code get_entity_context} returns it, the compared identity
-     * nodes, and the findings themselves.
+     * the same name {@code get_entity_context} returns it, how each source that was
+     * asked answered, the compared identity nodes, and the findings themselves.
      */
-    public record ComparisonResponse(String entityType, String subject, ObjectNode identity,
-                                     List<ComparisonFinding> findings) {
+    public record ComparisonResponse(String entityType, String subject, Map<String, SourceStatus> sources,
+                                     ObjectNode identity, List<ComparisonFinding> findings) {
+    }
+
+    /** How one source answered, as the status code {@code get_entity_context} gives it. */
+    public record SourceStatus(String status) {
     }
 
     /**
