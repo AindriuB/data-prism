@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.orchestration.bulk;
 
+import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.link.LinkAttemptLimiter;
 import io.github.aindriub.dataprism.core.correlation.CorrelationIdPolicy;
 import io.github.aindriub.dataprism.core.correlation.CorrelationMdc;
@@ -542,6 +543,21 @@ class BulkFollowTest {
         BulkFollowResponse response = rig.run(link);
 
         assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 2));
+    }
+
+    @Test
+    void aLinkThatBreaksOnItsFirstOrLastKeyCountsEveryKeyItWasToReadRefused() {
+        for (int broken : new int[] {1, 3}) {
+            BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2", "R-3"));
+            AtomicInteger read = new AtomicInteger();
+            rig.noteFor = key -> read.incrementAndGet() == broken ? "broken" : "well";
+
+            BulkFollowResponse response = rig.run(rig.translated("depot-api", "routes", "O-1"));
+
+            assertThat(rig.counts(response, "depot-api")).as("key %s breaks", broken)
+                    .containsExactlyEntriesOf(Map.of("REFUSED", 3));
+            assertThat(rig.count(Metric.BULK_LINKS_REFUSED)).as("key %s breaks", broken).isEqualTo(3);
+        }
     }
 
     // ---- counts, result shape and drill-in ----

@@ -2014,6 +2014,8 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
         boolean expanded;
         /** A follow of this link would say {@code itemsTruncated}. */
         boolean cutShort;
+        /** Set while the keys are read, so a failure there leaves it set. */
+        private boolean reading;
         /** One read for each key that fits, in key order. */
         private final List<ReadReservation> reserved = new ArrayList<>();
         /** Those whose read was made: they stay charged. */
@@ -2112,6 +2114,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             reserveKeys(keys, entityType);
             int last = keys.size() - 1;
+            reading = true;
             KeyReads reads = readKeys(target, adapter, keys, truncated, deadline, context, externalId,
                     // Only the last read lets the next link start, so permits go in input order.
                     (i, key, plan) -> {
@@ -2135,6 +2138,7 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
                         }
                         return direct ? cutUnsealed(label, prohibited, context) : sourceCaps();
                     }, state);
+            reading = false;
             if (reads.timedOut()) {
                 cutShort = !direct;
                 return;
@@ -2190,7 +2194,9 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
             }
             // A link whose every answer is refused keeps each item's status; any other failure refuses them all.
             if (failure != null && !(state.refusalAudited && !state.sources.isEmpty())) {
-                return Collections.nCopies(Math.max(1, state.sources.size()), SourceOutcome.Status.REFUSED.name());
+                // A read that broke has no outcome for its key, so there the keys to be read are counted.
+                int refused = reading ? reserved.size() : state.sources.size();
+                return Collections.nCopies(Math.max(1, refused), SourceOutcome.Status.REFUSED.name());
             }
             if (state.sources.isEmpty()) {
                 return List.of(SourceOutcome.Status.NO_DATA.name());
