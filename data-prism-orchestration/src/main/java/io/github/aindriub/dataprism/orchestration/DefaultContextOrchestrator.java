@@ -33,6 +33,7 @@ import io.github.aindriub.dataprism.core.spi.EntityCorrelationService;
 import io.github.aindriub.dataprism.core.model.FieldMetadata;
 import io.github.aindriub.dataprism.core.spi.FieldMetadataResolver;
 import io.github.aindriub.dataprism.core.spi.IdentityResolver;
+import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.metrics.Metric;
 import io.github.aindriub.dataprism.core.model.ModelDescription;
@@ -1214,16 +1215,16 @@ public final class DefaultContextOrchestrator implements ContextOrchestrator {
 
     /**
      * What a root read does with each source's scrubbed record: kept whole for a comparison, otherwise cut to
-     * its limits, with a link to the next page where one can be issued.
+     * its limits, with a link to the next page where one can be issued. A caller without {@code FOLLOW} could
+     * not open that link, so no per-source cap applies to it, only the whole-call ones (OD-345-1).
      */
     private Shaper shaperFor(ContextRequest request, PrivacyContext context, InvestigationContext caller,
                              SourceLabels labels, Read read) {
         if (request.includeAgreementFindings()) {
             return (name, record, result) -> CollectionPages.Shaped.whole(result.tree());
         }
-        if (pages == null) {
-            return (name, record, result) -> CollectionPages.limit(result.tree(), limits.maxRecords(),
-                    limits.maxResponseBytes());
+        if (pages == null || !caller.has(Capability.FOLLOW)) {
+            return wholeCallCaps();
         }
         LinkBinding binding = pageBinding(context, caller);
         return (name, record, result) -> pages.cut(result.tree(), () -> rawTree(name, record),
