@@ -560,6 +560,26 @@ class BulkFollowTest {
         }
     }
 
+    @Test
+    void aLinkCutShortByTheDeadlineAndThenRefusedCountsTheKeysItRead() {
+        BulkRig rig = new BulkRig().resolver("routes", key -> BulkRig.keys("R-1", "R-2", "R-3"));
+        rig.maxRecords = 3;
+        rig.recordsPerSource = 3;
+        rig.noteFor = key -> "list-1";
+        String link = rig.translated("depot-api", "routes", "O-1");
+        rig.onValidated = () -> {
+            if (rig.validations.get() == 2) {
+                rig.clock.advance(Duration.ofMinutes(1));
+            }
+        };
+
+        BulkFollowResponse response = rig.run(link);
+
+        assertThat(rig.reads).hasSize(2);
+        // Two items of two records each pass the cap of three together; the third key was never read.
+        assertThat(rig.counts(response, "depot-api")).containsExactlyEntriesOf(Map.of("REFUSED", 2));
+    }
+
     // ---- counts, result shape and drill-in ----
 
     @Test
