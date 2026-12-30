@@ -41,12 +41,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -68,6 +71,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * each key changes what the orchestrator bean answers, and what refuses startup, naming the property only.
  */
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+@ExtendWith(OutputCaptureExtension.class)
 class BatchAndBulkConfigurationTest {
 
     @LlmExposedModel
@@ -332,13 +336,15 @@ class BatchAndBulkConfigurationTest {
             "bulk.max-exception-links=3 | bulk.max-links=2 | INVALID_BULK_SETTING",
             "bulk.deadline=2999ms | | INVALID_BULK_SETTING",
             "bulk.deadline=soon | | INVALID_BULK_SETTING"})
-    void a_bad_value_refuses_naming_the_property_and_never_the_value(String setting, String other, String code) {
+    void a_bad_value_refuses_naming_the_property_and_never_the_value(String setting, String other, String code,
+                                                                    CapturedOutput output) {
         String key = setting.substring(0, setting.indexOf('='));
         String value = setting.substring(setting.indexOf('=') + 1);
         withSettings(setting, other).run(result -> {
             DataPrismConfigurationException refusal = refusedWith(result, code, "dataprism." + key);
             if (value.length() > 3) {
                 assertThat(refusal.getMessage()).doesNotContain(value);
+                assertThat(output.getAll()).doesNotContain(value);
             }
             // Nothing below the refusal carries the value either: a parser's exception would repeat it.
             assertThat(refusal.getCause()).isNull();

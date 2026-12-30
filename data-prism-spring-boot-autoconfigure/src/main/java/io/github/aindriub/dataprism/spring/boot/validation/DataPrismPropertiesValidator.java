@@ -1055,14 +1055,14 @@ public final class DataPrismPropertiesValidator {
     }
 
     /**
-     * {@code follow_bulk} reads what {@code follow} reads, so with links on it is gated whenever {@code follow} or a
-     * tool that issues links is, and a role may call it (OD-345-3). The roles are those of the policy in force,
-     * which may be the application's own, so this is asked once that bean exists.
+     * {@code follow_bulk} reads what {@code follow} reads, so with links on it is gated whenever {@code follow} is and
+     * a role may call it (OD-345-3). A gated tool that issues links already needs {@code follow} gated, see
+     * {@link #validate()}. The roles are those of the policy in force, which may be the application's own, so this is
+     * asked once that bean exists.
      */
     public static void requireBulkGated(DataPrismProperties properties, SecurityPolicy policy) {
         List<String> gated = properties.getOversight().getApprovalRequiredTools();
-        if (!properties.getLinks().isEnabled() || gated.contains("follow_bulk")
-                || !gated.contains("follow") && LINK_ISSUING_TOOLS.stream().noneMatch(gated::contains)) {
+        if (!properties.getLinks().isEnabled() || !gated.contains("follow") || gated.contains("follow_bulk")) {
             return;
         }
         if (policy.roleCapabilities().values().stream().anyMatch(held -> held.contains(Capability.FOLLOW_BULK))) {
