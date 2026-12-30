@@ -38,11 +38,11 @@ Owner decisions:
 Design facts found for the 0.7 planner (2026-10-09) are in `archive/PLAN-2026-11-11-wave-13b.md` (block 1).
 
 
-### Open work and execution state (updated 2026-12-29)
+### Open work and execution state (updated 2026-12-30)
 
 ##### 0.9 features: briefed as 336 to 359 (2026-12-25)
 
-The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 344 landed 2026-12-29. 402, 403, 404 and 405 landed 2026-12-29, and so did 281, so 345 can start; it corrects the approval warning on the 0.9 migration page and in the changelog. The next wave is 386, 281 (landed), 344 (landed) and 345. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
+The six features that had no brief now have one. They must be finished before the 0.9.0 freeze, because the surface freezes there and 0.9.x takes fixes only. 336, 338 and 350 landed 2026-12-26 (340 issues page links since 2026-12-29, and 343 landed the same day), 354 landed 2026-12-28, so `role-sources` is enforced, and 337, 356, 367 and 369 landed 2026-12-29 (wave 4). 339, 340, 370 and 371 landed 2026-12-29, which completes wave 5. 368, 381 and 341 landed 2026-12-29, and so did 342, the batch tool. 343 and 344 landed 2026-12-29. 402, 403, 404 and 405 landed 2026-12-29, and so did 281, so 345 can start; it corrects the approval warning on the 0.9 migration page and in the changelog. Of the wave of 386, 281, 344 and 345, the first landed 2026-12-30 and the next two 2026-12-29. On 2026-12-27 the owner's aim for 0.9.0 was taken as the go-ahead for every wave up to the release; the owner was told so and asked for a summary every couple of waves. The release itself still needs the owner's yes. 346 (leak scans) and 349 (docs) serve all of them.
 
 - `get_entity_contexts` batch: 337, 341, 342 (landed), 345.
 - Status-only `follow_bulk` (D-RM-15 (b)): 337, 343 (landed), 344 (landed), 345, 348.
@@ -57,7 +57,7 @@ Two designs are briefed alongside them: per-source authorisation (D-RM-11 (a)) a
 | after 402 | 403 and 404 landed 2026-12-29 |
 | 4 | 337, 356, 367, 368 and 369 (landed 2026-12-29); 281 (landed 2026-12-29) |
 | 5 | complete: 339, 340, 370 and 371 (landed 2026-12-29); 282 can start |
-| 6 | 341 (landed 2026-12-29), 386 |
+| 6 | complete: 341 (landed 2026-12-29), 386 (landed 2026-12-30) |
 | 7 | 342 (landed 2026-12-29), 343 (landed 2026-12-29) |
 | 8 | 344 (landed 2026-12-29), 345, 358 |
 | 9 | 346, 347, 357 |
@@ -164,6 +164,17 @@ The invariants, limits, frozen lines and changelog lines that 342, 345, 281 and 
 
 - For 349: the introduction of "A refused source is withheld" in `docs/tools.md` leaves the size-cap refusal out of the order of codes.
 - For 358: the provenance table and the commands of `docs/protect-your-own-api.md`.
+- For 349 (P3, from the check of PR 355): the cost list on the migration page (what stopping every 0.8 member costs) should also name single-node processes, the caller rate windows, and approvals granted but not used.
+
+##### 386 follow-ups (2026-12-30)
+
+386 landed 2026-12-30. The scores, the equivalent mutants and the list for later are in the Outcome of `tasks/retired/386-test-surviving-privacy-mutants.md`.
+
+- f-fjpn (P3): one assertion on the text of `ComparableValues.Value.toString`; its mutant is not equivalent.
+- f-v7tb (NOTE): the two `SourceFanOut.invoke` mutants change which outcome is reported when the clock fails after a refused fetch.
+- No test covers the caller's interrupt flag after an aborted run, or `ended.countDown` in `SourceFanOut`.
+- Startup accepts a record with a `Map` keyed by `StringBuilder`, `File` or `InetSocketAddress`, and every request with a non-empty map is then refused with `SOURCE_MODEL_NOT_A_RECORD`. It fails closed, but the comment in `SourceModels.refuseDeclaredKey` says such a key is checked at startup.
+- A comment in `SourceFanOut.invoke` says that a result is lost when the clock fails after the fetch, but a record that was read is still used.
 
 ##### 343 follow-ups (2026-12-29)
 
@@ -228,7 +239,6 @@ From a code quality review of the production code; 377 comes from the owner's an
 
 Follow-ups:
 
-- 378 f-djdc and f-v5hp (P3): three guards of the walk in `ComparableValues` have no test that fails without them. 386, AC4 (since 2026-12-28).
 - 378 f-trze (NOTE): `RecordView.rootFields()` has no caller in main code and is public in `core.spi`; decide before the 0.9.0 freeze. 389 decides it.
 - 375 f-m4jj (NOTE): the `StaticHeaders.java:10` Javadoc still sends a declared source to `service-credential-reference` or `mtls`, which it refuses.
 - 373 f-xpym (NOTE): the AC7 leak assertion (`ConfiguredJsonFindingsTest.java:315`) does not list the subject id.
@@ -249,10 +259,10 @@ Follow-up: `OVERSIGHT_TOOLS` (`DataPrismPropertiesValidator.java:652`) must gain
 Publishing 0.9.0 is the freeze, so a new refusal, a changed result or a removed Maven coordinate has to land before it. The owner approved wave 3c on 2026-12-27, to run after 380.
 
 - New refusals: 381 (a setting that is present but empty; landed 2026-12-29), 404 (a dropped list entry, and the case 381 did not notice; landed 2026-12-29), 383 (the size of one source value, OD-291-2 (b); landed 2026-12-29), 384 (a bean that replaces the oversight checks; landed 2026-12-28).
-- 403 follow-up (403 landed 2026-12-29, and 386 no longer waits for it): no test covers an error thrown while the form of a raw value is made; by reading, it leaves the check and refuses.
+- 403 follow-up (403 landed 2026-12-29): no test covers an error thrown while the form of a raw value is made; by reading, it leaves the check and refuses.
 - 403 research (P3, run): the keys of a sensitive `Map` are not collected as prohibited; whether such a key can reach a response is not checked.
 - Evidence: 385 (soak harness), 388 (5,000-item scenarios), 392 (the runs). They close the nine successors of `perf/soak-0.8.md` together with 397. 385 landed 2026-12-28, so 388 and 392 are off hold on it; 388 still waits for 345 and 348.
-- Mutation testing: 386 (tests for the open mutants), 387 (the gate).
+- Mutation testing: 386 (tests for the open mutants) landed 2026-12-30, so 387 (the gate) no longer waits for it. Before 387 sets a threshold: a timeout counts as killed and depends on the load of the machine; orchestration went from 89.6% to 89.3% with 14 more mutants killed.
 - Module merge: 398 moves validation, pseudonymisation and security into core. 13 published modules become ten.
 - The freeze: 389 (checklist, guards, `docs/compatibility.md`), 390 (dependencies), 391 (other MCP clients).
 - Security review, in-house: 393 (threat model and plan), 399 (the review, before the soak).
