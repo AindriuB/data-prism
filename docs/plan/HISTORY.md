@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-30 — 386: tests for the open mutants in the privacy code
+Brief and Outcome: `docs/plan/tasks/retired/386-test-surviving-privacy-mutants.md`; verified at `13857f2c`. Eight new test classes cover the open mutants in the scanner, the leak validator, the token source, the source walker and models, the fan-out and `ComparableValues`, with no main source change. Scores went from 85.3% to 91.5% (pseudonymisation), 74.3% to 95.5% (validation), 85.1% to 87.2% (core) and 89.6% to 89.3% (orchestration), and the three untested guards of 378 (f-djdc, f-v5hp) each have a test.
+**Cost:** Orchestration's score fell although 14 more mutants are killed: a timeout counts as killed, and how many time out depends on the load of the machine, so compare mutant by mutant and allow for this before 387 sets a threshold. Do not trust an "equivalent" listing made by reading: `SourceModels.walk` 390 and 405 and `Value.toString` were listed and are not equivalent. A mutant in a `ClassValue` can be reported as survived because the tool's JVM keeps the first answer; check it by hand.
+
 ## 2026-12-29 — 281: the 0.9 reference pages, migration notes and changelog
 Brief and Outcome: `docs/plan/tasks/retired/281-starter-onboarding-reference-docs.md`; verified at `ea875023`. `docs/configuration.md` now says which settings are mandatory and documents the restricted JSONPath grammar, `docs/migration-0.9.md` exists with an example for each breaking change, and `[Unreleased]` covers 273 to 405 as far as they leave a line.
 **Cost:** One fix round, eight findings: "mandatory with X" statements that gave a refused start when followed, two wrong path codes, and an upgrade page that told readers to grant the new tools without saying that an approval on the old ones does not cover them. Run each example and each configuration claim; the brief's short forms were wrong in places. Compare every "before" example with the 0.8.0 code: several changes called new or Breaking were already refused by 0.8.0.
