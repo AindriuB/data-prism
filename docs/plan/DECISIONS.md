@@ -672,6 +672,10 @@ Each was decided by the orchestrator; the owner may still change it.
 - **341, raw values that cannot be collected (orchestrator, 2026-12-29).** If the raw values of a record that was read cannot be collected completely, the whole batch is refused with the code a single call gives. A failure per record would leave values unknown to the last check. The owner may still change this. Rejected: refusing only the item.
 - **340 344-1 (owner, 2026-12-29): (a).** A caller whose role lacks `FOLLOW` gets no per-source cut, only the whole-call limits (345). Rejected: saying in the configuration reference and the migration notes that a role needs `FOLLOW` to read past the cap.
 - **OD-345-1 (owner, 2026-12-29): (a).** The case left open is decided too: a caller that holds `FOLLOW` only through a role that does not name the source keeps losing the records past the cut. It is documented (345, AC8), not closed in code, because closing it needs the grant of `follow` in `AuthorizationDecision` (a frozen signature), `InvestigationContext` and the approval binding.
+- **OD-345-4 (owner, 2026-12-29): (a).** `scope-sizes` is a list, so the count in `dashedLists` of `EmptySettingRefusalTest` goes from seven to eight, the one existing assertion that 345 edits. Rejected: no list.
+- **OD-345-2 (orchestrator, 2026-12-29; may still be changed): (a).** An unset batch or bulk deadline is `PT30S`, or `per-source-timeout` if that is longer, so that a 0.8 configuration with a long timeout still starts. Rejected: a fixed `PT30S` with a migration line.
+- **OD-345-3 (orchestrator, 2026-12-29; may still be changed): (a).** A gated `follow` with `follow_bulk` not gated refuses startup while a role has `FOLLOW_BULK`, because a later release could not start to. Rejected: documenting it.
+- **OD-345-5 (orchestrator, 2026-12-30).** `UnknownRawValuesTest` joined the files of 345: its caller needs `FOLLOW` since OD-345-1. No assertion changed.
 
 ## Decisions of 2026-12-29 (402)
 

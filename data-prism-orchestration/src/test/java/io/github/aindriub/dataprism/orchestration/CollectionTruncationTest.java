@@ -168,6 +168,8 @@ public class CollectionTruncationTest {
         public int maxBytes = 512 * 1024;
         public int subjectBudget = 1000;
         public int totalBudget = 50_000;
+        /** What the caller's roles grant together; without FOLLOW no source is cut. */
+        public Set<String> capabilities = Set.of(Capability.EXPOSE_SOURCE_NAMES, Capability.FOLLOW);
 
         private final Clock clock = new Clock() {
             @Override
@@ -284,7 +286,7 @@ public class CollectionTruncationTest {
         }
 
         public InvestigationContext caller() {
-            return new InvestigationContext(principal, "client-1", "CASE-1", Set.of(Capability.EXPOSE_SOURCE_NAMES),
+            return new InvestigationContext(principal, "client-1", "CASE-1", capabilities,
                     SourceGrant.of(Set.of("*")));
         }
 
@@ -728,5 +730,180 @@ public class CollectionTruncationTest {
         refuseMarkedResponses(rig);
 
         assertThat(refusal(() -> rig.follow(next)).code()).isEqualTo("VALIDATION_FAILED");
+    }
+
+    private static final Set<String> NO_FOLLOW = Set.of(Capability.EXPOSE_SOURCE_NAMES);
+
+    private static Rig withoutFollow(int scans) {
+        Rig rig = rig(scans);
+        rig.capabilities = NO_FOLLOW;
+        return rig;
+    }
+
+    private static void assertWhole(SourceResult result, int scans) {
+        assertThat(result.status()).isEqualTo("ANSWERED");
+        assertThat(codes(result.entity())).isEqualTo(expected(0, scans));
+        assertThat(result.truncated()).isEmpty();
+    }
+
+    @Test
+    void aCallerWithoutFollowGetsASourceOverTheRecordCapWholeAndOneWithFollowGetsItCut() {
+        Rig rig = withoutFollow(12);
+
+        assertWhole(rig.root().sources().get("scan-api"), 12);
+
+        rig.capabilities = Set.of(Capability.EXPOSE_SOURCE_NAMES, Capability.FOLLOW);
+        assertThat(codes(rig.root().sources().get("scan-api").entity())).isEqualTo(expected(0, 4));
+    }
+
+    @Test
+    void aCallerWithoutFollowGetsASourceOverTheSizeCapWhole() {
+        Rig rig = withoutFollow(100);
+        rig.perRecords = 200;
+        rig.perBytes = 3000;
+
+        assertWhole(rig.root().sources().get("scan-api"), 100);
+    }
+
+    @Test
+    void theBulkCapabilityDoesNotStandInForFollow() {
+        Rig rig = withoutFollow(12);
+        rig.capabilities = Set.of(Capability.EXPOSE_SOURCE_NAMES, Capability.FOLLOW_BULK);
+
+        assertWhole(rig.root().sources().get("scan-api"), 12);
+    }
+
+    @Test
+    void withoutFollowOneRecordOverTheWholeCallCapRefusesThatSourceAlone() {
+        // The parcel and its 12 scans are 13 records; the depot is one more.
+        Rig rig = withoutFollow(12);
+        rig.maxRecords = 12;
+
+        assertRefusedAlone(rig, rig.root(), "TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void withoutFollowASourceAtExactlyTheRecordCapIsNotRefusedByItsOwnSize() {
+        Rig only = new Rig().source("scan-api", delivery(12));
+        only.capabilities = NO_FOLLOW;
+        only.maxRecords = 13;
+        assertWhole(only.root().sources().get("scan-api"), 12);
+
+        // With another source the two pass the cap only together, which refuses the call and no source.
+        Rig both = withoutFollow(12);
+        both.maxRecords = 13;
+        assertThat(refusal(both::root).code()).isEqualTo("TOO_MANY_RECORDS");
+        assertThat(both.lastAudit().policyDecision()).isEqualTo("DENY:TOO_MANY_RECORDS");
+        assertThat(both.lastAudit().fieldDispositions()).doesNotContainKey("scan-api:<refused>");
+    }
+
+    @Test
+    void withoutFollowASourceAtExactlyTheSizeCapIsNotRefusedByItsOwnSizeAndOneByteMoreRefusesItAlone() {
+        Rig rig = withoutFollow(100);
+        int size = Math.toIntExact(ResponseSize.tree((ObjectNode) rig.root().sources().get("scan-api").entity()));
+        rig.maxBytes = size;
+
+        // The body around the entity does not fit, so the call is refused, but not the source.
+        assertThat(refusal(rig::root).code()).isEqualTo("RESPONSE_TOO_LARGE");
+        assertThat(rig.lastAudit().fieldDispositions()).doesNotContainKey("scan-api:<refused>");
+
+        rig.maxBytes = size - 1;
+        assertRefusedAlone(rig, rig.root(), "RESPONSE_TOO_LARGE");
+    }
+
+    @Test
+    void withoutFollowTheOnlySourceThatAnsweredOverTheCapRefusesTheCallWithItsCode() {
+        Rig rig = new Rig().source("scan-api", delivery(12));
+        rig.capabilities = NO_FOLLOW;
+        rig.maxRecords = 12;
+
+        assertThat(refusal(rig::root).code()).isEqualTo("TOO_MANY_RECORDS");
+        assertThat(rig.lastAudit().fieldDispositions())
+                .containsEntry("scan-api:<refused>", "REFUSED:TOO_MANY_RECORDS");
+    }
+
+    @Test
+    void aComparisonAnswersTheSameWithAndWithoutFollow() {
+        ContextRequest request = new ContextRequest("PARCEL", "subject-secret-1", Set.of(), "compare_entity_sources",
+                true, null, null, Optional.empty(), "PARCEL");
+        Rig rig = withoutFollow(12);
+        SourceResult without = rig.orchestrator().buildContext(request, rig.context(), rig.caller())
+                .sources().get("scan-api");
+        rig.capabilities = Set.of(Capability.EXPOSE_SOURCE_NAMES, Capability.FOLLOW);
+        SourceResult with = rig.orchestrator().buildContext(request, rig.context(), rig.caller())
+                .sources().get("scan-api");
+
+        assertWhole(without, 12);
+        assertThat(without.entity()).isEqualTo(with.entity());
+        assertThat(without.truncated()).isEqualTo(with.truncated());
+    }
+
+    @Test
+    void withoutFollowTheLinksOfASourceWithinTheCapsAreTheSame() {
+        Rig rig = rig(3);
+        SourceResult with = rig.root().sources().get("scan-api");
+        rig.capabilities = NO_FOLLOW;
+        SourceResult without = rig.root().sources().get("scan-api");
+
+        assertThat(with.links()).hasSize(3);
+        assertThat(without.links())
+                .extracting(IssuedLink::rel, IssuedLink::target, IssuedLink::field)
+                .containsExactlyElementsOf(with.links().stream()
+                        .map(l -> org.assertj.core.groups.Tuple.tuple(l.rel(), l.target(), l.field())).toList());
+    }
+
+    private static final class Counted implements PrivacyMetrics {
+        private final Map<Metric, AtomicInteger> counts = new ConcurrentHashMap<>();
+
+        int of(Metric metric) {
+            return counts.getOrDefault(metric, new AtomicInteger()).get();
+        }
+
+        @Override
+        public void increment(Metric metric) {
+            counts.computeIfAbsent(metric, m -> new AtomicInteger()).incrementAndGet();
+        }
+
+        @Override
+        public void increment(Metric metric, String sourceName) {
+            increment(metric);
+        }
+
+        @Override
+        public void record(Metric metric, String sourceName, Duration duration) {
+        }
+    }
+
+    @Test
+    void aSourceReturnedWholeOverThePerSourceCapIsAuditedAsAnsweredAndItsLinksAreCounted() {
+        Rig rig = withoutFollow(12);
+        Counted counted = new Counted();
+        rig.metrics = counted;
+
+        ContextResponse response = rig.root();
+
+        int links = response.sources().values().stream().mapToInt(source -> source.links().size()).sum();
+        assertThat(links).isEqualTo(12);
+        assertThat(counted.of(Metric.LINKS_ISSUED)).isEqualTo(links);
+        assertThat(counted.of(Metric.PRIVACY_SOURCE_WITHHELD)).isZero();
+        assertThat(rig.lastAudit().policyDecision()).isEqualTo("ALLOW");
+        assertThat(rig.lastAudit().sourceSystems()).contains("scan-api:ANSWERED");
+        assertThat(response.sources().get("scan-api").status()).isEqualTo("ANSWERED");
+        assertThat(rig.lastAudit().fieldDispositions().keySet()).noneMatch(key -> key.endsWith(":<refused>"));
+    }
+
+    @Test
+    void aSourceRefusedAloneForACallerWithoutFollowIsAuditedWithheldAndNoLinkOfItIsCounted() {
+        Rig rig = withoutFollow(12);
+        rig.maxRecords = 12;
+        Counted counted = new Counted();
+        rig.metrics = counted;
+
+        ContextResponse response = rig.root();
+
+        assertRefusedAlone(rig, response, "TOO_MANY_RECORDS");
+        assertThat(rig.lastAudit().sourceSystems()).contains("scan-api:REFUSED").doesNotContain("scan-api:ANSWERED");
+        assertThat(counted.of(Metric.PRIVACY_SOURCE_WITHHELD)).isEqualTo(1);
+        assertThat(counted.of(Metric.LINKS_ISSUED)).isZero();
     }
 }

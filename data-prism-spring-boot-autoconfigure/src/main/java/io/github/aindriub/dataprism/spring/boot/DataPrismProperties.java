@@ -46,6 +46,10 @@ public class DataPrismProperties {
     @NestedConfigurationProperty
     private LimitsProperties limits = new LimitsProperties();
     @NestedConfigurationProperty
+    private BatchProperties batch = new BatchProperties();
+    @NestedConfigurationProperty
+    private BulkProperties bulk = new BulkProperties();
+    @NestedConfigurationProperty
     private CatalogProperties catalog = new CatalogProperties();
     @NestedConfigurationProperty
     private PagingProperties paging = new PagingProperties();
@@ -160,6 +164,22 @@ public class DataPrismProperties {
 
     public void setLimits(LimitsProperties v) {
         limits = v == null ? new LimitsProperties() : v;
+    }
+
+    public BatchProperties getBatch() {
+        return batch;
+    }
+
+    public void setBatch(BatchProperties v) {
+        batch = v == null ? new BatchProperties() : v;
+    }
+
+    public BulkProperties getBulk() {
+        return bulk;
+    }
+
+    public void setBulk(BulkProperties v) {
+        bulk = v == null ? new BulkProperties() : v;
     }
 
     public CatalogProperties getCatalog() {

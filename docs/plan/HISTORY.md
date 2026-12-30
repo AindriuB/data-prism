@@ -17,6 +17,10 @@ in the same commit.
 **Cost:** <what was hard, what was tried and abandoned, what not to retry.>
 -->
 
+## 2026-12-30 — 345: the batch, bulk and per-source cap settings can be configured
+Brief and Outcome: `docs/plan/tasks/retired/345-bind-batch-bulk-and-source-caps.md`; verified at `27b4973d`. Ten keys under `dataprism.batch`, `dataprism.bulk` and `dataprism.limits` can now be set, and a bad value refuses startup. A caller without `FOLLOW` gets no per-source cut, and `get_entity_contexts` and `follow_bulk` can require approval.
+**Cost:** 405 landed after the brief was read, and its `UnknownRawValuesTest` held a caller with no capability, which failed once the cut depended on `FOLLOW`; the file was outside `Owns` and had to be added (OD-345-5). When a change makes behaviour depend on a capability, search every test caller first. Two mutants of the 352-1 count survived until a test for a deadline-cut link was added. The `follow_bulk` approval check reads the `SecurityPolicy` bean only, because `AuthorizationService` shows no policy (f-2j7f).
+
 ## 2026-12-30 — 386: tests for the open mutants in the privacy code
 Brief and Outcome: `docs/plan/tasks/retired/386-test-surviving-privacy-mutants.md`; verified at `13857f2c`. Eight new test classes cover the open mutants in the scanner, the leak validator, the token source, the source walker and models, the fan-out and `ComparableValues`, with no main source change. Scores went from 85.3% to 91.5% (pseudonymisation), 74.3% to 95.5% (validation), 85.1% to 87.2% (core) and 89.6% to 89.3% (orchestration), and the three untested guards of 378 (f-djdc, f-v5hp) each have a test.
 **Cost:** Orchestration's score fell although 14 more mutants are killed: a timeout counts as killed, and how many time out depends on the load of the machine, so compare mutant by mutant and allow for this before 387 sets a threshold. Do not trust an "equivalent" listing made by reading: `SourceModels.walk` 390 and 405 and `Value.toString` were listed and are not equivalent. A mutant in a `ClassValue` can be reported as survived because the tool's JVM keeps the first answer; check it by hand.

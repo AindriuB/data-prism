@@ -28,6 +28,7 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/bulk/BulkFollowTest.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/bulk/BulkSettings.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/CollectionTruncationTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/UnknownRawValuesTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/batch/EntityContextBatchLinksTest.java
 - docs/configuration.md
 - docs/migration-0.9.md
@@ -78,6 +79,7 @@ With links on, 340 cuts a source at 60 records and seals a link to the next page
 - **OD-345-2, decided (a): a deadline that nobody set.** A 0.8 configuration with a `per-source-timeout` above 30 seconds would stop starting, because the two unset deadlines are `PT30S`. (a) Recommended: an unset deadline is `PT30S`, or `per-source-timeout` if that is longer, as the unset caps follow theirs. (b) As the table stands, with a migration line. AC4 is about the caps and does not name this case.
 - **OD-345-3, decided (a): `follow` gated and `follow_bulk` not.** AC5 looks at the issuing tools only. With `follow` alone on the list, a role with `FOLLOW_BULK` still reads the same targets without an approval, and gets their statuses. (a) Recommended: refuse this too, with the same code, since a later release could not start to. (b) Leave it, and document it.
 - **OD-345-4, decided (a) by the owner, 2026-12-29: AC12 and the count of lists.** AC12 allows no edit of an existing assertion, and `dashedLists` must go from seven to eight. That number is the one exception. Rejected (b), none: then `scope-sizes` could not be a list.
+- **OD-345-5, decided by the orchestrator, 2026-12-30: one more test file.** `UnknownRawValuesTest` came with 405, after this brief was read. Its caller holds no capability, so by OD-345-1 its page-link cases get no cut and no link. The caller gets `FOLLOW` there, as in `CollectionTruncationTest.Rig`. No assertion changes, so AC12 stands as written.
 - **From the outside review of PR 352 (P3), both in this task because it edits the class and documents the setting.** 352-1: a one-to-many link whose later key fails with an unexpected exception counts one `REFUSED` too few, and the number depends on the order of the keys; count the key that was being read. 352-2: the Javadoc of `BulkSettings` says that the deadline only bounds the starts, but it ends running reads too, as in `BatchSettings`.
 
 ## Contract
@@ -170,3 +172,26 @@ The counts for existing classes start from their tests at 0583141c: 34, 5, 23 an
 - `_links` for a caller without `FOLLOW`, and a caller whose `FOLLOW` role does not name the source: both unchanged (OD-345-1).
 - A default role that grants a new capability. Keys for per-source authorisation or audit-entry size: designed separately.
 - `docs/tools.md`, and the migration notes and changelog lines of this task's own keys: 349, from the lines in this Outcome. The one exception is the approval warning, below.
+
+## Outcome
+
+Landed 2026-12-30, verified at `27b4973d` with every declared check and the whole verify at that commit. All 16 criteria are met. After the implementer's notes (written at `8f5a8a03`) the branch took `main` with 386 and gave the caller of `UnknownRawValuesTest` the capability `FOLLOW` (OD-345-5), which met AC9.
+
+The ten keys are bound and refused at startup, a caller without `FOLLOW` gets no per-source cut, the new tools can be listed in `approval-required-tools`, and 352-1 and 352-2 are fixed.
+
+**Limits.**
+- All ten keys are bound as text, so every bad spelling refuses with a code and no value, and no `EmptySettings` entry was needed. Numbers are read by `Integer.parseInt` after `strip`, as paging does, so `+5`, `007` and non-ASCII digits are accepted.
+- A deadline above 365 days counts as 365 days.
+- A broken read counts every reserved key as `REFUSED`, so that AC16 holds in both orders; the audit event still lists only the keys read.
+- A scalar key spelt two ways in the environment follows Spring, where one wins, as for every existing key. Lists refuse.
+- AC6 uses two members joined over loopback.
+- The follow-ups are in `PLAN.md`, "345 follow-ups".
+
+**Mutations** (scratch copy, one at a time).
+- AC15: cut whoever asks, cut only without `FOLLOW`, ask `FOLLOW_BULK`, and refuse at the per-source caps each fail `CollectionTruncationTest.aCallerWithoutFollowGetsASourceOverTheRecordCapWholeAndOneWithFollowGetsItCut`. No limit fails `withoutFollowTheOnlySourceThatAnsweredOverTheCapRefusesTheCallWithItsCode`. No links without `FOLLOW` fails `aSourceReturnedWholeOverThePerSourceCapIsAuditedAsAnsweredAndItsLinksAreCounted`.
+- 352-1: four mutations, killed by `BulkFollowTest`, with one test added for two survivors.
+- Settings: 27 boundary, default, clamp and wiring mutations, each killed in `BatchAndBulkConfigurationTest`. Gating: 9, each killed in `LinksConfigurationTest`. One survivor was unreachable and its condition was removed.
+
+**For 349, changelog.** Added: `dataprism.batch.default-size`, `.ceiling`, `.scope-sizes`, `.max-response-size`, `.deadline`, `dataprism.bulk.max-links`, `.max-exception-links`, `.deadline`, `dataprism.limits.max-records-per-source` and `.max-source-response-size`, with the startup codes `INVALID_BATCH_SETTING` and `INVALID_BULK_SETTING`. Changed: while links are on, a caller without `FOLLOW` gets no per-source cut, only the whole-call limits; `get_entity_contexts` and `follow_bulk` can be listed in `approval-required-tools`.
+
+**For 349, migration.** With links on, listing `get_entity_contexts` needs `follow` listed. Where a role has `FOLLOW_BULK` and `follow` is listed, list `follow_bulk` too, or startup refuses with `FOLLOW_NOT_APPROVAL_GATED`. A role that grants `FOLLOW` must also name the source for its next page to open.

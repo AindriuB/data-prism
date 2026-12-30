@@ -715,7 +715,7 @@ class EmptySettingRefusalTest {
         List<String> lists = new ArrayList<>();
         lists(DataPrismProperties.class, "dataprism", lists);
         lists.removeIf(list -> !list.contains("-"));
-        assertThat(lists).hasSize(7);
+        assertThat(lists).hasSize(8);
         return lists;
     }
 

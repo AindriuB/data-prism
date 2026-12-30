@@ -166,7 +166,8 @@ final class RefusalGuide {
                 "dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT");
         property(hints, "UNKNOWN_CAPABILITY",
                 "dataprism.security-policy.roles.<role>, with only GET_ENTITY_CONTEXT, COMPARE_ENTITY_SOURCES, "
-                    + "FOLLOW, LIST_SOURCES, DESCRIBE_SOURCE, DESCRIBE_ENTITY_MODEL or EXPOSE_SOURCE_NAMES. Grant "
+                    + "FOLLOW, LIST_SOURCES, DESCRIBE_SOURCE, DESCRIBE_ENTITY_MODEL, GET_ENTITY_CONTEXTS, "
+                    + "FOLLOW_BULK or EXPOSE_SOURCE_NAMES. Grant "
                     + "only what the role needs; the last can show it real source names",
                 "dataprism.security-policy.roles.investigator: GET_ENTITY_CONTEXT");
         property(hints, "MISSING_ROLE_SOURCES",
@@ -440,10 +441,24 @@ final class RefusalGuide {
                 "dataprism.limits.max-sources, dataprism.limits.max-records, "
                     + "dataprism.limits.max-response-size, dataprism.limits.max-concurrency, "
                     + "dataprism.limits.scope-read-budget, dataprism.limits.scope-total-read-budget, "
-                    + "dataprism.limits.per-source-timeout or dataprism.limits.request-timeout: each positive, "
+                    + "dataprism.limits.per-source-timeout, dataprism.limits.request-timeout, "
+                    + "dataprism.limits.max-records-per-source (at least 2, at most max-records) or "
+                    + "dataprism.limits.max-source-response-size (at most max-response-size): each positive, "
                     + "max-response-size below 2GB, and request-timeout not shorter than per-source-timeout. Where "
                     + "the data-prism auto-configuration is excluded, remove every dataprism.limits setting",
                 "dataprism.limits: {per-source-timeout: 3s, request-timeout: 10s}");
+        property(hints, "INVALID_BATCH_SETTING",
+                "dataprism.batch.default-size (positive, at most dataprism.batch.ceiling), "
+                    + "dataprism.batch.ceiling (positive), dataprism.batch.scope-sizes (each a scope pattern, = and "
+                    + "a size at most the ceiling), dataprism.batch.max-response-size (at least "
+                    + "dataprism.limits.max-response-size, below 2GB) or dataprism.batch.deadline (at least "
+                    + "dataprism.limits.per-source-timeout)",
+                "dataprism.batch.default-size: 16 # a whole number, at most dataprism.batch.ceiling");
+        property(hints, "INVALID_BULK_SETTING",
+                "dataprism.bulk.max-links (positive), dataprism.bulk.max-exception-links (positive, at most "
+                    + "dataprism.bulk.max-links) or dataprism.bulk.deadline (at least "
+                    + "dataprism.limits.per-source-timeout)",
+                "dataprism.bulk.max-links: 100");
     }
 
     // Links and key resolvers.
@@ -476,10 +491,10 @@ final class RefusalGuide {
                     + "the limit again on each",
                 "declare your shared limiter @Bean with the return type ClusterWideLinkAttemptLimiter");
         property(hints, "FOLLOW_NOT_APPROVAL_GATED",
-                "dataprism.oversight.approval-required-tools: add follow and keep the tools it lists. A tool "
-                    + "left out runs without approval",
-                "dataprism.oversight.approval-required-tools: get_entity_context, follow # your own list, with "
-                    + "follow added");
+                "dataprism.oversight.approval-required-tools: add follow, and follow_bulk where a role has "
+                    + "FOLLOW_BULK, and keep the tools it lists. A tool left out runs without approval",
+                "dataprism.oversight.approval-required-tools: get_entity_context, follow, follow_bulk # your own "
+                    + "list, with follow and follow_bulk added");
         bean(hints, "INVALID_KEY_RESOLVER",
                 "KeyResolver",
                 "name() returns a lower-case name such as crm-to-billing, with from() and to() different");
@@ -846,8 +861,9 @@ final class RefusalGuide {
     // Oversight, re-identification and the operator surface.
     private static void oversight(Map<String, Hint> hints) {
         property(hints, "UNKNOWN_OVERSIGHT_TOOL",
-                "dataprism.oversight.approval-required-tools, with only get_entity_context, "
-                    + "compare_entity_sources, follow, list_sources, describe_source or describe_entity_model. "
+                "dataprism.oversight.approval-required-tools, with only get_entity_context, get_entity_contexts, "
+                    + "compare_entity_sources, follow, follow_bulk, list_sources, describe_source or "
+                    + "describe_entity_model. "
                     + "Correct the wrong name and keep the others: a tool left out runs without approval",
                 "dataprism.oversight.approval-required-tools: get_entity_context # your own list, corrected");
         property(hints, "INVALID_OVERSIGHT_LIMIT",
