@@ -32,6 +32,8 @@ import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.DelayQueue;
+import java.util.concurrent.Delayed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -93,6 +95,9 @@ class SourceModelsMutantsTest {
     record ByBuilder(String a) implements Keyed<StringBuilder> {
     }
 
+    record Delays(DelayQueue<Delayed> waiting) {
+    }
+
     record ListArraysByName(Map<String, List<Contact>[]> byName) {
     }
 
@@ -119,6 +124,12 @@ class SourceModelsMutantsTest {
     @Test
     void aRecordThatTheReaderCannotKeyIsRefusedAtStartup() {
         assertThat(codeOf(() -> SourceModels.require(ByBuilder.class))).isEqualTo(SourceModels.CODE);
+    }
+
+    // leafClass is skipped for a Collection, so only the getter check in walk refuses a DelayQueue.
+    @Test
+    void aJdkCollectionThatTheReaderCannotBuildIsRefusedAtStartup() {
+        assertThat(codeOf(() -> SourceModels.require(Delays.class))).isEqualTo(SourceModels.CODE);
     }
 
     @Test
