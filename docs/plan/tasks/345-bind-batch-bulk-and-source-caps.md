@@ -28,6 +28,7 @@
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/bulk/BulkFollowTest.java
 - data-prism-orchestration/src/main/java/io/github/aindriub/dataprism/orchestration/bulk/BulkSettings.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/CollectionTruncationTest.java
+- data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/UnknownRawValuesTest.java
 - data-prism-orchestration/src/test/java/io/github/aindriub/dataprism/orchestration/batch/EntityContextBatchLinksTest.java
 - docs/configuration.md
 - docs/migration-0.9.md
@@ -78,6 +79,7 @@ With links on, 340 cuts a source at 60 records and seals a link to the next page
 - **OD-345-2, decided (a): a deadline that nobody set.** A 0.8 configuration with a `per-source-timeout` above 30 seconds would stop starting, because the two unset deadlines are `PT30S`. (a) Recommended: an unset deadline is `PT30S`, or `per-source-timeout` if that is longer, as the unset caps follow theirs. (b) As the table stands, with a migration line. AC4 is about the caps and does not name this case.
 - **OD-345-3, decided (a): `follow` gated and `follow_bulk` not.** AC5 looks at the issuing tools only. With `follow` alone on the list, a role with `FOLLOW_BULK` still reads the same targets without an approval, and gets their statuses. (a) Recommended: refuse this too, with the same code, since a later release could not start to. (b) Leave it, and document it.
 - **OD-345-4, decided (a) by the owner, 2026-12-29: AC12 and the count of lists.** AC12 allows no edit of an existing assertion, and `dashedLists` must go from seven to eight. That number is the one exception. Rejected (b), none: then `scope-sizes` could not be a list.
+- **OD-345-5, decided by the orchestrator, 2026-12-30: one more test file.** `UnknownRawValuesTest` came with 405, after this brief was read. Its caller holds no capability, so by OD-345-1 its page-link cases get no cut and no link. The caller gets `FOLLOW` there, as in `CollectionTruncationTest.Rig`. No assertion changes, so AC12 stands as written.
 - **From the outside review of PR 352 (P3), both in this task because it edits the class and documents the setting.** 352-1: a one-to-many link whose later key fails with an unexpected exception counts one `REFUSED` too few, and the number depends on the order of the keys; count the key that was being read. 352-2: the Javadoc of `BulkSettings` says that the deadline only bounds the starts, but it ends running reads too, as in `BatchSettings`.
 
 ## Contract
