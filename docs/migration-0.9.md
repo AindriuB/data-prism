@@ -442,9 +442,8 @@ dataprism:
 
 **An approval on `get_entity_context` or `follow` does not cover the new tools.** `get_entity_contexts` reads what
 `get_entity_context` reads, and `follow_bulk` follows what `follow` follows, but
-`dataprism.oversight.approval-required-tools` matches the exact tool name and cannot name either: startup refuses with
-`UNKNOWN_OVERSIGHT_TOOL`. So a caller with these capabilities reads without approval. If `get_entity_context` needs
-approval, do not grant `GET_ENTITY_CONTEXTS`; if `follow` needs approval, do not grant `FOLLOW_BULK`.
+`dataprism.oversight.approval-required-tools` matches the exact tool name, so list `get_entity_contexts` and
+`follow_bulk` there too. A tool left out runs without approval.
 
 - `get_entity_contexts` needs `GET_ENTITY_CONTEXTS` with its own sources. `tools/list` now always has the tool.
 - `follow_bulk` needs `FOLLOW_BULK`, and is served only while links are on. It takes one permit for each link.

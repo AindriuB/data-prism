@@ -138,7 +138,7 @@ class OversightConfigurationTest {
     }
     @Test void accepts_every_tool_that_passes_through_admission_as_approval_required() {
         for (String tool : List.of("get_entity_context", "compare_entity_sources", "follow", "list_sources",
-                "describe_source", "describe_entity_model")) {
+                "describe_source", "describe_entity_model", "get_entity_contexts", "follow_bulk")) {
             runner("single-node", concat(OPERATOR, "dataprism.oversight.approval-required-tools[0]=" + tool))
                     .run(result -> assertThat(result).as(tool).hasNotFailed());
         }

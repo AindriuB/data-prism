@@ -149,6 +149,8 @@ final class BulkRig {
     /** The record each source holds for a key; a key that starts with {@code nodata} has none. */
     BiConsumer<String, String> onFetch = (source, key) -> { };
     Function<String, String> noteFor = key -> "note-of-" + key;
+    /** Runs after each validation: the point where a key's read is done. */
+    Runnable onValidated = () -> { };
     Predicate<AuditEvent> auditFails = event -> false;
     long maxAuditEntryBytes = 4L * 1024 * 1024;
     LinkAttemptLimiter limiter = new InMemoryLinkAttemptLimiter(20, Duration.ofMinutes(10),
@@ -348,6 +350,7 @@ final class BulkRig {
         };
         LlmResponseValidator counted = (response, prohibited, emitted, context) -> {
             validations.incrementAndGet();
+            onValidated.run();
             return response.toString().contains("invalid")
                     ? ValidationResult.failed(List.of(new Violation("$", "CUSTOM_RULE", "test")))
                     : ValidationResult.ok();

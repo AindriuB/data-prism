@@ -2,6 +2,7 @@ package io.github.aindriub.dataprism.spring.boot;
 
 import io.github.aindriub.dataprism.core.engine.ChainableFields;
 import io.github.aindriub.dataprism.core.engine.JsonTreeScrubbingEngine;
+import io.github.aindriub.dataprism.core.limits.RequestLimits;
 import io.github.aindriub.dataprism.core.link.LinkAttemptGate;
 import io.github.aindriub.dataprism.core.link.LinkCodec;
 import io.github.aindriub.dataprism.core.link.LinkKeys;
@@ -25,6 +26,7 @@ import io.github.aindriub.dataprism.orchestration.catalog.SourceHosts;
 import io.github.aindriub.dataprism.orchestration.catalog.SourceVisibility;
 import io.github.aindriub.dataprism.orchestration.links.KeyResolvers;
 import io.github.aindriub.dataprism.security.SecurityPolicy;
+import io.github.aindriub.dataprism.spring.boot.validation.DataPrismPropertiesValidator;
 import io.github.aindriub.dataprism.validation.LlmResponseValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -177,15 +179,19 @@ class CatalogWiring {
 
     /**
      * The one set of options every orchestrator in the context is built with: the catalog above, the real-names
-     * scopes and the unselected-source limit. The connector module's orchestrator takes it too.
+     * scopes, the unselected-source limit, and the batch and bulk settings. The connector module's orchestrator takes
+     * it too.
      */
     @Bean
     OrchestrationOptions dataPrismOrchestrationOptions(SourceCatalog catalog, DataPrismProperties properties,
-                                                       ObjectProvider<LinkWiring.Parts> links) {
+                                                       ObjectProvider<LinkWiring.Parts> links,
+                                                       RequestLimits limits) {
         CatalogProperties settings = properties.getCatalog();
         OrchestrationOptions options = OrchestrationOptions.defaults().withCatalog(catalog)
                 .withRealNames(new RealNamesPolicy(settings.getRealNamesScopes()))
-                .withUnselectedSourceLimit(settings.unselectedSourceLimitValue());
+                .withUnselectedSourceLimit(settings.unselectedSourceLimitValue())
+                .withBatch(properties.getBatch().toBatchSettings(limits))
+                .withBulk(properties.getBulk().toBulkSettings(limits));
         LinkWiring.Parts parts = links.getIfAvailable();
         return parts == null ? options : parts.applyTo(options, properties);
     }
@@ -257,6 +263,7 @@ class CatalogWiring {
             SecurityPolicy policy = beans.getBeanProvider(SecurityPolicy.class).getIfAvailable();
             if (policy != null) {
                 checkRoleSources(catalog, policy);
+                DataPrismPropertiesValidator.requireBulkGated(beans.getBean(DataPrismProperties.class), policy);
             }
             try {
                 PrivacyMetrics sink = metrics.getIfAvailable(PrivacyMetrics::none);

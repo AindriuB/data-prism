@@ -585,8 +585,9 @@ public final class DataPrismPropertiesValidator {
         for (String tool : oversight.getApprovalRequiredTools()) {
             if (!OVERSIGHT_TOOLS.contains(tool)) {
                 refuse("UNKNOWN_OVERSIGHT_TOOL",
-                        "dataprism.oversight.approval-required-tools must name get_entity_context, compare_entity_sources, follow, "
-                                + "list_sources, describe_source or describe_entity_model");
+                        "dataprism.oversight.approval-required-tools must name get_entity_context, "
+                                + "get_entity_contexts, compare_entity_sources, follow, follow_bulk, list_sources, "
+                                + "describe_source or describe_entity_model");
             }
         }
         positive(oversight.getApprovalTtl(), "dataprism.oversight.approval-ttl");
@@ -649,8 +650,9 @@ public final class DataPrismPropertiesValidator {
         }
     }
 
-    private static final Set<String> OVERSIGHT_TOOLS = Set.of("get_entity_context", "compare_entity_sources",
-            "follow", "list_sources", "describe_source", "describe_entity_model");
+    private static final Set<String> OVERSIGHT_TOOLS = Set.of("get_entity_context", "get_entity_contexts",
+            "compare_entity_sources", "follow", "follow_bulk", "list_sources", "describe_source",
+            "describe_entity_model");
 
     private static void positive(Duration v, String property) {
         if (v == null || v.isZero() || v.isNegative()) {
@@ -1014,10 +1016,12 @@ public final class DataPrismPropertiesValidator {
     }
 
     /**
-     * The tools that issue a link: {@code get_entity_context} ({@code _links}) and {@code list_sources} (page links).
-     * {@code compare_entity_sources} carries none. With links on, {@code follow} is gated if any of them is.
+     * The tools that issue a link: {@code get_entity_context} and {@code get_entity_contexts} ({@code _links}) and
+     * {@code list_sources} (page links). {@code compare_entity_sources} carries none, and {@code follow_bulk} only
+     * returns links it was given. With links on, {@code follow} is gated if any of them is.
      */
-    private static final List<String> LINK_ISSUING_TOOLS = List.of("get_entity_context", "list_sources");
+    private static final List<String> LINK_ISSUING_TOOLS =
+            List.of("get_entity_context", "get_entity_contexts", "list_sources");
 
     /**
      * {@code dataprism.links.*}: each setting binds with its default and refuses with its own code, naming the
@@ -1045,7 +1049,25 @@ public final class DataPrismPropertiesValidator {
         List<String> gated = oversight.getApprovalRequiredTools();
         if (!gated.contains("follow") && LINK_ISSUING_TOOLS.stream().anyMatch(gated::contains)) {
             refuse("FOLLOW_NOT_APPROVAL_GATED", "dataprism.oversight.approval-required-tools lists a tool that issues "
-                    + "links, so it must list follow too while dataprism.links.enabled is true");
+                    + "links, so it must list follow too, and follow_bulk where a role has FOLLOW_BULK, while "
+                    + "dataprism.links.enabled is true");
+        }
+    }
+
+    /**
+     * {@code follow_bulk} reads what {@code follow} reads, so with links on it is gated whenever {@code follow} is and
+     * a role may call it (OD-345-3). A gated tool that issues links already needs {@code follow} gated, see
+     * {@link #validate()}. The roles are those of the policy in force, which may be the application's own, so this is
+     * asked once that bean exists.
+     */
+    public static void requireBulkGated(DataPrismProperties properties, SecurityPolicy policy) {
+        List<String> gated = properties.getOversight().getApprovalRequiredTools();
+        if (!properties.getLinks().isEnabled() || !gated.contains("follow") || gated.contains("follow_bulk")) {
+            return;
+        }
+        if (policy.roleCapabilities().values().stream().anyMatch(held -> held.contains(Capability.FOLLOW_BULK))) {
+            refuse("FOLLOW_NOT_APPROVAL_GATED", "dataprism.oversight.approval-required-tools gates follow, so it must "
+                    + "list follow_bulk too while dataprism.links.enabled is true and a role has FOLLOW_BULK");
         }
     }
 

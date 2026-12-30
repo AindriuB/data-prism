@@ -1,5 +1,6 @@
 package io.github.aindriub.dataprism.orchestration.batch;
 
+import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Depot;
 import io.github.aindriub.dataprism.orchestration.CollectionTruncationTest.Rig;
 import io.github.aindriub.dataprism.orchestration.ContextRequest;
@@ -8,6 +9,7 @@ import io.github.aindriub.dataprism.validation.SensitivePatternValidator;
 import io.github.aindriub.dataprism.validation.ValidationResult;
 import io.github.aindriub.dataprism.validation.Violation;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,6 +71,45 @@ class EntityContextBatchLinksTest {
         String body = JsonMapper.builder().build().writeValueAsString(response);
         assertThat(sealed.get(0)).isNotEmpty().allSatisfy(link -> assertThat(body).contains(link));
         assertThat(sealed.get(1)).isNotEmpty().allSatisfy(link -> assertThat(body).doesNotContain(link));
+    }
+
+    private static BatchResponse batchWithoutFollow(Rig rig) {
+        rig.capabilities = Set.of(Capability.EXPOSE_SOURCE_NAMES, Capability.GET_ENTITY_CONTEXTS);
+        return rig.orchestrator().buildContexts(
+                BatchRequest.of(List.of(ContextRequest.of("PARCEL", "subject-a"),
+                        ContextRequest.of("PARCEL", "subject-b"))), rig.context(), rig.caller());
+    }
+
+    @Test
+    void anItemOfACallerWithoutFollowGetsASourceOverThePerSourceCapWhole() {
+        Rig rig = new Rig().source("scan-api", delivery(12)).source("depot-api", new Depot("north"), "depot-ref");
+
+        BatchResponse response = batchWithoutFollow(rig);
+
+        assertThat(outcomes(response)).containsExactly("DONE", "DONE");
+        assertThat(response.results()).allSatisfy(item -> {
+            SourceResult scans = item.sources().get("scan-api");
+            assertThat(scans.entity().get("scans")).hasSize(12);
+            assertThat(scans.truncated()).isEmpty();
+        });
+    }
+
+    @Test
+    void anItemOfACallerWithoutFollowHasASourceOverAWholeCallCapRefusedAlone() {
+        Rig rig = new Rig().source("scan-api", delivery(12)).source("depot-api", new Depot("north"), "depot-ref");
+        rig.maxRecords = 12;
+
+        BatchResponse response = batchWithoutFollow(rig);
+
+        assertThat(outcomes(response)).containsExactly("DONE", "DONE");
+        assertThat(response.results()).allSatisfy(item -> {
+            assertThat(item.sources().get("scan-api").status()).isEqualTo("REFUSED");
+            assertThat(item.sources().get("scan-api").entity()).isNull();
+            assertThat(item.sources().get("depot-api").status()).isEqualTo("ANSWERED");
+        });
+        assertThat(rig.audit).filteredOn(event -> event.fieldDispositions().containsKey("scan-api:<refused>"))
+                .hasSize(2).allSatisfy(event -> assertThat(event.fieldDispositions())
+                        .containsEntry("scan-api:<refused>", "REFUSED:TOO_MANY_RECORDS"));
     }
 
     private static Set<String> links(JsonNode node) {

@@ -11,6 +11,7 @@ import io.github.aindriub.dataprism.core.model.PseudonymisationVersion;
 import io.github.aindriub.dataprism.core.link.InMemoryLinkAttemptLimiter;
 import io.github.aindriub.dataprism.orchestration.OrchestrationOptions;
 import io.github.aindriub.dataprism.orchestration.catalog.CatalogQueries;
+import io.github.aindriub.dataprism.security.SecurityPolicy;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.Test;
@@ -243,6 +244,98 @@ class LinksConfigurationTest {
         // Links off: follow does not exist, so there is nothing to gate.
         context.withPropertyValues(OPERATOR).withPropertyValues("dataprism.oversight.approval-required-tools[0]=" + tool)
                 .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    private static final String FOLLOW_BULK_ROLE = "dataprism.security-policy.roles.bulk[0]=FOLLOW_BULK";
+    private static final String FOLLOW_BULK_SOURCES = "dataprism.security-policy.role-sources.bulk[0]=*";
+
+    private static String[] gating(String... tools) {
+        return java.util.stream.IntStream.range(0, tools.length)
+                .mapToObj(i -> "dataprism.oversight.approval-required-tools[" + i + "]=" + tools[i])
+                .toArray(String[]::new);
+    }
+
+    private static void assertFollowNotGated(WebApplicationContextRunner runner) {
+        runner.run(result -> {
+            assertThat(result).hasFailed();
+            DataPrismConfigurationException refusal = refusal(result.getStartupFailure());
+            assertThat(refusal.code()).isEqualTo("FOLLOW_NOT_APPROVAL_GATED");
+            assertThat(refusal.getMessage()).contains("dataprism.oversight.approval-required-tools", "follow_bulk")
+                    .doesNotContain("get_entity_context", "list_sources");
+        });
+    }
+
+    @Test
+    void both_new_tools_can_need_approval_with_links_off_and_on() {
+        context.withPropertyValues(OPERATOR)
+                .withPropertyValues(gating("get_entity_contexts", "follow_bulk"))
+                .run(result -> assertThat(result).hasNotFailed());
+        enabled().withPropertyValues(OPERATOR)
+                .withPropertyValues(gating("get_entity_contexts", "follow", "follow_bulk"))
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test
+    void a_gated_batch_tool_refuses_unless_follow_is_gated_too() {
+        assertFollowNotGated(enabled().withPropertyValues(OPERATOR).withPropertyValues(gating("get_entity_contexts")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"get_entity_context", "get_entity_contexts", "list_sources", "follow"})
+    void a_role_with_follow_bulk_refuses_a_gated_read_unless_follow_bulk_is_gated_too(String tool) {
+        String[] tools = tool.equals("follow") ? new String[] {"follow"} : new String[] {tool, "follow"};
+        WebApplicationContextRunner bulk = enabled().withPropertyValues(OPERATOR)
+                .withPropertyValues(FOLLOW_BULK_ROLE, FOLLOW_BULK_SOURCES);
+
+        assertFollowNotGated(bulk.withPropertyValues(gating(tools)));
+        String[] withBulk = java.util.Arrays.copyOf(tools, tools.length + 1);
+        withBulk[tools.length] = "follow_bulk";
+        bulk.withPropertyValues(gating(withBulk)).run(result -> assertThat(result).hasNotFailed());
+        // No role may call follow_bulk, so there is nothing more to gate.
+        enabled().withPropertyValues(OPERATOR).withPropertyValues(gating(tools))
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test
+    void a_role_with_follow_bulk_is_no_concern_without_a_gated_read_or_with_links_off() {
+        enabled().withPropertyValues(OPERATOR).withPropertyValues(FOLLOW_BULK_ROLE, FOLLOW_BULK_SOURCES)
+                .withPropertyValues(gating("compare_entity_sources"))
+                .run(result -> assertThat(result).hasNotFailed());
+        context.withPropertyValues(OPERATOR).withPropertyValues(FOLLOW_BULK_ROLE, FOLLOW_BULK_SOURCES)
+                .withPropertyValues(gating("follow"))
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @Test
+    void the_roles_of_an_applications_own_policy_are_the_ones_asked() {
+        // The properties name no bulk role; the application's policy does, on one of its two roles.
+        assertFollowNotGated(enabled().withPropertyValues(OPERATOR).withPropertyValues(gating("follow"))
+                .withUserConfiguration(BulkPolicy.class));
+        // The properties name one; the policy that is in force does not.
+        enabled().withPropertyValues(OPERATOR).withPropertyValues(gating("follow"))
+                .withPropertyValues(FOLLOW_BULK_ROLE, FOLLOW_BULK_SOURCES)
+                .withUserConfiguration(NoBulkPolicy.class)
+                .run(result -> assertThat(result).hasNotFailed());
+    }
+
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    static class BulkPolicy {
+        @org.springframework.context.annotation.Bean
+        SecurityPolicy ownPolicy() {
+            return new SecurityPolicy(Set.of("investigation"),
+                    java.util.Map.of("reader", Set.of("GET_ENTITY_CONTEXT"), "sweeper", Set.of("FOLLOW_BULK")),
+                    java.util.Map.of("reader", Set.of("*"), "sweeper", Set.of("*")));
+        }
+    }
+
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    static class NoBulkPolicy {
+        @org.springframework.context.annotation.Bean
+        SecurityPolicy ownPolicy() {
+            return new SecurityPolicy(Set.of("investigation"),
+                    java.util.Map.of("reader", Set.of("GET_ENTITY_CONTEXT")),
+                    java.util.Map.of("reader", Set.of("*")));
+        }
     }
 
     static List<String> names(McpSyncServer server) {
