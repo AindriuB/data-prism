@@ -29,6 +29,16 @@ dataprism.audit.retired-hmac-keys.*.provider-reference | java.lang.String | rw |
 dataprism.audit.segment-max-size | org.springframework.util.unit.DataSize | rw | null
 dataprism.audit.sink | java.lang.String | rw | null
 dataprism.audit.writer-id | java.lang.String | rw | null
+dataprism.batch | bean | rw
+dataprism.batch.ceiling | java.lang.String | rw | 64
+dataprism.batch.deadline | java.lang.String | rw | null
+dataprism.batch.default-size | java.lang.String | rw | 16
+dataprism.batch.max-response-size | java.lang.String | rw | null
+dataprism.batch.scope-sizes | java.util.List<java.lang.String> | rw | []
+dataprism.bulk | bean | rw
+dataprism.bulk.deadline | java.lang.String | rw | null
+dataprism.bulk.max-exception-links | java.lang.String | rw | null
+dataprism.bulk.max-links | java.lang.String | rw | 100
 dataprism.catalog | bean | rw
 dataprism.catalog.real-names-scopes | java.util.List<java.lang.String> | rw | []
 dataprism.catalog.unselected-source-limit | java.lang.String | rw | 8
@@ -98,7 +108,9 @@ dataprism.key-resolvers.timeout | java.lang.String | rw | PT2S
 dataprism.limits | bean | rw
 dataprism.limits.max-concurrency | int | rw | 4
 dataprism.limits.max-records | int | rw | 500
+dataprism.limits.max-records-per-source | java.lang.String | rw | null
 dataprism.limits.max-response-size | org.springframework.util.unit.DataSize | rw | 524288B
+dataprism.limits.max-source-response-size | java.lang.String | rw | null
 dataprism.limits.max-sources | int | rw | 8
 dataprism.limits.per-source-timeout | java.time.Duration | rw | PT3S
 dataprism.limits.request-timeout | java.time.Duration | rw | PT10S

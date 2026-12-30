@@ -1,12 +1,13 @@
 package io.github.aindriub.dataprism.spring.boot;
 
 import io.github.aindriub.dataprism.core.limits.RequestLimits;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.util.unit.DataSize;
 
 import java.time.Duration;
 
 /**
- * {@code dataprism.limits.*}: the eight {@link RequestLimits} fields. Every default is the value of the framework
+ * {@code dataprism.limits.*}: the ten {@link RequestLimits} fields. Every default is the value of the framework
  * defaults; only a positive value is accepted, and a refusal names the property, never the value.
  *
  * <p>{@code per-source-timeout} is the time one call may take, measured from when that call starts, not from the
@@ -31,6 +32,10 @@ public class LimitsProperties {
     private Duration requestTimeout = Duration.ofSeconds(10);
     /** Source reads allowed within one privacy scope across all subjects before further reads are refused. */
     private int scopeTotalReadBudget = 50_000;
+    /** Most records one source may contribute before it is cut: 2 to max-records. Unset: 60, or max-records if smaller. */
+    private String maxRecordsPerSource;
+    /** Largest body one source may contribute before it is cut, at most max-response-size. Unset: 64KB, or that if smaller. */
+    private String maxSourceResponseSize;
 
     public int getMaxSources() {
         return maxSources;
@@ -96,6 +101,24 @@ public class LimitsProperties {
         scopeTotalReadBudget = v;
     }
 
+    public String getMaxRecordsPerSource() {
+        return maxRecordsPerSource;
+    }
+
+    /** Bound as text so that a value that is not a whole number refuses with the stable code. */
+    public void setMaxRecordsPerSource(String v) {
+        maxRecordsPerSource = v;
+    }
+
+    public String getMaxSourceResponseSize() {
+        return maxSourceResponseSize;
+    }
+
+    /** Bound as text, as {@link #setMaxRecordsPerSource}. */
+    public void setMaxSourceResponseSize(String v) {
+        maxSourceResponseSize = v;
+    }
+
     /**
      * The validated limits.
      *
@@ -119,8 +142,61 @@ public class LimitsProperties {
             throw refusal("request-timeout", "must not be shorter than dataprism.limits.per-source-timeout");
         }
         positive(scopeTotalReadBudget, "scope-total-read-budget");
-        return new RequestLimits(maxSources, maxRecords, (int) maxResponseSize.toBytes(), perSourceTimeout,
-                maxConcurrency, scopeReadBudget, requestTimeout, scopeTotalReadBudget);
+        int maxBytes = (int) maxResponseSize.toBytes();
+        // An unset per-source cap follows a smaller whole-call cap; the record fills it that way.
+        RequestLimits unset = new RequestLimits(maxSources, maxRecords, maxBytes, perSourceTimeout, maxConcurrency,
+                scopeReadBudget, requestTimeout, scopeTotalReadBudget);
+        return new RequestLimits(maxSources, maxRecords, maxBytes, perSourceTimeout, maxConcurrency, scopeReadBudget,
+                requestTimeout, scopeTotalReadBudget,
+                maxRecordsPerSource == null ? unset.maxRecordsPerSource() : sourceRecords(),
+                maxSourceResponseSize == null ? unset.maxSourceResponseBytes() : sourceBytes(maxBytes));
+    }
+
+    private int sourceRecords() {
+        String property = "dataprism.limits.max-records-per-source";
+        int records = whole(CODE, property, maxRecordsPerSource);
+        // With 1, every next page of a cut source is refused.
+        if (records < 2 || records > maxRecords) {
+            throw new DataPrismConfigurationException(CODE,
+                    property + " must be at least 2 and at most dataprism.limits.max-records");
+        }
+        return records;
+    }
+
+    private int sourceBytes(int maxBytes) {
+        String property = "dataprism.limits.max-source-response-size";
+        long bytes = bytes(CODE, property, maxSourceResponseSize);
+        if (bytes <= 0 || bytes > maxBytes) {
+            throw new DataPrismConfigurationException(CODE,
+                    property + " must be positive and at most dataprism.limits.max-response-size");
+        }
+        return (int) bytes;
+    }
+
+    // The settings bound as text. A parser's exception repeats the value, so none is kept as a cause.
+
+    static int whole(String code, String property, String text) {
+        try {
+            return Integer.parseInt(text.strip());
+        } catch (NumberFormatException notAWholeNumber) {
+            throw new DataPrismConfigurationException(code, property + " must be a whole number");
+        }
+    }
+
+    static long bytes(String code, String property, String text) {
+        try {
+            return DataSize.parse(text.strip()).toBytes();
+        } catch (RuntimeException notASize) {
+            throw new DataPrismConfigurationException(code, property + " must be a size such as 64KB");
+        }
+    }
+
+    static Duration duration(String code, String property, String text) {
+        try {
+            return DurationStyle.detectAndParse(text.strip());
+        } catch (RuntimeException notADuration) {
+            throw new DataPrismConfigurationException(code, property + " must be a duration such as PT30S");
+        }
     }
 
     private static void positive(int value, String name) {
