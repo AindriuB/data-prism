@@ -26,6 +26,7 @@ import io.github.aindriub.dataprism.core.link.LinkRelation;
 import io.github.aindriub.dataprism.core.link.LinkSettings;
 import io.github.aindriub.dataprism.core.link.SealResult;
 import io.github.aindriub.dataprism.core.metrics.PrivacyMetrics;
+import io.github.aindriub.dataprism.core.model.Capability;
 import io.github.aindriub.dataprism.core.model.InvestigationContext;
 import io.github.aindriub.dataprism.core.model.PrivacyContext;
 import io.github.aindriub.dataprism.core.model.PrivacyScopeType;
@@ -258,7 +259,7 @@ class UnknownRawValuesTest {
     }
 
     private static InvestigationContext caller() {
-        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(),
+        return new InvestigationContext("investigator-1", "client-1", "CASE-1", Set.of(Capability.FOLLOW),
                 SourceGrant.of(Set.of("*")));
     }
 
