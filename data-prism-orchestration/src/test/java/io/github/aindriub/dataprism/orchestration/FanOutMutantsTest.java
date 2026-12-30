@@ -253,9 +253,11 @@ class FanOutMutantsTest {
     void aCallCancelledBeforeItReachedTheSourceSaysHowLongItWasHeld() throws Exception {
         var fanOut = fanOut(Duration.ZERO);
         var source = new Deaf();
+        source.stop.countDown();
         List<DataSourceAdapter<?>> adapters = List.of(source);
         var started = new CountDownLatch(1);
         var go = new CountDownLatch(1);
+        var ended = ends(fanOut);
         fanOut.callAfterStartObserver(name -> {
             started.countDown();
             await(go);
@@ -267,6 +269,8 @@ class FanOutMutantsTest {
         clock.advance(Duration.ofSeconds(4));
         var execution = running.get(WAIT_SECONDS, TimeUnit.SECONDS);
         go.countDown();
+        // Only once the call has ended is it known whether it reached the source.
+        next(ended);
 
         assertThat(execution.results()).singleElement()
                 .satisfies(f -> assertThat(f.outcome().took()).isEqualTo(Duration.ofSeconds(4)));

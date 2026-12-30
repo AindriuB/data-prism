@@ -22,12 +22,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Currency;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -73,7 +75,22 @@ class SourceModelsMutantsTest {
     record Marked(@OnTheComponentOnly String name) {
     }
 
-    record KeyedByBits(Map<java.util.BitSet, String> byKey) {
+    interface Keyed<K> extends Map<K, String> {
+        @Override default int size() { return 0; }
+        @Override default boolean isEmpty() { return true; }
+        @Override default boolean containsKey(Object key) { return false; }
+        @Override default boolean containsValue(Object value) { return false; }
+        @Override default String get(Object key) { return null; }
+        @Override default String put(K key, String value) { throw new UnsupportedOperationException(); }
+        @Override default String remove(Object key) { throw new UnsupportedOperationException(); }
+        @Override default void putAll(Map<? extends K, ? extends String> map) { throw new UnsupportedOperationException(); }
+        @Override default void clear() { throw new UnsupportedOperationException(); }
+        @Override default Set<K> keySet() { return Set.of(); }
+        @Override default Collection<String> values() { return List.of(); }
+        @Override default Set<Map.Entry<K, String>> entrySet() { return Set.of(); }
+    }
+
+    record ByBuilder(String a) implements Keyed<StringBuilder> {
     }
 
     record ListArraysByName(Map<String, List<Contact>[]> byName) {
@@ -98,10 +115,10 @@ class SourceModelsMutantsTest {
         assertThat(codeOf(() -> SourceModels.require(Marked.class))).isEqualTo(SourceModels.JACKSON_ANNOTATION_CODE);
     }
 
-    // The walk passes a JDK class as a map key; the reader knows it has no defined text form.
+    // The components are all text; only the reader sees that the record is a map keyed by a StringBuilder.
     @Test
     void aRecordThatTheReaderCannotKeyIsRefusedAtStartup() {
-        assertThat(codeOf(() -> SourceModels.require(KeyedByBits.class))).isEqualTo(SourceModels.CODE);
+        assertThat(codeOf(() -> SourceModels.require(ByBuilder.class))).isEqualTo(SourceModels.CODE);
     }
 
     @Test
