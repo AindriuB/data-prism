@@ -172,3 +172,26 @@ The counts for existing classes start from their tests at 0583141c: 34, 5, 23 an
 - `_links` for a caller without `FOLLOW`, and a caller whose `FOLLOW` role does not name the source: both unchanged (OD-345-1).
 - A default role that grants a new capability. Keys for per-source authorisation or audit-entry size: designed separately.
 - `docs/tools.md`, and the migration notes and changelog lines of this task's own keys: 349, from the lines in this Outcome. The one exception is the approval warning, below.
+
+## Outcome
+
+Landed 2026-12-30, verified at `27b4973d` with every declared check and the whole verify at that commit. All 16 criteria are met. After the implementer's notes (written at `8f5a8a03`) the branch took `main` with 386 and gave the caller of `UnknownRawValuesTest` the capability `FOLLOW` (OD-345-5), which met AC9.
+
+The ten keys are bound and refused at startup, a caller without `FOLLOW` gets no per-source cut, the new tools can be listed in `approval-required-tools`, and 352-1 and 352-2 are fixed.
+
+**Limits.**
+- All ten keys are bound as text, so every bad spelling refuses with a code and no value, and no `EmptySettings` entry was needed. Numbers are read by `Integer.parseInt` after `strip`, as paging does, so `+5`, `007` and non-ASCII digits are accepted.
+- A deadline above 365 days counts as 365 days.
+- A broken read counts every reserved key as `REFUSED`, so that AC16 holds in both orders; the audit event still lists only the keys read.
+- A scalar key spelt two ways in the environment follows Spring, where one wins, as for every existing key. Lists refuse.
+- AC6 uses two members joined over loopback.
+- The follow-ups are in `PLAN.md`, "345 follow-ups".
+
+**Mutations** (scratch copy, one at a time).
+- AC15: cut whoever asks, cut only without `FOLLOW`, ask `FOLLOW_BULK`, and refuse at the per-source caps each fail `CollectionTruncationTest.aCallerWithoutFollowGetsASourceOverTheRecordCapWholeAndOneWithFollowGetsItCut`. No limit fails `withoutFollowTheOnlySourceThatAnsweredOverTheCapRefusesTheCallWithItsCode`. No links without `FOLLOW` fails `aSourceReturnedWholeOverThePerSourceCapIsAuditedAsAnsweredAndItsLinksAreCounted`.
+- 352-1: four mutations, killed by `BulkFollowTest`, with one test added for two survivors.
+- Settings: 27 boundary, default, clamp and wiring mutations, each killed in `BatchAndBulkConfigurationTest`. Gating: 9, each killed in `LinksConfigurationTest`. One survivor was unreachable and its condition was removed.
+
+**For 349, changelog.** Added: `dataprism.batch.default-size`, `.ceiling`, `.scope-sizes`, `.max-response-size`, `.deadline`, `dataprism.bulk.max-links`, `.max-exception-links`, `.deadline`, `dataprism.limits.max-records-per-source` and `.max-source-response-size`, with the startup codes `INVALID_BATCH_SETTING` and `INVALID_BULK_SETTING`. Changed: while links are on, a caller without `FOLLOW` gets no per-source cut, only the whole-call limits; `get_entity_contexts` and `follow_bulk` can be listed in `approval-required-tools`.
+
+**For 349, migration.** With links on, listing `get_entity_contexts` needs `follow` listed. Where a role has `FOLLOW_BULK` and `follow` is listed, list `follow_bulk` too, or startup refuses with `FOLLOW_NOT_APPROVAL_GATED`. A role that grants `FOLLOW` must also name the source for its next page to open.

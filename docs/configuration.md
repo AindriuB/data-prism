@@ -797,10 +797,11 @@ apply wherever the orchestrator is built, including with
 | `dataprism.limits.max-source-response-size` | unset (`64KB`, or `max-response-size` if that is smaller) | The largest body one source may contribute before it is cut, as a size such as `64KB`. Positive and at most `max-response-size`. |
 
 In `get_entity_context`, each item of `get_entity_contexts`, and `follow`, a source that passes `max-records` or
-`max-response-size` by itself is refused alone (its status is `REFUSED`) and the other sources still answer. The call
-is refused when every source that answered is refused, or when the assembled response is still over a cap. 0.8 refused
-the whole call for one over-large source; it is now a refusal of that source alone. Such a source is never cut at the
-whole-call caps.
+`max-response-size` by itself is never cut at those whole-call caps. While links are off, or for a caller without
+`FOLLOW`, it is refused alone (its status is `REFUSED`) and the other sources still answer. With links on and a
+caller that holds `FOLLOW`, it is instead cut at the per-source caps and marked, as described below. The call is
+refused when every source that answered is refused, or when the assembled response is still over a cap. 0.8 refused
+the whole call for one over-large source; where such a source is now refused, it is refused alone.
 
 The two per-source caps cut only while `dataprism.links.enabled` is `true`, and only for a caller that holds `FOLLOW`:
 a caller without it could not open the link to the next page, so only the two whole-call caps apply to it. For a
@@ -928,6 +929,8 @@ startup is refused with `FOLLOW_NOT_APPROVAL_GATED`: a link is not an authorisat
 reads, so where a role has `FOLLOW_BULK` and `follow` or a tool that issues links is listed,
 `follow_bulk` must be listed too, or startup is refused with the same code. The roles are those of
 the `SecurityPolicy` in force, which may be your own.
+The startup check reads the roles of the `SecurityPolicy` bean, so an application that replaces `AuthorizationService`
+and keeps its policy out of the context must list `follow_bulk` itself.
 
 **The failed-attempt limiter.** A sealed-token consumer is active when
 `dataprism.links.enabled` is `true` or a link key is configured: a page link on

@@ -23,6 +23,7 @@ no row is one `planner` cannot find, and will re-plan.
 
 | Date | Task IDs | Heading (grep this exact string) |
 |---|---|---|
+| 2026-12-30 | 345 | `## 2026-12-30 — 345: the batch, bulk and per-source cap settings can be configured` |
 | 2026-12-30 | 386 | `## 2026-12-30 — 386: tests for the open mutants in the privacy code` |
 | 2026-12-29 | 281 | `## 2026-12-29 — 281: the 0.9 reference pages, migration notes and changelog` |
 | 2026-12-29 | 344 | `## 2026-12-29 — 344: many links can be followed through the \`follow_bulk\` tool` |
